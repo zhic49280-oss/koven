@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from dev_swarm.integrations import search_registry
 from dev_swarm.integrations.web_search import (
     DEFAULT_MAX_CHARS,
     DEFAULT_MAX_RESULTS,
@@ -37,8 +38,10 @@ from dev_swarm.storage.paths import AppPaths
 
 __all__ = [
     "get_search_router",
+    "get_search_vault",
     "router",
     "set_search_router_factory",
+    "set_search_vault_factory",
 ]
 
 router = APIRouter(prefix="/api/v1", tags=["search"])
@@ -46,6 +49,7 @@ router = APIRouter(prefix="/api/v1", tags=["search"])
 #: 测试/组合根可替换的工厂；生产默认按 ``DEV_SWARM_HOME`` 实时构建。
 _FACTORY_LOCK = threading.Lock()
 _ROUTER_FACTORY: Any = None
+_VAULT_FACTORY: Any = None
 
 
 class SearchIn(BaseModel):
@@ -78,6 +82,14 @@ class FetchIn(BaseModel):
     role: str | None = Field(default=None, max_length=64)
 
 
+class SearchProviderIn(BaseModel):
+    """``PUT /search/provider`` 请求体：只切换主用源，不传其它字段。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1, max_length=32)
+
+
 class ApiErrorDetail(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -87,15 +99,20 @@ class ApiErrorDetail(BaseModel):
 
 
 def _build_default_router() -> WebSearchRouter:
-    """生产工厂：DPAPI 凭据 + ``config/search.json`` 优先级。"""
+    """生产工厂：DPAPI 凭据 + 注册表优先级（选中的主源排最前）。"""
 
     paths = AppPaths()
-    try:
-        vault = create_default_vault(paths)
-    except Exception:  # DPAPI 不可用时不阻塞“零配置 Builtin”
-        vault = None
+    vault = get_search_vault()
     config = ConfigStore(paths).read("search.json")
-    return WebSearchRouter.from_config(config, vault=vault)
+    enabled = config.get("enabled")
+    priority = search_registry.chain(vault, config)
+    return WebSearchRouter(
+        vault=vault,
+        priority=tuple(priority),
+        enabled={str(k): bool(v) for k, v in enabled.items()}
+        if isinstance(enabled, dict)
+        else None,
+    )
 
 
 def set_search_router_factory(factory: Any) -> None:
@@ -104,6 +121,26 @@ def set_search_router_factory(factory: Any) -> None:
     global _ROUTER_FACTORY
     with _FACTORY_LOCK:
         _ROUTER_FACTORY = factory
+
+
+def set_search_vault_factory(factory: Any) -> None:
+    """替换保险库工厂（测试注入 ``MemoryVault``）；``None`` 恢复默认。"""
+
+    global _VAULT_FACTORY
+    with _FACTORY_LOCK:
+        _VAULT_FACTORY = factory
+
+
+def get_search_vault() -> Any:
+    """当前生效的凭据库；DPAPI 不可用时返回 ``None``（搜索链按未配置处理）。"""
+
+    factory = _VAULT_FACTORY
+    if factory is not None:
+        return factory()
+    try:
+        return create_default_vault(AppPaths())
+    except Exception:  # DPAPI 不可用时不阻塞“零配置 Builtin”
+        return None
 
 
 def get_search_router() -> WebSearchRouter:
@@ -159,6 +196,50 @@ async def list_sources() -> dict[str, Any]:
         "trafilatura": has_trafilatura(),
         "trafilatura_version": trafilatura_version(),
     }
+
+
+@router.get("/search/providers")
+async def list_search_providers() -> dict[str, Any]:
+    """搜索源注册表：四家的 Key 配置状态、优先级与当前主源（无 Key 即不可用）。"""
+
+    def work() -> dict[str, Any]:
+        vault = get_search_vault()
+        config = ConfigStore(AppPaths()).read("search.json")
+        selected = search_registry.resolve_selected(vault, config)
+        return {
+            "providers": search_registry.registry_status(vault, selected),
+            "selected": selected,
+            "chain": search_registry.chain(vault, config),
+        }
+
+    return await asyncio.to_thread(work)
+
+
+@router.put("/search/provider")
+async def select_search_provider(payload: SearchProviderIn) -> dict[str, Any]:
+    """切换主用搜索源：未配置 Key 的来源一律 400，绝不写进配置。"""
+
+    def work() -> dict[str, Any]:
+        vault = get_search_vault()
+        try:
+            item = search_registry.ensure_selectable(vault, payload.id)
+        except search_registry.SearchProviderError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=ApiErrorDetail(
+                    code=exc.code, message=exc.message, hint=exc.hint
+                ).model_dump(),
+            ) from exc
+        store = ConfigStore(AppPaths())
+        store.update("search.json", lambda data: {**data, "provider": item.id})
+        config = store.read("search.json")
+        return {
+            "providers": search_registry.registry_status(vault, item.id),
+            "selected": item.id,
+            "chain": search_registry.chain(vault, config),
+        }
+
+    return await asyncio.to_thread(work)
 
 
 @router.post("/search")

@@ -12,12 +12,13 @@ from typing import Any, Mapping
 
 from ..storage.config_store import ConfigStore
 from ..storage.paths import AppPaths
-from .types import ProviderConfig
-from .vault import SecretVault, create_default_vault
+from .types import CREDENTIAL_KINDS, ProviderConfig, normalize_credential_kind
+from .vault import InvalidCredentialRef, SecretVault, create_default_vault, validate_ref
 
 __all__ = ["ProviderStore", "ProviderStoreError", "PROVIDER_TYPES"]
 
-PROVIDER_TYPES = ("openai", "anthropic", "gemini")
+#: 支持的协议族；``openai_compatible`` 覆盖 DeepSeek / 小米 / Moonshot / vLLM / Ollama。
+PROVIDER_TYPES = ("openai", "anthropic", "gemini", "openai_compatible")
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
@@ -57,9 +58,17 @@ class ProviderStore:
                 return ProviderConfig.from_dict(item)
         raise ProviderStoreError("PROVIDER_NOT_FOUND", f"供应商 {provider_id} 不存在", 404)
 
+    def _ref_for(self, provider_id: str) -> str:
+        """该供应商的保险库引用：显式 ``credential_ref`` 优先，否则按 id 推导。"""
+
+        for item in self._load():
+            if str(item.get("id")) == provider_id:
+                return self._record_ref(item)
+        return f"cred:provider:{provider_id}"
+
     def has_key(self, provider_id: str) -> bool:
         try:
-            return self.vault.has(f"cred:provider:{provider_id}")
+            return self.vault.has(self._ref_for(provider_id))
         except Exception:
             return False
 
@@ -74,6 +83,24 @@ class ProviderStore:
         base_url = str(payload.get("base_url") or "").strip()
         if base_url and not base_url.startswith(("http://", "https://")):
             raise ProviderStoreError("INVALID_BASE_URL", "base_url 必须是 http(s) 地址")
+        if kind == "openai_compatible" and not base_url:
+            # 自定义端点型必须自带 base_url，否则请求无处可发。
+            raise ProviderStoreError(
+                "INVALID_BASE_URL", "openai_compatible 类型必须提供 base_url"
+            )
+        credential_kind = str(payload.get("credential_kind") or "api_key").strip().lower()
+        if credential_kind not in CREDENTIAL_KINDS:
+            raise ProviderStoreError(
+                "INVALID_CREDENTIAL_KIND", f"credential_kind 必须是 {CREDENTIAL_KINDS}"
+            )
+        credential_ref = str(payload.get("credential_ref") or "").strip()
+        if credential_ref:
+            try:
+                validate_ref(credential_ref)
+            except InvalidCredentialRef as exc:
+                raise ProviderStoreError(
+                    "INVALID_CREDENTIAL_REF", f"credential_ref 非法：{credential_ref}"
+                ) from exc
         models = payload.get("models") or []
         if isinstance(models, str):
             models = [item.strip() for item in models.split(",") if item.strip()]
@@ -88,11 +115,25 @@ class ProviderStore:
             "fallback_provider_id": str(payload.get("fallback_provider_id") or ""),
             "fallback_model": str(payload.get("fallback_model") or ""),
             "timeout_s": float(payload.get("timeout_s") or 120.0),
+            "credential_kind": normalize_credential_kind(credential_kind),
+            "credential_ref": credential_ref,
         }
         for rate_key in ("input_rate", "output_rate"):
             if payload.get(rate_key) is not None:
                 record[rate_key] = float(payload[rate_key])
         return record
+
+    @staticmethod
+    def _record_ref(record: Mapping[str, Any]) -> str:
+        """记录的保险库引用（显式 ``credential_ref`` 优先，否则按 id 推导）。"""
+
+        ref = str(record.get("credential_ref") or "").strip()
+        if ref:
+            try:
+                return validate_ref(ref)
+            except InvalidCredentialRef:
+                pass
+        return f"cred:provider:{record['id']}"
 
     def create(self, payload: Mapping[str, Any], api_key: str | None = None) -> dict[str, Any]:
         record = self._validate(payload)
@@ -102,18 +143,26 @@ class ProviderStore:
         items.append(record)
         self._save(items)
         if api_key:
-            self.vault.set(f"cred:provider:{record['id']}", api_key)
+            self.vault.set(self._record_ref(record), api_key)
         return self.public(record)
 
     def update(self, provider_id: str, payload: Mapping[str, Any], api_key: str | None = None) -> dict[str, Any]:
         current = self.get(provider_id)
+        previous_ref = current.vault_ref
         merged = current.as_public_dict()
         for key, value in payload.items():
             if key != "id" and value is not None:
                 merged[key] = value
         record = self._validate(merged, existing=provider_id)
+        new_ref = self._record_ref(record)
         if api_key:
-            self.vault.set(f"cred:provider:{provider_id}", api_key)
+            self.vault.set(new_ref, api_key)
+        if api_key and previous_ref != new_ref:
+            # 引用改了：旧引用里的密文不能留成孤儿。
+            try:
+                self.vault.delete(previous_ref)
+            except Exception:
+                pass
         items = self._load()
         replaced = [item for item in items if str(item.get("id")) != provider_id]
         order = [i for i, item in enumerate(items) if str(item.get("id")) == provider_id]
@@ -127,9 +176,10 @@ class ProviderStore:
         kept = [item for item in items if str(item.get("id")) != provider_id]
         if len(kept) == len(items):
             raise ProviderStoreError("PROVIDER_NOT_FOUND", f"供应商 {provider_id} 不存在", 404)
+        ref = self._ref_for(provider_id)
         self._save(kept)
         try:
-            self.vault.delete(f"cred:provider:{provider_id}")
+            self.vault.delete(ref)
         except Exception:
             pass
         return True

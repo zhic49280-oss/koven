@@ -200,6 +200,8 @@ class SearchOutcome:
             "query": self.query,
             "results": [item.to_dict() for item in self.results],
             "source": self.source,
+            # 08 §2.4：回退后必须能看出真正命中是哪一家。
+            "used_source": self.source or "",
             "degraded": self.degraded,
             "attempts": list(self.attempts),
             "failures": [item.to_dict() for item in self.failures],

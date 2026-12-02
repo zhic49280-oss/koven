@@ -79,7 +79,7 @@ class LLMGateway:
     def _api_key(self, provider: ProviderConfig) -> str:
         if self._vault is not None:
             try:
-                return self._vault.get(f"cred:provider:{provider.id}")
+                return self._vault.get(provider.vault_ref)
             except Exception:
                 return ""
         return ""
@@ -114,7 +114,7 @@ class LLMGateway:
 
     def _adapter(self, cfg: Mapping[str, Any]) -> Any:
         kind = str(cfg.get("type") or "openai").lower()
-        if kind in ("openai", "openai_compat", "deepseek", "azure_openai"):
+        if kind in ("openai", "openai_compat", "openai_compatible", "deepseek", "azure_openai"):
             return OpenAICompatAdapter(self._http())
         if kind == "anthropic":
             return AnthropicAdapter(self._http())
@@ -331,7 +331,7 @@ class LLMGateway:
         headers = {"Accept": "application/json"}
         base = str(cfg.get("base_url") or "").rstrip("/")
         try:
-            if kind in ("openai", "openai_compat"):
+            if kind in ("openai", "openai_compat", "openai_compatible"):
                 response = await client.get(base + "/models", headers={**headers, "Authorization": f"Bearer {key}"}, timeout=provider.timeout_s)
             elif kind == "anthropic":
                 response = await client.get(base + "/v1/models", headers={**headers, "x-api-key": key, "anthropic-version": "2023-06-01"}, timeout=provider.timeout_s)
