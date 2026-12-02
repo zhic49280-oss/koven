@@ -1,78 +1,11 @@
 @import "tailwindcss";
+@import "./theme/tokens.css";
 
 /* =============================================================================
-   Dev Swarm Desktop 设计令牌（P1-03）
-   数值冻结自 docs/design/od/tokens.css；此处**独立声明**，不 import OD 的 CSS，
-   避免把原型样式带进产品包。主进程 titleBarOverlay 用 shared/titlebar.ts 的
-   APP_THEME 同值调色板，两边改动必须同步。
+   Dev Swarm Desktop 布局样式（P1-03 / P4-03）
+   设计令牌（--ds-* / --role-* / --sp-* 与 8 套精灵动效）统一在
+   `src/theme/tokens.css`，本文件只写布局与组件外壳；禁止在此新增颜色值。
    ============================================================================= */
-:root {
-  color-scheme: light;
-
-  --ds-bg-canvas: #f2f5f9;
-  --ds-surface-0: #ffffff;
-  --ds-surface-1: #f7f9fc;
-  --ds-surface-2: #edf1f7;
-  --ds-surface-3: #e2e8f0;
-  --ds-border: #e2e8f0;
-  --ds-border-strong: #c8d3e2;
-
-  --ds-text: #0f172a;
-  --ds-text-secondary: #3f4c60;
-  --ds-text-muted: #64748b;
-
-  --ds-accent: #0f766e;
-  --ds-accent-hover: #0b5d57;
-  --ds-accent-soft: #d6f1ec;
-
-  --ds-working: #059669;
-  --ds-working-soft: #d9f4e7;
-  --ds-blocked: #d97706;
-  --ds-blocked-soft: #fdf0d9;
-  --ds-danger: #dc2626;
-  --ds-danger-soft: #fde4e4;
-
-  --ds-radius-sm: 6px;
-  --ds-radius: 10px;
-
-  --font-sans: "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
-  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
-
-  /* 标题栏契约（P1-03）：36px 高度 + 右上角 138px 原生按钮留白。 */
-  --ds-titlebar-h: 36px;
-  --ds-window-controls-w: 138px;
-  --ds-z-titlebar: 60;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-
-    --ds-bg-canvas: #0b0f16;
-    --ds-surface-0: #111722;
-    --ds-surface-1: #161e2c;
-    --ds-surface-2: #1d2738;
-    --ds-surface-3: #263347;
-    --ds-border: #253145;
-    --ds-border-strong: #374762;
-
-    --ds-text: #e8eef7;
-    --ds-text-secondary: #b6c2d4;
-    --ds-text-muted: #8494a9;
-
-    --ds-accent: #2dd4bf;
-    --ds-accent-hover: #5eead4;
-    --ds-accent-soft: #10302e;
-
-    --ds-working: #34d399;
-    --ds-working-soft: #0d2f26;
-    --ds-blocked: #fbbf24;
-    --ds-blocked-soft: #33260c;
-    --ds-danger: #f87171;
-    --ds-danger-soft: #3a1616;
-  }
-}
 
 * {
   box-sizing: border-box;
@@ -462,4 +395,401 @@ button {
   margin: 0;
   color: var(--ds-text-muted);
   font-size: 12px;
+}
+
+/* =============================================================================
+   P4-03 三栏骨架：左栏项目/会话、中栏健康条+对话流+输入、右栏精灵阵列
+   颜色全部来自 var(--ds-*) / var(--role-*)，本文件不再出现 hex。
+   ============================================================================= */
+
+.ds-pane-center {
+  padding: 0;
+  gap: 0;
+  min-width: var(--ds-center-min);
+  background: var(--ds-surface-0);
+}
+
+.ds-left-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ds-left-grow {
+  flex: 1;
+  overflow: hidden;
+}
+
+.ds-project-list,
+.ds-session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ds-project {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ds-project:hover {
+  background: var(--ds-surface-2);
+}
+
+.ds-project.is-active {
+  box-shadow: var(--ds-shadow-1);
+}
+
+.ds-session-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-session-item:hover {
+  background: var(--ds-surface-2);
+}
+
+.ds-session-item.is-active {
+  border-color: var(--ds-border-strong);
+  background: var(--ds-surface-0);
+  box-shadow: var(--ds-shadow-1);
+}
+
+.ds-session-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ds-session-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.ds-session-time {
+  margin-left: auto;
+}
+
+.ds-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ds-idle);
+}
+
+.ds-status-live,
+.ds-status-running {
+  background: var(--ds-working);
+}
+
+.ds-status-blocked,
+.ds-status-paused {
+  background: var(--ds-blocked);
+}
+
+.ds-status-done {
+  background: var(--ds-done);
+}
+
+.ds-chip {
+  padding: 0 5px;
+  border: 1px solid var(--ds-border);
+  border-radius: 4px;
+  background: var(--ds-surface-2);
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+
+.ds-left-footer {
+  flex: none;
+  padding-top: 9px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.ds-sysbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.ds-healthbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+}
+
+.ds-health-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ds-health-spacer {
+  margin-left: auto;
+}
+
+.ds-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  background: var(--ds-surface-0);
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.ds-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 14px 0;
+  padding: 9px 11px;
+  border: 1px solid var(--ds-blocked);
+  border-radius: var(--ds-radius);
+  background: var(--ds-blocked-soft);
+  color: var(--ds-text);
+}
+
+.ds-banner-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 5px;
+  background: var(--ds-blocked);
+  color: var(--ds-blocked-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ds-banner-text {
+  flex: 1;
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.ds-feed {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+}
+
+.ds-msg {
+  display: flex;
+  gap: 9px;
+  max-width: 100%;
+}
+
+.ds-msg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 640px;
+  min-width: 0;
+}
+
+.ds-msg-role {
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.ds-msg-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.ds-msg.is-user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.ds-msg.is-user .ds-msg-body {
+  padding: 9px 12px;
+  border: 1px solid var(--ds-accent-soft);
+  border-radius: 12px 12px 4px 12px;
+  background: var(--ds-accent-soft);
+}
+
+.ds-composer {
+  flex: none;
+  padding: 9px 14px 12px;
+  border-top: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+}
+
+.ds-input {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 62px;
+  padding: 9px 11px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface-0);
+}
+
+.ds-ph {
+  color: var(--ds-text-muted);
+  font-size: 12.5px;
+}
+
+.ds-input-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-hint {
+  flex: 1;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.ds-send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ds-accent);
+  color: var(--ds-accent-fg);
+  font-size: 13px;
+}
+
+.ds-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 14px;
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface-1);
+  text-align: center;
+}
+
+.ds-empty-lg {
+  flex: 1;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+}
+
+.ds-empty-title {
+  color: var(--ds-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ds-empty-text {
+  max-width: 340px;
+  color: var(--ds-text-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.ds-right-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ds-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface-0);
+}
+
+.ds-section > .ds-sec-label {
+  padding: 0;
+}
+
+.ds-roster {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ds-roster-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 4px 6px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface-1);
+}
+
+.ds-roster-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.ds-right-fill {
+  flex: 1;
+  min-height: 0;
 }

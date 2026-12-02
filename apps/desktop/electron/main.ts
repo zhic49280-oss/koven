@@ -469,13 +469,15 @@ async function runSmokeScreenshot(): Promise<void> {
       throw new Error('capturePage() returned an empty image')
     }
     const png = captured.resize({ width: 1440, height: 900 }).toPNG()
-    const outPath = join(findRepoRoot(), 'docs', 'design', 'od', 'screenshots', 'titlebar-p1-03.png')
-    mkdirSync(dirname(outPath), { recursive: true })
-    writeFileSync(outPath, png)
+    const screenshotsDir = join(findRepoRoot(), 'docs', 'design', 'od', 'screenshots')
+    mkdirSync(screenshotsDir, { recursive: true })
+    // P4-03：三栏骨架 1440×900 证据帧（P1-03 的 titlebar 指标仍在本函数校验）。
+    const shellPath = join(screenshotsDir, 'p4-03-shell.png')
+    writeFileSync(shellPath, png)
 
     console.log(
       JSON.stringify({
-        screenshot: 'docs/design/od/screenshots/titlebar-p1-03.png',
+        screenshot: 'docs/design/od/screenshots/p4-03-shell.png',
         titlebarHeight: metrics.titlebarHeight,
         overlayReservedPx: metrics.overlayReservedPx,
         viewport: metrics.viewport,
