@@ -11,6 +11,7 @@
   "include": [
     "apps/desktop/src",
     "apps/desktop/electron",
+    "apps/desktop/shared",
     "apps/desktop/electron.vite.config.ts"
   ]
 }

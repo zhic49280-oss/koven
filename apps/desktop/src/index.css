@@ -1,1 +1,465 @@
 @import "tailwindcss";
+
+/* =============================================================================
+   Dev Swarm Desktop 设计令牌（P1-03）
+   数值冻结自 docs/design/od/tokens.css；此处**独立声明**，不 import OD 的 CSS，
+   避免把原型样式带进产品包。主进程 titleBarOverlay 用 shared/titlebar.ts 的
+   APP_THEME 同值调色板，两边改动必须同步。
+   ============================================================================= */
+:root {
+  color-scheme: light;
+
+  --ds-bg-canvas: #f2f5f9;
+  --ds-surface-0: #ffffff;
+  --ds-surface-1: #f7f9fc;
+  --ds-surface-2: #edf1f7;
+  --ds-surface-3: #e2e8f0;
+  --ds-border: #e2e8f0;
+  --ds-border-strong: #c8d3e2;
+
+  --ds-text: #0f172a;
+  --ds-text-secondary: #3f4c60;
+  --ds-text-muted: #64748b;
+
+  --ds-accent: #0f766e;
+  --ds-accent-hover: #0b5d57;
+  --ds-accent-soft: #d6f1ec;
+
+  --ds-working: #059669;
+  --ds-working-soft: #d9f4e7;
+  --ds-blocked: #d97706;
+  --ds-blocked-soft: #fdf0d9;
+  --ds-danger: #dc2626;
+  --ds-danger-soft: #fde4e4;
+
+  --ds-radius-sm: 6px;
+  --ds-radius: 10px;
+
+  --font-sans: "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+
+  /* 标题栏契约（P1-03）：36px 高度 + 右上角 138px 原生按钮留白。 */
+  --ds-titlebar-h: 36px;
+  --ds-window-controls-w: 138px;
+  --ds-z-titlebar: 60;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --ds-bg-canvas: #0b0f16;
+    --ds-surface-0: #111722;
+    --ds-surface-1: #161e2c;
+    --ds-surface-2: #1d2738;
+    --ds-surface-3: #263347;
+    --ds-border: #253145;
+    --ds-border-strong: #374762;
+
+    --ds-text: #e8eef7;
+    --ds-text-secondary: #b6c2d4;
+    --ds-text-muted: #8494a9;
+
+    --ds-accent: #2dd4bf;
+    --ds-accent-hover: #5eead4;
+    --ds-accent-soft: #10302e;
+
+    --ds-working: #34d399;
+    --ds-working-soft: #0d2f26;
+    --ds-blocked: #fbbf24;
+    --ds-blocked-soft: #33260c;
+    --ds-danger: #f87171;
+    --ds-danger-soft: #3a1616;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--ds-bg-canvas);
+  color: var(--ds-text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* =============================================================================
+   应用骨架
+   ============================================================================= */
+.ds-app-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ds-bg-canvas);
+}
+
+/* =============================================================================
+   标题栏（36px，可拖动）
+   注意：这是**顶部流式布局的第一行**，不是浮层。工作台里的抽屉必须留在各自
+   pane 的 relative + overflow: hidden 容器内，禁止 position: fixed 覆盖本区域。
+   ============================================================================= */
+.ds-titlebar {
+  height: var(--ds-titlebar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 0 14px;
+  background: var(--ds-surface-1);
+  border-bottom: 1px solid var(--ds-border);
+  user-select: none;
+  position: relative;
+  z-index: var(--ds-z-titlebar);
+  -webkit-app-region: drag;
+}
+
+/* 标题栏内的一切交互元素必须 no-drag，否则鼠标事件被窗口拖动吞掉。 */
+.ds-titlebar button,
+.ds-titlebar a,
+.ds-titlebar input,
+.ds-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.ds-tb-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.ds-tb-logo {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 5px;
+  background: linear-gradient(135deg, var(--ds-accent), var(--ds-accent-hover));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 25%);
+}
+
+.ds-tb-project {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.ds-tb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  background: var(--ds-surface-2);
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.ds-tb-badge--plain {
+  border-color: transparent;
+  background: var(--ds-blocked-soft);
+  color: var(--ds-blocked);
+  font-weight: 600;
+}
+
+.ds-tb-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.ds-tb-session {
+  max-width: 520px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-text-secondary);
+  font-size: 11.5px;
+}
+
+.ds-tb-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.ds-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.ds-engine--connected {
+  color: var(--ds-working);
+  background: var(--ds-working-soft);
+}
+
+.ds-engine--connecting {
+  color: var(--ds-blocked);
+  background: var(--ds-blocked-soft);
+}
+
+.ds-engine--offline {
+  color: var(--ds-danger);
+  background: var(--ds-danger-soft);
+}
+
+.ds-engine-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ds-tb-tokens {
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* 右上角原生 - □ ×：宽度由内联 style 固定为 138px，任何时候都保持空白。 */
+.ds-tb-reserved {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ds-tb-reserved.is-debug {
+  outline: 1px dashed var(--ds-blocked);
+  outline-offset: -3px;
+}
+
+.ds-tb-reserved.is-debug span {
+  color: var(--ds-blocked);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+/* =============================================================================
+   三栏工作台占位（P2 替换为真实面板）
+   ============================================================================= */
+.ds-workbench {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.ds-pane {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ds-pane-left {
+  width: 272px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px;
+  background: var(--ds-surface-1);
+  border-right: 1px solid var(--ds-border);
+}
+
+.ds-pane-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+}
+
+.ds-pane-right {
+  width: 372px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px;
+  background: var(--ds-surface-1);
+  border-left: 1px solid var(--ds-border);
+}
+
+.ds-sec-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  color: var(--ds-text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.ds-sec-label b {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ds-surface-3);
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ds-project {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--ds-radius);
+}
+
+.ds-project.is-active {
+  border-color: var(--ds-border);
+  background: var(--ds-surface-0);
+}
+
+.ds-project-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ds-project-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ds-project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ds-project-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.ds-add-project {
+  height: 28px;
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-0);
+  color: var(--ds-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.ds-add-project:hover {
+  border-color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+}
+
+.ds-center-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ds-center-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface-0);
+}
+
+.ds-placeholder-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.ds-muted {
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-size: 12px;
+}
