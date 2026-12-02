@@ -271,7 +271,7 @@ export const enUS: Record<MessageKey, string> = {
   'team.tabsAria': 'Right panel tabs',
   'team.runProgress': 'Run progress',
   'team.roster': 'Team',
-  'team.rosterTag': '{count} roles + all',
+  'team.rosterTag': '{count} roles',
   'team.rosterAllHint': 'All members',
   'team.liveTag': 'Live',
   'team.activityAria': 'Live activity',

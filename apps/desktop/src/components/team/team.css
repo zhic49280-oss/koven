@@ -1512,3 +1512,18 @@
     transition: none;
   }
 }
+
+/* 分区标题右侧的次要动作（如「全部 ›」）：文字型，不抢视觉重量。 */
+.ds-sec-link {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-eyebrow);
+  cursor: pointer;
+}
+
+.ds-sec-link:hover {
+  color: var(--ds-text);
+}

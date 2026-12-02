@@ -131,26 +131,6 @@ function runStatusOf(cards: TeamCardView[], run: TeamRunView | null): RunStatus 
   return 'live'
 }
 
-function aggregateActivity(members: TeamMemberView[]): TeamMemberView['activity'] {
-  if (members.some((member) => member.activity === 'blocked')) {
-    return 'blocked'
-  }
-  const working = members.find(
-    (member) =>
-      member.activity === 'reading' ||
-      member.activity === 'writing' ||
-      member.activity === 'running_cmd' ||
-      member.activity === 'searching' ||
-      member.activity === 'thinking'
-  )
-  if (working !== undefined) {
-    return working.activity
-  }
-  if (members.every((member) => member.activity === 'done')) {
-    return 'done'
-  }
-  return 'idle'
-}
 
 function Overview({
   cards,
@@ -181,7 +161,6 @@ function Overview({
     return { done, blocked, todo, working, total: cards.length }
   }, [cards])
 
-  const allActivity = aggregateActivity(members)
   const recent = activities.slice(0, 4)
   const activeCount = counts.working
   const total = counts.total
@@ -231,22 +210,19 @@ function Overview({
       <section className="ds-section" aria-label={t('team.roster')}>
         <div className="ds-sec-label">
           {t('team.roster')} <span className="tag">{t('team.rosterTag', { count: ROLE_IDS.length })}</span>
-        </div>
-        <div className="ds-roster">
           <button
             type="button"
-            className="ds-roster-tile ds-roster-all"
-            data-roster-role="all"
-            data-activity={allActivity}
+            className="ds-sec-link"
+            data-testid="roster-open-members"
             title={t('team.rosterAllHint')}
             onClick={() => {
               teamStore.setTab('members')
             }}
           >
-            <RoleAvatar role="all" size={32} activity={allActivity} />
-            <span className="ds-roster-name">{t('roles.all')}</span>
-            <span className={`ds-roster-status ds-activity-${allActivity}`} aria-hidden="true" />
+            {t('roles.all')} ›
           </button>
+        </div>
+        <div className="ds-roster">
           {ROLE_IDS.map((role) => {
             const member = members.find((item) => item.role === role)
             const activity = member?.activity ?? 'idle'

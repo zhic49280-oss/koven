@@ -271,7 +271,7 @@ export const zhCN = {
   'team.tabsAria': '右侧面板页签',
   'team.runProgress': '运行进度',
   'team.roster': '团队成员',
-  'team.rosterTag': '{count} 个角色 + 全部',
+  'team.rosterTag': '{count} 个角色',
   'team.rosterAllHint': '全部成员',
   'team.liveTag': '实时',
   'team.activityAria': '实时动态',

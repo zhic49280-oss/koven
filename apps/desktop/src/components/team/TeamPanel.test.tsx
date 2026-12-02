@@ -183,11 +183,10 @@ describe('TeamPanel 页签与 Overview', () => {
     expect(html).not.toContain('ds-run-pill ds-run-live')
   })
 
-  it('Overview 渲染 8 枚角色精灵（All + 7 角色）与状态灯', () => {
+  it('Overview 渲染 7 枚角色精灵与状态灯，另给「全部」入口', () => {
     const html = render()
     const roster = [...html.matchAll(/data-roster-role="([^"]+)"/g)].map((match) => match[1])
     expect(roster).toEqual([
-      'all',
       'architect',
       'researcher',
       'frontend',
@@ -198,6 +197,7 @@ describe('TeamPanel 页签与 Overview', () => {
     ])
     expect(html).toContain('ds-roster-status')
     expect(html).toContain('data-activity="idle"')
+    expect(html).toContain('data-testid="roster-open-members"')
   })
 
   it('Overview 展示当前轮次、任务计数与真实成本', () => {
