@@ -1,0 +1,61 @@
+# ---- Dev Swarm Desktop ----
+# 铁律：所有临时/测试/构建产物留在仓库内 .tmp/ 或构建目录，禁止写 C:\Users\...\AppData\Local\Temp
+
+# 临时与测试
+.tmp/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+test-results/
+playwright-report/
+blob-report/
+*.log
+logs/
+
+# Node / Electron
+node_modules/
+.pnpm-store/
+apps/desktop/out/
+apps/desktop/dist/
+apps/desktop/release/
+apps/desktop/build/__pycache__/
+*.tsbuildinfo
+.vite/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+!apps/desktop/build/
+!apps/desktop/build/icon.ico
+backend/dist/
+backend/build/
+scripts/python-runtime/
+dist/python-runtime/
+
+# 凭据与本地配置（任何形式都不入库）
+.env
+.env.*
+!.env.example
+secrets.dpapi
+**/secrets.dpapi
+*.dpapi
+config/local/
+
+# 运行数据（默认在 E:\dev-swarm-data，若被误建在仓库内也不入库）
+dev-swarm-data/
+data/
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini

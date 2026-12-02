@@ -1,0 +1,12 @@
+ M __init__.py
+ M core/db.py
+ M core/orchestrator.py
+ M core/skill_loader.py
+ M dashboard/plugin_api.py
+ M desktop/plugin.js
+ M plugin.yaml
+ M roles/registry.py
+ M skills/dev-swarm/SKILL.md
+ M tests/test_dev_swarm.py
+?? role_skills/docs/
+?? role_skills/security/

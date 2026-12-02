@@ -1,0 +1,125 @@
+# Dev Swarm Desktop — 全局进度仪表盘（PROGRESS）
+
+> **唯一进度源**：本文件是开发进度的唯一权威记录，与 `docs/design/05_master_implementation_plan.md` 一一对应（`P0-01` ~ `P5-05`，共 42 步）。  
+> **打勾规则**：仅当该步骤的「可执行硬验收标准」被 `reviewer` 档案**亲自执行命令**验证通过、并在下方「验收证据」列留下可复现命令与真实输出摘要后，才可由总控把 `[ ]` 改为 `[x]`。禁止提前打勾、禁止以 mock/空壳充数、禁止子代理自报即算通过。
+
+> **设计文档（只读副本）**：`docs/design/01`~`05`，与源路径 SHA256 一致，源码为只读参考。
+
+
+---
+
+## 一、功能进度矩阵（每域须打通 后端 / 前端 / 联调 / 实测 四关）
+
+| 功能模块 | 施工步骤 | 后端 | 前端 | 联调 | 实测 | 闭环标准 |
+|---|---|---|---|---|---|---|
+| **0. 视觉定稿与新仓初始化** | `P0-01` ~ `P0-06` | [ ] | [ ] | [ ] | [ ] | OpenDesign 全套高保真视图（含 7 角色高辨识度重绘与语义微动效）、新仓初始化、核心迁移基线单测通过 |
+| **1. Electron 壳与 Sidecar 托管** | `P1-01` ~ `P1-04` | [ ] | [ ] | [ ] | [ ] | `127.0.0.1:0` 无竞态端口绑定、`stdin` 秘密握手、Win32 Job Object 零孤儿退出、自定义顶栏与窗口状态持久化 |
+| **2. 本地数据目录与 DPAPI 凭据库** | `P1-05` ~ `P1-07` | [ ] | [ ] | [ ] | [ ] | `%LOCALAPPDATA%\DevSwarmDesktop\` 独立目录、`CRYPTPROTECT_UI_FORBIDDEN` DPAPI 加密、`ws-ticket` 鉴权 |
+| **3. 5 级分层 DB 与并发写队列** | `P2-01` ~ `P2-03` | [ ] | [ ] | [ ] | [ ] | 20 张核心表（含 `chat_turns`/`friction_signals`/`evolution_proposals`）、`asyncio.to_thread` 单写者、`BEGIN IMMEDIATE` |
+| **4. 多会话 Worktree 与两级 Merge** | `P2-04` ~ `P2-07` | [ ] | [ ] | [ ] | [ ] | `wt\<proj_8hex>\<sess_8hex>` 短路径、Junction 安全剥离、两级串行 Merge Queue、非 Git 增量快照 |
+| **5. 统一 7 角色档案与 Team Preset** | `P3-01` ~ `P3-02` | [ ] | [ ] | [ ] | [ ] | `architect` 作为 #1 号档案平等纳入统一 `role_profiles.json`、Team Preset 团队编制预设一键切换 |
+| **6. `AgentRuntime` 与多供应商网关** | `P3-03` ~ `P3-05` | [ ] | [ ] | [ ] | [ ] | OpenAI/Anthropic/Gemini 三大轻量适配器、`LocalWorkerLoop`、`ControllerLoop`、实时图文 `steer` 队列与长循环滑窗裁剪 |
+| **7. 极简原子工具与 `ToolSandbox`** | `P3-06` ~ `P3-07` | [ ] | [ ] | [ ] | [ ] | 10 个核心原子工程工具（含 `ripgrep`/`subprocess`）、4 道沙箱防线（路径/Ownership/Fresh-Read/后置重扫） |
+| **8. 5 层防幻觉与结构化交卷门禁** | `P3-08` ~ `P3-09` | [ ] | [ ] | [ ] | [ ] | `context_anchors` + FS Watcher、`working_memory_items` 零 LLM 折叠、`devswarm_submit_card_result` 实测核验、Verifier 白纸验收 |
+| **9. 精选扩展目录与配置导入** | `P4-01` ~ `P4-02` | [ ] | [ ] | [ ] | [ ] | 一键安装 Playwright / 电脑操控 / GitHub / Context7 MCP & Skills（自动 `npx`/`uvx`）、本机 Hermes/Claude/Cursor 只读导入 |
+| **10. 三栏工作台与语义微动效 UI** | `P4-03` ~ `P4-06` | [ ] | [ ] | [ ] | [ ] | 脱 Hermes 独立视觉、7 角色高辨识精灵 + 语义动作微动效、Live Activity 实时原子流、双抽屉、健康条与 `MemoryInspectorDrawer` |
+| **11. 无感自进化（软件更新式提案）** | `P4-07` ~ `P4-08` | [ ] | [ ] | [ ] | [ ] | 静默捕捉对话吐槽与高频摩擦、小红点更新提醒、Skill/Prompt/DoD Diff 预览、一键应用与一键回滚 |
+| **12. 故障注入、冒烟测试与 Windows 打包** | `P5-01` ~ `P5-05` | [ ] | [ ] | [ ] | [ ] | 断线/崩溃/冲突/越权红队验证、Playwright E2E 冒烟、内嵌 Python + `electron-builder` NSIS 安装包在干净 Win10/11 实测 |
+
+---
+
+## 二、原子步骤清单与验收证据
+
+
+### Phase 0：视觉定稿与新仓初始化
+
+| 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
+|---|---|---|---|
+| `P0-01` | OpenDesign 7 角色高辨识度重绘与语义微动效规范定稿 | `[ ]` | — |
+| `P0-02` | OpenDesign 三栏主工作台、双抽屉、防幻觉与更新流全套高保真视图 | `[ ]` | — |
+| `P0-03` | 新建独立仓库与工程脚手架初始化 | `[ ]` | — |
+| `P0-04` | 核心后端模块迁移与 Hermes 宿主依赖彻底剥离 | `[ ]` | — |
+| `P0-05` | 迁移并重塑核心编排基线测试套件（`FakeAgentRuntime`） | `[ ]` | — |
+| `P0-06` | 定义前后端共享类型契约（OpenAPI + TypeScript Event/Model Types） | `[ ]` | — |
+
+### Phase 1：Electron 壳 / Sidecar / 本地目录 / DPAPI
+
+| 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
+|---|---|---|---|
+| `P1-01` | Python Sidecar 无竞态启动与 Win32 Job Object 自监护 | `[ ]` | — |
+| `P1-02` | Electron 主进程 Sidecar 托管、IPC 桥与随机 Bearer 鉴权 | `[ ]` | — |
+| `P1-03` | 桌面端自定义 36px 标题栏、原生目录选择与 Windows 剪贴板贴图桥 | `[ ]` | — |
+| `P1-04` | FastAPI 鉴权中间件与一次性短效 WebSocket Ticket 机制 | `[ ]` | — |
+| `P1-05` | 独立本地数据目录规范化与配置存储 (`AppPaths` & `ConfigStore`) | `[ ]` | — |
+| `P1-06` | Windows DPAPI 凭据保险库（覆盖 Providers / Search / MCP Env） | `[ ]` | — |
+| `P1-07` | 本地多模态附件落盘与安全清理（`AttachmentStore`） | `[ ]` | — |
+
+### Phase 2：5 级分层 DB / Worktree / 两级 Merge
+
+| 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
+|---|---|---|---|
+| `P2-01` | 5 级分层 SQLite Schema 与版本化迁移器 | `[ ]` | — |
+| `P2-02` | 异步 FastAPI 单写者队列与无锁隔离（Async DB Bridge） | `[ ]` | — |
+| `P2-03` | 项目管理（Projects）与 Git / Plain 目录探测 API | `[ ]` | — |
+| `P2-04` | Windows 安全 Git Worktree 管理器（短路径 + Junction 安全剥离） | `[ ]` | — |
+| `P2-05` | 多 SwarmSession 管理、并发锁（`LockManager`）与非 Git 增量快照 | `[ ]` | — |
+| `P2-06` | 两级串行 Merge Queue（`card_to_session` & `session_to_base`）与陈旧传播 | `[ ]` | — |
+| `P2-07` | 会话 Fork、显式跨会话只读引用与全量 Snapshot 接口 | `[ ]` | — |
+
+### Phase 3：7 角色档案 / AgentRuntime / 原子工具 / 防幻觉
+
+| 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
+|---|---|---|---|
+| `P3-01` | 统一 7 角色档案配置中心（`architect` 为 #1 号档案）与 Team Preset 团队预设 | `[ ]` | — |
+| `P3-02` | 多模型供应商网关（`LLMGateway`：三大原生协议 + 连接测试 + Fallback） | `[ ]` | — |
+| `P3-03` | `AgentRuntime` 抽象实现与 `LocalWorkerLoop`（实时图文 `steer` + 长循环防溢出） | `[ ]` | — |
+| `P3-04` | 总控 `ControllerLoop`、Anti-Fabrication 证据核验与全量 35+ 核心编排回归迁移 | `[ ]` | — |
+| `P3-05` | 联网搜索路由（`WebSearchRouter`）与内置兜底抓取 | `[ ]` | — |
+| `P3-06` | 极简 10 个私有工程原子工具集实现（含 `delete_file` 与 `activity_kind` 映射） | `[ ]` | — |
+| `P3-07` | 角色最小权限工具沙箱（`ToolSandbox` 4 道硬防线） | `[ ]` | — |
+| `P3-08` | 5 层防幻觉基础服务（FS Watcher + 锚点刷新 + 零 LLM 确定性压缩） | `[ ]` | — |
+| `P3-09` | Evidence Gate 硬核验与 Verifier 白纸独立验收流 | `[ ]` | — |
+
+### Phase 4：扩展生态 / 三栏工作台 / 无感自进化
+
+| 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
+|---|---|---|---|
+| `P4-01` | Swarm 专属 MCP Client 与「精选一键安装扩展目录」+ 电脑操控安全边界 | `[ ]` | — |
+| `P4-02` | Swarm 专属 Skills 管理器与按角色/阶段路由 | `[ ]` | — |
+| `P4-03` | 前端基础架构：Theme Tokens、7 角色动态精灵与 WS/Query Store | `[ ]` | — |
+| `P4-04` | 左栏与中栏实现：多项目/多会话、首次引导(`OD-06`)、健康条、MemoryInspector、检查点 Fork 与贴图输入 | `[ ]` | — |
+| `P4-05` | 右栏团队协作面板：3 页签、Live Activity 实时动作流、双抽屉与 Merge Queue | `[ ]` | — |
+| `P4-06` | 独立配置中心全视图 UI（7 档案 / Team Preset / 权限矩阵 / 精选一键扩展目录 / 导入） | `[ ]` | — |
+| `P4-07` | 无感自进化后台引擎（零 LLM 信号捕捉 + 提案生成 + `base_sha256` 乐观锁回滚） | `[ ]` | — |
+| `P4-08` | 无感自进化前端体验：左栏小红点与软件更新式 Diff 预览弹窗 | `[ ]` | — |
+
+### Phase 5：红队注入 / E2E 冒烟 / Windows 打包
+
+| 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
+|---|---|---|---|
+| `P5-01` | 全链路后端集成测试与红队故障注入矩阵 | `[ ]` | — |
+| `P5-02` | 真实 LLM 闭环冒烟与 Playwright / Electron E2E 自动化测试 | `[ ]` | — |
+| `P5-03` | Windows 内嵌 Python 运行时裁剪、内置精选 MCP 包与 `ripgrep` 集成 | `[ ]` | — |
+| `P5-04` | `electron-builder` Windows NSIS 安装包与便携版构建 | `[ ]` | — |
+| `P5-05` | 干净 Windows 10/11 沙箱/虚拟机最终开箱实测验收 | `[ ]` | — |
+
+---
+
+## 三、环境与铁律基线（全员适用）
+
+| 项 | 值 |
+|---|---|
+| 项目根 | `E:\vscode\dev-swarm-desktop`（独立新仓，`hermes-dev-swarm` 全程只读） |
+| 默认运行数据根 | `DEV_SWARM_HOME=E:\dev-swarm-data`（严禁污染 C 盘） |
+| 临时目录 | 仓库内 `./.tmp/`（已在 `.gitignore`），pytest 必须 `--basetemp=./.tmp/pytest` |
+| Python | 3.11/3.12（`pyproject.toml` 约束 `>=3.11,<3.14`）；本机经 `uv` 提供 3.11.15 |
+| Node | v24.14.0 / npm 11.9.0 |
+| 依赖复用 | Worktree 内禁止 `npm install` / 复制 `node_modules`、`.venv`；用 `NODE_PATH`/`VIRTUAL_ENV` 只读复用 |
+| 打包 | Python Sidecar 强制 `--onedir`，严禁 `--onefile` |
+| 进程 | 任何测试结束必须显式关闭 uvicorn / vite / electron，任务收尾执行 `git worktree prune` 与 `.tmp/` 清理 |
+
+## 四、当前状态摘要
+
+- 已完成：设计文档只读归档（`docs/design/` 5 份，SHA256 与源一致）、`.gitignore`、本进度表、Git 仓库初始化。
+- 进行中：`Phase 0`（`P0-01` 7 角色重绘与语义微动效规范 → `P0-02` OD-01~OD-07 视觉稿待用户拍板 → `P0-03`~`P0-06` 工程脚手架与契约）。
+

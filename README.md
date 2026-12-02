@@ -1,0 +1,61 @@
+# Dev Swarm Desktop
+
+独立桌面端「AI 开发团队」工作台：Electron + React + TypeScript + Vite 前端外壳，
+本地轻量化 Python `AgentRuntime`（FastAPI + WebSocket）执行引擎，零 Hermes 宿主耦合。
+
+## 文档（唯一事实来源）
+
+| 文档 | 内容 |
+|---|---|
+| [`docs/design/01_architecture_tech_stack.md`](docs/design/01_architecture_tech_stack.md) | 架构与技术栈、`AgentRuntime` 接口、LLM 网关、MCP、沙箱、WS 契约 |
+| [`docs/design/02_multi_session_anti_hallucination.md`](docs/design/02_multi_session_anti_hallucination.md) | 五级数据模型、20 张表 DDL、多会话隔离、5 层防幻觉 |
+| [`docs/design/03_desktop_ui_ux_design.md`](docs/design/03_desktop_ui_ux_design.md) | 三栏工作台、配置中心、视觉 Token、组件树 |
+| [`docs/design/04_review_and_decisions.md`](docs/design/04_review_and_decisions.md) | 交叉评审结论、统一架构总览、已拍板决策 |
+| [`docs/design/05_master_implementation_plan.md`](docs/design/05_master_implementation_plan.md) | **施工总表**：`P0-01` ~ `P5-05` 共 42 步 + 硬验收标准 |
+| [`docs/PROGRESS.md`](docs/PROGRESS.md) | **全局唯一进度仪表盘**（未经 reviewer 验证不得打勾） |
+
+`docs/design/` 为只读副本（`chmod a-w`），与源设计稿 SHA256 一致，请勿就地修改。
+
+## 目录结构
+
+```text
+backend/            # Python 3.11+ FastAPI Sidecar（dev_swarm 包）
+  dev_swarm/        # core / runtime / api / providers / tools / storage / roles / integrations / evolution
+apps/desktop/       # Electron 主进程 + React 渲染进程（electron-vite）
+  electron/         # main.ts / preload.ts / sidecar.ts / ipc_handlers.ts
+  src/              # theme / types / api / stores / components
+docs/               # 设计文档（只读）、PROGRESS.md、release/
+scripts/            # 构建、打包、契约校验脚本
+.tmp/               # 全部临时文件与测试产物（已 gitignore）
+```
+
+## 环境铁律
+
+1. **默认运行数据根在 E 盘**：`DEV_SWARM_HOME=E:\dev-swarm-data`（应用设置内可改盘符）。严禁向 `C:\Users\...\AppData\Local\Temp` 写大文件或临时 Git 仓库。
+2. **pytest 必须** `--basetemp=./.tmp/pytest`。
+3. **Worktree 内禁止** `npm install`、禁止复制 `node_modules`/`.venv`；用 `NODE_PATH` / `VIRTUAL_ENV` 只读复用。
+4. **Python Sidecar 打包强制 `--onedir`**，严禁 `--onefile`。
+5. **任务收尾**：`git worktree prune` + 清理 `./.tmp/`，确认无 `uvicorn` / `vite` / `electron` / `node --test` 残留进程。
+
+## 后端开发（Python 3.11/3.12，uv 管理）
+
+```bash
+cd backend
+uv venv --python 3.11 .venv
+uv pip install -e ".[dev]" --python .venv/Scripts/python.exe
+.venv/Scripts/python.exe -m pytest --basetemp=../.tmp/pytest
+```
+
+## 前端开发（Node 24 / npm 11）
+
+```bash
+cd apps/desktop
+npm install
+npm run typecheck     # tsc --noEmit
+npm run dev           # electron-vite dev
+```
+
+## 只读参考资产
+
+- 原 Hermes 插件仓库：`E:\vscode\hermes-dev-swarm`（**全程只读，禁止任何修改/提交**）
+- 原 OpenDesign 原型：`C:\Users\35337\AppData\Roaming\Open Design\namespaces\release-stable-win\data\projects\hermes-dev-swarm-panel\`
