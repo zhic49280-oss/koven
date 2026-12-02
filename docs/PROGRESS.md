@@ -50,7 +50,7 @@
 | `P1-02` | Electron 主进程 Sidecar 托管、IPC 桥与随机 Bearer 鉴权 | `[ ]` | — |
 | `P1-03` | 桌面端自定义 36px 标题栏、原生目录选择与 Windows 剪贴板贴图桥 | `[ ]` | — |
 | `P1-04` | FastAPI 鉴权中间件与一次性短效 WebSocket Ticket 机制 | `[ ]` | — |
-| `P1-05` | 独立本地数据目录规范化与配置存储 (`AppPaths` & `ConfigStore`) | `[ ]` | — |
+| `P1-05` | 独立本地数据目录规范化与配置存储 (`AppPaths` & `ConfigStore`) | `[x]` | **2026-12-02 通过**<br>① `pytest tests/test_storage.py -q` → **8 passed**；全量 **91 passed**<br>② 我自己跑了一遍：`DEV_SWARM_HOME=.tmp/vhome` → 自动建 8 个目录（config/db/skills/attachments/wt/snapshots/cache/logs）、`worktree_root("proj","../../escape")` → `PathEscapeError`<br>③ 原子写 + 并发：`update("settings.json", fn)` 读回 `{'theme':'dark'}`；8 线程×50 次并发写无半文件（测试断言每次读都能解析）<br>④ 脱敏实测：日志写入 `key=sk-abcdef1234567890 bearer=Bearer abcdefTOKEN1234` → 落盘为 `sk-****7890` / `Bearer ****1234`，明文命中 **0**<br>⑤ `check_import_layers` PASS（21 模块）；未写 `~/.hermes` 或 `%APPDATA%\Claude`<br>⑥ 参考仓哈希不变 |
 | `P1-06` | Windows DPAPI 凭据保险库（覆盖 Providers / Search / MCP Env） | `[ ]` | — |
 | `P1-07` | 本地多模态附件落盘与安全清理（`AttachmentStore`） | `[ ]` | — |
 
