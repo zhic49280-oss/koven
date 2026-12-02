@@ -1,25 +1,40 @@
 /**
- * 设置面板（W-002：偏好类开关归设置，标题栏只放状态）。
+ * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 本轮只落地"通用"页（语言 + 外观占位 + 版本），其余页签留给 P4-06 配置中心；
- * 页签先摆出来是为了让用户知道"以后东西在哪"，但未实现的页签显示明确说明，
- * 不做假控件。
+ * 五页签：通用 / 模型 / 角色 / 扩展 / 关于。入口仍由标题栏齿轮与
+ * `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责壳与页签路由。
  */
 
 import { useEffect } from 'react'
 import type { JSX } from 'react'
 import { X } from 'lucide-react'
-import { LOCALE_LABELS, SUPPORTED_LOCALES, useI18n } from '@/i18n'
-import type { Locale } from '@/i18n/types'
+import { useI18n } from '@/i18n'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
+import ExtensionsTab from './ExtensionsTab'
+import { AboutTab, GeneralTab } from './GeneralTab'
+import ModelsTab from './ModelsTab'
+import RolesTab from './RolesTab'
 import './settings.css'
 
 const TABS: readonly SettingsTab[] = ['general', 'models', 'roles', 'extensions', 'about']
 
+const TAB_SUBTITLE: Record<SettingsTab, string> = {
+  general: 'settings.subtitle.general',
+  models: 'settings.subtitle.models',
+  roles: 'settings.subtitle.roles',
+  extensions: 'settings.subtitle.extensions',
+  about: 'settings.subtitle.about',
+}
+
+const TAB_COUNT: Partial<Record<SettingsTab, string>> = {
+  roles: '7',
+  extensions: '4',
+}
+
 export default function SettingsDialog(): JSX.Element | null {
   const { open, tab } = useSettings()
-  const { t, locale, setLocale } = useI18n()
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!open) {
@@ -38,17 +53,45 @@ export default function SettingsDialog(): JSX.Element | null {
     return null
   }
 
+  const renderPane = (): JSX.Element => {
+    switch (tab) {
+      case 'models':
+        return <ModelsTab />
+      case 'roles':
+        return <RolesTab />
+      case 'extensions':
+        return <ExtensionsTab />
+      case 'about':
+        return <AboutTab />
+      case 'general':
+      default:
+        return <GeneralTab />
+    }
+  }
+
   return (
-    <div className="ds-settings-scrim" role="presentation" onClick={() => settingsStore.close()}>
+    <div className="ds-settings-scrim">
       <section
         className="ds-settings"
         role="dialog"
         aria-modal="true"
         aria-label={t('settings.title')}
-        onClick={(event) => event.stopPropagation()}
+        data-settings-tab={tab}
       >
         <header className="ds-settings__head">
-          <h2>{t('settings.title')}</h2>
+          <button type="button" className="ds-cfg-back" onClick={() => settingsStore.close()}>
+            <span aria-hidden="true">←</span>
+            <span>{t('settings.back')}</span>
+            <kbd>Esc</kbd>
+          </button>
+          <div className="ds-settings__titles">
+            <h2>{t('settings.title')}</h2>
+            <p>{t(TAB_SUBTITLE[tab] as never)}</p>
+          </div>
+          <span className="ds-settings__state">
+            <span className="ds-cfg-dot is-live" aria-hidden="true" />
+            {t('settings.localOnly')}
+          </span>
           <button
             type="button"
             className="ds-settings__close"
@@ -61,56 +104,39 @@ export default function SettingsDialog(): JSX.Element | null {
         </header>
 
         <div className="ds-settings__body">
-          <nav className="ds-settings__tabs" role="tablist" aria-label={t('settings.title')}>
+          <nav className="ds-settings__tabs" role="tablist" aria-label={t('settings.center')}>
+            <span className="ds-settings__nav-label">{t('settings.center')}</span>
             {TABS.map((item) => (
               <button
                 key={item}
                 type="button"
                 role="tab"
+                id={`settings-tab-${item}`}
                 aria-selected={tab === item}
+                aria-controls="settings-pane"
                 className={`ds-settings__tab${tab === item ? ' is-active' : ''}`}
                 onClick={() => settingsStore.setTab(item)}
               >
-                {t(`settings.tab.${item}` as const)}
+                <span>{t(`settings.tab.${item}` as never)}</span>
+                {TAB_COUNT[item] !== undefined ? (
+                  <span className="ds-settings__tab-count">{TAB_COUNT[item]}</span>
+                ) : null}
               </button>
             ))}
+            <div className="ds-settings__nav-foot">
+              <b>{t('settings.storage')}</b>
+              <span className="ds-cfg-mono">{t('settings.storagePath')}</span>
+              <span>{t('settings.localOnly')}</span>
+            </div>
           </nav>
 
-          <div className="ds-settings__pane">
-            {tab === 'general' ? (
-              <>
-                <div className="ds-settings__row">
-                  <div>
-                    <p className="ds-settings__label">{t('settings.language')}</p>
-                    <p className="ds-settings__hint">{t('settings.languageHint')}</p>
-                  </div>
-                  <div className="ds-settings__choices" role="radiogroup" aria-label={t('settings.language')}>
-                    {SUPPORTED_LOCALES.map((item: Locale) => (
-                      <button
-                        key={item}
-                        type="button"
-                        role="radio"
-                        aria-checked={locale === item}
-                        className={`ds-settings__choice${locale === item ? ' is-active' : ''}`}
-                        onClick={() => setLocale(item)}
-                      >
-                        {LOCALE_LABELS[item]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="ds-settings__row">
-                  <div>
-                    <p className="ds-settings__label">{t('settings.appearance')}</p>
-                    <p className="ds-settings__hint">{t('settings.appearanceHint')}</p>
-                  </div>
-                  <span className="ds-settings__soon">{t('settings.soon')}</span>
-                </div>
-              </>
-            ) : (
-              <p className="ds-settings__hint">{t('settings.comingSoon')}</p>
-            )}
+          <div
+            className="ds-cfg-pane"
+            id="settings-pane"
+            role="tabpanel"
+            aria-labelledby={`settings-tab-${tab}`}
+          >
+            {renderPane()}
           </div>
         </div>
       </section>

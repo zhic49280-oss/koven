@@ -519,10 +519,53 @@ async function runSmokeScreenshot(): Promise<void> {
     const workbenchPath = join(screenshotsDir, 'p4-04b-workbench.png')
     writeFileSync(workbenchPath, workbenchShot.resize({ width: 1440, height: 900 }).toPNG())
 
+    // P4-06：配置中心三页证据图（?settings=1 打开，再逐页点击），每张 1440×900。
+    const configShots: string[] = []
+    await loadRenderer(win, false, { settings: '1' })
+    const settingsReady = await waitForSelector(win, '.ds-settings', 12_000)
+    if (!settingsReady) {
+      throw new Error('settings center never rendered within 12s')
+    }
+    await delay(600)
+    const targets = [
+      { tab: 'models', file: 'p4-06-config-models.png', ready: '.ds-cfg-provider', index: 1 },
+      { tab: 'roles', file: 'p4-06-config-roles.png', ready: '.ds-role-card', index: 2 },
+      { tab: 'extensions', file: 'p4-06-config-extensions.png', ready: '.ds-ext-card', index: 3 }
+    ] as const
+    for (const target of targets) {
+      await win.webContents.executeJavaScript(`(() => {
+        const tabs = document.querySelectorAll('.ds-settings__tabs [role="tab"]')
+        const entry = tabs[${target.index}]
+        if (entry instanceof HTMLElement) entry.click()
+        return tabs.length
+      })()`)
+      const switched = await waitForSelector(
+        win,
+        `.ds-settings[data-settings-tab="${target.tab}"]`,
+        5_000
+      )
+      if (!switched) {
+        throw new Error(`settings tab ${target.tab} did not activate`)
+      }
+      const dataReady = await waitForSelector(win, target.ready, 12_000)
+      if (!dataReady) {
+        throw new Error(`settings tab ${target.tab} rendered no data`)
+      }
+      await delay(700)
+      const shot = await win.webContents.capturePage()
+      if (shot.isEmpty()) {
+        throw new Error(`capturePage() returned an empty ${target.tab} image`)
+      }
+      const targetPath = join(screenshotsDir, target.file)
+      writeFileSync(targetPath, shot.resize({ width: 1440, height: 900 }).toPNG())
+      configShots.push(`docs/design/od/screenshots/${target.file}`)
+    }
+
     console.log(
       JSON.stringify({
         screenshot: 'docs/design/od/screenshots/p4-03-shell.png',
         workbench: 'docs/design/od/screenshots/p4-04b-workbench.png',
+        configScreenshots: configShots,
         workbenchRendered: ready,
         titlebarHeight: metrics.titlebarHeight,
         overlayReservedPx: metrics.overlayReservedPx,

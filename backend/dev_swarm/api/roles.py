@@ -34,6 +34,7 @@ from dev_swarm.roles.profiles import (
     RolePolicyError,
     RoleProfile,
     RoleProfileStore,
+    profile_revision,
 )
 from dev_swarm.roles.team_presets import TeamPreset, apply as apply_preset, list_presets
 
@@ -53,6 +54,7 @@ class RoleProfilePatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    base_sha256: str | None = Field(default=None, max_length=64)
     provider_id: str | None = Field(default=None, max_length=64)
     model: str | None = Field(default=None, max_length=128)
     reasoning_effort: Literal["low", "medium", "high"] | None = None
@@ -116,6 +118,20 @@ async def list_roles() -> list[RoleProfile]:
     return list(profiles.values())
 
 
+@router.get("/roles/revisions")
+async def role_revisions() -> dict[str, str]:
+    """7 个角色档案的乐观锁版本（sha256）。
+
+    前端读完档案后保存自定义指令时回传其中的值；不匹配时 PUT 返回 409。
+    """
+
+    def work(store: RoleProfileStore) -> dict[str, str]:
+        profiles = store.load_all()
+        return {role.value: profile_revision(profiles[role.value]) for role in ROLE_ORDER}
+
+    return await _call(work)
+
+
 @router.get("/roles/{role}", response_model=RoleProfile)
 async def get_role(role: str) -> RoleProfile:
     """单角色档案；未知角色 404 ``ROLE_NOT_FOUND``。"""
@@ -133,8 +149,9 @@ async def update_role(role: str, payload: RoleProfilePatch) -> RoleProfile:
     未知字段/非法枚举由请求模型直接 422；architect 与其余角色走同一路径。
     """
     patch = payload.model_dump(exclude_unset=True)
+    base_sha256 = patch.pop("base_sha256", None)
     try:
-        return await _call(lambda store: store.update(role, patch))
+        return await _call(lambda store: store.update(role, patch, base_sha256=base_sha256))
     except RolePolicyError as exc:
         raise _http_error(exc) from exc
     except ValidationError as exc:
