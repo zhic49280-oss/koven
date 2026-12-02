@@ -471,7 +471,7 @@ class SessionManager:
 
     def _anchor_overview(self, session_id: str) -> dict[str, Any]:
         rows = self._db.list_anchors(session_id, limit=5_000)
-        counts = {"fresh": 0, "stale": 0, "missing": 0}
+        counts = {"fresh": 0, "stale": 0, "missing": 0, "unknown": 0}
         items: list[dict[str, Any]] = []
         for row in rows:
             status = str(row.get("status") or "fresh")

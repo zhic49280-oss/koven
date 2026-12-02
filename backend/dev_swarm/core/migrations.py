@@ -31,6 +31,7 @@ __all__ = [
     "SCHEMA_V1",
     "SCHEMA_V2",
     "SCHEMA_V3",
+    "SCHEMA_V4",
     "SchemaVersionError",
     "apply_migrations",
     "current_version",
@@ -505,11 +506,26 @@ ALTER TABLE merge_queue ADD COLUMN notify_json TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE merge_queue ADD COLUMN repair_card_id TEXT NOT NULL DEFAULT '';
 """
 
+# ---------------------------------------------------------------------------
+# v4：P2-07 修复 —— 记忆条目的单调 turn 序号（替代时间戳水位）
+# ---------------------------------------------------------------------------
+#: Windows 上 ``time.time()`` 粒度约 15.6ms：检查点 turn **之后**几毫秒写入的
+#: ``working_memory_items`` 可能与检查点 ``created_at`` 完全相等，用
+#: ``created_at <= cutoff`` 会把它错误继承进 Fork。这里存「写入时该会话的
+#: ``MAX(chat_turns.seq)``」（无 turn 时为 0），Fork 主路径先用单调序号把
+#: 「检查点之后的 turn 窗口」整体排除，序号相同（同一 turn 窗口）才用时间戳
+#: tie-break，从而与时钟精度解耦。旧行保持 NULL，Fork 时回落到严格
+#: ``created_at < cutoff``。
+SCHEMA_V4: Final = """
+ALTER TABLE working_memory_items ADD COLUMN source_turn_seq INTEGER;
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
     (2, SCHEMA_V2, "v2: workspace_locks owner_pid/ttl_seconds/meta_json for P2-05 lock reclaim"),
     (3, SCHEMA_V3, "v3: merge_queue conflict/dod/notify evidence columns for P2-06"),
+    (4, SCHEMA_V4, "v4: working_memory_items.source_turn_seq for fork checkpoint ordering"),
 ]
 
 

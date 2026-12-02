@@ -30,6 +30,7 @@ from dev_swarm.core.db import SwarmDB
 from dev_swarm.core.session_fork import (
     FORK_STALE_REASON_CHANGED,
     FORK_STALE_REASON_MISSING,
+    FORK_STALE_REASON_NO_BASELINE,
 )
 from dev_swarm.runtime import handshake
 from dev_swarm.storage.paths import AppPaths
@@ -174,6 +175,7 @@ def _add_memory(
     title: str,
     content: str,
     created_at: float,
+    source_turn_seq: int | None = None,
 ) -> dict:
     return db.add_memory_item(
         session_id=session_id,
@@ -181,6 +183,7 @@ def _add_memory(
         title=title,
         content=content,
         created_at=created_at,
+        source_turn_seq=source_turn_seq,
     )
 
 
@@ -351,7 +354,13 @@ async def test_fork_reanchors_changed_and_deleted_files(
     assert anchors["src/changed.py"]["content_sha256"] != old_hashes["src/changed.py"]
     assert anchors["src/removed.py"]["status"] == "missing"
     assert anchors["src/removed.py"]["stale_reason"] == FORK_STALE_REASON_MISSING
-    assert forked["fork"]["anchors"] == {"fresh": 1, "stale": 1, "missing": 1, "total": 3}
+    assert forked["fork"]["anchors"] == {
+        "fresh": 1,
+        "stale": 1,
+        "missing": 1,
+        "unknown": 0,
+        "total": 3,
+    }
     assert forked["stale_anchor_count"] == 1
     assert forked["grounding_status"] == "stale"
 
@@ -664,3 +673,207 @@ async def test_snapshot_returns_summaries_without_full_turn_bodies(
     assert all(len(memory[key]) == 1 for key in memory)
 
     await _delete(client, session["id"])
+
+
+# ---------------------------------------------------------------------------
+# 7. 回归：同一时钟 tick（Windows 15.6ms）内「检查点之后」的记忆不得继承
+# ---------------------------------------------------------------------------
+
+
+async def test_memory_added_after_checkpoint_in_same_clock_tick_is_not_inherited(
+    client: httpx.AsyncClient, workdir: Path
+) -> None:
+    """``created_at`` 与检查点 turn **完全相等**，但 ``source_turn_seq`` 更大。"""
+    repo = _make_git_repo(workdir / "repo")
+    project = await _add_project(client, repo)
+    source = await _create_session(client, project["id"], title="同刻污染源会话")
+
+    with _db() as db:
+        checkpoint = _add_turn(
+            db, source["id"], role="user", content="检查点", created_at=BASE_TS + 10
+        )
+        # 检查点之后的 turn：Windows 上 time.time() 粒度约 15.6ms，两者时间戳相同。
+        late_turn = _add_turn(
+            db,
+            source["id"],
+            role="architect",
+            content="检查点之后几毫秒",
+            created_at=float(checkpoint["created_at"]),
+        )
+        assert late_turn["created_at"] == checkpoint["created_at"], "前置条件：同一时钟 tick"
+        assert int(late_turn["seq"]) > int(checkpoint["seq"])
+
+        late = _add_memory(
+            db,
+            source["id"],
+            category="pinned_fact",
+            title="事实 2（晚到）",
+            content="检查点之后才产生，时间戳与检查点完全相同",
+            created_at=float(checkpoint["created_at"]),
+            source_turn_seq=int(late_turn["seq"]),
+        )
+        # 默认写入路径必须自动取当前 MAX(chat_turns.seq)，不依赖调用方传参。
+        auto = _add_memory(
+            db,
+            source["id"],
+            category="pinned_fact",
+            title="事实 3（自动 seq）",
+            content="未显式传 source_turn_seq",
+            created_at=float(checkpoint["created_at"]),
+        )
+        assert int(auto["source_turn_seq"]) == int(late_turn["seq"])
+
+    response = await client.post(
+        f"/api/v1/sessions/{source['id']}/fork",
+        json={"from_turn_id": checkpoint["id"], "title": "同刻 fork"},
+    )
+    assert response.status_code == 201, response.text
+    forked = response.json()
+
+    with _db() as db:
+        inherited = db.list_memory(forked["id"], limit=100)
+        source_rows = db.list_memory(source["id"], limit=100)
+
+    titles = [item["title"] for item in inherited]
+    print(
+        "\n[memory tick table]\n"
+        "| title | created_at | source_turn_seq | checkpoint_seq | inherited |\n"
+        "|---|---|---|---|---|\n"
+        + "\n".join(
+            f"| {item['title']} | {item['created_at']!r} | {item['source_turn_seq']} | "
+            f"{checkpoint['seq']} | {item['title'] in titles} |"
+            for item in source_rows
+        )
+    )
+    assert late["title"] not in titles, "同一时间戳但晚于检查点的记忆绝不能继承"
+    assert auto["title"] not in titles
+    assert forked["fork"]["memory"] == {"pinned_fact": 0, "decision": 0, "open_question": 0}
+    assert titles == []
+    assert forked["fork"]["chat_turns"] == 0
+
+    await _delete(client, forked["id"])
+    await _delete(client, source["id"])
+
+
+# ---------------------------------------------------------------------------
+# 8. 回归：同一时刻但序号 ≤ 检查点 → 必须继承（不许修成反向漏继承）
+# ---------------------------------------------------------------------------
+
+
+async def test_memory_before_checkpoint_with_equal_timestamp_is_inherited(
+    client: httpx.AsyncClient, workdir: Path
+) -> None:
+    repo = _make_git_repo(workdir / "repo")
+    project = await _add_project(client, repo)
+    source = await _create_session(client, project["id"], title="同刻正常源会话")
+
+    with _db() as db:
+        checkpoint = _add_turn(
+            db, source["id"], role="user", content="检查点", created_at=BASE_TS + 10
+        )
+        on_time = _add_memory(
+            db,
+            source["id"],
+            category="pinned_fact",
+            title="事实 1（准点）",
+            content="由检查点 turn 自身产出的记忆",
+            created_at=float(checkpoint["created_at"]),
+            source_turn_seq=int(checkpoint["seq"]),
+        )
+        assert on_time["created_at"] == checkpoint["created_at"]
+        assert int(on_time["source_turn_seq"]) == int(checkpoint["seq"])
+
+    response = await client.post(
+        f"/api/v1/sessions/{source['id']}/fork",
+        json={"from_turn_id": checkpoint["id"], "title": "准点 fork"},
+    )
+    assert response.status_code == 201, response.text
+    forked = response.json()
+
+    with _db() as db:
+        inherited = db.list_memory(forked["id"], limit=100)
+        source_rows = db.list_memory(source["id"], limit=100)
+
+    titles = [item["title"] for item in inherited]
+    print(
+        "\n[memory equal-ts table]\n"
+        "| title | created_at | source_turn_seq | checkpoint_seq | inherited |\n"
+        "|---|---|---|---|---|\n"
+        + "\n".join(
+            f"| {item['title']} | {item['created_at']!r} | {item['source_turn_seq']} | "
+            f"{checkpoint['seq']} | {item['title'] in titles} |"
+            for item in source_rows
+        )
+    )
+    assert titles == [on_time["title"]], "同刻但序号 ≤ 检查点必须在检查点之前"
+    assert forked["fork"]["memory"] == {"pinned_fact": 1, "decision": 0, "open_question": 0}
+
+    await _delete(client, forked["id"])
+    await _delete(client, source["id"])
+
+
+# ---------------------------------------------------------------------------
+# 9. 回归：空基线哈希的锚点必须是 unknown，且拖累 grounding（不许谎报 healthy）
+# ---------------------------------------------------------------------------
+
+
+async def test_anchor_without_baseline_hash_becomes_unknown_and_degrades_grounding(
+    client: httpx.AsyncClient, workdir: Path
+) -> None:
+    repo = _make_git_repo(workdir / "repo")
+    project = await _add_project(client, repo)
+    source = await _create_session(client, project["id"], title="空基线锚点源会话")
+    source_wt = Path(source["worktree_path"])
+
+    with _db() as db:
+        anchor = db.upsert_context_anchor(
+            session_id=source["id"],
+            anchor_type="file",
+            target_path="src/changed.py",
+            content_sha256="",  # 没有基线哈希
+            file_mtime=(source_wt / "src" / "changed.py").stat().st_mtime,
+            file_size=(source_wt / "src" / "changed.py").stat().st_size,
+            status="fresh",
+        )
+        assert anchor["content_sha256"] == ""
+
+    # 文件真的变了：若用空基线与重算值比较，会被误判成 fresh。
+    (source_wt / "src" / "changed.py").write_text("CH = 2\n", encoding="utf-8")
+
+    response = await client.post(f"/api/v1/sessions/{source['id']}/fork", json={})
+    assert response.status_code == 201, response.text
+    forked = response.json()
+
+    with _db() as db:
+        anchors = db.list_anchors(forked["id"], limit=100)
+        counts = db.refresh_session_grounding(forked["id"])
+        refreshed = db.get_session(forked["id"]) or {}
+
+    print(
+        "\n[anchor no baseline]",
+        {
+            "status": [(row["target_path"], row["status"], row["stale_reason"]) for row in anchors],
+            "fork_anchors": forked["fork"]["anchors"],
+            "grounding_status": forked["grounding_status"],
+            "refresh_counts": counts,
+            "grounding_after_refresh": refreshed.get("grounding_status"),
+        },
+    )
+    assert len(anchors) == 1
+    assert anchors[0]["status"] == "unknown"
+    assert anchors[0]["stale_reason"] == FORK_STALE_REASON_NO_BASELINE
+    assert anchors[0]["content_sha256"] == "", "没有基线就不许把本次重算写成已验证哈希"
+    assert forked["fork"]["anchors"] == {
+        "fresh": 0,
+        "stale": 0,
+        "missing": 0,
+        "unknown": 1,
+        "total": 1,
+    }
+    assert forked["grounding_status"] == "degraded"
+    assert forked["stale_anchor_count"] == 0
+    assert counts["unknown"] == 1
+    assert refreshed.get("grounding_status") == "degraded", "unknown 绝不能算 healthy"
+
+    await _delete(client, forked["id"])
+    await _delete(client, source["id"])
