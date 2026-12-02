@@ -267,7 +267,7 @@ _DEFAULT_PROFILE_DATA: Final[dict[str, dict[str, Any]]] = {
         "skill_budget_chars": 48_000,
         "tool_overrides": {},
         "spawn_key": None,
-        "accent": "#e11d48",
+        "accent": "#db2777",
     },
     "backend": {
         "provider_id": "openai",

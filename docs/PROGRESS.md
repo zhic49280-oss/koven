@@ -69,11 +69,13 @@
 ### Phase 3：7 角色档案 / AgentRuntime / 原子工具 / 防幻觉
 
 > **Phase 3 前置审计（2026-12-02 完成）**：`docs/design/PARITY_AUDIT.md` 对照 DeepSeek Harness 八个能力面；结论登记 **A-008 ~ A-012**（token_meter 独立服务、压缩写前日志事务 + 剪枝优先、`LLMErrorCode` 与 `llm_requests`、`anchor_events` 追加流、确定性折叠 + 可选 handoff）。本 Phase 的 `P3-02/P3-03` 验收**必须**包含上述追加条款，原文未覆盖处以 AMENDMENTS 为准。
+>
+> **A-008 已交付**：`backend/dev_swarm/core/token_meter.py`（14 用例）。实测中/英 1000 字 = **1000 / 250 tokens**（4× 差异，CJK 不再被低估）；usage 锚点场景 `total = usage + 增量`，与手算**误差 0.00%**。
 
 | 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
 |---|---|---|---|
-| `P3-01` | 统一 7 角色档案配置中心（`architect` 为 #1 号档案）与 Team Preset 团队预设 | `[ ]` | — |
-| `P3-02` | 多模型供应商网关（`LLMGateway`：三大原生协议 + 连接测试 + Fallback） | `[ ]` | — |
+| `P3-01` | 统一 7 角色档案配置中心（`architect` 为 #1 号档案）与 Team Preset 团队预设 | `[x]` | **2026-12-02 通过**<br>① `pytest tests/test_role_profiles.py -q` → **20 passed**；合并后全量 **253 passed**<br>② 我自己端到端：`GET /roles` 顺序为 `architect, researcher, frontend, backend, security, docs, verifier`（architect 确为 #1）<br>③ 红线：`PUT /roles/security {"tool_overrides":{"write_file":true}}` → **403 `WRITE_FORBIDDEN`**（architect/researcher 同）；而 `PUT /roles/architect {"model":"gpt-5"}` → **200**（平权，无特权分支）<br>④ `POST /team-presets/flagship/apply` → **200**，7 档案原子写入，磁盘 `role_profiles.json` 7 条与响应一致<br>⑤ **我验出缺陷**：`frontend` accent 写成旧值 `#e11d48`，与 A-001 冻结的 `#db2777` 冲突 → 已改，并新增门禁 `scripts/check_role_palette.py`（对账 `sprite_tokens.md`）：正向 PASS 7/7，反向改回 `#e11d48` → `FAIL [accent-mismatch] frontend` exit 1<br>⑥ `check_import_layers` PASS（56 模块）、`check_schema_sync` PASS |
+| `P3-02` | 多模型供应商网关（`LLMGateway`：三大原生协议 + 连接测试 + Fallback） | `[x]` | **2026-12-02 通过（含 A-010）**<br>① `pytest tests/test_llm_gateway.py -q` → **22 passed**；全量 **253 passed**<br>② 我自己验错误分类：`429→RATE_LIMITED`、`401→AUTH_FAILED`、`400 context_length_exceeded→CONTEXT_WINDOW_EXCEEDED`、`502→UPSTREAM_5XX`（按类型不按文案）<br>③ 迁移 **v5** 落地：新库 `schema_version=5` 且 `llm_requests` 表存在（`sqlite_master` 查询 True）<br>④ 三协议分片拼接真实输出：OpenAI `{"path": "a.py",` + `"content": "print(1)"}` → 完整 JSON；Anthropic `input_json_delta`；Gemini `functionCall`（均 `parsed` 成功）<br>⑤ 429 → fallback 两行 `llm_requests`（primary `RATE_LIMITED` / backup 成功 `cached_tokens=12`）+ `llm.fallback.used` 事件<br>⑥ Key 只进 DPAPI、REST 只回 `has_key`；`/providers/{id}/test` 真发 `max_tokens=1` 探针（`purpose=probe` 落库）<br>⑦ `check_import_layers` PASS、`check_schema_sync` PASS（`WS_EVENT_TYPES` 与后端同步） |
 | `P3-03` | `AgentRuntime` 抽象实现与 `LocalWorkerLoop`（实时图文 `steer` + 长循环防溢出） | `[ ]` | — |
 | `P3-04` | 总控 `ControllerLoop`、Anti-Fabrication 证据核验与全量 35+ 核心编排回归迁移（含 `batch` 执行器与 `devswarm run --mode batch` CLI 入口） | `[ ]` | — |
 | `P3-05` | 联网搜索路由（`WebSearchRouter`）与内置兜底抓取 | `[ ]` | — |
