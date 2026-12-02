@@ -152,9 +152,8 @@ def build_worker_context(
         ownership_str = ", ".join(str(p) for p in ownership) or "(explicitly scoped by architect)"
 
     rejection_note = str(card_dict.get("last_rejection_reason") or "").strip()
-    card_header = "\n".join(
-        [
-            f"## Dev Swarm Assignment — [{spec.badge}] {spec.title} ({spec.id})",
+    header_lines = [
+        f"## Dev Swarm Assignment — [{spec.badge}] {spec.title} ({spec.id})",
             f"- **Card ID**: {card_dict.get('id', 'N/A')}",
             f"- **Title**: {card_dict.get('title', 'N/A')}",
             f"- **Wave**: {card_dict.get('wave', 1)} | **Stage**: {stage} | **Attempt**: {card_dict.get('attempt', 1)}",
@@ -162,9 +161,23 @@ def build_worker_context(
             f"- **Role Boundary**: {spec.boundaries}",
             "- **Team Collaboration Protocol**: Use `devswarm_post_message(to_role=..., kind=..., content=...)` to post real-time findings, interface questions, handoffs, or review feedback to `@architect`, `@frontend`, `@backend`, `@researcher`, `@security`, `@docs`, `@verifier`, or `@all` on the shared team board. You may also call `devswarm_status` to inspect current board messages and card states. Never call coordinator-only `devswarm_*` orchestration tools.",
             f"- **Blocker Protocol**: You have NO `clarify` tool. If blocked by missing info/secrets or an unresolvable contract gap, stop immediately and state `BLOCKED: <concrete reason>` in your final response.",
+            (
+                "- **Delivery Protocol (evidence gate)**: always `read_file` a target before "
+                "`write_file`/`edit_file` (an unread write is rejected). Run every DoD command "
+                "with `run_command` (each success returns an `ev-*` id). Finish by calling "
+                "`devswarm_submit_card_result(status=..., summary=..., evidence_ids=[...])`; a "
+                "`done` claim without real `ev-*` ids is bounced back to `blocked`."
+            ),
+            (
+                "- **Verifier Protocol**: you are read-only; re-run the DoD commands yourself "
+                "to produce your own `ev-*` ids, never cite the developer's ids, and answer with "
+                "`APPROVE` or `REJECT: <reason>` before submitting your card result."
+                if spec.id == "verifier"
+                else ""
+            ),
             (f"- **Previous Rejection Feedback (MUST verify and fix)**:\n{rejection_note}" if rejection_note else ""),
-        ]
-    ).strip()
+    ]
+    card_header = "\n".join(line for line in header_lines if line).strip()
 
     # Reserve priority budget for Card Header, Contract, and AGENTS.md before loading skills.
     hard_cap = max(1000, int(resolve_max_chars(spec.id, max_chars, budget=budget)))

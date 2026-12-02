@@ -30,6 +30,7 @@ from dev_swarm.api.roles import router as roles_router
 from dev_swarm.api.search import router as search_router
 from dev_swarm.api.sessions import router as sessions_router
 from dev_swarm.api.skills import router as skills_router
+from dev_swarm.api.turns import router as turns_router
 from dev_swarm.api.ws import router as ws_router
 
 #: Sidecar 版本串。与 ``apps/desktop`` 打包版本无强绑定，仅用于健康检查探测。
@@ -54,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(roles_router)
     app.include_router(search_router)
     app.include_router(sessions_router)
+    app.include_router(turns_router)
     app.include_router(merges_router)
     app.include_router(providers_router)
     app.include_router(mcp_router)
