@@ -50,10 +50,22 @@ uv pip install -e ".[dev]" --python .venv/Scripts/python.exe
 
 ```bash
 cd apps/desktop
-npm install
-npm run typecheck     # tsc --noEmit
-npm run dev           # electron-vite dev
+npm install                      # 缓存请重定向：npm_config_cache=../../.tmp/npm-cache
+npm run typecheck                # tsc --noEmit
+npm run dev                      # electron-vite dev
 ```
+
+两个与构建相关的注意点（踩过坑，写在这里免得再踩）：
+
+- **Electron 二进制安装**：`npm install` 的 postinstall 在部分环境会被跳过，导致 `node_modules/electron/dist` 缺失、`npm run dev` 直接报 "Electron failed to install correctly"。补装：
+  ```bash
+  node apps/desktop/node_modules/electron/install.js
+  ```
+  ⚠️ electron 45 的 `install.js` **不认 `ELECTRON_CACHE`**，会把 ~150MB zip 写到 `%LOCALAPPDATA%\electron\Cache`。装完请移到仓库内并删除 C 盘副本：
+  ```bash
+  mkdir -p .tmp/electron-cache && mv "$LOCALAPPDATA/electron/Cache"/* .tmp/electron-cache/ && rm -rf "$LOCALAPPDATA/electron/Cache"
+  ```
+- **根目录 `tsconfig.json` 的用途**：仅为了让 `npm --prefix apps/desktop exec tsc -- --noEmit`（`P0-03` 的验收命令，cwd 在仓库根）能解析到项目；真正的编译配置以 `apps/desktop/tsconfig.json` 为准。改配置时两处保持一致，或直接跑 `npm --prefix apps/desktop run typecheck`。
 
 ## 只读参考资产
 
