@@ -1,124 +1,122 @@
-"""内置 Web 搜索 MCP Server（纯标准库，免 Key）。
+"""内置零依赖 ``web-search`` MCP Server（P5-03 精选目录第 4 条）。
 
-对应精选目录条目 ``web-search``：不依赖任何账号或第三方包，干净 Windows 沙箱也能
-一键安装（安装探测只做 ``initialize`` + ``tools/list``，不需要联网）。
+为什么内置而不是 ``npx``/``uvx`` 拉第三方包：
 
-``web_search`` 工具真实请求 DuckDuckGo HTML 端点并解析结果；网络不可达时返回
-``isError=true`` 与真实错误，不伪造搜索结果。
+* 精选目录里的 ``playwright`` / ``computer-use`` 依赖 npm/uv 与网络；干净 Windows
+  沙箱首次启动往往没有 Node，也没有代理，只剩「随包携带」这一条路能保证
+  ``initialize + tools/list`` 100% 成功；
+* 复用本仓库既有的 :class:`dev_swarm.integrations.web_search.WebSearchRouter`
+  （DuckDuckGo 内置源 + 可选 Brave/Tavily/Exa/Firecrawl 凭据），**不新增依赖**，
+  也不会把模型 Key 或搜索 Key 塞进 MCP 配置——凭据仍走 DPAPI 保险库。
+
+运行：``python -m dev_swarm.integrations.builtin_mcp.web_search_server``
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-import re
 from collections.abc import Mapping
-from html import unescape
 from typing import Any
-from urllib.parse import parse_qs, quote_plus, urlparse
-from urllib.request import Request, urlopen
 
+from ..web_search import DEFAULT_MAX_RESULTS, WebSearchRouter
 from ._stdio import ToolSpec, serve
 
-__all__ = ["build_tools", "main", "search_duckduckgo"]
+__all__ = ["build_tools", "main"]
 
 VERSION = "0.1.0"
-_MAX_RESULTS = 10
-
-_RESULT_RE = re.compile(
-    r'<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
-    re.IGNORECASE | re.DOTALL,
-)
-_SNIPPET_RE = re.compile(
-    r'<a[^>]+class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>',
-    re.IGNORECASE | re.DOTALL,
-)
-_TAG_RE = re.compile(r"<[^>]+>")
+MAX_RESULTS_LIMIT = 20
 
 
-def _plain(text: str) -> str:
-    return re.sub(r"\s+", " ", unescape(_TAG_RE.sub(" ", text))).strip()
-
-
-def _target_url(href: str) -> str:
-    value = unescape(href)
-    if value.startswith("//"):
-        value = "https:" + value
-    parsed = urlparse(value)
-    if parsed.netloc.endswith("duckduckgo.com"):
-        query = parse_qs(parsed.query)
-        target = query.get("uddg")
-        if target:
-            return target[0]
-    return value
-
-
-def search_duckduckgo(query: str, max_results: int = 5, timeout_s: float = 10.0) -> list[dict[str, str]]:
-    """真实抓取 DuckDuckGo HTML 结果；失败抛异常由调用方转成工具错误。"""
-    limit = max(1, min(int(max_results or 5), _MAX_RESULTS))
-    request = Request(
-        f"https://html.duckduckgo.com/html/?q={quote_plus(query)}",
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DevSwarmDesktop/0.1",
-            "Accept-Language": "zh-CN,zh;q=0.8,en;q=0.6",
-        },
-    )
-    with urlopen(request, timeout=timeout_s) as response:  # noqa: S310 - https 常量地址
-        html = response.read().decode("utf-8", "replace")
-    snippets = [_plain(item) for item in _SNIPPET_RE.findall(html)]
-    results: list[dict[str, str]] = []
-    for index, (href, title) in enumerate(_RESULT_RE.findall(html)):
-        url = _target_url(href)
-        if not url.startswith(("http://", "https://")):
-            continue
-        results.append(
-            {
-                "title": _plain(title),
-                "url": url,
-                "snippet": snippets[index] if index < len(snippets) else "",
-            }
-        )
-        if len(results) >= limit:
-            break
-    return results
+def _router() -> WebSearchRouter:
+    """每次调用新建路由：避免把云端 Key 或连接状态常驻进这个短命子进程。"""
+    return WebSearchRouter.from_config()
 
 
 def _web_search(arguments: Mapping[str, Any]) -> tuple[str, bool]:
     query = str(arguments.get("query") or "").strip()
     if not query:
-        return "query is required", True
+        return "query 不能为空", True
     try:
-        results = search_duckduckgo(query, int(arguments.get("max_results") or 5))
-    except Exception as exc:  # noqa: BLE001 - 网络失败必须如实回给模型
-        return f"{type(exc).__name__}: {exc}", True
-    if not results:
-        return "No results parsed from the search page.", False
-    return json.dumps({"query": query, "results": results}, ensure_ascii=False), False
+        limit = int(arguments.get("max_results") or DEFAULT_MAX_RESULTS)
+    except (TypeError, ValueError):
+        limit = DEFAULT_MAX_RESULTS
+    limit = max(1, min(limit, MAX_RESULTS_LIMIT))
+    try:
+        outcome = asyncio.run(_router().search_detailed(query, limit))
+    except Exception as exc:  # noqa: BLE001 - 未配置来源时也必须给出可执行指引
+        return (
+            "搜索源未配置。请到 设置 → 工具与密钥 填入 Firecrawl / Tavily / Brave / Exa 任一 Key 后重试。"
+            f"（底层错误：{type(exc).__name__}: {exc}）"
+        ), True
+
+    payload = {
+        "query": outcome.query,
+        "results": [result.to_dict() for result in outcome.results],
+        "failures": [
+            {"source": failure.source, "code": failure.code, "message": failure.message}
+            for failure in outcome.failures
+        ],
+    }
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    if not outcome.results and not outcome.failures:
+        return "搜索源未配置。请到 设置 → 工具与密钥 填入 Firecrawl / Tavily / Brave / Exa 任一 Key 后重试。", True
+    return text, not outcome.results and bool(outcome.failures)
 
 
-def _server_info(_arguments: Mapping[str, Any]) -> tuple[str, bool]:
-    return "dev-swarm builtin web-search (DuckDuckGo HTML, zero-dependency)", False
+def _fetch_url(arguments: Mapping[str, Any]) -> tuple[str, bool]:
+    url = str(arguments.get("url") or "").strip()
+    if not url:
+        return "url 不能为空", True
+    fmt = str(arguments.get("format") or "markdown")
+    if fmt not in ("markdown", "text"):
+        return "format 只支持 'markdown' 或 'text'", True
+    result = asyncio.run(_router().fetch_url(url, format=fmt))
+    payload = {
+        "url": result.url,
+        "ok": result.ok,
+        "format": result.format,
+        "truncated": result.truncated,
+        "content": result.content,
+        "error_code": result.error_code,
+        "message": result.message,
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2), not result.ok
 
 
 def build_tools() -> list[ToolSpec]:
+    """内置工具集：搜索 + 正文抓取（与 REST ``/api/v1/search`` 同一套实现）。"""
     return [
         ToolSpec(
             "web_search",
-            "Search the web via DuckDuckGo and return titles, URLs and snippets",
+            "Search the web (DuckDuckGo builtin, optional Brave/Tavily/Exa/Firecrawl credentials)",
             {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string"},
-                    "max_results": {"type": "integer", "minimum": 1, "maximum": _MAX_RESULTS},
+                    "query": {"type": "string", "description": "搜索关键词"},
+                    "max_results": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MAX_RESULTS_LIMIT,
+                        "default": DEFAULT_MAX_RESULTS,
+                    },
                 },
                 "required": ["query"],
             },
             _web_search,
         ),
         ToolSpec(
-            "server_info",
-            "Describe this builtin web search MCP server",
-            {"type": "object", "properties": {}},
-            _server_info,
+            "fetch_url",
+            "Fetch a URL and extract readable text/markdown (stdlib extractor, trafilatura when installed)",
+            {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "http/https 绝对 URL"},
+                    "format": {"type": "string", "enum": ["markdown", "text"]},
+                },
+                "required": ["url"],
+            },
+            _fetch_url,
         ),
     ]
 

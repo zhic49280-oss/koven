@@ -32,6 +32,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Mapping, Sequence
@@ -58,6 +59,15 @@ MAX_LIST_ENTRIES = 2_000
 
 #: ``rg`` 子进程超时（05 P3-06 第 6 项固定 20s）。
 RG_TIMEOUT_SEC = 20.0
+#: 随包携带的 ``rg.exe`` 相对位置（PyInstaller ``--onedir`` 产物，P5-03）。
+#: ``sidecar/bin/rg.exe`` 是首选；其余为 electron-builder 换布局时的兼容位。
+BUNDLED_RG_PATHS: tuple[tuple[str, ...], ...] = (
+    ("bin", "rg.exe"),
+    ("rg.exe",),
+    ("_internal", "bin", "rg.exe"),
+)
+#: 显式覆盖内置 rg 路径（运维/测试用；不写死任何开发机绝对路径）。
+RG_PATH_ENV = "DEVSWARM_RG_PATH"
 #: ``git_inspect`` 只读命令超时。
 GIT_TIMEOUT_SEC = 30.0
 #: 默认的命令超时（秒）。
@@ -172,8 +182,9 @@ SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="search_code",
         description=(
-            "在工作区内按正则搜索文本，返回 'path:line: text'。优先使用 ripgrep"
-            "（20s 超时），rg 缺失时自动降级为 Python 逐文件扫描。"
+            "在工作区内按正则搜索文本，返回 'path:line: text'。优先使用随包内置的"
+            "ripgrep（bin/rg.exe，20s 超时），其次 PATH 上的 rg；两者都缺失时自动降级为"
+            "Python 逐文件扫描。"
         ),
         parameters=_object_schema(
             {
@@ -693,6 +704,45 @@ def _normalise_rel(text: str) -> str:
     return value[2:] if value.startswith("./") else value
 
 
+def find_ripgrep() -> tuple[Path | None, str]:
+    """解析 ``rg`` 可执行文件，返回 ``(path, source)``。
+
+    解析顺序（P5-03「内置优先」）：
+
+    1. ``DEVSWARM_RG_PATH`` 显式覆盖（运维/测试）；
+    2. **随包携带**的 ``rg.exe``：PyInstaller ``--onedir`` 产物里 ``sidecar/bin/rg.exe``；
+       Electron 打包后即 ``resources/bin/rg.exe``（01 §打包章节），无需用户装任何东西；
+    3. ``PATH`` 上的 ``rg``（开发机装了 ripgrep 时走这条）；
+    4. 都没有 → ``(None, "none")``，调用方降级到 Python 扫描。
+
+    ``source`` 只用于 ``search_code`` 的 meta 观测（``bundled`` / ``path`` / ``none``），
+    不改变任何搜索结果语义。
+    """
+    override = os.environ.get(RG_PATH_ENV, "").strip()
+    if override:
+        candidate = Path(override).expanduser()
+        if candidate.is_file():
+            return candidate, "bundled"
+
+    roots: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        roots.append(Path(meipass))
+    if getattr(sys, "frozen", False):
+        roots.append(Path(sys.executable).resolve().parent)
+        roots.append(Path(sys.executable).resolve().parent.parent)
+    for root in roots:
+        for parts in BUNDLED_RG_PATHS:
+            candidate = root.joinpath(*parts)
+            if candidate.is_file():
+                return candidate, "bundled"
+
+    found = shutil.which("rg")
+    if found:
+        return Path(found), "path"
+    return None, "none"
+
+
 def _python_search(
     root: Path, base: Path, query: str, glob: str | None
 ) -> list[str]:
@@ -736,13 +786,10 @@ def _python_search(
 
 
 def _rg_search(
-    root: Path, rel_path: str, query: str, glob: str | None
-) -> list[str] | None:
-    """跑 ``rg --json``；``rg`` 不存在返回 ``None`` 让调用方降级。"""
-    rg = shutil.which("rg")
-    if not rg:
-        return None
-    command = [rg, "--json", "--line-number", "--no-heading", "--color", "never"]
+    root: Path, rel_path: str, query: str, glob: str | None, rg: Path
+) -> list[str]:
+    """跑 ``rg --json`` 解析命中行；``rg`` 由 :func:`find_ripgrep` 解析后传入。"""
+    command = [str(rg), "--json", "--line-number", "--no-heading", "--color", "never"]
     if glob:
         command += ["--glob", glob]
     command += ["-e", query, "--", rel_path]
@@ -756,8 +803,6 @@ def _rg_search(
             errors="replace",
             timeout=RG_TIMEOUT_SEC,
         )
-    except FileNotFoundError:
-        return None
     except subprocess.TimeoutExpired as exc:
         raise ToolError(
             "SEARCH_TIMEOUT", f"ripgrep 超过 {RG_TIMEOUT_SEC:.0f}s 未完成，已终止"
@@ -815,10 +860,19 @@ def _search_code(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
     if not base.exists():
         raise ToolError("PATH_NOT_FOUND", f"搜索起点不存在：{rel}")
 
-    engine = "rg"
-    matches = _rg_search(root, rel, query, glob)
+    engine = "python"
+    rg_path, rg_source = find_ripgrep()
+    matches: list[str] | None = None
+    if rg_path is not None:
+        try:
+            matches = _rg_search(root, rel, query, glob, rg_path)
+        except FileNotFoundError:
+            # 解析到的 rg 在调用瞬间被删除（升级/安全软件隔离）：退回 Python 扫描。
+            rg_source = "missing"
+            matches = None
+        else:
+            engine = "rg"
     if matches is None:
-        engine = "python"
         matches = _python_search(root, base, query, glob)
     truncated = len(matches) >= MAX_SEARCH_MATCHES
     content = "\n".join(matches) if matches else "（无匹配）"
@@ -830,6 +884,8 @@ def _search_code(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
             "path": rel,
             "glob": glob or "",
             "engine": engine,
+            "rg_source": rg_source,
+            "rg_path": str(rg_path) if rg_path is not None and engine == "rg" else "",
             "matches": len(matches),
             "truncated": truncated,
         },
