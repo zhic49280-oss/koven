@@ -550,12 +550,45 @@ CREATE INDEX IF NOT EXISTS idx_llm_requests_session
 """
 
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
+#: v6：A-009 压缩写前日志（``compaction_runs``）。**只新增这一张表**：压缩顺序
+#: 「剪枝 → 折叠 → handoff」的每一步都必须在同一行上推进 ``stage``，崩溃后靠
+#: ``stage='started' AND ended_at IS NULL`` 判定孤儿锁，重启时清成 ``failed``。
+#: ``shadowed_from_seq/to_seq`` 记录被替换的 ``chat_turns.seq`` 区间，
+#: ``meta_json`` 里存每一步的压力与释放量，便于事后核对「到底省了多少钱」。
+SCHEMA_V6: Final = """
+CREATE TABLE IF NOT EXISTS compaction_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL DEFAULT '',
+    run_id TEXT NOT NULL DEFAULT '',
+    wave_no INTEGER NOT NULL DEFAULT 0,
+    reason TEXT NOT NULL DEFAULT 'pressure' CHECK (reason IN ('pressure', 'overflow', 'manual')),
+    stage TEXT NOT NULL DEFAULT 'started' CHECK (stage IN (
+        'started', 'pruned', 'summarized', 'committed', 'failed'
+    )),
+    shadowed_from_seq INTEGER,
+    shadowed_to_seq INTEGER,
+    freed_tokens INTEGER NOT NULL DEFAULT 0,
+    started_at REAL NOT NULL,
+    ended_at REAL,
+    error_code TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX IF NOT EXISTS idx_compaction_runs_session
+    ON compaction_runs(session_id, started_at);
+
+CREATE INDEX IF NOT EXISTS idx_compaction_runs_open
+    ON compaction_runs(stage, started_at) WHERE stage = 'started' AND ended_at IS NULL;
+"""
+
+#: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
     (2, SCHEMA_V2, "v2: workspace_locks owner_pid/ttl_seconds/meta_json for P2-05 lock reclaim"),
     (3, SCHEMA_V3, "v3: merge_queue conflict/dod/notify evidence columns for P2-06"),
     (4, SCHEMA_V4, "v4: working_memory_items.source_turn_seq for fork checkpoint ordering"),
     (5, SCHEMA_V5, "v5: llm_requests call ledger for A-010 error codes, cached tokens and cost"),
+    (6, SCHEMA_V6, "v6: compaction_runs write-ahead log for A-009 prune/fold/handoff stages"),
 ]
 
 

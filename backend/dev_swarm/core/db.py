@@ -2016,6 +2016,251 @@ class SwarmDB:
             stalled.append(updated or card)
         return stalled
 
+    # ---- 压缩写前日志（A-009 / 05 P3-03） ----------------------------
+    COMPACTION_REASONS: tuple[str, ...] = ("pressure", "overflow", "manual")
+    COMPACTION_STAGES: tuple[str, ...] = (
+        "started",
+        "pruned",
+        "summarized",
+        "committed",
+        "failed",
+    )
+    COMPACTION_TERMINAL_STAGES: tuple[str, ...] = ("committed", "failed")
+    #: 允许的状态推进（A-009 顺序固定：started → pruned → summarized → committed）。
+    #: ``failed`` 可从任何非终态进入；终态不可再改，避免「压缩失败又变成功」。
+    COMPACTION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+        "started": ("pruned", "failed"),
+        "pruned": ("summarized", "committed", "failed"),
+        "summarized": ("committed", "failed"),
+        "committed": (),
+        "failed": (),
+    }
+
+    @staticmethod
+    def _compaction(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["meta"] = _json_loads(data.pop("meta_json", "{}"), {})
+        return data
+
+    def _require_compaction_run(self, conn: sqlite3.Connection, run_id: int) -> sqlite3.Row:
+        row = conn.execute("SELECT * FROM compaction_runs WHERE id = ?", (int(run_id),)).fetchone()
+        if row is None:
+            raise ValueError(f"compaction_runs 不存在：{run_id!r}")
+        return row
+
+    @staticmethod
+    def _transition_meta(
+        current: Mapping[str, Any],
+        stage: str,
+        *,
+        extra: Optional[Mapping[str, Any]],
+        now: float,
+        freed_tokens: int,
+    ) -> dict[str, Any]:
+        meta = dict(current or {})
+        history = list(meta.pop("transitions", []) or [])
+        history.append(
+            {
+                "stage": stage,
+                "at": now,
+                "freed_tokens": int(freed_tokens),
+                "detail": {str(k): v for k, v in dict(extra or {}).items()},
+            }
+        )
+        meta["transitions"] = history
+        for key, value in dict(extra or {}).items():
+            meta[str(key)] = value
+        return meta
+
+    def start_compaction_run(
+        self,
+        *,
+        session_id: str,
+        run_id: str = "",
+        wave_no: int = 0,
+        reason: str = "pressure",
+        meta: Optional[Mapping[str, Any]] = None,
+        shadowed_from_seq: Optional[int] = None,
+        shadowed_to_seq: Optional[int] = None,
+        now: Optional[float] = None,
+    ) -> int:
+        """写 ``stage='started'`` 的写前日志，返回压缩运行 id。
+
+        A-009：进入任何压缩动作（剪枝/折叠/handoff）**之前**必须先有这一行；
+        崩溃留下的 ``started`` 且未结束记录就是可检测的孤儿锁。
+        """
+        sid = require_session_id(session_id)
+        kind = str(reason or "pressure").strip()
+        if kind not in self.COMPACTION_REASONS:
+            raise ValueError(f"非法压缩 reason：{reason!r}；允许 {self.COMPACTION_REASONS}")
+        for label, value in (("shadowed_from_seq", shadowed_from_seq), ("shadowed_to_seq", shadowed_to_seq)):
+            if value is not None and int(value) < 0:
+                raise ValueError(f"{label} 不能为负")
+        ts = float(now if now is not None else _now())
+        payload = self._transition_meta({}, "started", extra=meta, now=ts, freed_tokens=0)
+        with self.tx() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO compaction_runs (
+                    session_id, run_id, wave_no, reason, stage,
+                    shadowed_from_seq, shadowed_to_seq, freed_tokens,
+                    started_at, ended_at, error_code, meta_json
+                ) VALUES (?, ?, ?, ?, 'started', ?, ?, 0, ?, NULL, '', ?)
+                """,
+                (
+                    sid,
+                    str(run_id or ""),
+                    int(wave_no),
+                    kind,
+                    int(shadowed_from_seq) if shadowed_from_seq is not None else None,
+                    int(shadowed_to_seq) if shadowed_to_seq is not None else None,
+                    ts,
+                    _json_dumps(payload),
+                ),
+            )
+            return int(cursor.lastrowid or 0)
+
+    def advance_compaction_run(
+        self,
+        run_id: int,
+        stage: str,
+        *,
+        shadowed_from_seq: Optional[int] = None,
+        shadowed_to_seq: Optional[int] = None,
+        freed_tokens: Optional[int] = None,
+        meta: Optional[Mapping[str, Any]] = None,
+        now: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """推进非终态阶段（``pruned`` / ``summarized``），仅允许 A-009 顺序。
+
+        更新用 ``WHERE id = ? AND stage = ?`` 做 CAS：并发重复推进或对终态再推进
+        都会失败，绝不悄悄覆盖别人写下的失败记录。
+        """
+        target = str(stage or "").strip()
+        if target not in ("pruned", "summarized"):
+            raise ValueError(f"advance 只接受 pruned/summarized：{stage!r}")
+        if freed_tokens is not None and int(freed_tokens) < 0:
+            raise ValueError("freed_tokens 不能为负")
+        ts = float(now if now is not None else _now())
+        with self.tx() as conn:
+            row = self._require_compaction_run(conn, run_id)
+            current = str(row["stage"])
+            if target not in self.COMPACTION_TRANSITIONS.get(current, ()):
+                raise ValueError(f"非法压缩阶段推进：{current} -> {target}")
+            freed = int(freed_tokens) if freed_tokens is not None else int(row["freed_tokens"] or 0)
+            payload = self._transition_meta(
+                (self._compaction(row) or {}).get("meta", {}),
+                target,
+                extra=meta,
+                now=ts,
+                freed_tokens=freed,
+            )
+            cursor = conn.execute(
+                """
+                UPDATE compaction_runs
+                SET stage = ?,
+                    shadowed_from_seq = COALESCE(?, shadowed_from_seq),
+                    shadowed_to_seq = COALESCE(?, shadowed_to_seq),
+                    freed_tokens = ?,
+                    error_code = '',
+                    meta_json = ?
+                WHERE id = ? AND stage = ? AND ended_at IS NULL
+                """,
+                (
+                    target,
+                    int(shadowed_from_seq) if shadowed_from_seq is not None else None,
+                    int(shadowed_to_seq) if shadowed_to_seq is not None else None,
+                    freed,
+                    _json_dumps(payload),
+                    int(run_id),
+                    current,
+                ),
+            )
+            if cursor.rowcount != 1:  # pragma: no cover - 单连接单写者下的防御
+                raise ValueError(f"compaction_runs 并发推进失败：{run_id!r}")
+            updated = conn.execute("SELECT * FROM compaction_runs WHERE id = ?", (int(run_id),)).fetchone()
+        return self._compaction(updated) or {}
+
+    def finish_compaction_run(
+        self,
+        run_id: int,
+        *,
+        stage: str = "committed",
+        error_code: str = "",
+        freed_tokens: Optional[int] = None,
+        meta: Optional[Mapping[str, Any]] = None,
+        now: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """写终态：``committed`` 或 ``failed``（失败必须带 ``error_code``）。
+
+        幂等：重复 finish 到同一终态返回现有行；已终态改判一律 ``ValueError``。
+        """
+        target = str(stage or "committed").strip()
+        if target not in self.COMPACTION_TERMINAL_STAGES:
+            raise ValueError(f"finish 只接受 committed/failed：{stage!r}")
+        code = str(error_code or "").strip()
+        if target == "failed" and not code:
+            raise ValueError("压缩失败必须写 error_code（否则无法自证失败原因）")
+        if freed_tokens is not None and int(freed_tokens) < 0:
+            raise ValueError("freed_tokens 不能为负")
+        ts = float(now if now is not None else _now())
+        with self.tx() as conn:
+            row = self._require_compaction_run(conn, run_id)
+            current = str(row["stage"])
+            if current == target:
+                return self._compaction(row) or {}
+            if target not in self.COMPACTION_TRANSITIONS.get(current, ()):
+                raise ValueError(f"非法压缩终态：{current} -> {target}")
+            freed = int(freed_tokens) if freed_tokens is not None else int(row["freed_tokens"] or 0)
+            payload = self._transition_meta(
+                (self._compaction(row) or {}).get("meta", {}),
+                target,
+                extra={**(dict(meta or {})), **({"error_code": code} if code else {})},
+                now=ts,
+                freed_tokens=freed,
+            )
+            conn.execute(
+                """
+                UPDATE compaction_runs
+                SET stage = ?, freed_tokens = ?, ended_at = ?, error_code = ?, meta_json = ?
+                WHERE id = ? AND stage = ?
+                """,
+                (target, freed, ts, code, _json_dumps(payload), int(run_id), current),
+            )
+            updated = conn.execute("SELECT * FROM compaction_runs WHERE id = ?", (int(run_id),)).fetchone()
+        return self._compaction(updated) or {}
+
+    def list_orphan_compaction_runs(
+        self,
+        *,
+        older_than_seconds: float = 600.0,
+        now: Optional[float] = None,
+    ) -> list[dict[str, Any]]:
+        """列出超过 ``older_than_seconds``（默认 10 分钟）仍未结束的 ``started``。
+
+        只读；调用方负责把它们 ``finish_compaction_run(stage='failed',
+        error_code='ORPHANED')``，从而把「压缩中崩溃」变成可审计的事实。
+        """
+        if float(older_than_seconds) < 0:
+            raise ValueError("older_than_seconds 不能为负")
+        cutoff = float(now if now is not None else _now()) - float(older_than_seconds)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    """
+                    SELECT * FROM compaction_runs
+                    WHERE stage = 'started' AND ended_at IS NULL AND started_at <= ?
+                    ORDER BY started_at ASC, id ASC
+                    """,
+                    (cutoff,),
+                )
+                .fetchall()
+            )
+        return [self._compaction(row) or {} for row in rows]
+
 
 # ---------------------------------------------------------------------------
 # 纯函数：统计 / live 状态
