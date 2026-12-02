@@ -27,7 +27,7 @@ python scripts/check_sprite_contrast.py
 start docs/design/sprite_preview/index.html
 ```
 
-当前实测：**722 项检查全部通过，退出码 0**。色相一律**由 `accent` hex 实算**（`hex_to_hue()`，HSV，保留 1 位小数），`ROLE_CATALOG.hue` 只是缓存标签且必须与实算值相差 ≤ 0.6°；`HUE_RULES.exceptions` **机制已移除**，21 对主色全部 ≥ 20°，任何例外直接判失败。
+当前实测：**780 项检查全部通过，退出码 0**。色相一律**由 hex 实算**（`hex_to_hue()`，HSV，保留 1 位小数）：主色相由 `accent` 实算，`ROLE_CATALOG.hue` 只是缓存标签且必须与实算值相差 ≤ 0.6°；`HUE_RULES.exceptions` **机制已移除**，21 对主色全部 ≥ 20°，任何例外直接判失败。**壳体色相**同样由 `silhouette` hex 实算：`|壳体 − accent| ≤ 12°`，且 light / dark 两组各自 7 个壳体两两 `≥ 15°`（P0-01.4）。
 
 ---
 
@@ -49,8 +49,8 @@ start docs/design/sprite_preview/index.html
 
 | 画布 | 壳体（silhouette） | 冠饰（decor） | 细节（detail） | 高光（glint） | 观感 |
 |---|---|---|---|---|---|
-| Light | 深色角色调壳体（L ≈ 0.006–0.012） | 亮色 accentSoft（400 档） | 近白细线 | 近黑瞳孔 | 正极印刷 |
-| Dark | 亮色角色调壳体（L ≈ 0.46–0.55） | 深色 accentDeep（700/800 档） | 近黑细线 | 近白瞳孔 | 负极印刷 |
+| Light | 深色角色调壳体（L ≈ 0.010–0.030，带角色色偏） | 亮色 accentSoft（400 档） | 近白细线 | 近黑瞳孔 | 正极印刷 |
+| Dark | 亮色角色调壳体（L ≈ 0.51–0.75，带角色色偏） | 深色 accentDeep（700/800 档） | 近黑细线 | 近白瞳孔 | 负极印刷 |
 
 实现方式：`SPRITE_BODIES` 里所有 rect 只引用 `fill="var(--sp-*)"`，主题层只需替换 7 个变量即可整体反相——**一份几何，两种极性，零重复代码**。因此 `P4-03` 的 React 组件只需传 `theme`，不需要维护两套 SVG。
 
@@ -59,6 +59,8 @@ start docs/design/sprite_preview/index.html
 ## 2. 角色色表（Light / Dark 两套实测 hex）
 
 `accent` / `accentSoft` / `accentDeep` 严格取自 05 文档第 4 项（backend 已从旧版 `#4f46e5` 改为 `#6d28d9`）。**`frontend` 已由用户拍板从 `#e11d48`/`#fb7185` 改为 `#db2777`/`#f472b6`**（P0-01.2）——05 文档为只读基线，仍写着旧值，本文件的色表以用户决定为准；`shell` / `decor` / `decor2` / `detail` / `glint` 为渲染层推导值，`frontend` 的极性墨色已按新主色同族重推（hue 333.3°）。
+
+**P0-01.4（用户拍板选项 A）**：7 个角色壳体不再是同一块深石板，而是各自被拉到 `accent` 的色相族里（`|壳体色相 − accent 色相| ≤ 12°`），并保证同一主题组内 7 个壳体两两 `≥ 15°`。色相列与色相差列全部由 `silhouette` hex 实算（HSV），门禁不允许手写字段。`all` 是聚合徽章，不参与 7 壳体色相门禁。
 
 ### 2.1 身份三色（全应用通用：徽章、边框、图表、文字）
 
@@ -75,28 +77,28 @@ start docs/design/sprite_preview/index.html
 
 ### 2.2 精灵渲染 token（7 个 `--sp-*` 变量）
 
-| 角色 | 主题 | silhouette<br>`--sp-shell` | decor<br>`--sp-decor` | decor2<br>`--sp-decor2` | deep<br>`--sp-deep` | edge<br>`--sp-edge` | detail<br>`--sp-detail` | glint<br>`--sp-glint` |
-|---|---|---|---|---|---|---|---|---|
-| `architect` | light | `#251a08` | `#fbbf24` | `#2dd4bf` | `#140e04` | `#856415` | `#f8fafc` | `#0b1220` |
-| `architect` | dark | `#d9b980` | `#78350f` | `#134e4a` | `#e5cfa9` | `#b78b58` | `#0b1220` | `#f8fafc` |
-| `researcher` | light | `#0a1a26` | `#38bdf8` | `#f59e0b` | `#060e15` | `#1f6384` | `#f8fafc` | `#0b1220` |
-| `researcher` | dark | `#a9c8de` | `#0c4a6e` | `#92400e` | `#c5dae9` | `#729cb7` | `#0b1220` | `#f8fafc` |
-| `frontend` | light | `#270719` | `#f472b6` | `#38bdf8` | `#150409` | `#863863` | `#f8fafc` | `#0b1220` |
-| `frontend` | dark | `#d5b2c6` | `#9f1239` | `#075985` | `#e7c6d3` | `#c775a2` | `#0b1220` | `#f8fafc` |
-| `backend` | light | `#180f2e` | `#a78bfa` | `#34d399` | `#0d0819` | `#58478a` | `#f8fafc` | `#0b1220` |
-| `backend` | dark | `#b9aeda` | `#4c1d95` | `#065f46` | `#cfc8e6` | `#937bc2` | `#0b1220` | `#f8fafc` |
-| `security` | light | `#062018` | `#34d399` | `#fbbf24` | `#03120d` | `#1b7152` | `#f8fafc` | `#0b1220` |
-| `security` | dark | `#a2cbbf` | `#064e3b` | `#78350f` | `#c0dcd3` | `#6b9f91` | `#0b1220` | `#f8fafc` |
-| `docs` | light | `#0a1633` | `#60a5fa` | `#fbbf24` | `#060c1c` | `#31568d` | `#f8fafc` | `#0b1220` |
-| `docs` | dark | `#acbfe0` | `#1e3a8a` | `#78350f` | `#c7d3ea` | `#7a90c2` | `#0b1220` | `#f8fafc` |
-| `verifier` | light | `#260a0a` | `#f87171` | `#34d399` | `#150606` | `#843838` | `#f8fafc` | `#0b1220` |
-| `verifier` | dark | `#d9abab` | `#7f1d1d` | `#065f46` | `#e5c6c6` | `#ba7979` | `#0b1220` | `#f8fafc` |
-| `all` | light | `#111a26` | `#2dd4bf` | `#5eead4` | `#090e15` | `#347874` | `#f8fafc` | `#0b1220` |
-| `all` | dark | `#b9c6d6` | `#0f766e` | `#134e4a` | `#cfd8e3` | `#7f9ca5` | `#0b1220` | `#f8fafc` |
+| 角色 | 主题 | silhouette<br>`--sp-shell` | 壳体色相<br>（HSV，hex 实算） | 与 accent 色相差 | decor<br>`--sp-decor` | decor2<br>`--sp-decor2` | deep<br>`--sp-deep` | edge<br>`--sp-edge` | detail<br>`--sp-detail` | glint<br>`--sp-glint` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `architect` | light | `#402404` | 32.0° | 0.1° | `#fbbf24` | `#2dd4bf` | `#140e04` | `#856415` | `#f8fafc` | `#0b1220` |
+| `architect` | dark | `#f7d49a` | 37.4° | 5.3° | `#78350f` | `#134e4a` | `#e5cfa9` | `#b78b58` | `#0b1220` | `#f8fafc` |
+| `researcher` | light | `#06303f` | 195.8° | 4.6° | `#38bdf8` | `#f59e0b` | `#060e15` | `#1f6384` | `#f8fafc` | `#0b1220` |
+| `researcher` | dark | `#a6dcf7` | 200.0° | 0.4° | `#0c4a6e` | `#92400e` | `#c5dae9` | `#729cb7` | `#0b1220` | `#f8fafc` |
+| `frontend` | light | `#3d0920` | 333.5° | 0.2° | `#f472b6` | `#38bdf8` | `#150409` | `#863863` | `#f8fafc` | `#0b1220` |
+| `frontend` | dark | `#f7bcd3` | 336.6° | 3.3° | `#9f1239` | `#075985` | `#e7c6d3` | `#c775a2` | `#0b1220` | `#f8fafc` |
+| `backend` | light | `#240d40` | 267.1° | 3.7° | `#a78bfa` | `#34d399` | `#0d0819` | `#58478a` | `#f8fafc` | `#0b1220` |
+| `backend` | dark | `#ceb0ff` | 262.8° | 0.6° | `#4c1d95` | `#065f46` | `#cfc8e6` | `#937bc2` | `#0b1220` | `#f8fafc` |
+| `security` | light | `#06382a` | 163.2° | 1.8° | `#34d399` | `#fbbf24` | `#03120d` | `#1b7152` | `#f8fafc` | `#0b1220` |
+| `security` | dark | `#a7f0d3` | 156.2° | 5.2° | `#064e3b` | `#78350f` | `#c0dcd3` | `#6b9f91` | `#0b1220` | `#f8fafc` |
+| `docs` | light | `#0a1c4e` | 224.1° | 2.9° | `#60a5fa` | `#fbbf24` | `#060c1c` | `#31568d` | `#f8fafc` | `#0b1220` |
+| `docs` | dark | `#b8c9f7` | 223.8° | 2.6° | `#1e3a8a` | `#78350f` | `#c7d3ea` | `#7a90c2` | `#0b1220` | `#f8fafc` |
+| `verifier` | light | `#3d0a0a` | 0.0° | 0.0° | `#f87171` | `#34d399` | `#150606` | `#843838` | `#f8fafc` | `#0b1220` |
+| `verifier` | dark | `#f7b3b3` | 0.0° | 0.0° | `#7f1d1d` | `#065f46` | `#e5c6c6` | `#ba7979` | `#0b1220` | `#f8fafc` |
+| `all` | light | `#111a26` | —（聚合） | — | `#2dd4bf` | `#5eead4` | `#090e15` | `#347874` | `#f8fafc` | `#0b1220` |
+| `all` | dark | `#b9c6d6` | —（聚合） | — | `#0f766e` | `#134e4a` | `#cfd8e3` | `#7f9ca5` | `#0b1220` | `#f8fafc` |
 
 语义：
 
-- `--sp-shell`：主体剪影壳体，唯一承担「轮廓对画布 ≥ 4.5:1」的填充。
+- `--sp-shell`：主体剪影壳体，唯一承担「轮廓对画布 ≥ 4.5:1」的填充；色相按角色着色（P0-01.4），由 `index.html` 逐角色/逐主题注入，`preview.css` 不再硬编码任何壳体 hex（回退值是 `currentColor`，门禁禁止 `--sp-shell: #xxxxxx`）。
 - `--sp-deep`：内凹面板 / 阴影（目镜、胸甲、机架面板、印台）。
 - `--sp-edge`：斜角段与描边（画笔笔杆、折角、目镜外环、机翼尖端）。
 - `--sp-decor`：主强调色标记（眼睛、宝石、齿轮齿、锁体、印台对勾之外的标记）。
@@ -439,19 +441,44 @@ start docs/design/sprite_preview/index.html
 
 ---
 
+### 7.4 壳体色相（P0-01.4，32px 阵列可仅凭颜色辨识）
+
+> 背景：32px 阵列里旧壳体全是近黑石板（`#251a08` / `#0a1a26` / `#0a1633` …），色相虽有差异但彩度太低，肉眼仍读成同一块深石板。P0-01.4（用户拍板选项 A）把每个壳体拉进各自 `accent` 的色相族，并提高彩度/明度让色偏在 32px 可读。
+>
+> 门禁从 `silhouette.{light,dark}` hex 实算 HSV 色相（`hex_to_hue()`），**不读任何手写字段**：每个壳体须落在其 `accent` 的 ±12° 内；同一主题组内 21 对壳体间距须 ≥ 15°（light / dark 各算一组）。对比度门禁（§8）与冠饰 ≥ 3.0:1 同时生效——「拉开色偏」不能靠压低对比度换。
+
+| 角色 | shell·light | 色相 | 与 accent 差 | shell·dark | 色相 | 与 accent 差 |
+|---|---|---|---|---|---|---|
+| `architect` | `#402404` | 32.0° | 0.1° | `#f7d49a` | 37.4° | 5.3° |
+| `researcher` | `#06303f` | 195.8° | 4.6° | `#a6dcf7` | 200.0° | 0.4° |
+| `frontend` | `#3d0920` | 333.5° | 0.2° | `#f7bcd3` | 336.6° | 3.3° |
+| `backend` | `#240d40` | 267.1° | 3.7° | `#ceb0ff` | 262.8° | 0.6° |
+| `security` | `#06382a` | 163.2° | 1.8° | `#a7f0d3` | 156.2° | 5.2° |
+| `docs` | `#0a1c4e` | 224.1° | 2.9° | `#b8c9f7` | 223.8° | 2.6° |
+| `verifier` | `#3d0a0a` | 0.0° | 0.0° | `#f7b3b3` | 0.0° | 0.0° |
+
+最小间距：light **26.5°**（`frontend` ↔ `verifier`），dark **23.4°**（`frontend` ↔ `verifier`）；两组各 21 对全部 ≥ 15°。light 组壳体相对亮度 L ≈ 0.010–0.030，dark 组 ≈ 0.51–0.75，离 4.5:1 的亮度边界都很远，加色偏没有牺牲剪影可读性；冠饰对比最小值仍为 **4.13:1**（`backend` 的 `decor2`·dark，门槛 3.0）。
+
+负向验证（`.tmp/neg-shell` 副本，均 `exit 1`）：
+
+- `backend.silhouette.light = #f2f5f9`（与浅色画布同色）→ `[contrast] backend: silhouette.light vs canvas = 1.00:1 < 4.5` 且 `[shell-hue] backend.light: shell #f2f5f9 hue 214.3 deg is 49.1 deg from accent #6d28d9 (263.4 deg) > 12 deg`；
+- `docs.silhouette.light = #05301f`（绿色，远离钴蓝色相）→ `[shell-hue] docs.light: shell #05301f hue 156.3 deg is 64.9 deg from accent #2563eb (221.2 deg) > 12 deg` 且 `[shell-hue] light: security (#06382a 163.2 deg) ~ docs (#05301f 156.3 deg) = 6.9 deg < 15 deg`。
+
+---
+
 ## 8. 对比度实测表（WCAG 2.x）
 
 标准：sRGB 相对亮度，`C = (L1 + 0.05) / (L2 + 0.05)`，阈值 4.5:1（轮廓）/ 3.0:1（冠饰与细线）。
 
 | 角色 | 壳体·Light<br>vs `#f2f5f9` | 壳体·Dark<br>vs `#0b0f16` | 冠饰 L<br>vs 壳体 | 冠饰 D<br>vs 壳体 | 次色 L | 次色 D | 瞳孔 L | 瞳孔 D | 最小 | 判定 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `architect` | 15.61 | 10.24 | 10.23 | 4.84 | 9.17 | 5.05 | 11.22 | 8.67 | 4.84 | PASS |
-| `researcher` | 16.16 | 10.97 | 8.25 | 5.41 | 8.23 | 4.05 | 8.74 | 9.04 | 4.05 | PASS |
-| `frontend` | 16.98 | 10.07 | 7.01 | 4.20 | 8.67 | 3.97 | 7.07 | 7.66 | 3.97 | PASS |
-| `backend` | 16.75 | 9.26 | 6.73 | 5.28 | 9.53 | 3.71 | 6.88 | 10.47 | 3.71 | PASS |
-| `security` | 15.64 | 10.81 | 8.90 | 5.48 | 10.25 | 5.11 | 9.74 | 9.29 | 5.11 | PASS |
-| `docs` | 16.34 | 10.31 | 7.03 | 5.57 | 10.70 | 4.87 | 7.36 | 9.90 | 4.87 | PASS |
-| `verifier` | 16.99 | 9.47 | 6.72 | 4.94 | 9.67 | 3.79 | 6.77 | 9.58 | 3.79 | PASS |
+| `architect` | 13.05 | 13.56 | 8.55 | 6.41 | 7.66 | 6.70 | 11.22 | 8.67 | 5.97 | PASS |
+| `researcher` | 12.78 | 12.98 | 6.53 | 6.40 | 6.51 | 4.79 | 8.74 | 9.04 | 4.79 | PASS |
+| `frontend` | 15.26 | 11.96 | 6.30 | 5.00 | 7.79 | 4.71 | 7.07 | 7.66 | 4.71 | PASS |
+| `backend` | 15.92 | 10.31 | 6.40 | 5.88 | 9.05 | 4.13 | 6.88 | 10.47 | 4.13 | PASS |
+| `security` | 11.95 | 14.67 | 6.80 | 7.43 | 7.83 | 6.93 | 9.74 | 9.29 | 6.23 | PASS |
+| `docs` | 14.90 | 11.64 | 6.41 | 6.28 | 9.76 | 5.50 | 7.36 | 9.90 | 5.50 | PASS |
+| `verifier` | 15.41 | 11.02 | 6.09 | 5.75 | 8.77 | 4.41 | 6.77 | 9.58 | 4.41 | PASS |
 | `all` | 16.01 | 11.07 | 9.40 | 3.16 | 11.83 | 5.46 | 10.06 | 5.23 | 3.16 | PASS |
 
 动效叠层色（与画布的对比度，保证动效在任何主题下都看得见）：
@@ -469,20 +496,20 @@ start docs/design/sprite_preview/index.html
 
 | 角色 | `accent` | 对深壳体（Light 主题） | 对亮壳体（Dark 主题） | 对纯黑理论上限 |
 |---|---|---|---|---|
-| `architect` | `#d97706` | 5.36 | 1.70 | 6.59 |
-| `researcher` | `#0284c7` | 4.31 | 2.34 | 5.13 |
-| `frontend` | `#db2777` | 4.04 | 2.41 | 4.57 |
-| `backend` | `#6d28d9` | 2.58 | 3.43 | 2.96 |
-| `security` | `#059669` | 4.54 | 2.12 | 5.57 |
-| `docs` | `#2563eb` | 3.46 | 2.78 | 4.06 |
-| `verifier` | `#dc2626` | 3.85 | 2.38 | 4.35 |
+| `architect` | `#d97706` | 4.48 | 2.25 | 6.59 |
+| `researcher` | `#0284c7` | 3.41 | 2.77 | 5.13 |
+| `frontend` | `#db2777` | 3.63 | 2.86 | 4.57 |
+| `backend` | `#6d28d9` | 2.45 | 3.82 | 2.96 |
+| `security` | `#059669` | 3.47 | 2.88 | 5.57 |
+| `docs` | `#2563eb` | 3.15 | 3.13 | 4.06 |
+| `verifier` | `#dc2626` | 3.49 | 2.77 | 4.35 |
 | `all` | `#0f766e` | 3.20 | 3.16 | 3.84 |
 
 规则：`accent`（500/600 档）只用于 **UI 层**——角色徽章底色、边框、图表、文字；像素层冠饰一律使用 `accentSoft`（400 档，浅色主题）/ `accentDeep`（700/800 档，深色主题），即 `--sp-decor`。
 
 原因是硬性算术：`backend` 的 `#6d28d9`（相对亮度 L ≈ 0.098）即使在纯黑 `#000000` 上也只到 `2.96:1`，要达到 3:1 需要 `L ≤ -0.017`（不存在）；`docs` 的 `#2563eb` 在自身亮壳体上也只有 2.78。因此门禁校验的是**实际绘画用的 `decor` 色**，同时把 `accent` 的真实数值完整写入 `accent_500_accounting`，不做隐藏。
 
-全量明细见 `docs/design/sprite_contrast_report.json`（722 项检查，含 `compact_geometry` 段、`hue_sync` 段与 `hue_exceptions_found: []`）。
+全量明细见 `docs/design/sprite_contrast_report.json`（780 项检查，含 `compact_geometry` 段、`hue_sync` 段、`shell_hue` 段与 `hue_exceptions_found: []`）。
 
 ---
 
@@ -493,6 +520,7 @@ start docs/design/sprite_preview/index.html
 | # | 检查 | 失败含义 |
 |---|---|---|
 | 1 | 8 枚壳体的 `silhouette.{light,dark}` 对各自画布 ≥ 4.5:1 | 剪影在某个主题下会糊 / 消失 |
+| 1b | 7 个角色壳体色相（由 `silhouette` hex 实算）与 `accent` 相差 ≤ 12°；同主题组 7 壳体两两 ≥ 15°；`preview.css` 不得硬编码 `--sp-shell: #hex`，`index.html` 必须逐角色注入 `role.silhouette[theme]` | 壳体退回同一块石板 / 色相跑出角色族 / 改回 CSS 里的共享壳色 |
 | 2 | `decor` / `decor2` / `detail` 对壳体、`glint` 对 `decor`、`decor*` 对内凹面板 ≥ 3.0:1 | 眼睛 / 冠饰 / 细节看不清 |
 | 3 | 7 主色两两 hue 间距 ≥ 20°，**间距由 `accent` hex 实算（HSV）**；每个角色的 `ROLE_CATALOG.hue` 与实算值相差 ≤ 0.6°；`HUE_RULES.exceptions` 非空、或 `minSeparationDeg` 被下调 → 直接判失败 | 角色之间色相撞车 / 改色改数不同步 / 想靠例外或降门槛绕过 |
 | 4 | 8 套动效色 token 对画布 ≥ 4.5:1，且 `preview.css` 与 `THEME_TOKENS` 逐值相等 | 数据与样式漂移 |
@@ -503,6 +531,7 @@ start docs/design/sprite_preview/index.html
 | 9 | compact 标志物（`data-sig` 分组）tight bbox **≥ 25%** 精灵面积，且与 `COMPACT_META.signatureBBox` 逐字段相等；未声明的 `data-sig` 分组判失败 | 标志物被悄悄缩小 / bbox 声明造假 |
 | 10 | compact 主导色层必须是 `shell` 且对两块画布 ≥ 4.5:1；每个标记色（`decor`/`decor2`）对其壳体 ≥ 3.0:1；`preview.css` 的 `--role-*` 三色与 `ROLE_CATALOG` 逐值相等 | 24px 底色失去对比 / 改色只改一个文件 |
 | 11 | 预览页 24px 真实走 compact：`data-compact` 属性、`SpriteData.bodyFor` / `isCompact` 调用、`data-compare="24px-standard-vs-compact"` 对比区、`bodyFor()` 内 `size === 24` 分支 | 页面继续把标准几何缩到 24px |
+| 12 | 壳体色相 14 项（7 角色 × light/dark）+ 壳体两两 42 项（2 组 × 21 对）+ 壳色注入来源 2 项 = **58 项**（722 → 780） | 只改色不改对账 / 用低彩度蒙混 / 恢复共享壳色 |
 
 任一失败：终端打印失败项并 `exit 1`；全部通过：`PASS · all N checks passed · exit code 0`。
 
@@ -515,6 +544,7 @@ start docs/design/sprite_preview/index.html
 3. ~~**24px 细节取舍**~~ —— **已解决（P0-01.2）**：24px 改用 `SPRITE_BODIES_COMPACT`，标志物放大到 4×4–12×12 大块，硬指标见 §4.4 / §9。
 4. **新**:`all` 是否也要 compact 几何？当前回退标准几何——要给它 compact 就必须放弃「3–6 色层」预算（轨道上有 7 个身份 hex），需要拍板是放宽该角色预算还是维持回退。
 5. **新**:`docs/design/05_master_implementation_plan.md` 第 4 项仍写着 `frontend` = `#e11d48`/`#fb7185`。该文件本轮为只读基线，未改动；下次修订 05 时需把这两处 hex 同步为 `#db2777`/`#f472b6`，否则文字规范与本文件/代码会长期不一致。
+6. ~~**32px 壳体色雷同**~~ —— **已拍板并落地（P0-01.4，选项 A）**：7 角色壳体按 `accent` 色相族着色（`|Δ| ≤ 12°`，组内两两 `≥ 15°`），`accent`/`accentSoft`/`accentDeep` 未动，见 §2.2 / §7.4。
 
 ---
 
@@ -525,5 +555,6 @@ start docs/design/sprite_preview/index.html
 | P0-01.1 | 首版：7 角色 + All 重绘、双极性双墨色体系、8 态动效、对比度门禁（431 项） |
 | P0-01.2 | ① `frontend` 主色 `#e11d48`→`#db2777`、辅助 `#fb7185`→`#f472b6`，极性墨色同族重推，`all` 站点色同步；色相 `frontend`↔`verifier` 13.2°→26.7°、`frontend`↔`backend` 69.9°，`HUE_RULES.exceptions` 清空并新增 stale 例外检查；`preview.css` 新增 `--role-*` 身份 token 与门禁逐值校验。② 新增 24px 专用 `SPRITE_BODIES_COMPACT` + `COMPACT_META` + `bodyFor()`/`isCompact()`（7 角色），预览页 24px 真实走 compact（`data-compact`）并新增标准/compact 对比区；门禁新增 8–11 号 compact 硬指标 → **712 项检查**。 |
 | P0-01.3 | 门禁堵漏：色相间距改为**由 `accent` hex 实算**（新增 `hex_to_hue()`，HSV，1 位小数），新增 `ROLE_CATALOG.hue` 与实算值 ≤ 0.6° 的一致性检查（8 项）、`HUE_RULES.exceptions` 禁止登记与 `minSeparationDeg` 不可下调检查；删除例外/stale 例外整条路径 → **722 项检查**（原 712）。负向验证：只把 `frontend` 改回 `#e11d48`（hue 字段不动）→ `frontend~verifier = 13.2° < 20°` 且 `stored hue 333.3 != 346.8`，exit 1。 |
+| P0-01.4 | **用户拍板选项 A：7 角色壳体带角色色偏**。7 个 `silhouette.{light,dark}` 重推为各自 `accent` 色相族（彩度/明度上调，32px 下仅凭颜色可辨），`accent`/`accentSoft`/`accentDeep` hex 一律未动；`preview.css` 移除硬编码 `--sp-shell: #1e293b`，回退值改为 `currentColor`，实际壳色由 `index.html` 逐角色/逐主题注入。门禁新增：壳体色相 vs accent ≤ 12°（14 项）、同组 7 壳体两两 ≥ 15°（42 项）、壳色注入来源与「禁止 CSS 硬编码壳色」2 项 → **780 项检查**（原 722）。对比度未降：壳体对画布 10.31–16.01，冠饰对壳体最小 4.13（`backend` decor2·dark）。负向验证：`backend.light = #f2f5f9` 与 `docs.light = #05301f`（绿色）均 exit 1。 |
 
-<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 722 项 -->
+<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 780 项 -->

@@ -9,6 +9,8 @@
     "hue_derived_from": "accent hex (HSV), never the stored ROLE_CATALOG.hue",
     "hue_stored_tolerance_deg": 0.6,
     "hue_exceptions_allowed": false,
+    "shell_hue_vs_accent_deg": 12.0,
+    "shell_hue_separation_deg": 15.0,
     "compact_min_rect_units": 2,
     "compact_min_signature_area_ratio": 0.25,
     "compact_max_rect_ratio_vs_standard": 0.6,
@@ -30,79 +32,79 @@
       "hue_from_hex": 32.1,
       "silhouette": {
         "light": {
-          "hex": "#251a08",
-          "ratio": 15.61
+          "hex": "#402404",
+          "ratio": 13.05
         },
         "dark": {
-          "hex": "#d9b980",
-          "ratio": 10.24
+          "hex": "#f7d49a",
+          "ratio": 13.56
         }
       },
-      "min_ratio": 4.84,
+      "min_ratio": 5.97,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#251a08",
+          "fg": "#402404",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 15.61,
+          "ratio": 13.05,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#d9b980",
+          "fg": "#f7d49a",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 10.24,
+          "ratio": 13.56,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#fbbf24",
-          "bg": "#251a08",
+          "bg": "#402404",
           "min": 3.0,
-          "ratio": 10.23,
+          "ratio": 8.55,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#78350f",
-          "bg": "#d9b980",
+          "bg": "#f7d49a",
           "min": 3.0,
-          "ratio": 4.84,
+          "ratio": 6.41,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#2dd4bf",
-          "bg": "#251a08",
+          "bg": "#402404",
           "min": 3.0,
-          "ratio": 9.17,
+          "ratio": 7.66,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#134e4a",
-          "bg": "#d9b980",
+          "bg": "#f7d49a",
           "min": 3.0,
-          "ratio": 5.05,
+          "ratio": 6.7,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#251a08",
+          "bg": "#402404",
           "min": 3.0,
-          "ratio": 16.32,
+          "ratio": 13.63,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#d9b980",
+          "bg": "#f7d49a",
           "min": 3.0,
-          "ratio": 9.99,
+          "ratio": 13.23,
           "pass": true
         },
         {
@@ -163,79 +165,79 @@
       "hue_from_hex": 200.4,
       "silhouette": {
         "light": {
-          "hex": "#0a1a26",
-          "ratio": 16.16
+          "hex": "#06303f",
+          "ratio": 12.78
         },
         "dark": {
-          "hex": "#a9c8de",
-          "ratio": 10.97
+          "hex": "#a6dcf7",
+          "ratio": 12.98
         }
       },
-      "min_ratio": 4.05,
+      "min_ratio": 4.79,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#0a1a26",
+          "fg": "#06303f",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 16.16,
+          "ratio": 12.78,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#a9c8de",
+          "fg": "#a6dcf7",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 10.97,
+          "ratio": 12.98,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#38bdf8",
-          "bg": "#0a1a26",
+          "bg": "#06303f",
           "min": 3.0,
-          "ratio": 8.25,
+          "ratio": 6.53,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#0c4a6e",
-          "bg": "#a9c8de",
+          "bg": "#a6dcf7",
           "min": 3.0,
-          "ratio": 5.41,
+          "ratio": 6.4,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#f59e0b",
-          "bg": "#0a1a26",
+          "bg": "#06303f",
           "min": 3.0,
-          "ratio": 8.23,
+          "ratio": 6.51,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#92400e",
-          "bg": "#a9c8de",
+          "bg": "#a6dcf7",
           "min": 3.0,
-          "ratio": 4.05,
+          "ratio": 4.79,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#0a1a26",
+          "bg": "#06303f",
           "min": 3.0,
-          "ratio": 16.89,
+          "ratio": 13.36,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#a9c8de",
+          "bg": "#a6dcf7",
           "min": 3.0,
-          "ratio": 10.7,
+          "ratio": 12.66,
           "pass": true
         },
         {
@@ -296,79 +298,79 @@
       "hue_from_hex": 333.3,
       "silhouette": {
         "light": {
-          "hex": "#270719",
-          "ratio": 16.98
+          "hex": "#3d0920",
+          "ratio": 15.26
         },
         "dark": {
-          "hex": "#d5b2c6",
-          "ratio": 10.07
+          "hex": "#f7bcd3",
+          "ratio": 11.96
         }
       },
-      "min_ratio": 3.97,
+      "min_ratio": 4.71,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#270719",
+          "fg": "#3d0920",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 16.98,
+          "ratio": 15.26,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#d5b2c6",
+          "fg": "#f7bcd3",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 10.07,
+          "ratio": 11.96,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#f472b6",
-          "bg": "#270719",
+          "bg": "#3d0920",
           "min": 3.0,
-          "ratio": 7.01,
+          "ratio": 6.3,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#9f1239",
-          "bg": "#d5b2c6",
+          "bg": "#f7bcd3",
           "min": 3.0,
-          "ratio": 4.2,
+          "ratio": 5.0,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#38bdf8",
-          "bg": "#270719",
+          "bg": "#3d0920",
           "min": 3.0,
-          "ratio": 8.67,
+          "ratio": 7.79,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#075985",
-          "bg": "#d5b2c6",
+          "bg": "#f7bcd3",
           "min": 3.0,
-          "ratio": 3.97,
+          "ratio": 4.71,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#270719",
+          "bg": "#3d0920",
           "min": 3.0,
-          "ratio": 17.75,
+          "ratio": 15.95,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#d5b2c6",
+          "bg": "#f7bcd3",
           "min": 3.0,
-          "ratio": 9.82,
+          "ratio": 11.67,
           "pass": true
         },
         {
@@ -429,79 +431,79 @@
       "hue_from_hex": 263.4,
       "silhouette": {
         "light": {
-          "hex": "#180f2e",
-          "ratio": 16.75
+          "hex": "#240d40",
+          "ratio": 15.92
         },
         "dark": {
-          "hex": "#b9aeda",
-          "ratio": 9.26
+          "hex": "#ceb0ff",
+          "ratio": 10.31
         }
       },
-      "min_ratio": 3.71,
+      "min_ratio": 4.13,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#180f2e",
+          "fg": "#240d40",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 16.75,
+          "ratio": 15.92,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#b9aeda",
+          "fg": "#ceb0ff",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 9.26,
+          "ratio": 10.31,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#a78bfa",
-          "bg": "#180f2e",
+          "bg": "#240d40",
           "min": 3.0,
-          "ratio": 6.73,
+          "ratio": 6.4,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#4c1d95",
-          "bg": "#b9aeda",
+          "bg": "#ceb0ff",
           "min": 3.0,
-          "ratio": 5.28,
+          "ratio": 5.88,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#34d399",
-          "bg": "#180f2e",
+          "bg": "#240d40",
           "min": 3.0,
-          "ratio": 9.53,
+          "ratio": 9.05,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#065f46",
-          "bg": "#b9aeda",
+          "bg": "#ceb0ff",
           "min": 3.0,
-          "ratio": 3.71,
+          "ratio": 4.13,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#180f2e",
+          "bg": "#240d40",
           "min": 3.0,
-          "ratio": 17.5,
+          "ratio": 16.63,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#b9aeda",
+          "bg": "#ceb0ff",
           "min": 3.0,
-          "ratio": 9.03,
+          "ratio": 10.06,
           "pass": true
         },
         {
@@ -562,79 +564,79 @@
       "hue_from_hex": 161.4,
       "silhouette": {
         "light": {
-          "hex": "#062018",
-          "ratio": 15.64
+          "hex": "#06382a",
+          "ratio": 11.95
         },
         "dark": {
-          "hex": "#a2cbbf",
-          "ratio": 10.81
+          "hex": "#a7f0d3",
+          "ratio": 14.67
         }
       },
-      "min_ratio": 5.11,
+      "min_ratio": 6.23,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#062018",
+          "fg": "#06382a",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 15.64,
+          "ratio": 11.95,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#a2cbbf",
+          "fg": "#a7f0d3",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 10.81,
+          "ratio": 14.67,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#34d399",
-          "bg": "#062018",
+          "bg": "#06382a",
           "min": 3.0,
-          "ratio": 8.9,
+          "ratio": 6.8,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#064e3b",
-          "bg": "#a2cbbf",
+          "bg": "#a7f0d3",
           "min": 3.0,
-          "ratio": 5.48,
+          "ratio": 7.43,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#fbbf24",
-          "bg": "#062018",
+          "bg": "#06382a",
           "min": 3.0,
-          "ratio": 10.25,
+          "ratio": 7.83,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#78350f",
-          "bg": "#a2cbbf",
+          "bg": "#a7f0d3",
           "min": 3.0,
-          "ratio": 5.11,
+          "ratio": 6.93,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#062018",
+          "bg": "#06382a",
           "min": 3.0,
-          "ratio": 16.35,
+          "ratio": 12.49,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#a2cbbf",
+          "bg": "#a7f0d3",
           "min": 3.0,
-          "ratio": 10.55,
+          "ratio": 14.31,
           "pass": true
         },
         {
@@ -695,79 +697,79 @@
       "hue_from_hex": 221.2,
       "silhouette": {
         "light": {
-          "hex": "#0a1633",
-          "ratio": 16.34
+          "hex": "#0a1c4e",
+          "ratio": 14.9
         },
         "dark": {
-          "hex": "#acbfe0",
-          "ratio": 10.31
+          "hex": "#b8c9f7",
+          "ratio": 11.64
         }
       },
-      "min_ratio": 4.87,
+      "min_ratio": 5.5,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#0a1633",
+          "fg": "#0a1c4e",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 16.34,
+          "ratio": 14.9,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#acbfe0",
+          "fg": "#b8c9f7",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 10.31,
+          "ratio": 11.64,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#60a5fa",
-          "bg": "#0a1633",
+          "bg": "#0a1c4e",
           "min": 3.0,
-          "ratio": 7.03,
+          "ratio": 6.41,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#1e3a8a",
-          "bg": "#acbfe0",
+          "bg": "#b8c9f7",
           "min": 3.0,
-          "ratio": 5.57,
+          "ratio": 6.28,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#fbbf24",
-          "bg": "#0a1633",
+          "bg": "#0a1c4e",
           "min": 3.0,
-          "ratio": 10.7,
+          "ratio": 9.76,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#78350f",
-          "bg": "#acbfe0",
+          "bg": "#b8c9f7",
           "min": 3.0,
-          "ratio": 4.87,
+          "ratio": 5.5,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#0a1633",
+          "bg": "#0a1c4e",
           "min": 3.0,
-          "ratio": 17.07,
+          "ratio": 15.57,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#acbfe0",
+          "bg": "#b8c9f7",
           "min": 3.0,
-          "ratio": 10.06,
+          "ratio": 11.35,
           "pass": true
         },
         {
@@ -828,79 +830,79 @@
       "hue_from_hex": 0.0,
       "silhouette": {
         "light": {
-          "hex": "#260a0a",
-          "ratio": 16.99
+          "hex": "#3d0a0a",
+          "ratio": 15.41
         },
         "dark": {
-          "hex": "#d9abab",
-          "ratio": 9.47
+          "hex": "#f7b3b3",
+          "ratio": 11.02
         }
       },
-      "min_ratio": 3.79,
+      "min_ratio": 4.41,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#260a0a",
+          "fg": "#3d0a0a",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 16.99,
+          "ratio": 15.41,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#d9abab",
+          "fg": "#f7b3b3",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 9.47,
+          "ratio": 11.02,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
           "fg": "#f87171",
-          "bg": "#260a0a",
+          "bg": "#3d0a0a",
           "min": 3.0,
-          "ratio": 6.72,
+          "ratio": 6.09,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#7f1d1d",
-          "bg": "#d9abab",
+          "bg": "#f7b3b3",
           "min": 3.0,
-          "ratio": 4.94,
+          "ratio": 5.75,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#34d399",
-          "bg": "#260a0a",
+          "bg": "#3d0a0a",
           "min": 3.0,
-          "ratio": 9.67,
+          "ratio": 8.77,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#065f46",
-          "bg": "#d9abab",
+          "bg": "#f7b3b3",
           "min": 3.0,
-          "ratio": 3.79,
+          "ratio": 4.41,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#260a0a",
+          "bg": "#3d0a0a",
           "min": 3.0,
-          "ratio": 17.76,
+          "ratio": 16.11,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#d9abab",
+          "bg": "#f7b3b3",
           "min": 3.0,
-          "ratio": 9.24,
+          "ratio": 10.75,
           "pass": true
         },
         {
@@ -1351,8 +1353,8 @@
     {
       "id": "architect",
       "accent": "#d97706",
-      "vs_shell_light": 5.36,
-      "vs_shell_dark": 1.7,
+      "vs_shell_light": 4.48,
+      "vs_shell_dark": 2.25,
       "ceiling_on_black": 6.59,
       "decor_light_used": "#fbbf24",
       "decor_dark_used": "#78350f",
@@ -1361,8 +1363,8 @@
     {
       "id": "researcher",
       "accent": "#0284c7",
-      "vs_shell_light": 4.31,
-      "vs_shell_dark": 2.34,
+      "vs_shell_light": 3.41,
+      "vs_shell_dark": 2.77,
       "ceiling_on_black": 5.13,
       "decor_light_used": "#38bdf8",
       "decor_dark_used": "#0c4a6e",
@@ -1371,8 +1373,8 @@
     {
       "id": "frontend",
       "accent": "#db2777",
-      "vs_shell_light": 4.04,
-      "vs_shell_dark": 2.41,
+      "vs_shell_light": 3.63,
+      "vs_shell_dark": 2.86,
       "ceiling_on_black": 4.57,
       "decor_light_used": "#f472b6",
       "decor_dark_used": "#9f1239",
@@ -1381,8 +1383,8 @@
     {
       "id": "backend",
       "accent": "#6d28d9",
-      "vs_shell_light": 2.58,
-      "vs_shell_dark": 3.43,
+      "vs_shell_light": 2.45,
+      "vs_shell_dark": 3.82,
       "ceiling_on_black": 2.96,
       "decor_light_used": "#a78bfa",
       "decor_dark_used": "#4c1d95",
@@ -1391,8 +1393,8 @@
     {
       "id": "security",
       "accent": "#059669",
-      "vs_shell_light": 4.54,
-      "vs_shell_dark": 2.12,
+      "vs_shell_light": 3.47,
+      "vs_shell_dark": 2.88,
       "ceiling_on_black": 5.57,
       "decor_light_used": "#34d399",
       "decor_dark_used": "#064e3b",
@@ -1401,8 +1403,8 @@
     {
       "id": "docs",
       "accent": "#2563eb",
-      "vs_shell_light": 3.46,
-      "vs_shell_dark": 2.78,
+      "vs_shell_light": 3.15,
+      "vs_shell_dark": 3.13,
       "ceiling_on_black": 4.06,
       "decor_light_used": "#60a5fa",
       "decor_dark_used": "#1e3a8a",
@@ -1411,8 +1413,8 @@
     {
       "id": "verifier",
       "accent": "#dc2626",
-      "vs_shell_light": 3.85,
-      "vs_shell_dark": 2.38,
+      "vs_shell_light": 3.49,
+      "vs_shell_dark": 2.77,
       "ceiling_on_black": 4.35,
       "decor_light_used": "#f87171",
       "decor_dark_used": "#7f1d1d",
@@ -1708,6 +1710,537 @@
       "reason": ""
     }
   ],
+  "shell_hue": {
+    "source": "hue from silhouette hex (HSV); never a stored field",
+    "tolerance_vs_accent_deg": 12.0,
+    "min_separation_deg": 15.0,
+    "min_pair_deg": {
+      "light": 26.5,
+      "dark": 23.4
+    },
+    "roles": [
+      {
+        "id": "architect",
+        "accent": "#d97706",
+        "accent_hue": 32.1,
+        "themes": {
+          "light": {
+            "hex": "#402404",
+            "hue": 32.0,
+            "delta": 0.1,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#f7d49a",
+            "hue": 37.4,
+            "delta": 5.3,
+            "pass": true
+          }
+        },
+        "min_delta": 5.3
+      },
+      {
+        "id": "researcher",
+        "accent": "#0284c7",
+        "accent_hue": 200.4,
+        "themes": {
+          "light": {
+            "hex": "#06303f",
+            "hue": 195.8,
+            "delta": 4.6,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#a6dcf7",
+            "hue": 200.0,
+            "delta": 0.4,
+            "pass": true
+          }
+        },
+        "min_delta": 4.6
+      },
+      {
+        "id": "frontend",
+        "accent": "#db2777",
+        "accent_hue": 333.3,
+        "themes": {
+          "light": {
+            "hex": "#3d0920",
+            "hue": 333.5,
+            "delta": 0.2,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#f7bcd3",
+            "hue": 336.6,
+            "delta": 3.3,
+            "pass": true
+          }
+        },
+        "min_delta": 3.3
+      },
+      {
+        "id": "backend",
+        "accent": "#6d28d9",
+        "accent_hue": 263.4,
+        "themes": {
+          "light": {
+            "hex": "#240d40",
+            "hue": 267.1,
+            "delta": 3.7,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#ceb0ff",
+            "hue": 262.8,
+            "delta": 0.6,
+            "pass": true
+          }
+        },
+        "min_delta": 3.7
+      },
+      {
+        "id": "security",
+        "accent": "#059669",
+        "accent_hue": 161.4,
+        "themes": {
+          "light": {
+            "hex": "#06382a",
+            "hue": 163.2,
+            "delta": 1.8,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#a7f0d3",
+            "hue": 156.2,
+            "delta": 5.2,
+            "pass": true
+          }
+        },
+        "min_delta": 5.2
+      },
+      {
+        "id": "docs",
+        "accent": "#2563eb",
+        "accent_hue": 221.2,
+        "themes": {
+          "light": {
+            "hex": "#0a1c4e",
+            "hue": 224.1,
+            "delta": 2.9,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#b8c9f7",
+            "hue": 223.8,
+            "delta": 2.6,
+            "pass": true
+          }
+        },
+        "min_delta": 2.9
+      },
+      {
+        "id": "verifier",
+        "accent": "#dc2626",
+        "accent_hue": 0.0,
+        "themes": {
+          "light": {
+            "hex": "#3d0a0a",
+            "hue": 0.0,
+            "delta": 0.0,
+            "pass": true
+          },
+          "dark": {
+            "hex": "#f7b3b3",
+            "hue": 0.0,
+            "delta": 0.0,
+            "pass": true
+          }
+        },
+        "min_delta": 0.0
+      }
+    ],
+    "pairs": [
+      {
+        "theme": "dark",
+        "a": "frontend",
+        "b": "verifier",
+        "deg": 23.4,
+        "hue_a": 336.6,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "researcher",
+        "b": "docs",
+        "deg": 23.8,
+        "hue_a": 200.0,
+        "hue_b": 223.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "architect",
+        "b": "verifier",
+        "deg": 37.4,
+        "hue_a": 37.4,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "backend",
+        "b": "docs",
+        "deg": 39.0,
+        "hue_a": 262.8,
+        "hue_b": 223.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "researcher",
+        "b": "security",
+        "deg": 43.8,
+        "hue_a": 200.0,
+        "hue_b": 156.2,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "architect",
+        "b": "frontend",
+        "deg": 60.8,
+        "hue_a": 37.4,
+        "hue_b": 336.6,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "researcher",
+        "b": "backend",
+        "deg": 62.8,
+        "hue_a": 200.0,
+        "hue_b": 262.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "security",
+        "b": "docs",
+        "deg": 67.6,
+        "hue_a": 156.2,
+        "hue_b": 223.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "frontend",
+        "b": "backend",
+        "deg": 73.8,
+        "hue_a": 336.6,
+        "hue_b": 262.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "backend",
+        "b": "verifier",
+        "deg": 97.2,
+        "hue_a": 262.8,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "backend",
+        "b": "security",
+        "deg": 106.6,
+        "hue_a": 262.8,
+        "hue_b": 156.2,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "frontend",
+        "b": "docs",
+        "deg": 112.8,
+        "hue_a": 336.6,
+        "hue_b": 223.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "architect",
+        "b": "security",
+        "deg": 118.8,
+        "hue_a": 37.4,
+        "hue_b": 156.2,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "architect",
+        "b": "backend",
+        "deg": 134.6,
+        "hue_a": 37.4,
+        "hue_b": 262.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "docs",
+        "b": "verifier",
+        "deg": 136.2,
+        "hue_a": 223.8,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "researcher",
+        "b": "frontend",
+        "deg": 136.6,
+        "hue_a": 200.0,
+        "hue_b": 336.6,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "security",
+        "b": "verifier",
+        "deg": 156.2,
+        "hue_a": 156.2,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "researcher",
+        "b": "verifier",
+        "deg": 160.0,
+        "hue_a": 200.0,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "architect",
+        "b": "researcher",
+        "deg": 162.6,
+        "hue_a": 37.4,
+        "hue_b": 200.0,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "architect",
+        "b": "docs",
+        "deg": 173.6,
+        "hue_a": 37.4,
+        "hue_b": 223.8,
+        "pass": true
+      },
+      {
+        "theme": "dark",
+        "a": "frontend",
+        "b": "security",
+        "deg": 179.6,
+        "hue_a": 336.6,
+        "hue_b": 156.2,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "frontend",
+        "b": "verifier",
+        "deg": 26.5,
+        "hue_a": 333.5,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "researcher",
+        "b": "docs",
+        "deg": 28.3,
+        "hue_a": 195.8,
+        "hue_b": 224.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "architect",
+        "b": "verifier",
+        "deg": 32.0,
+        "hue_a": 32.0,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "researcher",
+        "b": "security",
+        "deg": 32.6,
+        "hue_a": 195.8,
+        "hue_b": 163.2,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "backend",
+        "b": "docs",
+        "deg": 43.0,
+        "hue_a": 267.1,
+        "hue_b": 224.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "architect",
+        "b": "frontend",
+        "deg": 58.5,
+        "hue_a": 32.0,
+        "hue_b": 333.5,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "security",
+        "b": "docs",
+        "deg": 60.9,
+        "hue_a": 163.2,
+        "hue_b": 224.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "frontend",
+        "b": "backend",
+        "deg": 66.4,
+        "hue_a": 333.5,
+        "hue_b": 267.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "researcher",
+        "b": "backend",
+        "deg": 71.3,
+        "hue_a": 195.8,
+        "hue_b": 267.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "backend",
+        "b": "verifier",
+        "deg": 92.9,
+        "hue_a": 267.1,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "backend",
+        "b": "security",
+        "deg": 103.9,
+        "hue_a": 267.1,
+        "hue_b": 163.2,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "frontend",
+        "b": "docs",
+        "deg": 109.4,
+        "hue_a": 333.5,
+        "hue_b": 224.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "architect",
+        "b": "backend",
+        "deg": 124.9,
+        "hue_a": 32.0,
+        "hue_b": 267.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "architect",
+        "b": "security",
+        "deg": 131.2,
+        "hue_a": 32.0,
+        "hue_b": 163.2,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "docs",
+        "b": "verifier",
+        "deg": 135.9,
+        "hue_a": 224.1,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "researcher",
+        "b": "frontend",
+        "deg": 137.7,
+        "hue_a": 195.8,
+        "hue_b": 333.5,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "security",
+        "b": "verifier",
+        "deg": 163.2,
+        "hue_a": 163.2,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "architect",
+        "b": "researcher",
+        "deg": 163.8,
+        "hue_a": 32.0,
+        "hue_b": 195.8,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "researcher",
+        "b": "verifier",
+        "deg": 164.2,
+        "hue_a": 195.8,
+        "hue_b": 0.0,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "architect",
+        "b": "docs",
+        "deg": 167.9,
+        "hue_a": 32.0,
+        "hue_b": 224.1,
+        "pass": true
+      },
+      {
+        "theme": "light",
+        "a": "frontend",
+        "b": "security",
+        "deg": 170.3,
+        "hue_a": 333.5,
+        "hue_b": 163.2,
+        "pass": true
+      }
+    ]
+  },
   "hue_exceptions_forbidden": true,
   "hue_exceptions_found": [],
   "activity": [
@@ -2087,7 +2620,7 @@
   },
   "summary": {
     "pass": true,
-    "checks_total": 722,
+    "checks_total": 780,
     "errors": [],
     "exit_code": 0
   }
