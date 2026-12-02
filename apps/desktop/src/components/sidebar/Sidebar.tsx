@@ -64,6 +64,7 @@ export default function Sidebar({
         projects={projects}
         activeProjectId={activeProjectId}
         gitStatus={gitStatus}
+        sessionCount={sessions.length}
         adding={addingProject || loadingProjects}
         onSelect={onSelectProject}
         onAddProject={onAddProject}

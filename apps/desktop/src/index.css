@@ -3,9 +3,11 @@
 @import "./theme/scale.css";
 
 /* =============================================================================
-   Dev Swarm Desktop 布局样式（P1-03 / P4-03）
-   设计令牌（--ds-* / --role-* / --sp-* 与 8 套精灵动效）统一在
-   `src/theme/tokens.css`，本文件只写布局与组件外壳；禁止在此新增颜色值。
+   Dev Swarm Desktop 布局样式（P1-03 / P4-03 / P4-04b）
+   设计令牌（--ds-* / --role-* / 8 套精灵动效）统一在 `src/theme/tokens.css`；
+   字号 / 间距 / 卡片 / 状态色在 `src/theme/scale.css`（docs/design/UI_SPEC.md）。
+   本文件只写布局与组件外壳：font-size 一律 var(--fs-*)，卡片留白一律 var(--card-*)，
+   禁止在此新增颜色 hex。
    ============================================================================= */
 
 * {
@@ -24,8 +26,8 @@ body {
   background: var(--ds-bg-canvas);
   color: var(--ds-text);
   font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
@@ -103,7 +105,7 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
   letter-spacing: 0.2px;
 }
@@ -122,7 +124,7 @@ button {
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   line-height: 16px;
 }
 
@@ -147,7 +149,7 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ds-text-secondary);
-  font-size: 11.5px;
+  font-size: var(--fs-body);
 }
 
 .ds-tb-right {
@@ -164,7 +166,7 @@ button {
   padding: 2px 8px;
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   white-space: nowrap;
 }
 
@@ -194,7 +196,7 @@ button {
 .ds-tb-tokens {
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   white-space: nowrap;
 }
 
@@ -216,7 +218,7 @@ button {
 .ds-tb-reserved.is-debug span {
   color: var(--ds-blocked);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 /* =============================================================================
@@ -238,8 +240,8 @@ button {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 12px;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
   background: var(--ds-surface-1);
   border-right: 1px solid var(--ds-border);
 }
@@ -249,8 +251,8 @@ button {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 20px 24px;
+  gap: var(--sp-5);
+  padding: var(--sp-4) var(--sp-5);
 }
 
 .ds-pane-right {
@@ -258,65 +260,73 @@ button {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px 12px;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
   background: var(--ds-surface-1);
   border-left: 1px solid var(--ds-border);
 }
 
+/* 分区 eyebrow：10px 大写小标题 + 等宽计数（UI_SPEC §5.2） */
 .ds-sec-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 6px;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-1) var(--sp-1);
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
+  line-height: var(--lh-tight);
 }
 
 .ds-sec-label b {
-  padding: 0 6px;
+  padding: 0 var(--sp-1);
   border-radius: 999px;
   background: var(--ds-surface-3);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   font-weight: 600;
+  letter-spacing: 0;
 }
 
+/* 项目卡（UI_SPEC §3） */
 .ds-project {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius);
+  gap: var(--sp-2);
+  padding: var(--card-pad);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-project.is-active {
-  border-color: var(--ds-border);
-  background: var(--ds-surface-0);
+  border-color: color-mix(in oklab, var(--ds-accent) 38%, var(--ds-border));
+  background: var(--card-bg);
 }
 
 .ds-project-icon {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-accent-soft);
   color: var(--ds-accent);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 700;
 }
 
 .ds-project-body {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -326,26 +336,55 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
+  line-height: var(--lh-tight);
 }
 
+/* 元信息层：分支 · 计数 · 时间（真实字段，缺项不补） */
 .ds-project-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
+}
+
+.ds-project-vcs {
+  padding: 0 var(--sp-1);
+  border-radius: 3px;
+  background: var(--ds-surface-2);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-project-sep {
+  color: var(--ds-border-strong);
+}
+
+.ds-project-branch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+.ds-project-time {
+  margin-left: auto;
+  flex: none;
+  color: var(--ds-text-muted);
 }
 
 .ds-add-project {
-  height: 28px;
+  height: 26px;
   border: 1px dashed var(--ds-border-strong);
-  border-radius: var(--ds-radius-sm);
-  background: var(--ds-surface-0);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
   color: var(--ds-accent);
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -376,7 +415,7 @@ button {
 .ds-placeholder-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-display);
   font-weight: 600;
 }
 
@@ -388,14 +427,14 @@ button {
   background: var(--ds-accent-soft);
   color: var(--ds-accent);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   font-weight: 600;
 }
 
 .ds-muted {
   margin: 0;
   color: var(--ds-text-muted);
-  font-size: 12px;
+  font-size: var(--fs-body);
 }
 
 /* =============================================================================
@@ -425,7 +464,7 @@ button {
 .ds-session-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--card-gap);
   min-height: 0;
   overflow: auto;
 }
@@ -433,29 +472,30 @@ button {
 .ds-project {
   width: 100%;
   text-align: left;
-  background: transparent;
   font: inherit;
   color: inherit;
   cursor: pointer;
 }
 
 .ds-project:hover {
-  background: var(--ds-surface-2);
+  border-color: var(--ds-border-strong);
+  background: var(--card-bg);
 }
 
 .ds-project.is-active {
-  box-shadow: var(--ds-shadow-1);
+  box-shadow: var(--card-shadow), inset 2px 0 0 var(--ds-accent);
 }
 
 .ds-session-item {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--sp-1);
   width: 100%;
-  padding: 8px 9px;
-  border: 1px solid transparent;
-  border-radius: var(--ds-radius);
-  background: transparent;
+  padding: var(--card-pad);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -463,30 +503,46 @@ button {
 }
 
 .ds-session-item:hover {
-  background: var(--ds-surface-2);
+  border-color: var(--ds-border-strong);
 }
 
 .ds-session-item.is-active {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-0);
-  box-shadow: var(--ds-shadow-1);
+  border-color: color-mix(in oklab, var(--ds-accent) 42%, var(--ds-border));
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-session-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
+  line-height: var(--lh-tight);
 }
 
+/* 会话标题行：标题 + 右对齐相对时间 */
+.ds-session-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.ds-session-head .ds-session-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 会话元信息行：分支 · 状态 · 时间（等宽 10px） */
 .ds-session-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-1);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
 }
 
 .ds-session-time {
@@ -494,59 +550,59 @@ button {
 }
 
 .ds-status-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   flex: none;
   border-radius: 50%;
-  background: var(--ds-idle);
+  background: var(--st-idle);
 }
 
 .ds-status-live,
 .ds-status-running {
-  background: var(--ds-working);
+  background: var(--st-live);
 }
 
 .ds-status-blocked,
 .ds-status-paused {
-  background: var(--ds-blocked);
+  background: var(--st-blocked);
 }
 
 .ds-status-done {
-  background: var(--ds-done);
+  background: var(--st-done);
 }
 
 .ds-chip {
-  padding: 0 5px;
+  padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
   border-radius: 4px;
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-left-footer {
   flex: none;
-  padding-top: 9px;
+  padding-top: var(--sp-2);
   border-top: 1px solid var(--ds-border);
 }
 
 .ds-sysbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-healthbar {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   height: 44px;
-  padding: 0 14px;
+  padding: 0 var(--sp-5);
   border-bottom: 1px solid var(--ds-border);
   background: var(--ds-surface-1);
 }
@@ -556,7 +612,7 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 320px;
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -567,26 +623,26 @@ button {
 .ds-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  gap: var(--sp-1);
+  padding: 1px var(--sp-2);
   border: 1px solid var(--ds-border);
   border-radius: 999px;
-  background: var(--ds-surface-0);
+  background: var(--card-bg);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-banner {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 10px 14px 0;
-  padding: 9px 11px;
-  border: 1px solid var(--ds-blocked);
-  border-radius: var(--ds-radius);
-  background: var(--ds-blocked-soft);
+  gap: var(--sp-3);
+  margin: var(--sp-3) var(--sp-4) 0;
+  padding: var(--card-pad-sm);
+  border: 1px solid var(--st-blocked);
+  border-radius: var(--card-r);
+  background: var(--st-blocked-soft);
   color: var(--ds-text);
 }
 
@@ -594,59 +650,80 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex: none;
-  border-radius: 5px;
-  background: var(--ds-blocked);
-  color: var(--ds-blocked-soft);
-  font-size: 11px;
+  border-radius: 4px;
+  background: var(--st-blocked);
+  color: var(--st-blocked-soft);
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
 }
 
 .ds-banner-text {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--fs-body);
   word-break: break-word;
 }
 
+/* 对话流：保留分区底色 + 卡片间距（对齐 od-01：14px 间距、14/18px 留白） */
 .ds-feed {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  justify-content: flex-end;
+  gap: var(--sp-5);
   min-height: 0;
   overflow: auto;
-  padding: 14px 18px;
+  padding: var(--sp-5) var(--sp-6) var(--sp-2);
+  background: var(--ds-surface-0);
 }
 
+/* 消息块 = 卡片 */
 .ds-msg {
   display: flex;
-  gap: 9px;
+  gap: var(--sp-2);
   max-width: 100%;
 }
 
 .ds-msg-body {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  max-width: 640px;
+  gap: var(--sp-1);
+  max-width: 680px;
   min-width: 0;
+  padding: var(--card-pad);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--card-bg-sunken);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-msg-role {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
+}
+
+.ds-msg-who {
   text-transform: uppercase;
   letter-spacing: 0.4px;
+}
+
+.ds-msg > .ds-sprite {
+  margin-top: 1px;
+  align-self: flex-start;
 }
 
 .ds-msg-text {
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 
 .ds-msg.is-user {
@@ -655,47 +732,48 @@ button {
 }
 
 .ds-msg.is-user .ds-msg-body {
-  padding: 9px 12px;
-  border: 1px solid var(--ds-accent-soft);
-  border-radius: 12px 12px 4px 12px;
+  border-color: color-mix(in oklab, var(--ds-accent) 30%, var(--ds-border));
   background: var(--ds-accent-soft);
 }
 
 .ds-composer {
   flex: none;
-  padding: 9px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
   border-top: 1px solid var(--ds-border);
   background: var(--ds-surface-1);
 }
 
 .ds-input {
   display: flex;
-  flex-direction: column;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 6px;
-  min-height: 62px;
-  padding: 9px 11px;
+  gap: var(--sp-2);
+  min-height: 52px;
+  padding: var(--card-pad-sm);
   border: 1px solid var(--ds-border-strong);
-  border-radius: var(--ds-radius);
-  background: var(--ds-surface-0);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
 }
 
 .ds-ph {
   color: var(--ds-text-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-body);
 }
 
 .ds-input-foot {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  gap: var(--sp-2);
 }
 
 .ds-hint {
   flex: 1;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-send {
@@ -704,60 +782,65 @@ button {
   justify-content: center;
   width: 28px;
   height: 28px;
+  flex: none;
   border-radius: 8px;
   background: var(--ds-accent);
   color: var(--ds-accent-fg);
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
+/* 空态：仍然是一块容器，不是纯白画布（UI_SPEC §6 精神） */
 .ds-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 18px 14px;
+  gap: var(--sp-1);
+  padding: var(--card-pad-lg);
   border: 1px dashed var(--ds-border-strong);
-  border-radius: var(--ds-radius);
+  border-radius: var(--card-r);
   background: var(--ds-surface-1);
   text-align: center;
 }
 
 .ds-empty-lg {
   flex: 1;
-  gap: 10px;
-  border: 0;
-  background: transparent;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
+  border-style: solid;
+  border-color: var(--ds-border);
+  background: var(--ds-surface-1);
 }
 
 .ds-empty-title {
   color: var(--ds-text);
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 700;
 }
 
 .ds-empty-text {
   max-width: 340px;
   color: var(--ds-text-muted);
-  font-size: 11.5px;
-  line-height: 1.6;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-body);
 }
 
 .ds-right-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 
 .ds-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius);
-  background: var(--ds-surface-0);
+  gap: var(--sp-2);
+  padding: var(--card-pad);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-section > .ds-sec-label {
@@ -787,7 +870,7 @@ button {
   text-overflow: ellipsis;
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-right-fill {
@@ -812,7 +895,7 @@ button {
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   line-height: 1.6;
 }
 
@@ -831,10 +914,11 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 112px;
+  min-width: 0;
+  max-width: 118px;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-dirty-dot {
@@ -857,7 +941,7 @@ button {
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-project-flag {
@@ -867,17 +951,58 @@ button {
   background: var(--ds-blocked-soft);
   color: var(--ds-blocked);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
-/* --- 会话行 ------------------------------------------------------------- */
+/* --- 会话行（状态色左条 + 卡片）---------------------------------------- */
 
 .ds-session-row {
   position: relative;
   display: flex;
   align-items: stretch;
-  gap: 2px;
-  border-radius: var(--ds-radius);
+  gap: var(--sp-1);
+  border-radius: var(--card-r);
+}
+
+/* 左侧 2px 状态色条：live / idle / blocked / error / review / done */
+.ds-session-row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--sp-1);
+  bottom: var(--sp-1);
+  width: 2px;
+  border-radius: 2px;
+  background: var(--st-idle);
+  opacity: 0.55;
+}
+
+.ds-session-row[data-status='live']::before,
+.ds-session-row[data-status='running']::before {
+  background: var(--st-live);
+  opacity: 1;
+}
+
+.ds-session-row[data-status='planning']::before,
+.ds-session-row[data-status='active']::before {
+  background: var(--st-review);
+  opacity: 1;
+}
+
+.ds-session-row[data-status='blocked']::before,
+.ds-session-row[data-status='paused']::before {
+  background: var(--st-blocked);
+  opacity: 1;
+}
+
+.ds-session-row[data-status='error']::before {
+  background: var(--st-error);
+  opacity: 1;
+}
+
+.ds-session-row[data-status='done']::before {
+  background: var(--st-done);
+  opacity: 1;
 }
 
 .ds-session-row .ds-session-item {
@@ -886,21 +1011,21 @@ button {
 }
 
 .ds-session-row.is-active .ds-session-item {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-0);
-  box-shadow: var(--ds-shadow-1);
+  border-color: color-mix(in oklab, var(--ds-accent) 42%, var(--ds-border));
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-session-fork {
   flex: none;
   align-self: center;
-  padding: 2px 6px;
+  padding: var(--sp-1) var(--sp-2);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--card-r-sm);
   background: transparent;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   opacity: 0;
 }
 
@@ -918,66 +1043,70 @@ button {
 .ds-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 6px;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
   border-radius: 999px;
-  background: var(--ds-surface-0);
+  background: var(--card-bg);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   white-space: nowrap;
 }
 
 .ds-status-badge .ds-status-dot {
-  background: var(--ds-idle);
+  background: var(--st-idle);
 }
 
 .ds-status-badge[data-status='live'] .ds-status-dot,
 .ds-status-badge[data-status='running'] .ds-status-dot {
-  background: var(--ds-working);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 18%, transparent);
+  background: var(--st-live);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--st-live) 18%, transparent);
 }
 
 .ds-status-badge[data-status='planning'] .ds-status-dot,
 .ds-status-badge[data-status='active'] .ds-status-dot {
-  background: var(--ds-info);
+  background: var(--st-review);
 }
 
 .ds-status-badge[data-status='blocked'] .ds-status-dot,
 .ds-status-badge[data-status='paused'] .ds-status-dot {
-  background: var(--ds-blocked);
+  background: var(--st-blocked);
+}
+
+.ds-status-badge[data-status='error'] .ds-status-dot {
+  background: var(--st-error);
 }
 
 .ds-status-badge[data-status='done'] .ds-status-dot {
-  background: var(--ds-done);
+  background: var(--st-done);
 }
 
 .ds-stale-dot {
-  padding: 0 5px;
+  padding: 0 var(--sp-1);
   border-radius: 4px;
-  background: var(--ds-blocked-soft);
-  color: var(--ds-blocked);
-  font-size: 9px;
+  background: var(--st-blocked-soft);
+  color: var(--st-blocked);
+  font-size: var(--fs-eyebrow);
   white-space: nowrap;
 }
 
 .ds-archived {
   flex: none;
-  margin-top: 8px;
-  padding-top: 6px;
+  margin-top: var(--sp-2);
+  padding-top: var(--sp-1);
   border-top: 1px dashed var(--ds-border);
 }
 
 .ds-archived-toggle {
   width: 100%;
-  padding: 4px 6px;
+  padding: var(--sp-1) var(--sp-2);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--card-r-sm);
   background: transparent;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   text-align: left;
 }
 
@@ -991,31 +1120,31 @@ button {
 .ds-newdialog {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--ds-radius);
-  background: var(--ds-surface-0);
+  gap: var(--sp-2);
+  padding: var(--card-pad);
+  border: var(--card-border-strong);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
   box-shadow: var(--ds-shadow-2);
 }
 
 .ds-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-input-text {
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--sp-1) var(--sp-2);
   border: 1px solid var(--ds-border-strong);
-  border-radius: 7px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-surface-1);
   color: var(--ds-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-body);
 }
 
 .ds-input-text:focus-visible {
@@ -1025,26 +1154,26 @@ button {
 .ds-field-hint {
   margin: 0;
   color: var(--ds-text-muted);
-  font-size: 10.5px;
-  line-height: 1.5;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-normal);
 }
 
 .ds-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .ds-btn-primary,
 .ds-btn-quiet {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 7px;
-  font-size: 11.5px;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--card-r-sm);
+  font-size: var(--fs-body);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: var(--lh-normal);
 }
 
 .ds-btn-primary {
@@ -1060,7 +1189,7 @@ button {
 
 .ds-btn-quiet {
   border: 1px solid var(--ds-border);
-  background: var(--ds-surface-0);
+  background: var(--card-bg);
   color: var(--ds-text-secondary);
 }
 
@@ -1077,7 +1206,7 @@ button {
 
 .ds-btn-sm {
   padding: 2px 8px;
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-icon-btn {
@@ -1091,7 +1220,7 @@ button {
   border-radius: 6px;
   background: transparent;
   color: var(--ds-text-muted);
-  font-size: 13px;
+  font-size: var(--fs-body);
   line-height: 1;
 }
 
@@ -1106,12 +1235,12 @@ button {
 .ds-settings-entry {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
   width: 100%;
-  padding: 8px;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius);
-  background: var(--ds-surface-0);
+  padding: var(--card-pad-sm);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
   text-align: left;
 }
 
@@ -1123,13 +1252,13 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   flex: none;
-  border-radius: 7px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
 .ds-settings-body {
@@ -1140,7 +1269,7 @@ button {
 }
 
 .ds-settings-title {
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -1149,18 +1278,18 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-settings-arrow {
   color: var(--ds-text-muted);
-  font-size: 14px;
+  font-size: var(--fs-title);
 }
 
 .ds-sysbar-meta {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 /* --- 中栏健康条 --------------------------------------------------------- */
@@ -1179,7 +1308,7 @@ button {
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
   white-space: nowrap;
 }
 
@@ -1251,7 +1380,7 @@ button {
   border-radius: 5px;
   background: var(--ds-blocked);
   color: var(--ds-blocked-soft);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 700;
 }
 
@@ -1264,7 +1393,7 @@ button {
 }
 
 .ds-stale-title {
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -1282,12 +1411,12 @@ button {
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-stale-more {
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-stale-actions {
@@ -1312,7 +1441,7 @@ button {
   padding: 2px 0;
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-stale-status {
@@ -1320,7 +1449,7 @@ button {
   padding: 0 5px;
   border-radius: 4px;
   background: var(--ds-surface-0);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-stale-status.is-stale {
@@ -1334,19 +1463,19 @@ button {
 .ds-stale-reason {
   color: var(--ds-text-muted);
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 /* --- 对话流 ------------------------------------------------------------- */
 
 .ds-msg-markdown {
-  font-size: 12.5px;
-  line-height: 1.65;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   word-break: break-word;
 }
 
 .ds-msg-markdown p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--sp-2);
 }
 
 .ds-msg-markdown p:last-child {
@@ -1357,39 +1486,39 @@ button {
 .ds-msg-markdown h2,
 .ds-msg-markdown h3,
 .ds-msg-markdown h4 {
-  margin: 10px 0 6px;
-  font-size: 13.5px;
-  line-height: 1.4;
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-title);
+  line-height: var(--lh-tight);
 }
 
 .ds-msg-markdown ul,
 .ds-msg-markdown ol {
-  margin: 4px 0 8px;
-  padding-left: 20px;
+  margin: var(--sp-1) 0 var(--sp-2);
+  padding-left: var(--sp-6);
 }
 
 .ds-msg-markdown blockquote {
-  margin: 6px 0;
-  padding: 2px 10px;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-1) var(--sp-4);
   border-left: 2px solid var(--ds-border-strong);
   color: var(--ds-text-secondary);
 }
 
 .ds-msg-markdown code {
-  padding: 0 4px;
+  padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
   border-radius: 4px;
   background: var(--ds-surface-2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 
 .ds-msg-markdown .ds-code {
   overflow: auto;
-  margin: 6px 0;
-  padding: 8px 10px;
+  margin: var(--sp-2) 0;
+  padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--ds-border);
-  border-radius: 8px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-surface-1);
 }
 
@@ -1397,7 +1526,7 @@ button {
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 
 .ds-msg-markdown a {
@@ -1406,21 +1535,15 @@ button {
 }
 
 .ds-msg-markdown hr {
-  margin: 8px 0;
+  margin: var(--sp-2) 0;
   border: 0;
   border-top: 1px dashed var(--ds-border-strong);
-}
-
-.ds-msg-role {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .ds-msg-seq,
 .ds-msg-time {
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-msg-time {
@@ -1430,41 +1553,106 @@ button {
 .ds-msg-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 
 .ds-attachment-chip {
-  padding: 1px 7px;
+  padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
   border-radius: 999px;
-  background: var(--ds-surface-0);
+  background: var(--card-bg);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-tool-calls {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 2px;
+  gap: var(--card-gap);
+  margin-top: var(--sp-1);
+}
+
+/* 工具调用折叠行（UI_SPEC §5.1）：一行统计，点开才是明细 */
+.ds-toolsum {
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
+}
+
+.ds-toolsum[open] {
+  border-style: solid;
+  border-color: var(--ds-border-strong);
+  background: var(--card-bg-sunken);
+}
+
+.ds-toolsum-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--card-pad-sm);
+  cursor: pointer;
+  list-style: none;
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
+}
+
+.ds-toolsum-row::-webkit-details-marker {
+  display: none;
+}
+
+.ds-toolsum-row:hover {
+  color: var(--ds-text);
+}
+
+.ds-toolsum-ico {
+  flex: none;
+  color: var(--ds-text-muted);
+}
+
+.ds-toolsum-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-toolsum-caret {
+  flex: none;
+  color: var(--ds-text-muted);
+  transition: transform 120ms ease;
+}
+
+.ds-toolsum[open] .ds-toolsum-caret {
+  transform: rotate(90deg);
+}
+
+.ds-tool-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--card-gap);
+  padding: 0 var(--sp-1) var(--sp-1);
 }
 
 .ds-tool-card {
-  border: 1px solid var(--ds-border);
-  border-radius: 7px;
-  background: var(--ds-surface-1);
+  border: var(--card-border);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
 }
 
 .ds-tool-summary {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--sp-2);
+  padding: var(--card-pad-sm);
   cursor: pointer;
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
 }
 
 .ds-tool-name {
@@ -1476,23 +1664,26 @@ button {
 
 .ds-tool-status {
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
-.ds-tool-status.is-blocked,
+.ds-tool-status.is-blocked {
+  color: var(--st-blocked);
+}
+
 .ds-tool-status.is-error {
-  color: var(--ds-danger);
+  color: var(--st-error);
 }
 
 .ds-tool-json {
   overflow: auto;
   max-height: 220px;
   margin: 0;
-  padding: 6px 9px;
+  padding: var(--sp-2) var(--sp-3);
   border-top: 1px solid var(--ds-border);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1500,39 +1691,41 @@ button {
 .ds-msg-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 3px;
+  margin-top: var(--sp-1);
 }
 
 .ds-wave-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--card-gap);
 }
 
+/* 阶段结算块 = 卡片 + 状态色左条 */
 .ds-wave-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  border: 1px solid var(--ds-border);
-  border-left: 3px solid var(--ds-done);
-  border-radius: var(--ds-radius);
-  background: var(--ds-done-soft);
+  gap: var(--sp-2);
+  padding: var(--card-pad);
+  border: var(--card-border);
+  border-left: 3px solid var(--st-done);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-wave-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 
 .ds-wave-badge {
-  padding: 0 6px;
+  padding: 0 var(--sp-1);
   border-radius: 4px;
-  background: var(--ds-done);
+  background: var(--st-done);
   color: var(--ds-accent-fg);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
 }
 
@@ -1541,24 +1734,54 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
 .ds-wave-status {
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-wave-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
+}
+
+/* 结算三栏（有多少数据就几栏，不补 0） */
+.ds-wave-stats {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding-top: var(--sp-1);
+  border-top: 1px dashed var(--ds-border);
+}
+
+.ds-wave-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ds-wave-stat span {
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-wave-stat b {
+  color: var(--ds-text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  line-height: var(--lh-tight);
 }
 
 /* --- 记忆抽屉 ----------------------------------------------------------- */
@@ -1595,14 +1818,14 @@ button {
 
 .ds-drawer-title {
   display: block;
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 700;
 }
 
 .ds-drawer-sub {
   display: block;
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-drawer-body {
@@ -1625,14 +1848,14 @@ button {
 }
 
 .ds-memory-partition-label {
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 700;
 }
 
 .ds-memory-partition-hint {
   flex: 1;
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-memory-count {
@@ -1641,12 +1864,12 @@ button {
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-memory-empty {
   margin: 6px 0;
-  font-size: 10.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-memory-list {
@@ -1679,7 +1902,7 @@ button {
 .ds-memory-item-title {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -1688,7 +1911,7 @@ button {
   border-radius: 4px;
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-memory-status.is-active {
@@ -1706,19 +1929,19 @@ button {
   border-radius: 4px;
   background: var(--ds-accent-soft);
   color: var(--ds-accent);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-memory-source {
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-memory-item-body {
   margin: 4px 0 0;
   color: var(--ds-text-secondary);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   line-height: 1.55;
   word-break: break-word;
 }
@@ -1735,80 +1958,114 @@ button {
   margin-top: 4px;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
-/* --- 输入区 ------------------------------------------------------------- */
+/* --- 输入区（两行：模式行 + 输入行）------------------------------------ */
 
 .ds-composer-modes {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-  font-size: 10px;
+  gap: var(--sp-1);
+  min-height: 24px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-composer-spacer {
   flex: 1;
 }
 
-.ds-mode-pill {
-  padding: 1px 9px;
-  border: 1px solid var(--ds-border);
-  border-radius: 999px;
-  background: var(--ds-surface-0);
+.ds-composer-label {
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.4px;
+}
+
+.ds-composer-hint {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.ds-input-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+/* 模式 chips：协作 / 只读 / 自动 */
+.ds-mode-pill {
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--ds-border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: 1.7;
+}
+
+.ds-mode-pill:hover {
+  border-color: var(--ds-border-strong);
+  color: var(--ds-text-secondary);
 }
 
 .ds-mode-pill.is-active {
   border-color: var(--ds-accent);
   background: var(--ds-accent-soft);
   color: var(--ds-accent);
+  font-weight: 600;
 }
 
 .ds-input-drop {
-  min-height: 84px;
+  min-height: 52px;
 }
 
 .ds-input-area {
   flex: 1;
   width: 100%;
-  min-height: 40px;
-  max-height: 180px;
+  min-height: 34px;
+  max-height: 160px;
   resize: none;
   border: 0;
   background: transparent;
   color: var(--ds-text);
   font: inherit;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
 }
 
 .ds-input-area:focus-visible {
   outline: none;
+  border-color: var(--ds-accent);
 }
 
 .ds-draft-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-1);
+  width: 100%;
 }
 
 .ds-draft {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 4px;
-  border: 1px solid var(--ds-border);
-  border-radius: 7px;
-  background: var(--ds-surface-1);
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-1);
+  border: var(--card-border);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
 }
 
 .ds-draft-thumb {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   object-fit: cover;
   border-radius: 4px;
 }
@@ -1817,12 +2074,12 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   border-radius: 4px;
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-draft-name {
@@ -1832,7 +2089,7 @@ button {
   white-space: nowrap;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-draft-remove {
@@ -1842,13 +2099,13 @@ button {
   border-radius: 4px;
   background: transparent;
   color: var(--ds-text-muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   line-height: 1;
 }
 
 .ds-draft-remove:hover {
-  background: var(--ds-danger-soft);
-  color: var(--ds-danger);
+  background: var(--st-error-soft);
+  color: var(--st-error);
 }
 
 .ds-composer .ds-send {
@@ -1861,16 +2118,16 @@ button {
 }
 
 .ds-banner-info {
-  border-color: var(--ds-info);
-  background: var(--ds-info-soft);
+  border-color: var(--st-review);
+  background: var(--st-review-soft);
 }
 
 .ds-banner-info .ds-banner-icon {
-  background: var(--ds-info);
-  color: var(--ds-info-soft);
+  background: var(--st-review);
+  color: var(--st-review-soft);
 }
 
-/* --- OD-06 首次启动引导 -------------------------------------------------- */
+/* --- OD-06 首次启动引导（密度对齐 od-01：小卡堆叠，不铺大白）---------- */
 
 .ds-onboarding {
   position: relative;
@@ -1880,7 +2137,7 @@ button {
   justify-content: center;
   min-height: 0;
   overflow: auto;
-  padding: 30px 20px;
+  padding: var(--sp-6) var(--sp-5);
   background: var(--ds-bg-canvas);
 }
 
@@ -1929,23 +2186,28 @@ button {
 .ds-onb {
   position: relative;
   z-index: 1;
-  width: 620px;
+  width: 540px;
   max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
 }
 
 .ds-onb-eyebrow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 12px 2px;
+  gap: var(--sp-1);
+  margin: 0 0 0 var(--sp-1);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   letter-spacing: 1.1px;
+  text-transform: uppercase;
+  line-height: var(--lh-tight);
 }
 
 .ds-onb-eyebrow i {
-  width: 18px;
+  width: 16px;
   height: 2px;
   border-radius: 2px;
   background: var(--ds-accent);
@@ -1954,11 +2216,14 @@ button {
 .ds-onb-card {
   position: relative;
   overflow: hidden;
-  padding: 26px 28px 24px;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--ds-radius-lg);
-  background: var(--ds-surface-0);
-  box-shadow: var(--ds-shadow-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--card-pad-lg);
+  border: var(--card-border-strong);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-onb-card::before {
@@ -1979,81 +2244,96 @@ button {
 .ds-onb-head {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: var(--sp-3);
 }
 
 .ds-onb-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 58px;
-  height: 58px;
+  width: 44px;
+  height: 44px;
   flex: none;
   border: 1px solid var(--ds-border);
-  border-radius: 14px;
+  border-radius: var(--card-r);
   background: var(--ds-surface-1);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 8%, transparent), var(--ds-shadow-1);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 8%, transparent), var(--card-shadow);
 }
 
 .ds-onb-head h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 25px;
-  line-height: 1.15;
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
   font-weight: 700;
   letter-spacing: -0.2px;
 }
 
 .ds-onb-tagline {
-  margin: 5px 0 0;
+  margin: var(--sp-1) 0 0;
   color: var(--ds-text-secondary);
-  font-size: 12.5px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
 }
 
 .ds-onb-rule {
   height: 1px;
-  margin: 20px 0 18px;
+  margin: var(--sp-1) 0 0;
   background: linear-gradient(90deg, var(--ds-border-strong), var(--ds-border) 55%, transparent);
 }
 
 .ds-onb-steps {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--card-gap);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
+/* 每一步是一张小卡：编号 + 标题 + 状态 + 动作 */
 .ds-onb-step {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 13px;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: var(--sp-2);
   position: relative;
+  padding: var(--card-pad-sm);
+  border: var(--card-border);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg-sunken);
 }
 
-.ds-onb-step + .ds-onb-step::before {
-  content: '';
-  position: absolute;
-  left: 14px;
-  top: -17px;
-  height: 16px;
-  border-left: 1px dashed var(--ds-border-strong);
+.ds-onb-step.is-ready {
+  border-color: color-mix(in oklab, var(--ds-accent) 35%, var(--ds-border));
+}
+
+.ds-onb-step.is-done {
+  border-left: 2px solid var(--st-done);
+}
+
+.ds-onb-step.is-locked {
+  opacity: 0.72;
 }
 
 .ds-onb-num {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
   border: 1px solid var(--ds-accent);
-  border-radius: 8px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-accent);
   color: var(--ds-accent-fg);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
+  line-height: 1;
+}
+
+.ds-onb-step.is-done .ds-onb-num {
+  border-color: var(--st-done);
+  background: var(--st-done);
 }
 
 .ds-onb-step.is-locked .ds-onb-num {
@@ -2065,21 +2345,20 @@ button {
 
 .ds-onb-step-main {
   min-width: 0;
-  padding-top: 4px;
 }
 
 .ds-onb-step-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-1);
   flex-wrap: wrap;
 }
 
 .ds-onb-step-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-weight: 700;
-  line-height: 1.35;
+  line-height: var(--lh-tight);
 }
 
 .ds-onb-step.is-locked .ds-onb-step-head h2 {
@@ -2089,11 +2368,11 @@ button {
 .ds-onb-state {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
 }
 
@@ -2103,47 +2382,47 @@ button {
 }
 
 .ds-onb-state.locked {
-  background: var(--ds-blocked-soft);
-  color: var(--ds-blocked);
+  background: var(--st-blocked-soft);
+  color: var(--st-blocked);
 }
 
 .ds-onb-desc {
   max-width: 470px;
-  margin: 6px 0 0;
+  margin: var(--sp-1) 0 0;
   color: var(--ds-text-muted);
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 
 .ds-onb-desc code {
-  padding: 0 4px;
+  padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
   border-radius: 4px;
   background: var(--ds-surface-1);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
 }
 
 .ds-onb-actions {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--sp-1);
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: var(--sp-1);
 }
 
 .ds-onb-pick {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 15px 0 14px;
+  gap: var(--sp-1);
+  height: 26px;
+  padding: 0 var(--sp-3);
   border: 1px solid var(--ds-accent);
-  border-radius: 8px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-accent);
   color: var(--ds-accent-fg);
-  font-size: 12.5px;
+  font-size: var(--fs-body);
   font-weight: 700;
 }
 
@@ -2160,14 +2439,14 @@ button {
 .ds-onb-quiet {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
+  gap: var(--sp-1);
+  height: 26px;
+  padding: 0 var(--sp-3);
   border: 1px solid var(--ds-border);
-  border-radius: 7px;
-  background: var(--ds-surface-1);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
   color: var(--ds-text-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
@@ -2179,29 +2458,28 @@ button {
 .ds-onb-tip {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 14px;
-  padding: 10px 12px;
+  gap: var(--sp-2);
+  padding: var(--card-pad-sm);
   border: 1px solid color-mix(in oklab, var(--ds-accent) 20%, transparent);
-  border-radius: var(--ds-radius);
+  border-radius: var(--card-r-sm);
   background: var(--ds-accent-soft);
   color: var(--ds-text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
 }
 
 .ds-onb-tip i {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   flex: none;
   border-radius: 50%;
   background: var(--ds-accent);
   color: var(--ds-accent-fg);
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
   font-style: normal;
 }
@@ -2213,7 +2491,7 @@ button {
   margin: 0;
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-onb-privacy span {
@@ -2223,4 +2501,15 @@ button {
   margin-right: 6px;
   border-radius: 50%;
   background: var(--ds-accent);
+}
+
+/* =============================================================================
+   P4-04b 右栏接线（P4-05 TeamPanel 已自包含样式，team.css 不动）
+   只保证它在三栏里的宽度与 od-01 一致：min-width 22rem（352px），
+   实际落 372px；面板内部密度由 team.css 自己负责。
+   ============================================================================= */
+.ds-workbench > .ds-team-panel {
+  width: var(--ds-right-w);
+  min-width: var(--ds-right-min);
+  flex: none;
 }

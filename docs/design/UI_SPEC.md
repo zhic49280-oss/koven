@@ -93,3 +93,55 @@ OD 稿是**卡片套卡片**：左栏项目卡 → 会话卡；中栏消息块 �
 2. 与对应 `od-0x` 的并排对比图；
 3. `check_ui_density.py` PASS（字号种类 ≥3、状态色 ≥4、卡片 ≥6）；
 4. `check_i18n.py --strict` 与 `check_ui_copy.py` PASS（中英双份）。
+## 9. P4-04b 实测记录（od-01 → 实现）
+
+> 测量方式：Chromium 1440×900 + `docs/design/od/tokens.css`（本地直开时 `views/*.html`
+> 的 `tokens.css` 引用少一层 `../`，测量前需补注入），取 `getBoundingClientRect` +
+> `getComputedStyle`。
+
+### 9.1 od-01 实测值
+
+| 区块 | 实测 |
+|---|---|
+| 窗口 / 三栏 | 1440×900；左 272 / 中 794 / 右 372 |
+| 分区 eyebrow | 10.5px、`letter-spacing .9px`、padding `0 6px` |
+| 项目卡 | 251×53、padding `7px 8px`、圆角 10、gap 9 |
+| 项目元信息 | 10.5px、gap 6 |
+| 会话卡 | 251×59、padding `8px 9px`、圆角 10；标题 12.5px、副行 10.5px |
+| 健康条 | 高 44、padding `0 14px`、gap 8 |
+| 对话流 | padding `14px 18px 6px`、gap 14 |
+| 用户气泡 | padding `9px 12px`、圆角 `12 12 12 4`、12.5px |
+| 工具折叠行 | 640×25、padding `3px 9px`、圆角 7、10.5px |
+| 打回块 | 640×54、padding `8px 10px`、圆角 10 |
+| 阶段结算卡 | 3 列（完成 / 打回 / 耗时）、圆角 14 |
+| 输入区 | 区 padding `9px 14px 12px`；输入框 padding `9px 11px`、圆角 10、高 73；发送 28×28 圆角 8 |
+
+### 9.2 令牌映射（实现侧）
+
+- 字号：`--fs-eyebrow`(10) 元信息/eyebrow · `--fs-meta`(11) 次级 · `--fs-body`(12.5) 正文与卡片标题
+  · `--fs-title`(14) markdown 标题 · `--fs-display`(18) 引导标题。**只有这 5 档**。
+- 间距：`--sp-1..7`（4/6/8/10/12/16/20）；卡片 `--card-pad`(10/12)、行内卡 `--card-pad-sm`(6/8)。
+- 卡片：`--card-r`(10)、`--card-shadow`、`--card-bg` / `--card-bg-sunken`、`--card-gap`(4)。
+- 状态：`--st-live/idle/blocked/error/review/done`（左栏会话卡 2px 左色条 + 状态点 + 徽章）。
+
+### 9.3 区块 → 实现位置
+
+| od-01 区块 | 实现 |
+|---|---|
+| 左栏分区 eyebrow（项目 / 对话） | `.ds-sec-label`（`components/sidebar/*`） |
+| 项目卡（名称 + git + 分支 + 计数 + 时间） | `ProjectSwitcher` `.ds-project` |
+| 会话卡（状态点/左色条 + 标题 + 分支 + 时间） | `SessionList` `.ds-session-row/.ds-session-item` |
+| 消息块（成员 / 我 两种底色） | `TranscriptFeed` `.ds-msg/.ds-msg-body` |
+| 工具折叠行「读 6 · 写 3 · 跑 2 · 2m18s」 | `TranscriptFeed` `.ds-toolsum` + `chat/toolSummary.ts` |
+| 阶段结算卡（完成 / 打回 / 耗时） | `TranscriptFeed` `.ds-wave-card` + `chat/waves.ts` |
+| 输入区（模式 chips + 附件 + 发送，两行） | `Composer` `.ds-composer-modes` + `.ds-input` |
+| 右栏 Run 进度 / 成员 / 实时动态 / 合并队列 | `components/team/TeamPanel`（自带 `team.css`） |
+
+### 9.4 仍未对齐（明确列出，不做模糊结论）
+
+1. 左栏缺 od-01 的「新建对话」虚线大按钮与「全部 / 进行中 / 阻塞」筛选行；目前「新建对话」在分区标题右侧。
+2. 左栏底部只有一张设置卡；od-01 是 2×2 配置入口网格 + 主题切换。
+3. 中栏缺「更早 N 轮已机械压缩为索引」分隔行；缺 `@file` chip 与截图缩略图行（有附件数据时只渲染附件 chip）。
+4. 中栏缺琥珀色「verifier 打回」独立卡片：现有数据没有该聚合字段，打回只体现在工具折叠行的 error 状态与阶段结算卡的「打回 N」。
+5. 会话卡没有「3/7 cards」任务计数：`swarm_sessions` 无卡计数，只能等后端补字段。
+6. 右栏结构由 `TeamPanel`（Overview / 任务板 / 成员 + 合并队列）决定，与 od-01 的 Threads 视图不同；样式在 `team.css`，本卡不触碰。

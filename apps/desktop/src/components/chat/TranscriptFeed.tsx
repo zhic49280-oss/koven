@@ -14,6 +14,8 @@ import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { formatRelative } from '@/components/sidebar/format'
 import { renderMarkdown } from './markdown'
 import { roleKey } from './roles'
+import { formatDuration, summarizeToolRun } from './toolSummary'
+import type { ToolGroup } from './toolSummary'
 import type { WaveCardData } from './waves'
 
 export interface ToolCallView {
@@ -106,6 +108,54 @@ function roleText(role: string, t: Translate): string {
   return role === 'user' ? t('roles.you') : t(roleKey(role))
 }
 
+const TOOL_GROUP_KEYS: Record<ToolGroup, MessageKey> = {
+  read: 'tool.sum.read',
+  write: 'tool.sum.write',
+  run: 'tool.sum.run',
+  search: 'tool.sum.search',
+  other: 'tool.sum.other',
+}
+
+/**
+ * 工具调用折叠行（UI_SPEC §5.1）：一条消息一轮只占一行，
+ * 点开才逐条展开明细；计数与时长都来自真实 `tool_calls_json`。
+ */
+function ToolCallSummary({ tools }: { tools: ToolCallView[] }): JSX.Element {
+  const t = useT()
+  const run = summarizeToolRun(tools)
+  const duration = run.durationMs === null ? '' : formatDuration(run.durationMs)
+  return (
+    <details className="ds-toolsum" data-testid="tool-summary">
+      <summary className="ds-toolsum-row" aria-label={t('tool.sum.aria', { count: run.total })}>
+        <span className="ds-toolsum-ico" aria-hidden="true">
+          ⚙
+        </span>
+        <span className="ds-toolsum-text">
+          {t('tool.sum.count', { count: run.total })}
+          {run.groups.map((item) => (
+            <span key={item.group}> · {t(TOOL_GROUP_KEYS[item.group], { n: item.count })}</span>
+          ))}
+          {duration.length > 0 ? <span> · {duration}</span> : null}
+        </span>
+        <span className="ds-toolsum-caret" aria-hidden="true">
+          ›
+        </span>
+      </summary>
+      <div className="ds-tool-rows">
+        {tools.map((tool) => (
+          <details key={tool.key} className="ds-tool-card">
+            <summary className="ds-tool-summary">
+              <span className="ds-tool-name">{toolNameLabel(tool.name, t)}</span>
+              <span className={`ds-tool-status is-${tool.status}`}>{toolStatusLabel(tool.status, t)}</span>
+            </summary>
+            <pre className="ds-tool-json">{JSON.stringify(tool.payload, null, 2)}</pre>
+          </details>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 function MessageRow({
   turn,
   onForkTurn,
@@ -122,7 +172,7 @@ function MessageRow({
       {mine ? null : <RoleAvatar role="architect" size={24} activity="idle" />}
       <div className="ds-msg-body">
         <div className="ds-msg-role">
-          <span>{roleText(turn.role, t)}</span>
+          <span className="ds-msg-who">{roleText(turn.role, t)}</span>
           <span className="ds-msg-seq">#{String(turn.seq)}</span>
           <span className="ds-msg-time">{formatRelative(turn.created_at)}</span>
         </div>
@@ -143,21 +193,7 @@ function MessageRow({
           </div>
         ) : null}
 
-        {tools.length > 0 ? (
-          <div className="ds-tool-calls">
-            {tools.map((tool) => (
-              <details key={tool.key} className="ds-tool-card">
-                <summary className="ds-tool-summary">
-                  <span className="ds-tool-name">{toolNameLabel(tool.name, t)}</span>
-                  <span className={`ds-tool-status is-${tool.status}`}>
-                    {toolStatusLabel(tool.status, t)}
-                  </span>
-                </summary>
-                <pre className="ds-tool-json">{JSON.stringify(tool.payload, null, 2)}</pre>
-              </details>
-            ))}
-          </div>
-        ) : null}
+        {tools.length > 0 ? <ToolCallSummary tools={tools} /> : null}
 
         {onForkTurn !== undefined ? (
           <div className="ds-msg-actions">
@@ -186,6 +222,8 @@ function WaveCard({
   onForkWave?: (wave: WaveCardData) => void
 }): JSX.Element {
   const t = useT()
+  const duration = wave.durationMs === null || wave.durationMs === undefined ? '' : formatDuration(wave.durationMs)
+  const hasStats = (wave.rejected !== undefined && wave.totalCards > 0) || duration.length > 0
   return (
     <article className="ds-wave-card" data-testid="wave-card">
       <div className="ds-wave-head">
@@ -208,6 +246,22 @@ function WaveCard({
           </button>
         ) : null}
       </div>
+      {hasStats ? (
+        <div className="ds-wave-stats">
+          {wave.rejected !== undefined && wave.totalCards > 0 ? (
+            <div className="ds-wave-stat">
+              <span>{t('chat.rejected')}</span>
+              <b>{String(wave.rejected)}</b>
+            </div>
+          ) : null}
+          {duration.length > 0 ? (
+            <div className="ds-wave-stat">
+              <span>{t('chat.elapsed')}</span>
+              <b>{duration}</b>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   )
 }

@@ -37,7 +37,11 @@ function SessionRow({
   const branch = sessionBranchChip(session)
   const stale = session.stale_anchor_count ?? 0
   return (
-    <div className={`ds-session-row${active ? ' is-active' : ''}`} data-testid="session-row">
+    <div
+      className={`ds-session-row${active ? ' is-active' : ''}`}
+      data-status={status.tone}
+      data-testid="session-row"
+    >
       <button
         type="button"
         className="ds-session-item"
@@ -46,8 +50,11 @@ function SessionRow({
         }}
         aria-current={active ? 'true' : undefined}
       >
-        <span className="ds-session-title" title={session.title}>
-          {session.title.length > 0 ? session.title : t('chat.untitled')}
+        <span className="ds-session-head">
+          <span className="ds-session-title" title={session.title}>
+            {session.title.length > 0 ? session.title : t('chat.untitled')}
+          </span>
+          <span className="ds-session-time">{formatRelative(session.updated_at)}</span>
         </span>
         <span className="ds-session-meta">
           <span className="ds-status-badge" data-status={status.tone}>
@@ -62,7 +69,6 @@ function SessionRow({
               {t('context.changed', { count: stale })}
             </span>
           ) : null}
-          <span className="ds-session-time">{formatRelative(session.updated_at)}</span>
         </span>
       </button>
       <button

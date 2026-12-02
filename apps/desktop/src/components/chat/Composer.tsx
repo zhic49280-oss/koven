@@ -169,8 +169,9 @@ export default function Composer({
 
   return (
     <div className="ds-composer" data-testid="composer">
+      {/* row 1: mode chips + attach + shortcut hint */}
       <div className="ds-composer-modes">
-        <span className="ds-muted">{t('composer.modeLabel')}</span>
+        <span className="ds-composer-label">{t('composer.modeLabel')}</span>
         {MODES.map((item) => (
           <button
             key={item.id}
@@ -184,7 +185,6 @@ export default function Composer({
             {t(item.labelKey)}
           </button>
         ))}
-        <span className="ds-composer-spacer" />
         <button
           type="button"
           className="ds-btn-quiet ds-btn-sm"
@@ -203,67 +203,69 @@ export default function Composer({
           hidden
           onChange={handleFilePicker}
         />
+        <span className="ds-composer-spacer" />
+        <span className="ds-hint ds-composer-hint">
+          {uploading > 0 ? t('composer.uploading', { count: uploading }) : t('composer.hint')}
+        </span>
       </div>
 
+      {/* row 2: input + send */}
       <div className="ds-input ds-input-drop" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
-        <textarea
-          className="ds-input-area"
-          value={text}
-          placeholder={
-            sessionId === null ? t('composer.placeholderNoChat') : t('composer.placeholder')
-          }
-          rows={2}
-          disabled={sessionId === null}
-          onChange={(event) => {
-            setText(event.target.value)
-          }}
-          onPaste={handlePaste}
-          onKeyDown={handleKeyDown}
-          data-testid="composer-input"
-        />
+        <div className="ds-input-main">
+          <textarea
+            className="ds-input-area"
+            value={text}
+            placeholder={
+              sessionId === null ? t('composer.placeholderNoChat') : t('composer.placeholder')
+            }
+            rows={2}
+            disabled={sessionId === null}
+            onChange={(event) => {
+              setText(event.target.value)
+            }}
+            onPaste={handlePaste}
+            onKeyDown={handleKeyDown}
+            data-testid="composer-input"
+          />
 
-        {drafts.length > 0 ? (
-          <div className="ds-draft-row" data-testid="draft-row">
-            {drafts.map((draft, index) => (
-              <span key={draft.ref.id} className="ds-draft">
-                {draft.previewUrl !== null ? (
-                  <img className="ds-draft-thumb" src={draft.previewUrl} alt={t('composer.draftAlt')} />
-                ) : (
-                  <span className="ds-draft-fallback" aria-hidden="true">
-                    {t('chat.image')}
-                  </span>
-                )}
-                <span className="ds-draft-name">{draft.ref.id}</span>
-                <button
-                  type="button"
-                  className="ds-draft-remove"
-                  aria-label={t('composer.removeImage')}
-                  onClick={() => {
-                    removeDraft(index)
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="ds-input-foot">
-          <span className="ds-hint">
-            {uploading > 0 ? t('composer.uploading', { count: uploading }) : t('composer.hint')}
-          </span>
-          <button
-            type="button"
-            className="ds-send"
-            onClick={submit}
-            disabled={!canSend}
-            aria-label={t('composer.send')}
-            data-testid="composer-send"
-          >
-            {sending ? '…' : '➤'}
-          </button>
+          {drafts.length > 0 ? (
+            <div className="ds-draft-row" data-testid="draft-row">
+              {drafts.map((draft, index) => (
+                <span key={draft.ref.id} className="ds-draft">
+                  {draft.previewUrl !== null ? (
+                    <img className="ds-draft-thumb" src={draft.previewUrl} alt={t('composer.draftAlt')} />
+                  ) : (
+                    <span className="ds-draft-fallback" aria-hidden="true">
+                      {t('chat.image')}
+                    </span>
+                  )}
+                  <span className="ds-draft-name">{draft.ref.id}</span>
+                  <button
+                    type="button"
+                    className="ds-draft-remove"
+                    aria-label={t('composer.removeImage')}
+                    onClick={() => {
+                      removeDraft(index)
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
+
+        <button
+          type="button"
+          className="ds-send"
+          onClick={submit}
+          disabled={!canSend}
+          aria-label={t('composer.send')}
+          data-testid="composer-send"
+        >
+          {sending ? '…' : '➤'}
+        </button>
       </div>
     </div>
   )

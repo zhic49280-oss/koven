@@ -49,4 +49,18 @@
 
   /* 语义类可直接用的组合 */
   --dot-size: 6px;
+
+  /* ---- P4-04b 追加（不改上面的阶梯，只补卡片/行内卡与实心色别名）---- */
+  --card-r-sm: var(--sp-2);                 /* 6px：行内小卡（工具折叠行） */
+  --card-border-strong: 1px solid var(--ds-border-strong);
+  --card-bg: var(--ds-surface-0);
+  --card-bg-sunken: var(--ds-surface-1);
+  --card-pad-sm: var(--sp-2) var(--sp-3);   /* 6px 8px：工具折叠行/明细行 */
+  --card-pad-lg: var(--sp-4) var(--sp-5);   /* 10px 12px：引导大卡 */
+  --card-gap: var(--sp-1);                  /* 4px：同分区卡片间距 */
+  --lh-tight: var(--lh-title);
+  --lh-normal: 1.5;
+  --st-done: var(--ds-done);
+  --st-done-soft: var(--ds-done-soft);
+  --st-idle-soft: var(--ds-idle-soft);
 }
