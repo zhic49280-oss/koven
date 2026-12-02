@@ -2,7 +2,7 @@
 """Dev Swarm Desktop — 后端分层与环依赖门禁（纯 stdlib，AST 解析）
 
 规则见 docs/ARCHITECTURE.md §2：
-  schemas(0) < storage/providers/integrations(1) < core(2) < runtime/tools/evolution(3) < api(4)
+  schemas(0) < storage/providers/integrations(1) < core/roles(2) < runtime/tools/evolution(3) < api(4)
   - 只允许「向上层 import 下层」，层号大的可 import 层号小的
   - api 不得被任何层 import（自动由层号规则保证）
   - api/*.py 不得直接 import sqlite3 / subprocess（业务下沉到 core）
@@ -29,6 +29,8 @@ LAYERS = {
     "providers": 1,
     "integrations": 1,
     "core": 2,
+    "roles": 2,
+    "skills": 2,  # 内置提示词资源包（仅 SKILL.md 等数据），与 core/roles 同层
     "runtime": 3,
     "tools": 3,
     "evolution": 3,

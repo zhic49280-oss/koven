@@ -72,6 +72,7 @@
 | `tools` / `evolution` | `core`, `runtime`, `storage`, `providers`, `integrations`, `schemas` | `api` |
 | `runtime` | `core`, `storage`, `providers`, `integrations`, `schemas` | `api`, `tools` |
 | `core` | `storage`, `schemas`, `providers`(仅 vault 抽象) | `api`, `runtime`, `tools` |
+| `roles` / `skills`（与 `core` 同为第 2 层） | 同 `core` | `api`, `runtime`, `tools` |
 | `storage` | `schemas` | 其余业务层 |
 | `providers` / `integrations` | `storage`, `schemas` | `core`, `runtime`, `api` |
 | `schemas` | 仅 stdlib + pydantic | 其余内部模块 |
