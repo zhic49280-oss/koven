@@ -91,8 +91,11 @@ def check(path: Path, vid: str) -> list[tuple[str, str, str]]:
         res.append(("PASS" if cards >= 1 and hops >= 3 else "FAIL", "thread-chain", f"卡 {cards} / 跳 {hops} (>=3)"))
         res.append(("PASS" if kinds >= 3 else "FAIL", "thread-kinds", f"带 kind 的跳 {kinds} (>=3)"))
     if vid == "od-06":
-        bad = re.search(r"v0\.2\d\.\d", text) or ("Hermes" in text and "hermes-" not in text)
-        res.append(("FAIL" if bad else "PASS", "own-version", "使用自己的版本号，无 Hermes 版本"))
+        # 只挡“宿主品牌残留”，不禁止正常的导入源名称（如“从本机 Hermes 导入”是真实功能）
+        bad_ver = re.search(r"v0\.2\d\.\d", text)
+        residues = ("Hermes Desktop", "Powered by Hermes", "Hermes Agent", "hermes-agent")
+        bad = bad_ver or any(r.lower() in text.lower() for r in residues)
+        res.append(("FAIL" if bad else "PASS", "own-version", "无 Hermes 版本/品牌残留"))
     return res
 
 
