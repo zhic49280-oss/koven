@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev Swarm Desktop · P0-01 角色精灵与语义动效预览</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<body class="ds-theme-light">
+<div class="page">
+
+  <header class="page-head">
+    <h1>Dev Swarm Desktop · 7 角色像素矢量精灵 + 8 种语义动效</h1>
+    <p>
+      P0-01 交付预览：8 枚 <code>viewBox="0 0 32 32"</code> 整数 rect 像素矢量精灵（7 角色 + All 星座徽章），
+      同一份 <code>SPRITE_BODIES</code> 通过 <code>--sp-*</code> 变量在 Light / Dark 两种极性下渲染；
+      8 种 <code>activity_kind</code> 各自绑定一套 <code>@keyframes</code> 微动效，并全部提供
+      <code>prefers-reduced-motion</code> 静态降级态。对比度数值由本页内联 WCAG 2.x 公式实时计算，
+      并与 <code>scripts/check_sprite_contrast.py</code> 的机读结果同源。
+    </p>
+    <div class="chips">
+      <span class="chip">viewBox 0 0 32 32</span>
+      <span class="chip">shape-rendering="crispEdges"</span>
+      <span class="chip">sizes 24 / 32 / 48</span>
+      <span class="chip">8 activity_kind × @keyframes</span>
+      <span class="chip">0 外部依赖</span>
+    </div>
+    <div class="toolbar">
+      <button id="reduce-toggle" type="button" aria-pressed="false">模拟 prefers-reduced-motion 降级</button>
+      <button id="replay" type="button">重播动效</button>
+      <span class="legend">降级按钮会强制执行与 <code>@media (prefers-reduced-motion: reduce)</code> 完全相同的静态终态。</span>
+    </div>
+  </header>
+
+  <!-- 1. 对比度结论表 ---------------------------------------------------------- -->
+  <section class="card gate" aria-labelledby="gate-title">
+    <div class="gate-head">
+      <h2 id="gate-title">对比度结论表 · WCAG 2.x 相对亮度</h2>
+      <span id="gate-verdict" class="verdict verdict--pass">计算中…</span>
+    </div>
+    <table class="gate-table">
+      <thead>
+        <tr>
+          <th>角色</th>
+          <th>壳体 Light<br>vs #f2f5f9</th>
+          <th>壳体 Dark<br>vs #0b0f16</th>
+          <th>冠饰 L<br>vs 壳体</th>
+          <th>冠饰 D<br>vs 壳体</th>
+          <th>次色 L / D</th>
+          <th>最小比值</th>
+          <th>门禁</th>
+        </tr>
+      </thead>
+      <tbody id="gate-body"></tbody>
+    </table>
+    <p class="gate-note">
+      门禁：壳体轮廓对画布 ≥ 4.5:1；冠饰 / 次色 / 瞳孔 / 细线对所在形状 ≥ 3.0:1；
+      7 个主色两两色相 ≥ 20°（猩红 ↔ 洋红 为已登记例外，见 <code>sprite_tokens.md</code> 色相分离表）。
+      机读版本：<code>python scripts/check_sprite_contrast.py</code> → <code>docs/design/sprite_contrast_report.json</code>。
+    </p>
+  </section>
+
+  <!-- 2. Light 画布 ----------------------------------------------------------- -->
+  <section class="theme-block ds-theme-light" data-theme="light" aria-labelledby="light-title">
+    <div class="theme-block__head">
+      <span class="swatch" style="background:#f2f5f9"></span>
+      <h2 id="light-title">Light 画布</h2>
+      <span class="theme-hex">--ds-canvas: #f2f5f9 · 深壳体 + 亮冠饰（正极）</span>
+    </div>
+    <div class="roster"></div>
+    <h3 class="section-title">8 种 activity_kind 动效行（代表角色）</h3>
+    <div class="activity-grid"></div>
+  </section>
+
+  <!-- 3. Dark 画布 ------------------------------------------------------------ -->
+  <section class="theme-block ds-theme-dark" data-theme="dark" aria-labelledby="dark-title">
+    <div class="theme-block__head">
+      <span class="swatch" style="background:#0b0f16"></span>
+      <h2 id="dark-title">Dark 画布</h2>
+      <span class="theme-hex">--ds-canvas: #0b0f16 · 亮壳体 + 深冠饰（负极）</span>
+    </div>
+    <div class="roster"></div>
+    <h3 class="section-title">8 种 activity_kind 动效行（代表角色）</h3>
+    <div class="activity-grid"></div>
+  </section>
+
+  <p class="foot">
+    单一数据源：<code>sprite_data.js</code>（ROLE_CATALOG / SPRITE_BODIES / ACTIVITY_KEYFRAMES / THEME_TOKENS）。
+    样式：<code>preview.css</code>。机读门禁：<code>python scripts/check_sprite_contrast.py</code>。
+    本页为纯静态页面，只用系统字体与内联脚本，无任何网络请求。
+  </p>
+</div>
+
+<script src="sprite_data.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var D = window.SpriteData;
+  var SPRITE_SIZES = [24, 32, 48];
+  var SAMPLE_ROLE = {
+    reading: "docs", writing: "frontend", running_cmd: "backend", searching: "researcher",
+    thinking: "architect", blocked: "verifier", idle: "security", done: "all"
+  };
+  var LIGHT_BG = D.THEME_TOKENS.light.canvas;
+  var DARK_BG = D.THEME_TOKENS.dark.canvas;
+
+  /* --- WCAG 2.x relative luminance / contrast (same maths as the python gate) */
+  function channel(v) {
+    v = v / 255;
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+  function luminance(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  }
+  function contrast(a, b) {
+    var la = luminance(a), lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function roleById(id) {
+    for (var i = 0; i < D.ROLE_CATALOG.length; i++) {
+      if (D.ROLE_CATALOG[i].id === id) return D.ROLE_CATALOG[i];
+    }
+    return D.ROLE_CATALOG[0];
+  }
+
+  /* --- sprite markup: one body, per-theme --sp-* variables ------------------ */
+  function spriteHTML(role, size, activity, theme) {
+    var t = role.tokens[theme];
+    var vars = [
+      "--sprite-size:" + size + "px",
+      "--sp-shell:" + role.silhouette[theme],
+      "--sp-deep:" + t.deep,
+      "--sp-edge:" + t.edge,
+      "--sp-decor:" + t.decor,
+      "--sp-decor2:" + t.decor2,
+      "--sp-detail:" + t.detail,
+      "--sp-glint:" + t.glint
+    ].join(";");
+    var label = role.title + " · " + activity;
+    return '<span class="ds-sprite" data-role="' + role.id + '" data-size="' + size + '"' +
+      ' data-activity="' + activity + '" style="' + vars + '">' +
+      '<svg viewBox="0 0 32 32" width="' + size + '" height="' + size + '"' +
+      ' shape-rendering="crispEdges" role="img" aria-label="' + label + '">' +
+      '<title>' + label + '</title>' + D.SPRITE_BODIES[role.id] + '</svg>' +
+      D.ACTIVITY_OVERLAYS[activity] + '</span>';
+  }
+
+  /* --- 1. gate table -------------------------------------------------------- */
+  function renderGate() {
+    var body = document.getElementById("gate-body");
+    var rows = [];
+    var allPass = true;
+    var minOverall = Infinity;
+
+    D.ROLE_CATALOG.forEach(function (role) {
+      var t = role.tokens;
+      var silL = contrast(role.silhouette.light, LIGHT_BG);
+      var silD = contrast(role.silhouette.dark, DARK_BG);
+      var decL = contrast(t.light.decor, role.silhouette.light);
+      var decD = contrast(t.dark.decor, role.silhouette.dark);
+      var d2L = contrast(t.light.decor2, role.silhouette.light);
+      var d2D = contrast(t.dark.decor2, role.silhouette.dark);
+      var sillMin = Math.min(silL, silD);
+      var decMin = Math.min(decL, decD, d2L, d2D);
+      var pass = sillMin >= 4.5 && decMin >= 3.0;
+      allPass = allPass && pass;
+      minOverall = Math.min(minOverall, sillMin, decMin);
+      rows.push(
+        "<tr>" +
+        "<td>" + role.id + " <span style=\"color:var(--ds-text-muted)\">" + role.name + "</span></td>" +
+        "<td>" + silL.toFixed(2) + "</td>" +
+        "<td>" + silD.toFixed(2) + "</td>" +
+        "<td>" + decL.toFixed(2) + "</td>" +
+        "<td>" + decD.toFixed(2) + "</td>" +
+        "<td>" + d2L.toFixed(2) + " / " + d2D.toFixed(2) + "</td>" +
+        "<td>" + Math.min(sillMin, decMin).toFixed(2) + "</td>" +
+        "<td class=\"" + (pass ? "cell-pass" : "cell-fail") + "\">" + (pass ? "PASS" : "FAIL") + "</td>" +
+        "</tr>"
+      );
+    });
+
+    body.innerHTML = rows.join("");
+    var verdict = document.getElementById("gate-verdict");
+    verdict.textContent = (allPass ? "PASS" : "FAIL") + " · 最低 " + minOverall.toFixed(2) + ":1 · 8 枚精灵 × 双极性";
+    verdict.className = "verdict " + (allPass ? "verdict--pass" : "verdict--fail");
+  }
+
+  /* --- 2. roster cards ------------------------------------------------------ */
+  function renderRoster(section, theme) {
+    var roster = section.querySelector(".roster");
+    var html = [];
+
+    D.ROLE_CATALOG.forEach(function (role) {
+      var states = D.ACTIVITY_KINDS.map(function (kind) {
+        var on = kind === "idle";
+        return '<button type="button" data-kind="' + kind + '" aria-pressed="' + on + '">' + kind + "</button>";
+      }).join("");
+
+      html.push(
+        '<article class="role-card" data-role="' + role.id + '" data-activity="idle">' +
+          '<div class="role-card__top">' +
+            spriteHTML(role, 48, "idle", theme) +
+            '<span class="role-card__id">' +
+              '<span class="role-card__name">' + role.name + " · " + role.title + "</span>" +
+              '<span class="role-card__sub">' + role.signature + "</span>" +
+              '<span class="role-card__sub">' + role.tone + "</span>" +
+            "</span>" +
+          "</div>" +
+          '<div class="sizes">' +
+            SPRITE_SIZES.map(function (size) {
+              return '<figure data-size="' + size + '">' + spriteHTML(role, size, "idle", theme) +
+                "<figcaption>" + size + "px</figcaption></figure>";
+            }).join("") +
+          "</div>" +
+          '<p class="state-label"><span>当前 activity_kind</span><b data-role-state>' + role.id + " · idle</b></p>" +
+          '<div class="state-buttons">' + states + "</div>" +
+        "</article>"
+      );
+    });
+
+    roster.innerHTML = html.join("");
+  }
+
+  /* --- 3. per-card state switching ----------------------------------------- */
+  function setCardActivity(card, kind) {
+    card.dataset.activity = kind;
+    var sprites = card.querySelectorAll(".ds-sprite");
+    var role = roleById(card.dataset.role);
+    sprites.forEach(function (node) {
+      var size = Number(node.dataset.size);
+      var host = document.createElement("span");
+      host.innerHTML = spriteHTML(role, size, kind, card.closest(".theme-block").dataset.theme);
+      node.replaceWith(host.firstChild);
+    });
+    card.querySelector("[data-role-state]").textContent = role.id + " · " + kind;
+    card.querySelectorAll(".state-buttons button").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.kind === kind));
+    });
+  }
+
+  function bindRoster(section) {
+    section.querySelectorAll(".role-card").forEach(function (card) {
+      card.querySelectorAll(".state-buttons button").forEach(function (btn) {
+        btn.addEventListener("click", function () { setCardActivity(card, btn.dataset.kind); });
+      });
+    });
+  }
+
+  /* --- 4. activity showcase rows ------------------------------------------- */
+  function renderActivity(section, theme) {
+    var grid = section.querySelector(".activity-grid");
+    var html = D.ACTIVITY_KINDS.map(function (kind) {
+      var meta = D.ACTIVITY_KEYFRAMES[kind];
+      var role = roleById(SAMPLE_ROLE[kind]);
+      return '<div class="act-row" data-kind="' + kind + '">' +
+        spriteHTML(role, 48, kind, theme) +
+        '<span class="act-row__meta">' +
+          '<span class="act-row__kind">' + kind + " · " + meta.label + "</span>" +
+          '<span class="act-row__spec">@keyframes ' + meta.keyframes + "</span>" +
+          '<span class="act-row__spec">' + meta.duration + " · " + meta.easing + " · " + meta.iterations + "</span>" +
+          '<span class="act-row__desc">' + role.title + " 演示 · 降级 " + meta.reduced + "</span>" +
+        "</span>" +
+      "</div>";
+    });
+    grid.innerHTML = html.join("");
+  }
+
+  /* --- 5. toolbar ---------------------------------------------------------- */
+  function bindToolbar() {
+    var btn = document.getElementById("reduce-toggle");
+    btn.addEventListener("click", function () {
+      var on = !document.body.classList.contains("ds-force-reduce");
+      document.body.classList.toggle("ds-force-reduce", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+
+    document.getElementById("replay").addEventListener("click", function () {
+      /* re-rendering the rosters remounts every .ds-sprite, which restarts the
+         CSS animations from 0% (display toggling does not restart them). */
+      document.querySelectorAll(".theme-block").forEach(function (section) {
+        var theme = section.dataset.theme;
+        renderRoster(section, theme);
+        renderActivity(section, theme);
+        bindRoster(section);
+      });
+    });
+  }
+
+  /* --- boot ---------------------------------------------------------------- */
+  renderGate();
+  document.querySelectorAll(".theme-block").forEach(function (section) {
+    var theme = section.dataset.theme;
+    renderRoster(section, theme);
+    renderActivity(section, theme);
+    bindRoster(section);
+  });
+  bindToolbar();
+})();
+</script>
+</body>
+</html>

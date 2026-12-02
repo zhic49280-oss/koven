@@ -1,0 +1,1474 @@
+{
+  "generated_by": "scripts/check_sprite_contrast.py",
+  "sprite_source": "docs/design/sprite_preview/sprite_data.js",
+  "standard": "WCAG 2.x relative luminance (sRGB, 0.04045 knee, (L1+0.05)/(L2+0.05))",
+  "thresholds": {
+    "silhouette_vs_canvas": 4.5,
+    "decoration_vs_shape": 3.0,
+    "hue_separation_deg": 20.0,
+    "hue_exception_floor_deg": 12.0
+  },
+  "canvases": {
+    "light": "#f2f5f9",
+    "dark": "#0b0f16"
+  },
+  "roles": [
+    {
+      "id": "architect",
+      "aggregate": false,
+      "accent": "#d97706",
+      "hue": 32.1,
+      "silhouette": {
+        "light": {
+          "hex": "#251a08",
+          "ratio": 15.61
+        },
+        "dark": {
+          "hex": "#d9b980",
+          "ratio": 10.24
+        }
+      },
+      "min_ratio": 4.84,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#251a08",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 15.61,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#d9b980",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 10.24,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#fbbf24",
+          "bg": "#251a08",
+          "min": 3.0,
+          "ratio": 10.23,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#78350f",
+          "bg": "#d9b980",
+          "min": 3.0,
+          "ratio": 4.84,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#2dd4bf",
+          "bg": "#251a08",
+          "min": 3.0,
+          "ratio": 9.17,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#134e4a",
+          "bg": "#d9b980",
+          "min": 3.0,
+          "ratio": 5.05,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#251a08",
+          "min": 3.0,
+          "ratio": 16.32,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#d9b980",
+          "min": 3.0,
+          "ratio": 9.99,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#fbbf24",
+          "min": 3.0,
+          "ratio": 11.22,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#78350f",
+          "min": 3.0,
+          "ratio": 8.67,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#fbbf24",
+          "bg": "#140e04",
+          "min": 3.0,
+          "ratio": 11.5,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#78350f",
+          "bg": "#e5cfa9",
+          "min": 3.0,
+          "ratio": 5.97,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#2dd4bf",
+          "bg": "#140e04",
+          "min": 3.0,
+          "ratio": 10.31,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#134e4a",
+          "bg": "#e5cfa9",
+          "min": 3.0,
+          "ratio": 6.24,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "researcher",
+      "aggregate": false,
+      "accent": "#0284c7",
+      "hue": 200.4,
+      "silhouette": {
+        "light": {
+          "hex": "#0a1a26",
+          "ratio": 16.16
+        },
+        "dark": {
+          "hex": "#a9c8de",
+          "ratio": 10.97
+        }
+      },
+      "min_ratio": 4.05,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#0a1a26",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 16.16,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#a9c8de",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 10.97,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#38bdf8",
+          "bg": "#0a1a26",
+          "min": 3.0,
+          "ratio": 8.25,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#0c4a6e",
+          "bg": "#a9c8de",
+          "min": 3.0,
+          "ratio": 5.41,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#f59e0b",
+          "bg": "#0a1a26",
+          "min": 3.0,
+          "ratio": 8.23,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#92400e",
+          "bg": "#a9c8de",
+          "min": 3.0,
+          "ratio": 4.05,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#0a1a26",
+          "min": 3.0,
+          "ratio": 16.89,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#a9c8de",
+          "min": 3.0,
+          "ratio": 10.7,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#38bdf8",
+          "min": 3.0,
+          "ratio": 8.74,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#0c4a6e",
+          "min": 3.0,
+          "ratio": 9.04,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#38bdf8",
+          "bg": "#060e15",
+          "min": 3.0,
+          "ratio": 9.06,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#0c4a6e",
+          "bg": "#c5dae9",
+          "min": 3.0,
+          "ratio": 6.57,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#f59e0b",
+          "bg": "#060e15",
+          "min": 3.0,
+          "ratio": 9.04,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#92400e",
+          "bg": "#c5dae9",
+          "min": 3.0,
+          "ratio": 4.92,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "frontend",
+      "aggregate": false,
+      "accent": "#e11d48",
+      "hue": 346.8,
+      "silhouette": {
+        "light": {
+          "hex": "#26090f",
+          "ratio": 17.02
+        },
+        "dark": {
+          "hex": "#dcabb7",
+          "ratio": 9.64
+        }
+      },
+      "min_ratio": 3.8,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#26090f",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 17.02,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#dcabb7",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 9.64,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#fb7185",
+          "bg": "#26090f",
+          "min": 3.0,
+          "ratio": 6.91,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#9f1239",
+          "bg": "#dcabb7",
+          "min": 3.0,
+          "ratio": 4.03,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#38bdf8",
+          "bg": "#26090f",
+          "min": 3.0,
+          "ratio": 8.69,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#075985",
+          "bg": "#dcabb7",
+          "min": 3.0,
+          "ratio": 3.8,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#26090f",
+          "min": 3.0,
+          "ratio": 17.79,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#dcabb7",
+          "min": 3.0,
+          "ratio": 9.41,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#fb7185",
+          "min": 3.0,
+          "ratio": 6.96,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#9f1239",
+          "min": 3.0,
+          "ratio": 7.66,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#fb7185",
+          "bg": "#150508",
+          "min": 3.0,
+          "ratio": 7.38,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#9f1239",
+          "bg": "#e7c6ce",
+          "min": 3.0,
+          "ratio": 5.1,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#38bdf8",
+          "bg": "#150508",
+          "min": 3.0,
+          "ratio": 9.27,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#075985",
+          "bg": "#e7c6ce",
+          "min": 3.0,
+          "ratio": 4.81,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "backend",
+      "aggregate": false,
+      "accent": "#6d28d9",
+      "hue": 263.4,
+      "silhouette": {
+        "light": {
+          "hex": "#180f2e",
+          "ratio": 16.75
+        },
+        "dark": {
+          "hex": "#b9aeda",
+          "ratio": 9.26
+        }
+      },
+      "min_ratio": 3.71,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#180f2e",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 16.75,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#b9aeda",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 9.26,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#a78bfa",
+          "bg": "#180f2e",
+          "min": 3.0,
+          "ratio": 6.73,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#4c1d95",
+          "bg": "#b9aeda",
+          "min": 3.0,
+          "ratio": 5.28,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#34d399",
+          "bg": "#180f2e",
+          "min": 3.0,
+          "ratio": 9.53,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#065f46",
+          "bg": "#b9aeda",
+          "min": 3.0,
+          "ratio": 3.71,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#180f2e",
+          "min": 3.0,
+          "ratio": 17.5,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#b9aeda",
+          "min": 3.0,
+          "ratio": 9.03,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#a78bfa",
+          "min": 3.0,
+          "ratio": 6.88,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#4c1d95",
+          "min": 3.0,
+          "ratio": 10.47,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#a78bfa",
+          "bg": "#0d0819",
+          "min": 3.0,
+          "ratio": 7.24,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#4c1d95",
+          "bg": "#cfc8e6",
+          "min": 3.0,
+          "ratio": 6.81,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#34d399",
+          "bg": "#0d0819",
+          "min": 3.0,
+          "ratio": 10.25,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#065f46",
+          "bg": "#cfc8e6",
+          "min": 3.0,
+          "ratio": 4.78,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "aggregate": false,
+      "accent": "#059669",
+      "hue": 161.4,
+      "silhouette": {
+        "light": {
+          "hex": "#062018",
+          "ratio": 15.64
+        },
+        "dark": {
+          "hex": "#a2cbbf",
+          "ratio": 10.81
+        }
+      },
+      "min_ratio": 5.11,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#062018",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 15.64,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#a2cbbf",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 10.81,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#34d399",
+          "bg": "#062018",
+          "min": 3.0,
+          "ratio": 8.9,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#064e3b",
+          "bg": "#a2cbbf",
+          "min": 3.0,
+          "ratio": 5.48,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#fbbf24",
+          "bg": "#062018",
+          "min": 3.0,
+          "ratio": 10.25,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#78350f",
+          "bg": "#a2cbbf",
+          "min": 3.0,
+          "ratio": 5.11,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#062018",
+          "min": 3.0,
+          "ratio": 16.35,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#a2cbbf",
+          "min": 3.0,
+          "ratio": 10.55,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#34d399",
+          "min": 3.0,
+          "ratio": 9.74,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#064e3b",
+          "min": 3.0,
+          "ratio": 9.29,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#34d399",
+          "bg": "#03120d",
+          "min": 3.0,
+          "ratio": 9.97,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#064e3b",
+          "bg": "#c0dcd3",
+          "min": 3.0,
+          "ratio": 6.67,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#fbbf24",
+          "bg": "#03120d",
+          "min": 3.0,
+          "ratio": 11.48,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#78350f",
+          "bg": "#c0dcd3",
+          "min": 3.0,
+          "ratio": 6.23,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "docs",
+      "aggregate": false,
+      "accent": "#2563eb",
+      "hue": 221.2,
+      "silhouette": {
+        "light": {
+          "hex": "#0a1633",
+          "ratio": 16.34
+        },
+        "dark": {
+          "hex": "#acbfe0",
+          "ratio": 10.31
+        }
+      },
+      "min_ratio": 4.87,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#0a1633",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 16.34,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#acbfe0",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 10.31,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#60a5fa",
+          "bg": "#0a1633",
+          "min": 3.0,
+          "ratio": 7.03,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#1e3a8a",
+          "bg": "#acbfe0",
+          "min": 3.0,
+          "ratio": 5.57,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#fbbf24",
+          "bg": "#0a1633",
+          "min": 3.0,
+          "ratio": 10.7,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#78350f",
+          "bg": "#acbfe0",
+          "min": 3.0,
+          "ratio": 4.87,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#0a1633",
+          "min": 3.0,
+          "ratio": 17.07,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#acbfe0",
+          "min": 3.0,
+          "ratio": 10.06,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#60a5fa",
+          "min": 3.0,
+          "ratio": 7.36,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#1e3a8a",
+          "min": 3.0,
+          "ratio": 9.9,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#60a5fa",
+          "bg": "#060c1c",
+          "min": 3.0,
+          "ratio": 7.67,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#1e3a8a",
+          "bg": "#c7d3ea",
+          "min": 3.0,
+          "ratio": 6.87,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#fbbf24",
+          "bg": "#060c1c",
+          "min": 3.0,
+          "ratio": 11.68,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#78350f",
+          "bg": "#c7d3ea",
+          "min": 3.0,
+          "ratio": 6.02,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "verifier",
+      "aggregate": false,
+      "accent": "#dc2626",
+      "hue": 0.0,
+      "silhouette": {
+        "light": {
+          "hex": "#260a0a",
+          "ratio": 16.99
+        },
+        "dark": {
+          "hex": "#d9abab",
+          "ratio": 9.47
+        }
+      },
+      "min_ratio": 3.79,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#260a0a",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 16.99,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#d9abab",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 9.47,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#f87171",
+          "bg": "#260a0a",
+          "min": 3.0,
+          "ratio": 6.72,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#7f1d1d",
+          "bg": "#d9abab",
+          "min": 3.0,
+          "ratio": 4.94,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#34d399",
+          "bg": "#260a0a",
+          "min": 3.0,
+          "ratio": 9.67,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#065f46",
+          "bg": "#d9abab",
+          "min": 3.0,
+          "ratio": 3.79,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#260a0a",
+          "min": 3.0,
+          "ratio": 17.76,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#d9abab",
+          "min": 3.0,
+          "ratio": 9.24,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#f87171",
+          "min": 3.0,
+          "ratio": 6.77,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#7f1d1d",
+          "min": 3.0,
+          "ratio": 9.58,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#f87171",
+          "bg": "#150606",
+          "min": 3.0,
+          "ratio": 7.16,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#7f1d1d",
+          "bg": "#e5c6c6",
+          "min": 3.0,
+          "ratio": 6.31,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#34d399",
+          "bg": "#150606",
+          "min": 3.0,
+          "ratio": 10.3,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#065f46",
+          "bg": "#e5c6c6",
+          "min": 3.0,
+          "ratio": 4.84,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "all",
+      "aggregate": true,
+      "accent": "#0f766e",
+      "hue": 175.0,
+      "silhouette": {
+        "light": {
+          "hex": "#111a26",
+          "ratio": 16.01
+        },
+        "dark": {
+          "hex": "#b9c6d6",
+          "ratio": 11.07
+        }
+      },
+      "min_ratio": 3.16,
+      "pass": true,
+      "gates": [
+        {
+          "gate": "silhouette.light vs canvas",
+          "fg": "#111a26",
+          "bg": "#f2f5f9",
+          "min": 4.5,
+          "ratio": 16.01,
+          "pass": true
+        },
+        {
+          "gate": "silhouette.dark vs canvas",
+          "fg": "#b9c6d6",
+          "bg": "#0b0f16",
+          "min": 4.5,
+          "ratio": 11.07,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs shell",
+          "fg": "#2dd4bf",
+          "bg": "#111a26",
+          "min": 3.0,
+          "ratio": 9.4,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs shell",
+          "fg": "#0f766e",
+          "bg": "#b9c6d6",
+          "min": 3.0,
+          "ratio": 3.16,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs shell",
+          "fg": "#5eead4",
+          "bg": "#111a26",
+          "min": 3.0,
+          "ratio": 11.83,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs shell",
+          "fg": "#134e4a",
+          "bg": "#b9c6d6",
+          "min": 3.0,
+          "ratio": 5.46,
+          "pass": true
+        },
+        {
+          "gate": "detail.light vs shell",
+          "fg": "#f8fafc",
+          "bg": "#111a26",
+          "min": 3.0,
+          "ratio": 16.73,
+          "pass": true
+        },
+        {
+          "gate": "detail.dark vs shell",
+          "fg": "#0b1220",
+          "bg": "#b9c6d6",
+          "min": 3.0,
+          "ratio": 10.8,
+          "pass": true
+        },
+        {
+          "gate": "glint.light vs decor",
+          "fg": "#0b1220",
+          "bg": "#2dd4bf",
+          "min": 3.0,
+          "ratio": 10.06,
+          "pass": true
+        },
+        {
+          "gate": "glint.dark vs decor",
+          "fg": "#f8fafc",
+          "bg": "#0f766e",
+          "min": 3.0,
+          "ratio": 5.23,
+          "pass": true
+        },
+        {
+          "gate": "decor.light vs deep",
+          "fg": "#2dd4bf",
+          "bg": "#090e15",
+          "min": 3.0,
+          "ratio": 10.4,
+          "pass": true
+        },
+        {
+          "gate": "decor.dark vs deep",
+          "fg": "#0f766e",
+          "bg": "#cfd8e3",
+          "min": 3.0,
+          "ratio": 3.8,
+          "pass": true
+        },
+        {
+          "gate": "decor2.light vs deep",
+          "fg": "#5eead4",
+          "bg": "#090e15",
+          "min": 3.0,
+          "ratio": 13.08,
+          "pass": true
+        },
+        {
+          "gate": "decor2.dark vs deep",
+          "fg": "#134e4a",
+          "bg": "#cfd8e3",
+          "min": 3.0,
+          "ratio": 6.58,
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "theme_tokens": [
+    {
+      "theme": "light",
+      "token": "beam",
+      "hex": "#0f766e",
+      "bg": "#f2f5f9",
+      "ratio": 5.01,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "token": "ring",
+      "hex": "#0f766e",
+      "bg": "#f2f5f9",
+      "ratio": 5.01,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "token": "cursor",
+      "hex": "#0f766e",
+      "bg": "#f2f5f9",
+      "ratio": 5.01,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "token": "warn",
+      "hex": "#b45309",
+      "bg": "#f2f5f9",
+      "ratio": 4.59,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "token": "done",
+      "hex": "#0f766e",
+      "bg": "#f2f5f9",
+      "ratio": 5.01,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "token": "idle",
+      "hex": "#475569",
+      "bg": "#f2f5f9",
+      "ratio": 6.93,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "token": "text",
+      "hex": "#0f172a",
+      "bg": "#f2f5f9",
+      "ratio": 16.33,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "beam",
+      "hex": "#5eead4",
+      "bg": "#0b0f16",
+      "ratio": 12.97,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "ring",
+      "hex": "#2dd4bf",
+      "bg": "#0b0f16",
+      "ratio": 10.31,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "cursor",
+      "hex": "#5eead4",
+      "bg": "#0b0f16",
+      "ratio": 12.97,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "warn",
+      "hex": "#fbbf24",
+      "bg": "#0b0f16",
+      "ratio": 11.5,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "done",
+      "hex": "#2dd4bf",
+      "bg": "#0b0f16",
+      "ratio": 10.31,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "idle",
+      "hex": "#94a3b8",
+      "bg": "#0b0f16",
+      "ratio": 7.49,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "token": "text",
+      "hex": "#e6edf6",
+      "bg": "#0b0f16",
+      "ratio": 16.28,
+      "pass": true
+    }
+  ],
+  "hue_pairs": [
+    {
+      "a": "frontend",
+      "b": "verifier",
+      "deg": 13.2,
+      "status": "exception",
+      "reason": "05 §4.1 固定 hex 导致猩红#dc2626 与洋红#e11d48 色相仅差 13.2 度；"
+    },
+    {
+      "a": "researcher",
+      "b": "docs",
+      "deg": 20.8,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "architect",
+      "b": "verifier",
+      "deg": 32.1,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "researcher",
+      "b": "security",
+      "deg": 39.0,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "backend",
+      "b": "docs",
+      "deg": 42.2,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "architect",
+      "b": "frontend",
+      "deg": 45.3,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "security",
+      "b": "docs",
+      "deg": 59.8,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "researcher",
+      "b": "backend",
+      "deg": 63.0,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "frontend",
+      "b": "backend",
+      "deg": 83.4,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "backend",
+      "b": "verifier",
+      "deg": 96.6,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "backend",
+      "b": "security",
+      "deg": 102.0,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "frontend",
+      "b": "docs",
+      "deg": 125.6,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "architect",
+      "b": "backend",
+      "deg": 128.7,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "architect",
+      "b": "security",
+      "deg": 129.3,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "docs",
+      "b": "verifier",
+      "deg": 138.8,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "researcher",
+      "b": "frontend",
+      "deg": 146.4,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "researcher",
+      "b": "verifier",
+      "deg": 159.6,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "security",
+      "b": "verifier",
+      "deg": 161.4,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "architect",
+      "b": "researcher",
+      "deg": 168.3,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "architect",
+      "b": "docs",
+      "deg": 170.9,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "frontend",
+      "b": "security",
+      "deg": 174.6,
+      "status": "ok",
+      "reason": ""
+    }
+  ],
+  "activity": [
+    {
+      "kind": "reading",
+      "label": "扫读光束",
+      "keyframes": "ds-act-reading",
+      "duration": "2.4s",
+      "easing": "ease-in-out",
+      "iterations": "infinite",
+      "overlay": "sp-beam",
+      "reduced": "sp-beam--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "writing",
+      "label": "笔触脉冲",
+      "keyframes": "ds-act-writing",
+      "duration": "1.2s",
+      "easing": "cubic-bezier(.4,0,.6,1)",
+      "iterations": "infinite",
+      "overlay": "sp-nib",
+      "reduced": "sp-nib--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "running_cmd",
+      "label": "终端光标闪烁",
+      "keyframes": "ds-act-cmd-cursor",
+      "duration": "1s",
+      "easing": "steps(1,end)",
+      "iterations": "infinite",
+      "overlay": "sp-cursor",
+      "reduced": "sp-cursor--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "searching",
+      "label": "雷达同心波纹",
+      "keyframes": "ds-act-radar",
+      "duration": "2s",
+      "easing": "cubic-bezier(.2,.8,.3,1)",
+      "iterations": "infinite",
+      "overlay": "sp-radar",
+      "reduced": "sp-radar--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "thinking",
+      "label": "呼吸脉冲",
+      "keyframes": "ds-act-breath",
+      "duration": "2.6s",
+      "easing": "ease-in-out",
+      "iterations": "infinite",
+      "overlay": "sp-breath",
+      "reduced": "sp-breath--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "blocked",
+      "label": "琥珀告警轻抖",
+      "keyframes": "ds-act-blocked",
+      "duration": "0.9s",
+      "easing": "ease-in-out",
+      "iterations": "infinite",
+      "overlay": "sp-alert",
+      "reduced": "sp-alert--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "idle",
+      "label": "zZ 漂浮",
+      "keyframes": "ds-act-zzz",
+      "duration": "3.2s",
+      "easing": "ease-in-out",
+      "iterations": "infinite",
+      "overlay": "sp-zzz",
+      "reduced": "sp-zzz--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    },
+    {
+      "kind": "done",
+      "label": "青绿完成角标",
+      "keyframes": "ds-act-done-badge",
+      "duration": "0.5s",
+      "easing": "cubic-bezier(.2,.9,.3,1.4)",
+      "iterations": "1",
+      "overlay": "sp-done",
+      "reduced": "sp-done--static",
+      "keyframes_present": true,
+      "reduced_present": true,
+      "pass": true
+    }
+  ],
+  "geometry": {
+    "sprites": 8,
+    "rects": 185,
+    "violations": [],
+    "expected_roles": [
+      "architect",
+      "researcher",
+      "frontend",
+      "backend",
+      "security",
+      "docs",
+      "verifier",
+      "all"
+    ]
+  },
+  "preview_page": {
+    "themes": 2,
+    "sizes": 3,
+    "crisp": 1,
+    "activity_rows": 1,
+    "size_attrs": 2
+  },
+  "css_parity": {
+    "light": true,
+    "dark": true
+  },
+  "summary": {
+    "pass": true,
+    "checks_total": 431,
+    "errors": [],
+    "exit_code": 0
+  }
+}

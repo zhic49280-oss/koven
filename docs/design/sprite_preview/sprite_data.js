@@ -1,0 +1,714 @@
+/* =============================================================================
+   Dev Swarm Desktop — P0-01 sprite single source of truth
+   Role: ROLE_CATALOG / SPRITE_BODIES / ACTIVITY_KEYFRAMES / ACTIVITY_OVERLAYS
+   Contract: viewBox="0 0 32 32", integer <rect>, shape-rendering="crispEdges",
+   fills are CSS custom properties (--sp-*) so one body serves Light + Dark.
+   Consumed by: docs/design/sprite_preview/index.html, preview.css,
+   scripts/check_sprite_contrast.py (regex/plain-text parse, never executed).
+   ============================================================================= */
+
+(function (global) {
+  "use strict";
+
+  var ACTIVITY_KINDS = ["reading", "writing", "running_cmd", "searching", "thinking", "blocked", "idle", "done"];
+
+  var THEME_TOKENS = {
+    light: { canvas: "#f2f5f9", surface: "#ffffff", text: "#0f172a", accent: "#0f766e",
+             beam: "#0f766e", ring: "#0f766e", cursor: "#0f766e", warn: "#b45309",
+             done: "#0f766e", idle: "#475569" },
+    dark: { canvas: "#0b0f16", surface: "#111722", text: "#e6edf6", accent: "#2dd4bf",
+             beam: "#5eead4", ring: "#2dd4bf", cursor: "#5eead4", warn: "#fbbf24",
+             done: "#2dd4bf", idle: "#94a3b8" },
+  };
+
+  /* 7 roles + All crest.  silhouette = the theme-polarity shell that carries the outline;
+     tokens = the 6 other fills used inside SPRITE_BODIES. */
+  var ROLE_CATALOG = [
+    {
+      id: "architect",
+      name: "总控",
+      title: "Architect",
+      label: "architect",
+      tone: "帝王琥珀金",
+      signature: "高耸三尖王冠 + 指挥权杖",
+      signatureNote: "三尖王冠压顶、右手竖持权杖到底，肩线最宽，剪影呈「冠 + 杖」非对称轮廓。",
+      accent: "#d97706",
+      accentSoft: "#fbbf24",
+      accentDeep: "#78350f",
+      hue: 32.1,
+      silhouette: { light: "#251a08", dark: "#d9b980" },
+      tokens: {
+        light: { deep: "#140e04", edge: "#856415", decor: "#fbbf24",
+                 decor2: "#2dd4bf", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#e5cfa9", edge: "#b78b58", decor: "#78350f",
+                 decor2: "#134e4a", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "researcher",
+      name: "侦察",
+      title: "Researcher",
+      label: "researcher",
+      tone: "冰川青蓝",
+      signature: "雷达猫头鹰",
+      signatureNote: "双侧展开的翼状耳簇 + 头顶雷达天线横杆 + 两枚同心圆环目镜，剪影呈「展翼」横向轮廓。",
+      accent: "#0284c7",
+      accentSoft: "#38bdf8",
+      accentDeep: "#0c4a6e",
+      hue: 200.4,
+      silhouette: { light: "#0a1a26", dark: "#a9c8de" },
+      tokens: {
+        light: { deep: "#060e15", edge: "#1f6384", decor: "#38bdf8",
+                 decor2: "#f59e0b", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#c5dae9", edge: "#729cb7", decor: "#0c4a6e",
+                 decor2: "#92400e", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "frontend",
+      name: "前端",
+      title: "Frontend",
+      label: "frontend",
+      tone: "霓虹珊瑚洋红",
+      signature: "棱镜调色盘 + 斜角画笔",
+      signatureNote: "左下圆角调色盘块 + 右上 45° 斜插画笔，剪影呈「团块 + 斜棒」组合。",
+      accent: "#e11d48",
+      accentSoft: "#fb7185",
+      accentDeep: "#9f1239",
+      hue: 346.8,
+      silhouette: { light: "#26090f", dark: "#dcabb7" },
+      tokens: {
+        light: { deep: "#150508", edge: "#863844", decor: "#fb7185",
+                 decor2: "#38bdf8", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#e7c6ce", edge: "#c7758b", decor: "#9f1239",
+                 decor2: "#075985", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "backend",
+      name: "后端",
+      title: "Backend",
+      label: "backend",
+      tone: "深邃电光紫",
+      signature: "咬合双齿轮 + 机架灯",
+      signatureNote: "左侧细高机架塔 + 中部大齿轮 + 右下小齿轮，剪影呈「塔 + 双齿」三段起伏。",
+      accent: "#6d28d9",
+      accentSoft: "#a78bfa",
+      accentDeep: "#4c1d95",
+      hue: 263.4,
+      silhouette: { light: "#180f2e", dark: "#b9aeda" },
+      tokens: {
+        light: { deep: "#0d0819", edge: "#58478a", decor: "#a78bfa",
+                 decor2: "#34d399", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#cfc8e6", edge: "#937bc2", decor: "#4c1d95",
+                 decor2: "#065f46", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "security",
+      name: "安全",
+      title: "Security",
+      label: "security",
+      tone: "翡翠碧绿",
+      signature: "菱形护盾 + 锁芯",
+      signatureNote: "上下收尖的菱形护盾外框 + 中央挂锁徽记，剪影为唯一「纵向菱形」轮廓。",
+      accent: "#059669",
+      accentSoft: "#34d399",
+      accentDeep: "#064e3b",
+      hue: 161.4,
+      silhouette: { light: "#062018", dark: "#a2cbbf" },
+      tokens: {
+        light: { deep: "#03120d", edge: "#1b7152", decor: "#34d399",
+                 decor2: "#fbbf24", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#c0dcd3", edge: "#6b9f91", decor: "#064e3b",
+                 decor2: "#78350f", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "docs",
+      name: "文档",
+      title: "Docs",
+      label: "docs",
+      tone: "皇家钴蓝",
+      signature: "羽毛笔 + 折角卷轴",
+      signatureNote: "左侧卷轴纸面 + 底端加宽卷筒 + 右上折角与斜插羽毛笔，剪影「下宽上窄」。",
+      accent: "#2563eb",
+      accentSoft: "#60a5fa",
+      accentDeep: "#1e3a8a",
+      hue: 221.2,
+      silhouette: { light: "#0a1633", dark: "#acbfe0" },
+      tokens: {
+        light: { deep: "#060c1c", edge: "#31568d", decor: "#60a5fa",
+                 decor2: "#fbbf24", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#c7d3ea", edge: "#7a90c2", decor: "#1e3a8a",
+                 decor2: "#78350f", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "verifier",
+      name: "验收",
+      title: "Verifier",
+      label: "verifier",
+      tone: "警示猩红",
+      signature: "红外目镜 + 对勾印章",
+      signatureNote: "顶部横贯全宽的战术目镜带 + 两侧绑带 + 底部印台对勾，剪影「T 形头 + 方形印」。",
+      accent: "#dc2626",
+      accentSoft: "#f87171",
+      accentDeep: "#7f1d1d",
+      hue: 0.0,
+      silhouette: { light: "#260a0a", dark: "#d9abab" },
+      tokens: {
+        light: { deep: "#150606", edge: "#843838", decor: "#f87171",
+                 decor2: "#34d399", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#e5c6c6", edge: "#ba7979", decor: "#7f1d1d",
+                 decor2: "#065f46", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+    {
+      id: "all",
+      name: "全部",
+      title: "All",
+      label: "all",
+      tone: "工程青绿聚合徽章",
+      signature: "星座徽章（7 站点环绕 + 中心枢纽）",
+      signatureNote: "中心方形枢纽 + 七个角色色站点沿轨道环绕，用于 All / @all 过滤与广播。",
+      accent: "#0f766e",
+      accentSoft: "#5eead4",
+      accentDeep: "#134e4a",
+      hue: 175.0,
+      silhouette: { light: "#111a26", dark: "#b9c6d6" },
+      aggregate: true,
+      tokens: {
+        light: { deep: "#090e15", edge: "#347874", decor: "#2dd4bf",
+                 decor2: "#5eead4", detail: "#f8fafc", glint: "#0b1220" },
+        dark: { deep: "#cfd8e3", edge: "#7f9ca5", decor: "#0f766e",
+                 decor2: "#134e4a", detail: "#0b1220", glint: "#f8fafc" },
+      },
+      states: ACTIVITY_KINDS.slice(),
+    },
+  ];
+
+  /* 32x32 pixel-vector bodies. Every rect is integer-aligned inside 0..32 so the
+     shape stays crisp at 24 / 32 / 48 CSS px (1 unit = 0.75 / 1 / 1.5 px). */
+  var SPRITE_BODIES = {
+    /* architect */
+    architect: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="7" y="6" width="18" height="3"/>
+    <rect x="8" y="2" width="3" height="4"/>
+    <rect x="14" y="1" width="4" height="5"/>
+    <rect x="21" y="2" width="3" height="4"/>
+    <rect x="9" y="9" width="14" height="7"/>
+    <rect x="5" y="18" width="22" height="8"/>
+    <rect x="7" y="26" width="6" height="4"/>
+    <rect x="19" y="26" width="6" height="4"/>
+    <rect x="27" y="6" width="2" height="22"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="10" y="10" width="12" height="5"/>
+    <rect x="14" y="16" width="4" height="2"/>
+    <rect x="9" y="19" width="14" height="5"/>
+    <rect x="8" y="24" width="16" height="1"/>
+    <rect x="7" y="30" width="6" height="2"/>
+    <rect x="19" y="30" width="6" height="2"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="8" y="2" width="3" height="1"/>
+    <rect x="14" y="1" width="4" height="1"/>
+    <rect x="21" y="2" width="3" height="1"/>
+    <rect x="11" y="11" width="3" height="3"/>
+    <rect x="18" y="11" width="3" height="3"/>
+    <rect x="14" y="20" width="4" height="3"/>
+    <rect x="6" y="19" width="2" height="3"/>
+    <rect x="24" y="19" width="2" height="3"/>
+    <rect x="26" y="3" width="4" height="4"/>
+    <rect x="15" y="24" width="2" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="15" y="7" width="2" height="1"/>
+    <rect x="11" y="7" width="2" height="1"/>
+    <rect x="19" y="7" width="2" height="1"/>
+    <rect x="24" y="6" width="8" height="1"/>
+    <rect x="26" y="27" width="4" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="10" y="15" width="12" height="1"/>
+    <rect x="26" y="7" width="2" height="1"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="12" y="12" width="1" height="1"/>
+    <rect x="19" y="12" width="1" height="1"/>
+    <rect x="15" y="21" width="2" height="1"/>
+  </g>
+    `,
+    /* researcher */
+    researcher: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="15" y="0" width="2" height="5"/>
+    <rect x="7" y="4" width="3" height="3"/>
+    <rect x="22" y="4" width="3" height="3"/>
+    <rect x="6" y="6" width="20" height="13"/>
+    <rect x="3" y="12" width="3" height="10"/>
+    <rect x="26" y="12" width="3" height="10"/>
+    <rect x="10" y="18" width="12" height="8"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="8" y="7" width="16" height="10"/>
+    <rect x="11" y="19" width="10" height="2"/>
+    <rect x="11" y="22" width="10" height="1"/>
+  </g>
+  <!-- 描边与斜角段 -->
+  <g fill="var(--sp-edge)">
+    <rect x="8" y="9" width="6" height="6"/>
+    <rect x="18" y="9" width="6" height="6"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="10" y="1" width="11" height="2"/>
+    <rect x="9" y="10" width="4" height="4"/>
+    <rect x="19" y="10" width="4" height="4"/>
+    <rect x="3" y="20" width="3" height="2"/>
+    <rect x="26" y="20" width="3" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="15" y="15" width="2" height="2"/>
+    <rect x="10" y="26" width="3" height="2"/>
+    <rect x="19" y="26" width="3" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="11" y="21" width="10" height="1"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="10" y="11" width="2" height="2"/>
+    <rect x="20" y="11" width="2" height="2"/>
+  </g>
+    `,
+    /* frontend */
+    frontend: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="7" y="9" width="17" height="2"/>
+    <rect x="5" y="11" width="20" height="10"/>
+    <rect x="7" y="21" width="16" height="3"/>
+    <rect x="10" y="24" width="10" height="2"/>
+    <rect x="24" y="2" width="4" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="7" y="12" width="16" height="7"/>
+    <rect x="9" y="19" width="12" height="2"/>
+    <rect x="5" y="18" width="2" height="2"/>
+  </g>
+  <!-- 描边与斜角段 -->
+  <g fill="var(--sp-edge)">
+    <rect x="19" y="7" width="3" height="3"/>
+    <rect x="17" y="10" width="3" height="3"/>
+    <rect x="8" y="17" width="2" height="2"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="8" y="13" width="3" height="3"/>
+    <rect x="18" y="13" width="3" height="3"/>
+    <rect x="12" y="17" width="3" height="2"/>
+    <rect x="13" y="15" width="3" height="3"/>
+    <rect x="15" y="17" width="2" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="12" y="13" width="3" height="3"/>
+    <rect x="21" y="4" width="3" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="15" y="13" width="3" height="3"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="16" y="14" width="1" height="1"/>
+  </g>
+    `,
+    /* backend */
+    backend: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="2" y="6" width="6" height="17"/>
+    <rect x="10" y="6" width="7" height="2"/>
+    <rect x="8" y="8" width="10" height="6"/>
+    <rect x="10" y="14" width="7" height="2"/>
+    <rect x="20" y="16" width="5" height="2"/>
+    <rect x="18" y="18" width="8" height="3"/>
+    <rect x="20" y="21" width="5" height="2"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="3" y="7" width="4" height="14"/>
+    <rect x="10" y="8" width="6" height="6"/>
+    <rect x="19" y="18" width="6" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="11" y="3" width="3" height="3"/>
+    <rect x="11" y="16" width="3" height="3"/>
+    <rect x="19" y="9" width="3" height="3"/>
+    <rect x="22" y="14" width="2" height="2"/>
+    <rect x="22" y="23" width="2" height="2"/>
+    <rect x="16" y="18" width="2" height="2"/>
+    <rect x="26" y="18" width="2" height="2"/>
+    <rect x="3" y="8" width="2" height="2"/>
+    <rect x="3" y="16" width="2" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="3" y="12" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="12" y="10" width="3" height="3"/>
+    <rect x="21" y="18" width="3" height="2"/>
+  </g>
+    `,
+    /* security */
+    security: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="15" y="2" width="2" height="3"/>
+    <rect x="11" y="4" width="10" height="3"/>
+    <rect x="8" y="7" width="16" height="5"/>
+    <rect x="5" y="12" width="22" height="8"/>
+    <rect x="8" y="20" width="16" height="5"/>
+    <rect x="11" y="25" width="10" height="4"/>
+    <rect x="14" y="29" width="4" height="2"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="9" y="8" width="14" height="4"/>
+    <rect x="7" y="12" width="18" height="7"/>
+    <rect x="9" y="20" width="14" height="4"/>
+    <rect x="12" y="25" width="8" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="13" y="9" width="6" height="2"/>
+    <rect x="12" y="11" width="2" height="2"/>
+    <rect x="18" y="11" width="2" height="2"/>
+    <rect x="12" y="13" width="8" height="6"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="15" y="4" width="2" height="2"/>
+    <rect x="7" y="14" width="2" height="2"/>
+    <rect x="23" y="14" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="10" y="5" width="12" height="1"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="15" y="14" width="2" height="3"/>
+  </g>
+    `,
+    /* docs */
+    docs: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="6" y="4" width="15" height="2"/>
+    <rect x="6" y="6" width="13" height="2"/>
+    <rect x="5" y="8" width="18" height="14"/>
+    <rect x="4" y="22" width="20" height="4"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="8" y="10" width="9" height="2"/>
+    <rect x="8" y="14" width="10" height="2"/>
+    <rect x="8" y="18" width="7" height="2"/>
+    <rect x="6" y="26" width="12" height="2"/>
+  </g>
+  <!-- 描边与斜角段 -->
+  <g fill="var(--sp-edge)">
+    <rect x="21" y="8" width="2" height="2"/>
+    <rect x="4" y="22" width="2" height="4"/>
+    <rect x="22" y="22" width="2" height="4"/>
+    <rect x="17" y="13" width="2" height="2"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="16" y="15" width="3" height="3"/>
+    <rect x="17" y="19" width="3" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="19" y="3" width="4" height="2"/>
+    <rect x="23" y="2" width="3" height="3"/>
+    <rect x="25" y="5" width="2" height="2"/>
+    <rect x="23" y="7" width="2" height="2"/>
+    <rect x="21" y="9" width="2" height="2"/>
+    <rect x="19" y="11" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="5" y="8" width="1" height="12"/>
+    <rect x="4" y="23" width="20" height="1"/>
+  </g>
+    `,
+    /* verifier */
+    verifier: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="1" y="8" width="3" height="6"/>
+    <rect x="27" y="8" width="3" height="6"/>
+    <rect x="3" y="6" width="26" height="9"/>
+    <rect x="9" y="15" width="14" height="4"/>
+    <rect x="14" y="19" width="4" height="2"/>
+    <rect x="6" y="21" width="20" height="10"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="5" y="8" width="22" height="5"/>
+    <rect x="15" y="8" width="2" height="5"/>
+    <rect x="11" y="16" width="4" height="2"/>
+    <rect x="17" y="16" width="4" height="2"/>
+    <rect x="8" y="23" width="16" height="5"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="7" y="9" width="6" height="3"/>
+    <rect x="19" y="9" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="10" y="25" width="4" height="2"/>
+    <rect x="12" y="27" width="4" height="2"/>
+    <rect x="15" y="24" width="4" height="2"/>
+    <rect x="18" y="22" width="4" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="8" y="21" width="18" height="1"/>
+    <rect x="22" y="6" width="2" height="1"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="9" y="10" width="2" height="2"/>
+    <rect x="21" y="10" width="2" height="2"/>
+  </g>
+    `,
+    /* all */
+    all: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="14" y="3" width="4" height="4"/>
+    <rect x="22" y="8" width="4" height="4"/>
+    <rect x="25" y="17" width="4" height="4"/>
+    <rect x="19" y="25" width="4" height="4"/>
+    <rect x="9" y="25" width="4" height="4"/>
+    <rect x="3" y="17" width="4" height="4"/>
+    <rect x="5" y="8" width="4" height="4"/>
+    <rect x="11" y="11" width="11" height="11"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="13" y="13" width="7" height="7"/>
+  </g>
+  <!-- 描边与斜角段 -->
+  <g fill="var(--sp-edge)">
+    <rect x="15" y="8" width="2" height="3"/>
+    <rect x="8" y="15" width="3" height="2"/>
+    <rect x="21" y="15" width="3" height="2"/>
+    <rect x="15" y="21" width="2" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="14" y="14" width="5" height="5"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="15" y="15" width="3" height="3"/>
+  </g>
+  <!-- 角色色站点 #fbbf24 -->
+  <g fill="#fbbf24">
+    <rect x="15" y="4" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #38bdf8 -->
+  <g fill="#38bdf8">
+    <rect x="23" y="9" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #fb7185 -->
+  <g fill="#fb7185">
+    <rect x="26" y="18" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #a78bfa -->
+  <g fill="#a78bfa">
+    <rect x="20" y="26" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #34d399 -->
+  <g fill="#34d399">
+    <rect x="10" y="26" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #60a5fa -->
+  <g fill="#60a5fa">
+    <rect x="4" y="18" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #f87171 -->
+  <g fill="#f87171">
+    <rect x="6" y="9" width="2" height="2"/>
+  </g>
+    `,
+  };
+
+  var ACTIVITY_KEYFRAMES = {
+    reading: {
+      kind: "reading",
+      label: "扫读光束",
+      keyframes: "ds-act-reading",
+      duration: "2.4s",
+      easing: "ease-in-out",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-beam",
+      reduced: "sp-beam--static",
+      description: "横向光束在精灵上自左向右扫过，模拟 read_file / list_dir / git_inspect 的逐行扫读。",
+    },
+    writing: {
+      kind: "writing",
+      label: "笔触脉冲",
+      keyframes: "ds-act-writing",
+      duration: "1.2s",
+      easing: "cubic-bezier(.4,0,.6,1)",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-nib",
+      reduced: "sp-nib--static",
+      description: "笔尖方块 1.2s 呼吸缩放 + 透明度脉冲，对应 write_file / edit_file / delete_file。",
+    },
+    running_cmd: {
+      kind: "running_cmd",
+      label: "终端光标闪烁",
+      keyframes: "ds-act-cmd-cursor",
+      duration: "1s",
+      easing: "steps(1,end)",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-cursor",
+      reduced: "sp-cursor--static",
+      description: "左下终端光标硬切闪烁（steps 保证像素感），配套 ds-act-cmd-scan 扫描线。",
+    },
+    searching: {
+      kind: "searching",
+      label: "雷达同心波纹",
+      keyframes: "ds-act-radar",
+      duration: "2s",
+      easing: "cubic-bezier(.2,.8,.3,1)",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-radar",
+      reduced: "sp-radar--static",
+      description: "两圈同心方环自 0.6 倍扩散至 1.5 倍并淡出，错开 1s，对应 search_code / web_search / web_fetch。",
+    },
+    thinking: {
+      kind: "thinking",
+      label: "呼吸脉冲",
+      keyframes: "ds-act-breath",
+      duration: "2.6s",
+      easing: "ease-in-out",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-breath",
+      reduced: "sp-breath--static",
+      description: "整体光晕 0.94 → 1.04 倍缓慢呼吸，对应 llm.delta 流式思考。",
+    },
+    blocked: {
+      kind: "blocked",
+      label: "琥珀告警轻抖",
+      keyframes: "ds-act-blocked",
+      duration: "0.9s",
+      easing: "ease-in-out",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-alert",
+      reduced: "sp-alert--static",
+      description: "水平 ±1px 轻抖 + 琥珀环脉冲，对应 blocked 卡片与 tool error。",
+    },
+    idle: {
+      kind: "idle",
+      label: "zZ 漂浮",
+      keyframes: "ds-act-zzz",
+      duration: "3.2s",
+      easing: "ease-in-out",
+      iterations: "infinite",
+      delay: "0s",
+      overlay: "sp-zzz",
+      reduced: "sp-zzz--static",
+      description: "两枚 zZ 交错上浮淡出，对应待命 / 排队等待。",
+    },
+    done: {
+      kind: "done",
+      label: "青绿完成角标",
+      keyframes: "ds-act-done-badge",
+      duration: "0.5s",
+      easing: "cubic-bezier(.2,.9,.3,1.4)",
+      iterations: "1",
+      delay: "0s",
+      overlay: "sp-done",
+      reduced: "sp-done--static",
+      description: "右下青绿角标一次性弹入（200ms 内完成），随后 2.4s 低频呼吸保持。",
+    },
+  };
+
+  var ACTIVITY_OVERLAYS = {
+    reading: "<span class=\"sp-beam\" aria-hidden=\"true\"></span>",
+    writing: "<span class=\"sp-nib\" aria-hidden=\"true\"></span>",
+    running_cmd: "<span class=\"sp-cursor\" aria-hidden=\"true\"></span><span class=\"sp-scan\" aria-hidden=\"true\"></span>",
+    searching: "<span class=\"sp-radar\" aria-hidden=\"true\"><i></i><i></i></span>",
+    thinking: "<span class=\"sp-breath\" aria-hidden=\"true\"></span>",
+    blocked: "<span class=\"sp-alert\" aria-hidden=\"true\"></span>",
+    idle: "<span class=\"sp-zzz\" aria-hidden=\"true\"><i>z</i><i>Z</i></span>",
+    done: "<span class=\"sp-done\" aria-hidden=\"true\">&#10003;</span>",
+  };
+
+  /* Hue-separation gate. The 7 mandated primaries are fixed by 05 §4.1; the two
+     warm reds (verifier #dc2626 = 0deg vs frontend #e11d48 = 346.8deg) are 13.2deg
+     apart, so this pair is registered as an explicit, measured exception instead of
+     silently lowering the 20deg rule for everyone. */
+  var HUE_RULES = {
+    minSeparationDeg: 20,
+    exceptionMinSeparationDeg: 12,
+    exceptions: [
+      {
+        roles: ["verifier", "frontend"],
+        measuredDeg: 13.2,
+        reason: "05 §4.1 固定 hex 导致猩红#dc2626 与洋红#e11d48 色相仅差 13.2 度；"
+              + "两者以明度差 + 完全不同的剪影（全宽目镜 vs 调色盘）区分，需用户拍板是否放宽或改色。",
+      },
+    ],
+  };
+
+  global.SpriteData = {
+    version: "P0-01.1",
+    ACTIVITY_KINDS: ACTIVITY_KINDS,
+    ROLE_CATALOG: ROLE_CATALOG,
+    SPRITE_BODIES: SPRITE_BODIES,
+    ACTIVITY_KEYFRAMES: ACTIVITY_KEYFRAMES,
+    ACTIVITY_OVERLAYS: ACTIVITY_OVERLAYS,
+    THEME_TOKENS: THEME_TOKENS,
+    HUE_RULES: HUE_RULES,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,458 @@
+# Dev Swarm Desktop — 7 角色像素矢量精灵与语义动效规范（P0-01）
+
+> 文档编号：`sprite_tokens.md`　|　上游：`05_master_implementation_plan.md` P0-01、`03_desktop_ui_ux_design.md` §2.4 / §4.1　|　下游：`P4-03` 前端 `spriteData.ts` / `RoleAvatar.tsx`
+>
+> 唯一数据源：`docs/design/sprite_preview/sprite_data.js`；样式：`preview.css`；机读门禁：`scripts/check_sprite_contrast.py` → `docs/design/sprite_contrast_report.json`。
+> 本文所有色值、对比度、色相角、rect 坐标均由脚本从上述文件实测生成，禁止手工改写数值。
+
+---
+
+## 0. 交付清单与验证入口
+
+| 交付物 | 路径 | 说明 |
+|---|---|---|
+| 规范文档 | `docs/design/sprite_tokens.md` | 本文 |
+| 数据源 | `docs/design/sprite_preview/sprite_data.js` | `ROLE_CATALOG` / `SPRITE_BODIES` / `ACTIVITY_KEYFRAMES` / `ACTIVITY_OVERLAYS` / `THEME_TOKENS` / `HUE_RULES` |
+| 预览页 | `docs/design/sprite_preview/index.html` | Light + Dark 双区块，8 精灵 × 24/32/48 + 8 态动效行 |
+| 样式 | `docs/design/sprite_preview/preview.css` | `--ds-*` token、8 套 `@keyframes`、reduced-motion 降级 |
+| 门禁 | `scripts/check_sprite_contrast.py` | 纯 stdlib，正则/纯文本解析，不执行 JS |
+| 实测报告 | `docs/design/sprite_contrast_report.json` | 门禁机读结果 |
+
+```bash
+# 对比度门禁（失败退出码 1，成功 0）
+python scripts/check_sprite_contrast.py
+
+# 静态预览（file:// 直接打开即可，无构建、无外部依赖）
+start docs/design/sprite_preview/index.html
+```
+
+当前实测：**431 项检查全部通过，退出码 0**。
+
+---
+
+## 1. 为什么必须「双极性双墨色」（Two-Ink）而不是单一深色壳体
+
+旧版精灵统一使用 `#1e293b` 深石板壳体 + 亮 accent 冠饰。该方案在浅色画布成立，但在深色画布 `#0b0f16` 上壳体对比度仅约 `1.25:1`，剪影直接消失。
+
+这不是选色不够好，而是**数学上不可能**用单一填充色同时满足两块画布：
+
+| 量 | 值 |
+|---|---|
+| 浅色画布 `#f2f5f9` 相对亮度 L | `0.9102` |
+| 深色画布 `#0b0f16` 相对亮度 L | `0.0047` |
+| 两块画布之间的最大可达对比比 | `17.55:1` |
+| 同时 ≥ 4.5:1 所需的最小画布间对比比 | `4.5 × 4.5 = 20.25:1` |
+
+因为 `17.55 < 20.25`，**不存在**任何一个 sRGB 颜色能同时对两种画布达到 4.5:1。
+因此规范强制采用「同一份几何、两套极性墨色」：
+
+| 画布 | 壳体（silhouette） | 冠饰（decor） | 细节（detail） | 高光（glint） | 观感 |
+|---|---|---|---|---|---|
+| Light | 深色角色调壳体（L ≈ 0.006–0.012） | 亮色 accentSoft（400 档） | 近白细线 | 近黑瞳孔 | 正极印刷 |
+| Dark | 亮色角色调壳体（L ≈ 0.46–0.55） | 深色 accentDeep（700/800 档） | 近黑细线 | 近白瞳孔 | 负极印刷 |
+
+实现方式：`SPRITE_BODIES` 里所有 rect 只引用 `fill="var(--sp-*)"`，主题层只需替换 7 个变量即可整体反相——**一份几何，两种极性，零重复代码**。因此 `P4-03` 的 React 组件只需传 `theme`，不需要维护两套 SVG。
+
+---
+
+## 2. 角色色表（Light / Dark 两套实测 hex）
+
+`accent` / `accentSoft` / `accentDeep` 严格取自 05 文档第 4 项（backend 已从旧版 `#4f46e5` 改为 `#6d28d9`）；`shell` / `decor` / `decor2` / `detail` / `glint` 为渲染层推导值。
+
+### 2.1 身份三色（全应用通用：徽章、边框、图表、文字）
+
+| 角色 | 中文 | 色名 | accent | accentSoft | accentDeep |
+|---|---|---|---|---|---|
+| `architect` | 总控 | 帝王琥珀金 | `#d97706` | `#fbbf24` | `#78350f` |
+| `researcher` | 侦察 | 冰川青蓝 | `#0284c7` | `#38bdf8` | `#0c4a6e` |
+| `frontend` | 前端 | 霓虹珊瑚洋红 | `#e11d48` | `#fb7185` | `#9f1239` |
+| `backend` | 后端 | 深邃电光紫 | `#6d28d9` | `#a78bfa` | `#4c1d95` |
+| `security` | 安全 | 翡翠碧绿 | `#059669` | `#34d399` | `#064e3b` |
+| `docs` | 文档 | 皇家钴蓝 | `#2563eb` | `#60a5fa` | `#1e3a8a` |
+| `verifier` | 验收 | 警示猩红 | `#dc2626` | `#f87171` | `#7f1d1d` |
+| `all` | 全部 | 工程青绿聚合徽章 | `#0f766e` | `#5eead4` | `#134e4a` |
+
+### 2.2 精灵渲染 token（7 个 `--sp-*` 变量）
+
+| 角色 | 主题 | silhouette<br>`--sp-shell` | decor<br>`--sp-decor` | decor2<br>`--sp-decor2` | deep<br>`--sp-deep` | edge<br>`--sp-edge` | detail<br>`--sp-detail` | glint<br>`--sp-glint` |
+|---|---|---|---|---|---|---|---|---|
+| `architect` | light | `#251a08` | `#fbbf24` | `#2dd4bf` | `#140e04` | `#856415` | `#f8fafc` | `#0b1220` |
+| `architect` | dark | `#d9b980` | `#78350f` | `#134e4a` | `#e5cfa9` | `#b78b58` | `#0b1220` | `#f8fafc` |
+| `researcher` | light | `#0a1a26` | `#38bdf8` | `#f59e0b` | `#060e15` | `#1f6384` | `#f8fafc` | `#0b1220` |
+| `researcher` | dark | `#a9c8de` | `#0c4a6e` | `#92400e` | `#c5dae9` | `#729cb7` | `#0b1220` | `#f8fafc` |
+| `frontend` | light | `#26090f` | `#fb7185` | `#38bdf8` | `#150508` | `#863844` | `#f8fafc` | `#0b1220` |
+| `frontend` | dark | `#dcabb7` | `#9f1239` | `#075985` | `#e7c6ce` | `#c7758b` | `#0b1220` | `#f8fafc` |
+| `backend` | light | `#180f2e` | `#a78bfa` | `#34d399` | `#0d0819` | `#58478a` | `#f8fafc` | `#0b1220` |
+| `backend` | dark | `#b9aeda` | `#4c1d95` | `#065f46` | `#cfc8e6` | `#937bc2` | `#0b1220` | `#f8fafc` |
+| `security` | light | `#062018` | `#34d399` | `#fbbf24` | `#03120d` | `#1b7152` | `#f8fafc` | `#0b1220` |
+| `security` | dark | `#a2cbbf` | `#064e3b` | `#78350f` | `#c0dcd3` | `#6b9f91` | `#0b1220` | `#f8fafc` |
+| `docs` | light | `#0a1633` | `#60a5fa` | `#fbbf24` | `#060c1c` | `#31568d` | `#f8fafc` | `#0b1220` |
+| `docs` | dark | `#acbfe0` | `#1e3a8a` | `#78350f` | `#c7d3ea` | `#7a90c2` | `#0b1220` | `#f8fafc` |
+| `verifier` | light | `#260a0a` | `#f87171` | `#34d399` | `#150606` | `#843838` | `#f8fafc` | `#0b1220` |
+| `verifier` | dark | `#d9abab` | `#7f1d1d` | `#065f46` | `#e5c6c6` | `#ba7979` | `#0b1220` | `#f8fafc` |
+| `all` | light | `#111a26` | `#2dd4bf` | `#5eead4` | `#090e15` | `#347874` | `#f8fafc` | `#0b1220` |
+| `all` | dark | `#b9c6d6` | `#0f766e` | `#134e4a` | `#cfd8e3` | `#7f9ca5` | `#0b1220` | `#f8fafc` |
+
+语义：
+
+- `--sp-shell`：主体剪影壳体，唯一承担「轮廓对画布 ≥ 4.5:1」的填充。
+- `--sp-deep`：内凹面板 / 阴影（目镜、胸甲、机架面板、印台）。
+- `--sp-edge`：斜角段与描边（画笔笔杆、折角、目镜外环、机翼尖端）。
+- `--sp-decor`：主强调色标记（眼睛、宝石、齿轮齿、锁体、印台对勾之外的标记）。
+- `--sp-decor2`：次强调色（喙、机架灯、火漆、对勾、折角翻片），用于语义点缀。
+- `--sp-detail`：与壳体反相的高反差细线（终端扫描线、卷筒高光、齿轮轮毂）。
+- `--sp-glint`：与 `decor` 反相的瞳孔 / 锁孔高光。
+
+`all` 是聚合徽章而非角色档案，其 `accent`（`#0f766e` / `#5eead4`）取主题工程青绿，不参与 §7 的 7 角色色相分离计算；7 个角色色以 2×2 站点形式出现在徽章上。
+
+---
+
+## 3. 剪影标志物（Silhouette Signatures）
+
+辨识度设计原则：**先在外轮廓上取胜，再谈内部细节**。每枚精灵必须满足：
+
+1. 去掉所有内部细节后，仅凭外轮廓仍能区分 7 个角色；
+2. 每个角色有一组明确的外向标志物（伸出主体轮廓之外），且互不重复；
+3. 主色块厚度 ≥ 4 网格单位，保证 24px 下仍有 ≥ 3px 的实心面积。
+
+| 角色 | 色名 | 剪影签名 | 外向标志物 | 辨识要点 |
+|---|---|---|---|---|
+| `architect` | 帝王琥珀金 | 高耸三尖王冠 + 指挥权杖 | 王冠三尖（y1..5 越出头部）+ 右侧权杖（x27..28，y6..27 贯穿到底） | 三尖王冠压顶、右手竖持权杖到底，肩线最宽，剪影呈「冠 + 杖」非对称轮廓。 |
+| `researcher` | 冰川青蓝 | 雷达猫头鹰 | 双侧机翼（x3..5 / x26..28）+ 头顶雷达横杆（x10..20，y1..2） | 双侧展开的翼状耳簇 + 头顶雷达天线横杆 + 两枚同心圆环目镜，剪影呈「展翼」横向轮廓。 |
+| `frontend` | 霓虹珊瑚洋红 | 棱镜调色盘 + 斜角画笔 | 右上 45° 画笔（x21..27 越出调色盘轮廓） | 左下圆角调色盘块 + 右上 45° 斜插画笔，剪影呈「团块 + 斜棒」组合。 |
+| `backend` | 深邃电光紫 | 咬合双齿轮 + 机架灯 | 左侧机架塔（x2..7，y6..22）+ 四向齿轮齿（越出八边形主体） | 左侧细高机架塔 + 中部大齿轮 + 右下小齿轮，剪影呈「塔 + 双齿」三段起伏。 |
+| `security` | 翡翠碧绿 | 菱形护盾 + 锁芯 | 盾尾尖（y29..31 收成 4 单位宽） | 上下收尖的菱形护盾外框 + 中央挂锁徽记，剪影为唯一「纵向菱形」轮廓。 |
+| `docs` | 皇家钴蓝 | 羽毛笔 + 折角卷轴 | 卷筒（比纸面左右各宽 1 单位）+ 羽毛笔羽枝（x19..26） | 左侧卷轴纸面 + 底端加宽卷筒 + 右上折角与斜插羽毛笔，剪影「下宽上窄」。 |
+| `verifier` | 警示猩红 | 红外目镜 + 对勾印章 | 左右侧绑带（x1..3 / x27..29） | 顶部横贯全宽的战术目镜带 + 两侧绑带 + 底部印台对勾，剪影「T 形头 + 方形印」。 |
+| `all` | 工程青绿聚合徽章 | 星座徽章（7 站点环绕 + 中心枢纽） | 7 枚角色站点（环绕中心枢纽之外的轨道上） | 中心方形枢纽 + 七个角色色站点沿轨道环绕，用于 All / @all 过滤与广播。 |
+
+`all`（All Constellation Crest）：中心方形枢纽 + 7 枚角色色站点沿轨道环绕，站点的 4×4 深色底座承担对比度、内部 2×2 角色色只做身份提示，因此两种主题下都不会因亮色点而对画布失去对比。
+
+---
+
+## 4. 32×32 几何网格规范
+
+### 4.1 硬性约束（门禁逐条校验）
+
+| 约束 | 规则 | 门禁行为 |
+|---|---|---|
+| 坐标系 | `viewBox="0 0 32 32"`，原点左上 | `index.html` / 组件必须一致 |
+| 图元 | 仅 `<rect>`，`x/y/width/height` 全为整数 | 非整数直接判失败 |
+| 边界 | `0 ≤ x`、`0 ≤ y`、`x+w ≤ 32`、`y+h ≤ 32` | 越界直接判失败 |
+| 渲染 | `shape-rendering="crispEdges"` | 页面/组件必须声明 |
+| 填充 | 仅 `var(--sp-*)`（`all` 的站点色为 7 个身份 hex） | 未知 token 判失败 |
+| 禁用 | `stroke`、`filter`、`rx`、`<path>`、`<circle>`、渐变、模糊 | 代码评审 + 门禁 token 白名单 |
+| 数量 | 单枚 ≥ 12 个 rect（实测 8 枚共 185 个） | 少于 12 判失败 |
+
+### 4.2 分组与绘制顺序
+
+绘制顺序固定为 `shell → deep → edge → decor → decor2 → detail → glint`，即「先壳体、再凹陷、再描边、后标记、最后高光」，保证小的反相细节永远压在大色块之上。
+
+| 角色 | shell | deep | edge | decor | decor2 | detail | glint | 合计 |
+|---|---|---|---|---|---|---|---|---|
+| `architect` | 9 | 6 | 0 | 10 | 5 | 2 | 3 | 35 |
+| `researcher` | 7 | 3 | 2 | 5 | 3 | 1 | 2 | 23 |
+| `frontend` | 5 | 3 | 3 | 5 | 2 | 1 | 1 | 20 |
+| `backend` | 7 | 3 | 0 | 9 | 1 | 2 | 0 | 22 |
+| `security` | 7 | 4 | 0 | 4 | 3 | 1 | 1 | 20 |
+| `docs` | 4 | 4 | 4 | 2 | 6 | 2 | 0 | 22 |
+| `verifier` | 6 | 5 | 0 | 2 | 4 | 2 | 2 | 21 |
+| `all` | 8 | 1 | 4 | 1 | 0 | 0 | 8 | 22 |
+
+### 4.3 每人关键 rect 分组（坐标 = `x,y,w,h`，与 `SPRITE_BODIES` 逐字一致）
+
+#### `architect` — 总控
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 王冠底带 | `7,6,18,3` | `shell` |
+| 中尖冠齿 | `14,1,4,5` | `shell` |
+| 左/右冠齿 | `8,2,3,4` | `shell` |
+| 冠齿宝石尖 | `14,1,4,1` | `decor` |
+| 面部壳体 | `9,9,14,7` | `shell` |
+| 眼窗 | `11,11,3,3` | `decor` |
+| 肩甲横梁 | `5,18,22,8` | `shell` |
+| 胸甲徽记 | `14,20,4,3` | `decor` |
+| 权杖杆 | `27,6,2,22` | `shell` |
+| 权杖宝球 | `26,3,4,4` | `decor` |
+| 权杖十字横杆 | `24,6,8,1` | `decor2` |
+
+#### `researcher` — 侦察
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 雷达天线横杆 | `10,1,11,2` | `decor` |
+| 天线桅杆 | `15,0,2,5` | `shell` |
+| 双耳簇 | `7,4,3,3` | `shell` |
+| 头部壳体 | `6,6,20,13` | `shell` |
+| 面盘内凹 | `8,7,16,10` | `deep` |
+| 左/右翼 | `3,12,3,10` | `shell` |
+| 目镜外环 | `8,9,6,6` | `edge` |
+| 目镜核心 | `9,10,4,4` | `decor` |
+| 喙 | `15,15,2,2` | `decor2` |
+| 躯干 | `10,18,12,8` | `shell` |
+
+#### `frontend` — 前端
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 调色盘顶层 | `7,9,17,2` | `shell` |
+| 调色盘主块 | `5,11,20,10` | `shell` |
+| 调色盘底托 | `7,21,16,3` | `shell` |
+| 盘面内凹 | `7,12,16,7` | `deep` |
+| 颜料点 A | `8,13,3,3` | `decor` |
+| 颜料点 B | `12,13,3,3` | `decor2` |
+| 画笔握柄 | `24,2,4,3` | `shell` |
+| 画笔笔杆 | `19,7,3,3` | `edge` |
+| 画笔金属箍 | `15,13,3,3` | `detail` |
+| 画笔笔锋 | `13,15,3,3` | `decor` |
+
+#### `backend` — 后端
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 机架塔体 | `2,6,6,17` | `shell` |
+| 机架面板 | `3,7,4,14` | `deep` |
+| 机架灯 A | `3,8,2,2` | `decor` |
+| 机架灯 B | `3,12,2,2` | `decor2` |
+| 大齿轮八边形主体 | `8,8,10,6` | `shell` |
+| 大齿轮齿 | `11,3,3,3` | `decor` |
+| 大齿轮轮毂 | `12,10,3,3` | `detail` |
+| 小齿轮主体 | `18,18,8,3` | `shell` |
+| 小齿轮齿 | `22,14,2,2` | `decor` |
+
+#### `security` — 安全
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 盾顶尖 | `15,2,2,3` | `shell` |
+| 盾肩 | `8,7,16,5` | `shell` |
+| 盾腰（最宽） | `5,12,22,8` | `shell` |
+| 盾尖收敛 | `11,25,10,4` | `shell` |
+| 盾尾尖 | `14,29,4,2` | `shell` |
+| 盾面内凹 | `7,12,18,7` | `deep` |
+| 锁梁 | `13,9,6,2` | `decor` |
+| 锁体 | `12,13,8,6` | `decor` |
+| 锁孔 | `15,14,2,3` | `glint` |
+| 盾心宝石 | `15,4,2,2` | `decor2` |
+
+#### `docs` — 文档
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 卷轴顶边 | `6,4,15,2` | `shell` |
+| 折角斜切 | `6,6,13,2` | `shell` |
+| 纸面 | `5,8,18,14` | `shell` |
+| 卷筒（下宽） | `4,22,20,4` | `shell` |
+| 折角翻片 | `19,3,4,2` | `decor2` |
+| 羽毛笔羽枝 | `25,5,2,2` | `decor2` |
+| 笔锋 / 墨迹 | `16,15,3,3` | `decor` |
+| 火漆印 | `17,19,3,3` | `decor` |
+| 正文行 1 | `8,10,9,2` | `deep` |
+| 卷筒高光带 | `4,23,20,1` | `detail` |
+
+#### `verifier` — 验收
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 目镜壳体（全宽） | `3,6,26,9` | `shell` |
+| 侧绑带 | `1,8,3,6` | `shell` |
+| 镜片内凹 | `5,8,22,5` | `deep` |
+| 红外目 A | `7,9,6,3` | `decor` |
+| 红外目 B | `19,9,6,3` | `decor` |
+| 下颚壳体 | `9,15,14,4` | `shell` |
+| 印台壳体 | `6,21,20,10` | `shell` |
+| 印台内凹 | `8,23,16,5` | `deep` |
+| 对勾上臂 | `18,22,4,3` | `decor2` |
+| 对勾折点 | `12,27,4,2` | `decor2` |
+
+#### `all` — 全部
+
+| 部件 | rect `x,y,w,h` | 组 |
+|---|---|---|
+| 中心枢纽 | `11,11,11,11` | `shell` |
+| 枢纽内凹 | `13,13,7,7` | `deep` |
+| 枢纽青绿核心 | `14,14,5,5` | `decor` |
+| 角色站点（7 枚 4×4） | `14,3,4,4` | `shell` |
+| architect 站点色 | `15,4,2,2` | `角色身份 hex` |
+| researcher 站点色 | `23,9,2,2` | `角色身份 hex` |
+| frontend 站点色 | `26,18,2,2` | `角色身份 hex` |
+| backend 站点色 | `20,26,2,2` | `角色身份 hex` |
+| security 站点色 | `10,26,2,2` | `角色身份 hex` |
+| docs 站点色 | `4,18,2,2` | `角色身份 hex` |
+| verifier 站点色 | `6,9,2,2` | `角色身份 hex` |
+
+---
+
+## 5. 8 种 `activity_kind` → 微动效映射
+
+`activity_kind` 由后端 `tool.started` / `llm.delta` / `card.updated` 的 `payload.activity_kind` 显式携带（见 `P0-06` 冻结枚举），前端**只消费、不猜测**。`state` 是旧的 4 态视觉语义，二者映射如下。
+
+| activity_kind | 语义 | 后端触发 | 动效名 | `@keyframes` | 时长 | 缓动 | 叠层元素 | 降级类 |
+|---|---|---|---|---|---|---|---|---|
+| `reading` | 扫读光束 | `read_file` / `list_dir` / `git_inspect` | scan-beam sweep | `ds-act-reading` | `2.4s` | `ease-in-out` | `.sp-beam` | `.sp-beam--static` |
+| `writing` | 笔触脉冲 | `write_file` / `edit_file` / `delete_file` | nib pulse | `ds-act-writing` | `1.2s` | `cubic-bezier(.4,0,.6,1)` | `.sp-nib` | `.sp-nib--static` |
+| `running_cmd` | 终端光标闪烁 | `run_command` / Playwright / MCP 执行 | cursor blink + scanline | `ds-act-cmd-cursor` | `1s` | `steps(1,end)` | `.sp-cursor` | `.sp-cursor--static` |
+| `searching` | 雷达同心波纹 | `search_code` / `web_search` / `web_fetch` | concentric radar rings | `ds-act-radar` | `2s` | `cubic-bezier(.2,.8,.3,1)` | `.sp-radar` | `.sp-radar--static` |
+| `thinking` | 呼吸脉冲 | `llm.delta` 流式思考 | breathing halo | `ds-act-breath` | `2.6s` | `ease-in-out` | `.sp-breath` | `.sp-breath--static` |
+| `blocked` | 琥珀告警轻抖 | 卡片 `blocked` / 工具 error / stale 拦截 | amber nudge + alert ring | `ds-act-blocked` | `0.9s` | `ease-in-out` | `.sp-alert` | `.sp-alert--static` |
+| `idle` | zZ 漂浮 | 排队等待 / 0 任务待命 | zZ drift | `ds-act-zzz` | `3.2s` | `ease-in-out` | `.sp-zzz` | `.sp-zzz--static` |
+| `done` | 青绿完成角标 | 卡片 `done` / Wave 结算 | corner badge pop | `ds-act-done-badge` | `0.5s` | `cubic-bezier(.2,.9,.3,1.4)` | `.sp-done` | `.sp-done--static` |
+
+补充规则：
+
+- **一次只跑一个态**：`data-activity` 单值，切换即整体替换叠层 DOM，避免两个动效互相盖住。
+- **动效不改变几何**：所有动效只作用于叠层元素（`opacity` / `transform` / `translate`），SVG 本体不缩放、不旋转，保证任何时刻像素网格对齐。
+- **旧 4 态兼容映射**：`working` → 由真实 `activity_kind` 取代（不再笼统显示 Working）；`idle` → `idle`；`blocked` → `blocked`；`done` → `done`。
+- **`running_cmd` 双动画**：`ds-act-cmd-cursor`（`steps(1,end)` 硬切闪烁）+ `ds-act-cmd-scan`（1.8s 线性扫描线），模拟终端光标与输出滚动。
+
+### 5.1 降级态（`prefers-reduced-motion: reduce`）
+
+`preview.css` 的降级块对全部 8 态给出**静态终态**（不是简单隐藏），确保无动效时语义仍可读：
+
+| activity_kind | 降级表现为 |
+|---|---|
+| `reading` | 光束静态停在容器左侧约 30% 处（`translateX(190%)`，`opacity 0.55`） |
+| `writing` | 笔尖常亮、`scale(1)` |
+| `running_cmd` | 光标常亮 + 扫描线固定在 `translateY(14px)`（`opacity 0.5`） |
+| `searching` | 两圈雷达环静态停在 1.06× / 1.28×（`0.55` / `0.28` 透明度） |
+| `thinking` | 光晕静态 `opacity 0.30` |
+| `blocked` | 琥珀框常亮 `opacity 0.90`，取消抖动 |
+| `idle` | `zZ` 静态停在原位（`opacity 0.85`） |
+| `done` | 青绿角标静态常显 `scale(1)` |
+
+浏览器实测（Chrome DevTools 协议 `Emulation.setEmulatedMedia` 注入 `prefers-reduced-motion: reduce`）：
+8 行动效中所有元素与 `::before` 伪元素的 `animation-name` 全部为 `none`，叠层 `opacity` 均 > 0（可见），即「无动画但不丢信息」。预览页顶部的「模拟 prefers-reduced-motion 降级」按钮使用同一套静态终态，便于评审在任意系统设置下复现。
+
+---
+
+## 6. 尺寸适配规则（24 / 32 / 48）
+
+| 尺寸 | 1 网格单位 | 用途 | 保真策略 |
+|---|---|---|---|
+| `24×24` | 0.75 px | `Board` 横向角色过滤轨、迷你计数徽章 | 只靠 ≥ 2 单位的色块与整体剪影；1 单位细节（瞳孔、缝线）视为装饰，允许在 24px 下消失但不影响识别 |
+| `32×32` | 1.00 px | `Overview` 8 精灵阵列 / `Roster` 主视图 | 全保真，1 单位细节全部可见 |
+| `48×48` | 1.50 px | 设置页 7 档案卡、成员卡 36→48 放大 | 全保真，允许 `crispEdges` 的整数吸附 |
+
+实现约束：
+
+1. 通过 `width`/`height` 缩放，**不使用** `transform: scale()`（非整数缩放会触发重采样模糊）；
+2. 组件 API 仅接受 `24 | 32 | 48`（`SPRITE_SIZES`），其它值走最近档；
+3. `image-rendering: pixelated` 仅用于位图兜底，SVG 依赖 `shape-rendering="crispEdges"`；
+4. 实测：24px 在 4× 设备像素下放大检查，边缘为硬边（无灰阶过渡），8 枚剪影全部可辨。
+
+---
+
+## 7. 色相分离表
+
+### 7.1 7 个主色 hue 角（HSL，基于 `accent`）
+
+| 角色 | accent | hue | 与顺时针邻居的间距 |
+|---|---|---|---|
+| `verifier` | `#dc2626` | 0.0° | 32.1° → `architect` |
+| `architect` | `#d97706` | 32.1° | 129.3° → `security` |
+| `security` | `#059669` | 161.4° | 39.0° → `researcher` |
+| `researcher` | `#0284c7` | 200.4° | 20.8° → `docs` |
+| `docs` | `#2563eb` | 221.2° | 42.2° → `backend` |
+| `backend` | `#6d28d9` | 263.4° | 83.4° → `frontend` |
+| `frontend` | `#e11d48` | 346.8° | 13.2° → `verifier` |
+
+### 7.2 全部 21 对间距（升序，前 8 对）
+
+| 角色对 | 间距 | 判定 |
+|---|---|---|
+| `frontend` ↔ `verifier` | 13.2° | 已登记例外（≥ 12°，需拍板） |
+| `researcher` ↔ `docs` | 20.8° | PASS |
+| `architect` ↔ `verifier` | 32.1° | PASS |
+| `researcher` ↔ `security` | 39.0° | PASS |
+| `backend` ↔ `docs` | 42.2° | PASS |
+| `architect` ↔ `frontend` | 45.3° | PASS |
+| `security` ↔ `docs` | 59.8° | PASS |
+| `researcher` ↔ `backend` | 63.0° | PASS |
+
+最小间距 `13.2°`（`frontend` ↔ `verifier`）；除该对外，其余 20 对全部 ≥ 20°。
+
+### 7.3 例外说明（必须由用户拍板）
+
+05 文档把 `verifier` 固定为警示猩红 `#dc2626`（hue 0°）、`frontend` 固定为洋红 `#e11d48`（hue 346.8°），两者色相仅差 **13.2°**，低于 20° 门槛。二者在色相上确实是近邻，属于同一「warm red」色族。
+
+处理方式（不做静默放水）：
+
+1. 在 `sprite_data.js` 的 `HUE_RULES.exceptions` 中**显式登记**该对，附实测值与理由；
+2. 门禁对该类例外单独要求 ≥ 12°，并校验登记值与实测值误差 ≤ 0.15°（防止改色后忘记更新）；
+3. 报告 `hue_pairs` 中该对标记为 `exception` 而非 `ok`，预览页与本文都显式披露；
+4. 视觉上以**明度差 + 完全不同的剪影**兜底：verifier 是全宽目镜（横向 T 形），frontend 是调色盘 + 斜画笔，在 24px 下也不会混淆。
+
+若要满足硬性 20°，必须改动 05 文档的固定 hex，候选方案：
+
+| 方案 | 改动 | 新间距 | 影响 |
+|---|---|---|---|
+| A | `frontend` accent `#e11d48` → `#db2777`（pink-600，hue ≈ 333°） | ≈ 27° | 洋红偏粉，仍需同步改 `accentSoft` |
+| B | `verifier` accent `#dc2626` → `#ea580c`（orange-600，hue ≈ 21°） | ≈ 34° | 猩红变橙红，「警示红」语义减弱 |
+| C | 维持现状 + 本文例外登记 | 13.2°（例外） | 不改 05 文档，靠剪影区分 |
+
+---
+
+## 8. 对比度实测表（WCAG 2.x）
+
+标准：sRGB 相对亮度，`C = (L1 + 0.05) / (L2 + 0.05)`，阈值 4.5:1（轮廓）/ 3.0:1（冠饰与细线）。
+
+| 角色 | 壳体·Light<br>vs `#f2f5f9` | 壳体·Dark<br>vs `#0b0f16` | 冠饰 L<br>vs 壳体 | 冠饰 D<br>vs 壳体 | 次色 L | 次色 D | 瞳孔 L | 瞳孔 D | 最小 | 判定 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `architect` | 15.61 | 10.24 | 10.23 | 4.84 | 9.17 | 5.05 | 11.22 | 8.67 | 4.84 | PASS |
+| `researcher` | 16.16 | 10.97 | 8.25 | 5.41 | 8.23 | 4.05 | 8.74 | 9.04 | 4.05 | PASS |
+| `frontend` | 17.02 | 9.64 | 6.91 | 4.03 | 8.69 | 3.80 | 6.96 | 7.66 | 3.80 | PASS |
+| `backend` | 16.75 | 9.26 | 6.73 | 5.28 | 9.53 | 3.71 | 6.88 | 10.47 | 3.71 | PASS |
+| `security` | 15.64 | 10.81 | 8.90 | 5.48 | 10.25 | 5.11 | 9.74 | 9.29 | 5.11 | PASS |
+| `docs` | 16.34 | 10.31 | 7.03 | 5.57 | 10.70 | 4.87 | 7.36 | 9.90 | 4.87 | PASS |
+| `verifier` | 16.99 | 9.47 | 6.72 | 4.94 | 9.67 | 3.79 | 6.77 | 9.58 | 3.79 | PASS |
+| `all` | 16.01 | 11.07 | 9.40 | 3.16 | 11.83 | 5.46 | 10.06 | 5.23 | 3.16 | PASS |
+
+动效叠层色（与画布的对比度，保证动效在任何主题下都看得见）：
+
+| token | Light | 对比度 | Dark | 对比度 |
+|---|---|---|---|---|
+| `--ds-beam` | `#0f766e` | 5.01 | `#5eead4` | 12.97 |
+| `--ds-ring` | `#0f766e` | 5.01 | `#2dd4bf` | 10.31 |
+| `--ds-cursor` | `#0f766e` | 5.01 | `#5eead4` | 12.97 |
+| `--ds-warn` | `#b45309` | 4.59 | `#fbbf24` | 11.50 |
+| `--ds-done` | `#0f766e` | 5.01 | `#2dd4bf` | 10.31 |
+| `--ds-idle` | `#475569` | 6.93 | `#94a3b8` | 7.49 |
+
+全量明细见 `docs/design/sprite_contrast_report.json`（431 项检查）。
+
+---
+
+## 9. 门禁如何防止回退（防敷衍）
+
+`scripts/check_sprite_contrast.py` 用纯文本解析 `sprite_data.js`（**不执行 JS**），逐项校验：
+
+| # | 检查 | 失败含义 |
+|---|---|---|
+| 1 | 8 枚壳体的 `silhouette.{light,dark}` 对各自画布 ≥ 4.5:1 | 剪影在某个主题下会糊 / 消失 |
+| 2 | `decor` / `decor2` / `detail` 对壳体、`glint` 对 `decor`、`decor*` 对内凹面板 ≥ 3.0:1 | 眼睛 / 冠饰 / 细节看不清 |
+| 3 | 7 主色两两 hue 间距 ≥ 20°（例外 ≥ 12° 且与登记值一致） | 角色之间色相撞车 |
+| 4 | 8 套动效色 token 对画布 ≥ 4.5:1，且 `preview.css` 与 `THEME_TOKENS` 逐值相等 | 数据与样式漂移 |
+| 5 | 8 个 `activity_kind` 的 `@keyframes` 都在 CSS 中，且降级类都在 `prefers-reduced-motion` 块内 | 退回「只有 4 态」或「只有静态图」 |
+| 6 | 每枚精灵的 rect 全为整数、在 0..32 内、填充只用白名单 token | 糊边 / 越界 / 混入杂色 |
+| 7 | 预览页含 Light + Dark 双区块、`SPRITE_SIZES=[24,32,48]`、`crispEdges`、`data-activity` 切换面 | 预览页偷工减料 |
+
+任一失败：终端打印失败项并 `exit 1`；全部通过：`PASS · all N checks passed · exit code 0`。
+
+---
+
+## 10. 待用户拍板项
+
+1. **frontend / verifier 色相 13.2°**：是否接受「例外 + 剪影区分」，或改用 §7.3 的方案 A/B（需改 05 文档固定 hex）。
+2. **`all` 徽章的双极性**：目前 `all` 用 7 个身份色站点 + 中性壳体底座；若希望它更「青绿品牌化」，可把中心枢纽从 `#2dd4bf`（Light）/ `#0f766e`（Dark）改为 `--ds-accent` 主题值。
+3. **24px 细节取舍**：`verifier` 的对勾与 `frontend` 的颜料点在 24px 下只剩 2×2/3×3 色块，若要求 24px 也逐点清晰，需要放大主体、牺牲部分内部结构。
+
+---
+
+## 11. 变更记录
+
+| 版本 | 变更 |
+|---|---|
+| P0-01.1 | 首版：7 角色 + All 重绘、双极性双墨色体系、8 态动效、对比度门禁 |
+
+<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 431 项 -->

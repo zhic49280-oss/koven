@@ -1,0 +1,764 @@
+/* =============================================================================
+   Dev Swarm Desktop — P0-01 sprite preview stylesheet
+   -----------------------------------------------------------------------------
+   1. --ds-* design tokens (Light / Dark)  · mirrors THEME_TOKENS in sprite_data.js
+   2. --sp-* sprite fill tokens           · one body serves both polarities
+   3. layout / roster / gate table
+   4. 8 semantic activity_kind micro-motion (@keyframes ds-act-*)
+   5. @media (prefers-reduced-motion: reduce) + .ds-force-reduce static fallbacks
+   No external fonts, images or JS dependencies.
+   ============================================================================= */
+
+/* 1. design tokens ---------------------------------------------------------- */
+:root {
+  --ds-font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --ds-font-sans: "IBM Plex Sans", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --ds-font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 8px;
+  --ds-radius-lg: 14px;
+}
+
+.ds-theme-light {
+  --ds-canvas: #f2f5f9;
+  --ds-surface: #ffffff;
+  --ds-text: #0f172a;
+  --ds-accent: #0f766e;
+  --ds-beam: #0f766e;
+  --ds-ring: #0f766e;
+  --ds-cursor: #0f766e;
+  --ds-warn: #b45309;
+  --ds-done: #0f766e;
+  --ds-idle: #475569;
+  /* extended UI tokens (not part of the gate list) */
+  --ds-surface-1: #f7f9fc;
+  --ds-surface-2: #edf1f7;
+  --ds-border: #e2e8f0;
+  --ds-border-strong: #c8d3e2;
+  --ds-text-secondary: #334155;
+  --ds-text-muted: #475569;
+  --ds-accent-soft: #ccfbf1;
+  --ds-warn-soft: #fef3c7;
+  --ds-done-soft: #ccfbf1;
+  --ds-done-fg: #ffffff;
+  --ds-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+.ds-theme-dark {
+  --ds-canvas: #0b0f16;
+  --ds-surface: #111722;
+  --ds-text: #e6edf6;
+  --ds-accent: #2dd4bf;
+  --ds-beam: #5eead4;
+  --ds-ring: #2dd4bf;
+  --ds-cursor: #5eead4;
+  --ds-warn: #fbbf24;
+  --ds-done: #2dd4bf;
+  --ds-idle: #94a3b8;
+  /* extended UI tokens */
+  --ds-surface-1: #161e2c;
+  --ds-surface-2: #1d2738;
+  --ds-border: #253145;
+  --ds-border-strong: #374762;
+  --ds-text-secondary: #c3cddb;
+  --ds-text-muted: #9aa8ba;
+  --ds-accent-soft: #134e4a;
+  --ds-warn-soft: #422006;
+  --ds-done-soft: #134e4a;
+  --ds-done-fg: #04211d;
+  --ds-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* 2. sprite fill tokens ----------------------------------------------------- */
+/* Set inline per role/theme by index.html: --sp-shell / --sp-deep / --sp-edge /
+   --sp-decor / --sp-decor2 / --sp-detail / --sp-glint. Fallback = neutral slate. */
+.ds-sprite {
+  --sp-shell: #1e293b;
+  --sp-deep: #0f172a;
+  --sp-edge: #475569;
+  --sp-decor: #2dd4bf;
+  --sp-decor2: #fbbf24;
+  --sp-detail: #f8fafc;
+  --sp-glint: #0b1220;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--sprite-size, 32px);
+  height: var(--sprite-size, 32px);
+  line-height: 0;
+  overflow: visible;
+  transition: transform 160ms ease;
+}
+
+.ds-sprite svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
+}
+
+/* 3. layout ------------------------------------------------------------------ */
+* { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  font-family: var(--ds-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: var(--ds-text);
+  background: var(--ds-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 24px 72px;
+}
+
+.page-head h1 {
+  font-family: var(--ds-font-display);
+  font-size: 26px;
+  letter-spacing: -0.4px;
+  margin: 0 0 6px;
+}
+
+.page-head p {
+  margin: 0 0 14px;
+  color: var(--ds-text-secondary);
+  max-width: 76ch;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+
+.chip {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ds-border-strong);
+  color: var(--ds-text-secondary);
+  background: var(--ds-surface-1);
+}
+
+.card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow);
+}
+
+.gate { padding: 18px 20px; margin-bottom: 26px; }
+
+.gate-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.gate-head h2 {
+  font-family: var(--ds-font-display);
+  font-size: 16px;
+  margin: 0;
+}
+
+.verdict {
+  font-family: var(--ds-font-mono);
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.verdict--pass { color: var(--ds-done); }
+.verdict--fail { color: var(--ds-warn); }
+
+table.gate-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+}
+
+table.gate-table th,
+table.gate-table td {
+  text-align: right;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ds-border);
+  white-space: nowrap;
+}
+
+table.gate-table th:first-child,
+table.gate-table td:first-child { text-align: left; }
+
+table.gate-table th { color: var(--ds-text-muted); font-weight: 500; }
+
+table.gate-table tbody tr:last-child td { border-bottom: 0; }
+
+.cell-pass { color: var(--ds-done); }
+.cell-fail { color: var(--ds-warn); font-weight: 700; }
+
+.gate-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--ds-text-muted);
+}
+
+/* theme sections */
+.theme-block {
+  padding: 22px 22px 26px;
+  margin-bottom: 26px;
+  border-radius: var(--ds-radius-lg);
+  border: 1px solid var(--ds-border);
+  background: var(--ds-canvas);
+}
+
+.theme-block__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.theme-block__head h2 {
+  font-family: var(--ds-font-display);
+  font-size: 17px;
+  margin: 0;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  border: 1px solid var(--ds-border-strong);
+}
+
+.theme-hex {
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  color: var(--ds-text-muted);
+}
+
+.roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+  gap: 14px;
+}
+
+.role-card {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-md);
+  padding: 14px 14px 12px;
+}
+
+.role-card__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.role-card__id { min-width: 0; }
+
+.role-card__name {
+  font-family: var(--ds-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  display: block;
+}
+
+.role-card__sub {
+  font-family: var(--ds-font-mono);
+  font-size: 10.5px;
+  color: var(--ds-text-muted);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sizes {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 12px 0 4px;
+  padding: 10px 8px;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-1);
+}
+
+.sizes figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.sizes figcaption {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  color: var(--ds-text-muted);
+}
+
+.state-label {
+  font-family: var(--ds-font-mono);
+  font-size: 10.5px;
+  color: var(--ds-text-secondary);
+  margin: 0 0 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.state-label b { color: var(--ds-accent); font-weight: 600; }
+
+.state-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.state-buttons button {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  line-height: 1;
+  padding: 5px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ds-border-strong);
+  background: var(--ds-surface-1);
+  color: var(--ds-text-secondary);
+  cursor: pointer;
+}
+
+.state-buttons button[aria-pressed="true"] {
+  border-color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  color: var(--ds-text);
+  font-weight: 700;
+}
+
+.state-buttons button:hover { border-color: var(--ds-accent); }
+
+/* activity showcase */
+.activity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.act-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-border);
+}
+
+.act-row__meta { min-width: 0; }
+
+.act-row__kind {
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: block;
+}
+
+.act-row__desc {
+  font-size: 11px;
+  color: var(--ds-text-muted);
+  display: block;
+  margin-top: 2px;
+}
+
+.act-row__spec {
+  font-family: var(--ds-font-mono);
+  font-size: 10px;
+  color: var(--ds-text-secondary);
+  display: block;
+  margin-top: 4px;
+}
+
+.section-title {
+  font-family: var(--ds-font-display);
+  font-size: 15px;
+  margin: 22px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ds-border);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  flex-wrap: wrap;
+}
+
+.toolbar button {
+  font-family: var(--ds-font-mono);
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ds-border-strong);
+  background: var(--ds-surface);
+  color: var(--ds-text-secondary);
+  cursor: pointer;
+}
+
+.toolbar button[aria-pressed="true"] {
+  border-color: var(--ds-accent);
+  color: var(--ds-text);
+  background: var(--ds-accent-soft);
+}
+
+.legend {
+  font-size: 11.5px;
+  color: var(--ds-text-muted);
+  margin: 4px 0 0;
+}
+
+/* 4. activity micro-motion --------------------------------------------------- */
+/* Every overlay is inert (opacity 0) until [data-activity] selects it, so a
+   static screenshot of any single state stays readable. */
+
+.ds-sprite > .sp-beam,
+.ds-sprite > .sp-nib,
+.ds-sprite > .sp-cursor,
+.ds-sprite > .sp-scan,
+.ds-sprite > .sp-radar,
+.ds-sprite > .sp-breath,
+.ds-sprite > .sp-alert,
+.ds-sprite > .sp-zzz,
+.ds-sprite > .sp-done {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* reading · 扫读光束 */
+.sp-beam {
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  opacity: 0;
+}
+
+.sp-beam::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -32%;
+  width: 26%;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--ds-beam), transparent);
+}
+
+.ds-sprite[data-activity="reading"] .sp-beam { opacity: 1; }
+.ds-sprite[data-activity="reading"] .sp-beam::before {
+  animation: ds-act-reading 2.4s ease-in-out infinite;
+}
+
+@keyframes ds-act-reading {
+  0%   { transform: translateX(0);     opacity: 0; }
+  12%  { opacity: 0.9; }
+  88%  { opacity: 0.9; }
+  100% { transform: translateX(520%);  opacity: 0; }
+}
+
+/* writing · 笔触脉冲 */
+.sp-nib {
+  left: 14%;
+  bottom: 10%;
+  width: 14%;
+  height: 14%;
+  background: var(--ds-cursor);
+  opacity: 0;
+  border-radius: 1px;
+}
+
+.ds-sprite[data-activity="writing"] .sp-nib {
+  animation: ds-act-writing 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes ds-act-writing {
+  0%, 100% { opacity: 0.25; transform: scale(0.7); }
+  45%      { opacity: 1;    transform: scale(1.15); }
+}
+
+/* running_cmd · 终端光标闪烁 + 扫描线 */
+.sp-cursor {
+  left: 10%;
+  bottom: 12%;
+  width: 8%;
+  height: 18%;
+  background: var(--ds-cursor);
+  opacity: 0;
+}
+
+.ds-sprite[data-activity="running_cmd"] .sp-cursor {
+  animation: ds-act-cmd-cursor 1s steps(1, end) infinite;
+}
+
+@keyframes ds-act-cmd-cursor {
+  0%, 49%   { opacity: 1; }
+  50%, 100% { opacity: 0.05; }
+}
+
+.sp-scan {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--ds-beam);
+  opacity: 0;
+}
+
+.ds-sprite[data-activity="running_cmd"] .sp-scan {
+  animation: ds-act-cmd-scan 1.8s linear infinite;
+}
+
+@keyframes ds-act-cmd-scan {
+  0%   { transform: translateY(2px);  opacity: 0; }
+  10%  { opacity: 0.85; }
+  90%  { opacity: 0.85; }
+  100% { transform: translateY(30px); opacity: 0; }
+}
+
+/* searching · 雷达同心波纹 */
+.sp-radar { inset: 0; opacity: 0; }
+
+.sp-radar i {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ds-ring);
+  border-radius: 3px;
+  opacity: 0;
+}
+
+.ds-sprite[data-activity="searching"] .sp-radar { opacity: 1; }
+.ds-sprite[data-activity="searching"] .sp-radar i {
+  animation: ds-act-radar 2s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+}
+.ds-sprite[data-activity="searching"] .sp-radar i:nth-child(2) {
+  animation-delay: 1s;
+}
+
+@keyframes ds-act-radar {
+  0%   { transform: scale(0.62); opacity: 0.85; }
+  70%  { opacity: 0.12; }
+  100% { transform: scale(1.5);  opacity: 0; }
+}
+
+/* thinking · 呼吸脉冲 */
+.sp-breath {
+  inset: -4%;
+  border-radius: 8px;
+  background: var(--ds-accent);
+  filter: blur(5px);
+  opacity: 0;
+}
+
+.ds-sprite[data-activity="thinking"] .sp-breath {
+  animation: ds-act-breath 2.6s ease-in-out infinite;
+}
+
+@keyframes ds-act-breath {
+  0%, 100% { transform: scale(0.94); opacity: 0.18; }
+  50%      { transform: scale(1.04); opacity: 0.46; }
+}
+
+/* blocked · 琥珀轻抖 + 告警环 */
+.sp-alert {
+  inset: -4%;
+  border: 2px solid var(--ds-warn);
+  border-radius: 6px;
+  opacity: 0;
+}
+
+.ds-sprite[data-activity="blocked"] .sp-alert {
+  animation: ds-act-alert-ring 1.8s ease-in-out infinite;
+}
+
+.ds-sprite[data-activity="blocked"] {
+  animation: ds-act-blocked 0.9s ease-in-out infinite;
+}
+
+@keyframes ds-act-alert-ring {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50%      { opacity: 0.95; transform: scale(1.06); }
+}
+
+@keyframes ds-act-blocked {
+  0%, 100% { translate: 0 0; }
+  25%      { translate: -1px 0; }
+  75%      { translate: 1px 0; }
+}
+
+/* idle · zZ 漂浮 */
+.sp-zzz {
+  right: -14%;
+  top: -16%;
+  width: 24px;
+  height: 22px;
+  opacity: 0;
+  font-family: var(--ds-font-mono);
+  font-weight: 700;
+  color: var(--ds-idle);
+}
+
+.sp-zzz i {
+  position: absolute;
+  font-style: normal;
+  opacity: 0;
+  line-height: 1;
+}
+
+.sp-zzz i:first-child { right: 8px; top: 9px;  font-size: 9px; }
+.sp-zzz i:last-child  { right: 0;   top: 0;    font-size: 12px; }
+
+.ds-sprite[data-activity="idle"] .sp-zzz { opacity: 1; }
+.ds-sprite[data-activity="idle"] .sp-zzz i {
+  animation: ds-act-zzz 3.2s ease-in-out infinite;
+}
+.ds-sprite[data-activity="idle"] .sp-zzz i:first-child { animation-delay: 0.1s; }
+.ds-sprite[data-activity="idle"] .sp-zzz i:last-child  { animation-delay: 0.7s; }
+
+@keyframes ds-act-zzz {
+  0%   { transform: translateY(2px);   opacity: 0; }
+  25%  { opacity: 0.9; }
+  100% { transform: translateY(-10px); opacity: 0; }
+}
+
+/* done · 青绿完成角标 */
+.sp-done {
+  right: -3px;
+  bottom: -3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--ds-done);
+  color: var(--ds-done-fg);
+  font-family: var(--ds-font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  opacity: 0;
+}
+
+.ds-sprite[data-activity="done"] .sp-done {
+  animation: ds-act-done-badge 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both,
+             ds-act-done-hold 2.4s ease-in-out 0.5s infinite;
+}
+
+@keyframes ds-act-done-badge {
+  0%   { transform: scale(0.2); opacity: 0; }
+  60%  { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+@keyframes ds-act-done-hold {
+  0%, 100% { transform: scale(1);    }
+  50%      { transform: scale(1.08); }
+}
+
+/* 5. reduced motion --------------------------------------------------------- */
+/* Static, still-legible end states for all 8 kinds. */
+@media (prefers-reduced-motion: reduce) {
+  .ds-sprite,
+  .ds-sprite * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .sp-beam,
+  .sp-beam--static { opacity: 1; }
+  .sp-beam::before,
+  .sp-beam--static::before { animation: none !important; opacity: 0.55; transform: translateX(190%); }
+
+  .sp-nib,
+  .sp-nib--static { opacity: 1; transform: none; }
+
+  .sp-cursor,
+  .sp-cursor--static { opacity: 1; }
+  .sp-scan,
+  .sp-scan--static { opacity: 0.5; transform: translateY(14px); }
+
+  .sp-radar,
+  .sp-radar--static { opacity: 1; }
+  .sp-radar i { opacity: 0.55; transform: scale(1.06); }
+  .sp-radar i:nth-child(2) { opacity: 0.28; transform: scale(1.28); }
+
+  .sp-breath,
+  .sp-breath--static { opacity: 0.3; transform: none; }
+
+  .sp-alert,
+  .sp-alert--static { opacity: 0.9; transform: none; }
+
+  .sp-zzz,
+  .sp-zzz--static { opacity: 1; }
+  .sp-zzz i { opacity: 0.85; transform: none; }
+
+  .sp-done,
+  .sp-done--static { opacity: 1; transform: none; }
+}
+
+/* Explicit opt-in switch used by the preview toolbar (same static end states,
+   independent of the OS preference) so evaluators can eyeball the degradation. */
+.ds-force-reduce .ds-sprite,
+.ds-force-reduce .ds-sprite * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.ds-force-reduce .sp-beam { opacity: 1; }
+.ds-force-reduce .sp-beam::before { animation: none !important; opacity: 0.55; transform: translateX(190%); }
+.ds-force-reduce .sp-nib { opacity: 1; transform: none; }
+.ds-force-reduce .sp-cursor { opacity: 1; }
+.ds-force-reduce .sp-scan { opacity: 0.5; transform: translateY(14px); }
+.ds-force-reduce .sp-radar { opacity: 1; }
+.ds-force-reduce .sp-radar i { opacity: 0.55; transform: scale(1.06); }
+.ds-force-reduce .sp-radar i:nth-child(2) { opacity: 0.28; transform: scale(1.28); }
+.ds-force-reduce .sp-breath { opacity: 0.3; transform: none; }
+.ds-force-reduce .sp-alert { opacity: 0.9; transform: none; }
+.ds-force-reduce .sp-zzz { opacity: 1; }
+.ds-force-reduce .sp-zzz i { opacity: 0.85; transform: none; }
+.ds-force-reduce .sp-done { opacity: 1; transform: none; }
+
+/* footer */
+.foot {
+  margin-top: 26px;
+  font-size: 12px;
+  color: var(--ds-text-muted);
+}
+
+.foot code {
+  font-family: var(--ds-font-mono);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ds-surface-2);
+}
+
+@media (max-width: 640px) {
+  .page { padding: 20px 14px 48px; }
+  .roster { grid-template-columns: 1fr; }
+}
