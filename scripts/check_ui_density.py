@@ -42,7 +42,7 @@ CARD_SELECTORS = (
 
 FONT_SIZE = re.compile(r"font-size\s*:\s*([^;]+);")
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
-FS_VAR = re.compile(r"var\(--fs-[0-9]+\)")
+FS_VAR = re.compile(r"var\(--fs-[a-z-]+\)")
 ST_VAR = re.compile(r"var\(--st-[a-z-]+\)")
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 PADDING = re.compile(r"padding(?:-(?:top|right|bottom|left))?\s*:\s*([^;]+);")
@@ -114,9 +114,15 @@ def main() -> int:
     for item in warnings:
         print(item)
 
-    print(
-        f"\n字号种类 {len(sizes)} 种：{', '.join(sorted(sizes, key=lambda s: int(re.sub(r'[^0-9]', '', s))))}"
-    )
+    # UI_SPEC §6 三层阈值：截图里必须看得出层次，否则等于没做。
+    if len(sizes) < 3:
+        failures.append(f"FAIL [too-few-font-sizes] 只有 {len(sizes)} 种字号（≥3）")
+    if len(statuses) < 4:
+        failures.append(f"FAIL [too-few-status-colors] 只有 {len(statuses)} 个状态色令牌（≥4）")
+    if cards < 6:
+        failures.append(f"FAIL [too-few-cards] 只有 {cards} 条卡片规则（≥6）")
+
+    print(f"\n字号种类 {len(sizes)} 种：{', '.join(sorted(sizes))}")
     print(f"卡片规则 {cards} 条；status 令牌 {len(statuses)} 个：{', '.join(sorted(statuses))}")
     print(f"font-size 声明 {decls} 条；扫描 {len(scanned_files())} 个 CSS 文件")
 

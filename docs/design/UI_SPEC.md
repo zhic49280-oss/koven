@@ -1,124 +1,147 @@
-# UI_SPEC — 工作台密度与层次规范（P4-04b）
+# UI 实现规范（从 OD-01 反推，供实现与验收共用）
 
-> 视觉基准：`docs/design/od/views/od-01.html`（1440×900）+ `docs/design/od/tokens.css`。
-> 一句话：**这是工具界面，不是网页。** od-01 靠 9–11px 元信息、8–10px 卡片内边距和
-> 三层信息把同样内容压进一屏；网页式 13–14px 正文 + 20px 留白会让界面显得空、层次少。
+> 这份文件解决一个具体问题：**OD 稿看起来"高级"，实现看起来"空"**。
+> 根因不是配色，是**密度与层级**——OD 稿用 9–11px 的元信息 + 8–10px 的内边距把信息压进 1440×900，
+> 而实现用了网页式的 14px 字号 + 20px 内边距，于是同样的内容显得松垮、留白过多。
+>
+> 数值全部来自 `docs/design/od/views/od-01.html` 的实测（grep `font-size/padding/gap` 统计）。
 
-令牌实现：`apps/desktop/src/theme/scale.css`（`--fs-*` / `--sp-*` / `--card-*` / `--st-*`）。
-门禁脚本：`scripts/check_ui_density.py`（§6）。
+## 1. 字号阶梯（唯一来源：`--fs-*`）
+
+| 令牌 | 值 | 用途 | OD 稿中的出现频次 |
+|---|---|---|---|
+| `--fs-eyebrow` | 10px / 600 / 0.04em | 分区小标题（"项目"、"RUN 进度"、"LIVE ACTIVITY"） | 10px × 19 |
+| `--fs-meta` | 11px | 时间、耗时、分支、计数、次级说明 | 10.5–11px × 11 |
+| `--fs-body` | 12.5px | 正文、消息、卡片标题 | 11.5–12px × 6 |
+| `--fs-title` | 14px / 600 | 面板标题、会话名 | — |
+| `--fs-display` | 18px / 650 | 空态大标题、品牌 | — |
+
+**禁止**：组件里写裸 `font-size: 13px`。所有字号必须走令牌（见 §6 门禁）。
+
+行高：meta 1.45、body 1.6、title 1.3。
+
+## 2. 间距阶梯（`--sp-*`）
+
+`4 / 6 / 8 / 10 / 12 / 16 / 20`（OD 稿实测 gap 主要是 4/5/6/9，padding 7–12）。
+
+- 卡片内边距：**10px 12px**（不是 20px）
+- 卡片间距：**8px**
+- 分区之间：**16px**
+- 列表行高：**28–32px**（`--row-h`）
+
+## 3. 卡片规范（`--card-*`）
+
+| 令牌 | 值 |
+|---|---|
+| `--card-r` | 10px |
+| `--card-border` | 1px solid var(--ds-border) |
+| `--card-bg` | var(--ds-surface-1) |
+| `--card-shadow` | 0 1px 2px rgb(0 0 0 / 0.04) |
+| 卡片标题 | `--fs-body` 600，右侧可放 `--fs-meta` 的计数 |
+
+OD 稿是**卡片套卡片**：左栏项目卡 → 会话卡；中栏消息块 → 工具调用折叠行 → 阶段结算卡；右栏 Run 进度 → 成员网格 → 活动流 → 合并队列。
+
+## 4. 状态色语义（禁止临时挑色）
+
+| 状态 | 令牌 | 表现 |
+|---|---|---|
+| 运行中 / 已连接 | `--st-live` | 绿点 + 该行左侧 2px 色条 |
+| 待办 | `--st-idle` | 灰点 |
+| 受阻 / 冲突 | `--st-blocked` | 琥珀点 + 浅琥珀底（卡片级） |
+| 失败 / 打回 | `--st-error` | 红点 + 红字 |
+| 待验收 | `--st-review` | 蓝点 |
+
+徽章统一 `--r-pill` 圆角、`--fs-eyebrow` 字号、`padding: 1px 7px`。
+
+## 5. 三个"必须有"的信息层（当前实现最缺的）
+
+1. **元信息行**：每个可点对象下方有一行 `--fs-meta` 的灰字（分支 · 计数 · 时间）。空 → 显得空。
+2. **折叠工具行**：一次工具调用聚合为一行「读 6 · 写 3 · 跑 2 · 2m18s」，点击展开。禁止把原始日志铺成正文。
+3. **分区 eyebrow**：右栏每个区块上方都有一行 10px 大写小标题（`RUN 进度` / `成员` / `实时动态` / `合并队列`）。
+
+## 6. 门禁（`scripts/check_ui_density.py`）
+
+- 组件 CSS/内联样式里出现裸 `font-size: <number>px` → FAIL（必须用 `var(--fs-*)`）；
+- 组件 CSS 里出现 `padding: 20px` 这类"网页式"大内边距 → WARN（卡片应为 10–12px）；
+- 生成的截图必须含 ≥3 种字号、≥4 种状态色、≥6 个卡片边框；否则 FAIL。
+
+## 7. 验收方式
+
+每次 UI 改动必须附：
+1. 1440×900 截图；
+2. 与 `od-01` 并排的对比图（`docs/design/od/screenshots/compare-*.png`）；
+3. §6 门禁输出。
 
 ---
 
-## §1 字号阶梯（只有这些档位）
+## 8. 界面总账（7 张 OD 稿 ↔ 实现 ↔ 验收）
 
-| 令牌 | 值 | 用途 | 禁止 |
-| --- | --- | --- | --- |
-| `--fs-9` | 9px | 序号 `#12`、极微状态字 | 正文 |
-| `--fs-10` | 10px | 元信息行、分区 eyebrow（大写）、等宽计数 | 正文 |
-| `--fs-11` | 11px | 单行 chip、按钮小字、工具统计行 | 长句 |
-| `--fs-12` | 12px | 卡片标题（会话/项目）、按钮 | 正文段落 |
-| `--fs-13` | 13px | 正文（对话内容、描述、输入框） | 大段标题 |
-| `--fs-14` | 14px | markdown 内 h1–h4、正文强调 | 列表项 |
-| `--fs-15` | 15px | 引导步骤标题 | 正文 |
-| `--fs-18` | 18px | 引导主标题 | 列表 |
-| `--fs-22` | 22px | 引导品牌字（全站唯一大字） | 任何面板标题 |
+> 规则：**每一张都按 §1–§7 的同一套规范验收**，不允许"主界面精致、配置页随手写"。
 
-规则：
+| OD 稿 | 界面 | 实现落点 | 状态 |
+|---|---|---|---|
+| `od-01` | 三栏工作台（左项目/会话、中对话、右 Run+成员+活动+合并队列） | `components/sidebar`、`components/chat`、`components/team` | 左/中：P4-04 已做，**视觉重做中（P4-04b）**；右：P4-05 在做（含抽屉与合并队列） |
+| `od-02` | 防幻觉态（健康条、陈旧横幅、记忆抽屉、检查点 Fork） | `ContextHealthBar` / `StaleContextBanner` / `MemoryInspectorDrawer` | 已实现（P4-04），视觉随 P4-04b 统一 |
+| `od-03` | 双抽屉 + Merge Queue（冲突/重试/通知架构师） | `components/team/TeamDrawers` | P4-05 已交付，i18n 收尾中（P4-05b） |
+| `od-04` | 配置中心·模型与 7 档案（Provider 卡、连接测试、角色区） | `P4-06`（未开工） | **待实现** |
+| `od-05` | 配置中心·搜索/权限矩阵/Skills/MCP（精选一键安装、导入） | `P4-06`（未开工） | **待实现** |
+| `od-06` | 首次引导（2 步） | `components/onboarding/EmptyOnboarding` | 已实现（P4-04），中英双版已验收 |
+| `od-07` | 进化提案弹窗（Diff 双列、应用/忽略/回滚） | `P4-08`（未开工） | **待实现**，后端 `P4-07` 先做 |
 
-1. 组件 CSS 里的 `font-size` **必须是** `var(--fs-*)`；裸 `px` 一律 FAIL（§6）。
-2. 同一张卡片里相邻两层字号至少差一档（标题 12 / 元信息 10），否则层次读不出来。
-3. 正文最大 13px：界面上不存在「网页正文 14–16px」。
+**验收硬要求（每张界面）**：
+1. 1440×900 截图，`DEVSWARM_SMOKE=3` 生成；
+2. 与对应 `od-0x` 的并排对比图；
+3. `check_ui_density.py` PASS（字号种类 ≥3、状态色 ≥4、卡片 ≥6）；
+4. `check_i18n.py --strict` 与 `check_ui_copy.py` PASS（中英双份）。
+## 9. P4-04b 实测记录（od-01 → 实现）
 
-## §2 间距阶梯
+> 测量方式：Chromium 1440×900 + `docs/design/od/tokens.css`（本地直开时 `views/*.html`
+> 的 `tokens.css` 引用少一层 `../`，测量前需补注入），取 `getBoundingClientRect` +
+> `getComputedStyle`。
 
-`--sp-1:2 · --sp-2:4 · --sp-3:6 · --sp-4:8 · --sp-5:10 · --sp-6:12 · --sp-7:14 · --sp-8:18 · --sp-9:24`
+### 9.1 od-01 实测值
 
-- 面板内边距：`--sp-5`（10px）左右、`--sp-4`（8px）上下，禁止 20px+。
-- 列表卡之间：`--card-gap`（4px）；同一分区的卡片上下不再加大间距。
-- 分区之间：`--sp-6`（12px）；`--sp-9`（24px）只允许出现在首次引导。
+| 区块 | 实测 |
+|---|---|
+| 窗口 / 三栏 | 1440×900；左 272 / 中 794 / 右 372 |
+| 分区 eyebrow | 10.5px、`letter-spacing .9px`、padding `0 6px` |
+| 项目卡 | 251×53、padding `7px 8px`、圆角 10、gap 9 |
+| 项目元信息 | 10.5px、gap 6 |
+| 会话卡 | 251×59、padding `8px 9px`、圆角 10；标题 12.5px、副行 10.5px |
+| 健康条 | 高 44、padding `0 14px`、gap 8 |
+| 对话流 | padding `14px 18px 6px`、gap 14 |
+| 用户气泡 | padding `9px 12px`、圆角 `12 12 12 4`、12.5px |
+| 工具折叠行 | 640×25、padding `3px 9px`、圆角 7、10.5px |
+| 打回块 | 640×54、padding `8px 10px`、圆角 10 |
+| 阶段结算卡 | 3 列（完成 / 打回 / 耗时）、圆角 14 |
+| 输入区 | 区 padding `9px 14px 12px`；输入框 padding `9px 11px`、圆角 10、高 73；发送 28×28 圆角 8 |
 
-## §3 卡片
+### 9.2 令牌映射（实现侧）
 
-所有「一块内容」都必须有容器感：
+- 字号：`--fs-eyebrow`(10) 元信息/eyebrow · `--fs-meta`(11) 次级 · `--fs-body`(12.5) 正文与卡片标题
+  · `--fs-title`(14) markdown 标题 · `--fs-display`(18) 引导标题。**只有这 5 档**。
+- 间距：`--sp-1..7`（4/6/8/10/12/16/20）；卡片 `--card-pad`(10/12)、行内卡 `--card-pad-sm`(6/8)。
+- 卡片：`--card-r`(10)、`--card-shadow`、`--card-bg` / `--card-bg-sunken`、`--card-gap`(4)。
+- 状态：`--st-live/idle/blocked/error/review/done`（左栏会话卡 2px 左色条 + 状态点 + 徽章）。
 
-```css
-border: var(--card-border);
-border-radius: var(--card-r);
-background: var(--card-bg);
-box-shadow: var(--card-shadow);
-padding: var(--card-pad);        /* 8px 10px */
-```
+### 9.3 区块 → 实现位置
 
-| 卡片 | 选择器 | padding |
-| --- | --- | --- |
-| 项目卡 | `.ds-project` | `--card-pad` |
-| 会话卡 | `.ds-session-item` | `--card-pad` |
-| 消息块 | `.ds-msg-body` | `--card-pad` |
-| 工具调用折叠行 | `.ds-toolsum` | `--card-pad-sm` |
-| 工具明细行 | `.ds-tool-card` | `--card-pad-sm` |
-| 阶段结算块 | `.ds-wave-card` | `--card-pad` |
-| 分区容器 | `.ds-section` | `--card-pad` |
+| od-01 区块 | 实现 |
+|---|---|
+| 左栏分区 eyebrow（项目 / 对话） | `.ds-sec-label`（`components/sidebar/*`） |
+| 项目卡（名称 + git + 分支 + 计数 + 时间） | `ProjectSwitcher` `.ds-project` |
+| 会话卡（状态点/左色条 + 标题 + 分支 + 时间） | `SessionList` `.ds-session-row/.ds-session-item` |
+| 消息块（成员 / 我 两种底色） | `TranscriptFeed` `.ds-msg/.ds-msg-body` |
+| 工具折叠行「读 6 · 写 3 · 跑 2 · 2m18s」 | `TranscriptFeed` `.ds-toolsum` + `chat/toolSummary.ts` |
+| 阶段结算卡（完成 / 打回 / 耗时） | `TranscriptFeed` `.ds-wave-card` + `chat/waves.ts` |
+| 输入区（模式 chips + 附件 + 发送，两行） | `Composer` `.ds-composer-modes` + `.ds-input` |
+| 右栏 Run 进度 / 成员 / 实时动态 / 合并队列 | `components/team/TeamPanel`（自带 `team.css`） |
 
-卡片 padding ≥ 20px 记 WARN（§6）：那是网页留白，会把一屏压成半屏。
+### 9.4 仍未对齐（明确列出，不做模糊结论）
 
-## §4 状态色（只许用令牌）
-
-| 语义 | 令牌 | 用在哪 |
-| --- | --- | --- |
-| 进行中 | `--st-live` / `--st-live-soft` | 会话状态点、卡片左色条、健康条 |
-| 待命 | `--st-idle` / `--st-idle-soft` | 默认状态点 |
-| 受阻 | `--st-blocked` / `--st-blocked-soft` | 阻塞点、打回块、脏点 |
-| 出错 | `--st-error` / `--st-error-soft` | 失败工具、错误横幅 |
-| 待审 | `--st-review` / `--st-review-soft` | 评审中、记忆抽屉 |
-| 完成 | `--st-done` / `--st-done-soft` | 已完成会话、阶段结算 |
-
-**零硬编码 hex**：组件里出现 `#rgb` / `#rrggbb` 即违规；也不许自己 `color-mix` 出新色相，
-只允许用它做透明度派生（如 `color-mix(in oklab, var(--st-blocked) 20%, transparent)`）。
-
-## §5 三个必须有信息层
-
-每张卡至少三层，缺一层就算「空」：
-
-1. **标题层**（`--fs-12`，600）：项目名 / 会话名 / 消息角色 / 阶段名。
-2. **元信息层**（`--fs-10`，等宽，`--ds-text-muted`）：`分支 · 计数 · 时间`。
-   - 项目卡：`feat/ui · 3 个对话 · 2h ago`
-   - 会话卡：`wt: swarm/s1f8 · 工作中 · 2m ago`
-   - 消息块：`architect · #12 · 21:34`
-   - **计数必须来自真实字段**；没有就是没有，不补 0、不造数字。
-3. **动作/统计层**：工具调用折叠行、阶段结算三栏、Fork 入口。
-
-### 5.1 工具调用折叠行
-
-一条消息一轮的工具调用收敛成一行统计，点击展开明细：
-
-```
-⚙  读 6 · 写 3 · 跑 2 · 2m18s                     ›
-```
-
-- 计数由 `tool_calls_json[].name` 真实归类：读（read_file/list_dir/git_inspect）、
-  写（write_file/edit_file/delete_file）、跑（run_command）、查（search_code/web_search/web_fetch）、
-  其他。**计数为 0 的类别不出现。**
-- 时长只在数据里真有 `duration_ms` 或 `started_at`/`finished_at` 时显示，否则整段省略。
-- 展开后每条明细仍是小卡（`--card-pad-sm`），JSON 原样展示，绝不 `[object Object]`。
-
-### 5.2 分区 eyebrow
-
-分区标题固定 10px、大写（中文不加粗英文也不加粗）、`letter-spacing: .9px` + 计数徽章：
-`项目 2` / `对话 3` / `最近动态`。
-
-## §6 门禁：`scripts/check_ui_density.py`
-
-| 规则 | 级别 | 说明 |
-| --- | --- | --- |
-| 组件 CSS 出现裸 `font-size: <n>px` | **FAIL** | 必须 `var(--fs-*)`（`theme/scale.css` 的令牌定义除外） |
-| 卡片选择器 padding 任一分量 ≥ 20px | WARN | 网页式留白 |
-| 统计并打印 | 信息 | 字号种类数 / 卡片数 / 状态色令牌使用数 |
-
-扫描范围：`apps/desktop/src/index.css` 与 `apps/desktop/src/components/**` 下的组件 CSS。
-**排除** `components/team/**`（另一张卡在改）与 `theme/*.css`（令牌事实源）。
-
-```bash
-backend/.venv/Scripts/python.exe scripts/check_ui_density.py
-```
-
-退出码：0 = 无 FAIL（WARN 允许）；1 = 有 FAIL。
+1. 左栏缺 od-01 的「新建对话」虚线大按钮与「全部 / 进行中 / 阻塞」筛选行；目前「新建对话」在分区标题右侧。
+2. 左栏底部只有一张设置卡；od-01 是 2×2 配置入口网格 + 主题切换。
+3. 中栏缺「更早 N 轮已机械压缩为索引」分隔行；缺 `@file` chip 与截图缩略图行（有附件数据时只渲染附件 chip）。
+4. 中栏缺琥珀色「verifier 打回」独立卡片：现有数据没有该聚合字段，打回只体现在工具折叠行的 error 状态与阶段结算卡的「打回 N」。
+5. 会话卡没有「3/7 cards」任务计数：`swarm_sessions` 无卡计数，只能等后端补字段。
+6. 右栏结构由 `TeamPanel`（Overview / 任务板 / 成员 + 合并队列）决定，与 od-01 的 Threads 视图不同；样式在 `team.css`，本卡不触碰。

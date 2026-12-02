@@ -169,7 +169,7 @@ export default function Composer({
 
   return (
     <div className="ds-composer" data-testid="composer">
-      {/* 第 1 行：模式 chips + 贴图入口 + 快捷键提示 */}
+      {/* row 1: mode chips + attach + shortcut hint */}
       <div className="ds-composer-modes">
         <span className="ds-composer-label">{t('composer.modeLabel')}</span>
         {MODES.map((item) => (
@@ -209,7 +209,7 @@ export default function Composer({
         </span>
       </div>
 
-      {/* 第 2 行：输入 + 发送 */}
+      {/* row 2: input + send */}
       <div className="ds-input ds-input-drop" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
         <div className="ds-input-main">
           <textarea

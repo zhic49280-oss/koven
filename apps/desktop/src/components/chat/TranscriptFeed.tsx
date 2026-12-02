@@ -172,7 +172,7 @@ function MessageRow({
       {mine ? null : <RoleAvatar role="architect" size={24} activity="idle" />}
       <div className="ds-msg-body">
         <div className="ds-msg-role">
-          <span>{roleText(turn.role, t)}</span>
+          <span className="ds-msg-who">{roleText(turn.role, t)}</span>
           <span className="ds-msg-seq">#{String(turn.seq)}</span>
           <span className="ds-msg-time">{formatRelative(turn.created_at)}</span>
         </div>
@@ -222,6 +222,8 @@ function WaveCard({
   onForkWave?: (wave: WaveCardData) => void
 }): JSX.Element {
   const t = useT()
+  const duration = wave.durationMs === null || wave.durationMs === undefined ? '' : formatDuration(wave.durationMs)
+  const hasStats = (wave.rejected !== undefined && wave.totalCards > 0) || duration.length > 0
   return (
     <article className="ds-wave-card" data-testid="wave-card">
       <div className="ds-wave-head">
@@ -244,6 +246,22 @@ function WaveCard({
           </button>
         ) : null}
       </div>
+      {hasStats ? (
+        <div className="ds-wave-stats">
+          {wave.rejected !== undefined && wave.totalCards > 0 ? (
+            <div className="ds-wave-stat">
+              <span>{t('chat.rejected')}</span>
+              <b>{String(wave.rejected)}</b>
+            </div>
+          ) : null}
+          {duration.length > 0 ? (
+            <div className="ds-wave-stat">
+              <span>{t('chat.elapsed')}</span>
+              <b>{duration}</b>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   )
 }

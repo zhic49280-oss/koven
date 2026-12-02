@@ -535,7 +535,7 @@ export default function App(): JSX.Element {
             />
           </section>
 
-          {/* 右栏：P4-05 TeamPanel 自包含（栏宽 22rem 起，样式由 team.css 负责）。 */}
+          {/* Right pane: P4-05 TeamPanel is self-contained (team.css owns its density). */}
           <TeamPanel sessionId={activeSessionId ?? undefined} />
         </div>
       )}

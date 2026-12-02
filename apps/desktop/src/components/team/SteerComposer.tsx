@@ -1,12 +1,14 @@
 /**
- * 图文 steer 编辑器（P4-05）：Members 内联 / CardDetailDrawer 评论共用。
+ * Image + text guidance composer (P4-05): inline in Members / reused by the task drawer.
  *
- * 只做本地预览与提交回调；是否真正投递由父级注入的 `onSend` 决定。
- * 支持按钮选择图片、Ctrl+V 粘贴图片与拖拽，MIME 白名单限定安全位图。
+ * Only previews locally and calls back on submit; delivery is decided by the injected
+ * `onSend`. Supports the picker button, Ctrl+V paste and drag & drop, with a MIME
+ * allow-list limited to safe bitmap formats.
  */
 
 import { useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, JSX } from 'react'
+import { useT } from '@/i18n'
 import type { TeamAttachment } from '@/stores/teamStore'
 
 const ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
@@ -37,6 +39,7 @@ export default function SteerComposer({
   onSend,
   compact = false,
 }: SteerComposerProps): JSX.Element {
+  const t = useT()
   const [body, setBody] = useState('')
   const [attachments, setAttachments] = useState<TeamAttachment[]>([])
   const [sending, setSending] = useState(false)
@@ -79,7 +82,8 @@ export default function SteerComposer({
       setBody('')
       setAttachments([])
     } catch {
-      // 父级负责把投递失败写进 store；这里保留草稿，避免一次网络失败丢输入。
+      // The parent records delivery failures in the store; keep the draft so a
+      // single network error never throws away what the user typed.
     } finally {
       setSending(false)
     }
@@ -94,19 +98,19 @@ export default function SteerComposer({
       }}
     >
       {attachments.length > 0 ? (
-        <div className="ds-steer-attachments" aria-label="待发送图片">
+        <div className="ds-steer-attachments" aria-label={t('composer.draftAlt')}>
           {attachments.map((attachment) => (
             <span className="ds-steer-attachment" key={attachment.id}>
               {attachment.url.length > 0 ? (
                 <img src={attachment.url} alt={attachment.name} />
               ) : (
                 <span className="ds-steer-attachment-fallback" aria-hidden="true">
-                  图
+                  {t('team.imageGlyph')}
                 </span>
               )}
               <button
                 type="button"
-                aria-label={`移除 ${attachment.name}`}
+                aria-label={t('team.removeAttachment', { name: attachment.name })}
                 onClick={() => {
                   setAttachments((current) => current.filter((item) => item.id !== attachment.id))
                 }}
@@ -137,13 +141,13 @@ export default function SteerComposer({
         <button
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--icon"
-          title="粘贴或选择图片（png/jpeg/webp/gif）"
-          aria-label="添加图片"
+          title={t('team.pickImage')}
+          aria-label={t('composer.attach')}
           onClick={() => {
             fileInput.current?.click()
           }}
         >
-          图片
+          {t('team.image')}
         </button>
         <input
           ref={fileInput}
@@ -153,7 +157,7 @@ export default function SteerComposer({
           hidden
           onChange={handleFileChange}
         />
-        <span className="ds-steer-hint">Ctrl+V 贴图</span>
+        <span className="ds-steer-hint">{t('team.pasteHint')}</span>
         <button
           type="button"
           className="ds-team-btn ds-team-btn--primary"
@@ -162,7 +166,7 @@ export default function SteerComposer({
             void submit()
           }}
         >
-          {sending ? '发送中…' : '发送 steer'}
+          {sending ? t('team.sending') : t('team.steer')}
         </button>
       </div>
     </div>

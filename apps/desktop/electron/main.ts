@@ -424,6 +424,20 @@ interface TitlebarMetrics {
   viewport: { width: number; height: number }
 }
 
+/** 轮询直到页面出现某个选择器（数据加载/React 挂载都靠它，而不是盲等）。 */
+async function waitForSelector(win: BrowserWindow, selector: string, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  const script = `!!document.querySelector(${JSON.stringify(selector)})`
+  while (Date.now() < deadline) {
+    const found = (await win.webContents.executeJavaScript(script)) as boolean
+    if (found) {
+      return true
+    }
+    await delay(120)
+  }
+  return false
+}
+
 async function runSmokeScreenshot(): Promise<void> {
   let win: BrowserWindow | null = null
   try {
@@ -475,9 +489,25 @@ async function runSmokeScreenshot(): Promise<void> {
     const shellPath = join(screenshotsDir, 'p4-03-shell.png')
     writeFileSync(shellPath, png)
 
+    // P4-04b：等工作台（或首次引导）真正渲染出来再截第二张，
+    // 否则截到的是 loading 白屏，密度验收没有意义。
+    const ready = await waitForSelector(win, '.ds-workbench, [data-testid="empty-onboarding"]', 12_000)
+    if (!ready) {
+      throw new Error('workbench never rendered (no .ds-workbench / onboarding) within 12s')
+    }
+    await delay(1200)
+    const workbenchShot = await win.webContents.capturePage()
+    if (workbenchShot.isEmpty()) {
+      throw new Error('capturePage() returned an empty workbench image')
+    }
+    const workbenchPath = join(screenshotsDir, 'p4-04b-workbench.png')
+    writeFileSync(workbenchPath, workbenchShot.resize({ width: 1440, height: 900 }).toPNG())
+
     console.log(
       JSON.stringify({
         screenshot: 'docs/design/od/screenshots/p4-03-shell.png',
+        workbench: 'docs/design/od/screenshots/p4-04b-workbench.png',
+        workbenchRendered: ready,
         titlebarHeight: metrics.titlebarHeight,
         overlayReservedPx: metrics.overlayReservedPx,
         viewport: metrics.viewport,

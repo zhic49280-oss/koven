@@ -44,10 +44,10 @@ describe('EmptyOnboarding', () => {
     expect(html).toContain('data-testid="onboarding-add-project"')
   })
 
-  it('已有项目但 0 Provider 时步骤 2 可点且显示下一步', () => {
+  it('已有项目但 0 Provider 时步骤 2 可点且显示待完成', () => {
     const html = render(1, 0)
     expect(html).toContain('已添加 1 个')
-    expect(html).toContain('下一步')
+    expect(html).toContain('待完成')
     expect(html).not.toContain('先添加文件夹')
     expect(html).toContain('aria-disabled="false"')
   })

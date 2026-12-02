@@ -122,6 +122,17 @@ describe('TranscriptFeed', () => {
     expect(html).toContain('data-testid="fork-from-wave"')
   })
 
+  it('阶段结算卡展示真实打回次数与耗时（缺数据时不补 0）', () => {
+    const withStats: WaveCardData = { ...WAVE, rejected: 1, durationMs: 372_000 }
+    const html = renderMarkup(<TranscriptFeed messages={[]} waves={[withStats]} />)
+    expect(html).toContain('打回')
+    expect(html).toContain('6m12s')
+
+    const withoutStats = renderMarkup(<TranscriptFeed messages={[]} waves={[WAVE]} />)
+    expect(withoutStats).not.toContain('打回')
+    expect(withoutStats).not.toContain('6m12s')
+  })
+
   it('无消息无 Wave 时渲染传入空态', () => {
     const html = renderMarkup(
       <TranscriptFeed messages={[]} waves={[]} empty={<span>空对话</span>} />

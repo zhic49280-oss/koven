@@ -18,6 +18,7 @@ import type {
   Run,
   SwarmSession,
 } from '@/types/swarm'
+import { toChatTurns } from './messageCompat'
 
 export const API_PREFIX = '/api/v1'
 
@@ -295,7 +296,11 @@ export function fetchSessionSnapshot(
   }
   const query = params.toString()
   const path = `/sessions/${encodeURIComponent(sessionId)}/snapshot${query.length > 0 ? `?${query}` : ''}`
-  return getJson<SessionSnapshot>(path, signal)
+  return getJson<SessionSnapshot>(path, signal).then((snapshot) => ({
+    ...snapshot,
+    // 读边界兼容：服务端目前回的是 board_messages 行，渲染层要 ChatTurn（见 messageCompat.ts）。
+    messages: toChatTurns(snapshot.messages),
+  }))
 }
 
 /* ------------------------------ WS ticket ------------------------------ */
