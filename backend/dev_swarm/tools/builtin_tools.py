@@ -41,6 +41,7 @@ from typing import Any
 
 from dev_swarm.runtime.interfaces import ToolExecutionResult
 from dev_swarm.tools.base import TOOL_ACTIVITY, ToolContext, ToolError, ToolSpec
+from dev_swarm.tools.shell_env import build_argv, resolve_shell
 
 __all__ = ["SPECS", "execute"]
 
@@ -913,11 +914,16 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
     else:  # pragma: no cover - 非 Windows 分支
         start_new_session = True
 
+    # Windows 上 shell=True 固定走 cmd.exe，与主流 agent 的 PowerShell 语义不符；
+    # 统一由 shell_env 解析（pwsh → powershell → cmd），argv 显式交给 Popen。
+    shell = resolve_shell()
+    argv, shell_note = build_argv(command, shell)
+
     started = time.monotonic()
     try:
         proc = subprocess.Popen(
-            command,
-            shell=True,
+            argv,
+            shell=False,
             cwd=str(root),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -953,7 +959,10 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
         "duration_ms": elapsed_ms,
         "stdout_truncated": cut_out,
         "stderr_truncated": cut_err,
+        "shell": shell.kind,
     }
+    if shell_note:
+        meta["shell_note"] = shell_note
 
     evidence_id, evidence_error = _record_evidence(
         ctx,

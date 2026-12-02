@@ -199,16 +199,22 @@ def get_entry(entry_id: str) -> CatalogEntry | None:
     return _BY_ID.get(entry_id)
 
 
+class MCPRuntimeUnavailable(RuntimeError):
+    """内置 MCP 需要的运行时不存在（安装缺少 runtime，或开发机没装 Python）。"""
+
+
 def runtime_status(entry: CatalogEntry) -> dict[str, Any]:
     """探测该条目需要的运行时是否可用（真实 ``which``，不做任何假成功）。"""
     requires = entry.requires
     if requires == PYTHON_SENTINEL:
-        available = bool(sys.executable) and Path(sys.executable).exists()
+        from dev_swarm.storage.toolchain import is_frozen, resolve_python
+
+        python = "bundled" if is_frozen() else resolve_python()
         return {
             "requires": requires,
-            "available": available,
-            "path": sys.executable,
-            "hint": "" if available else "当前进程没有可用的 Python 解释器",
+            "available": bool(python),
+            "path": python,
+            "hint": "" if python else "当前环境没有可用的 Python 解释器",
         }
     found = shutil.which(requires)
     return {
@@ -230,10 +236,21 @@ def materialize(entry: CatalogEntry) -> tuple[str, list[str]]:
     ``python`` 占位替换成当前解释器；``{home}`` 替换成用户主目录（避免把路径写死在
     仓库里）。任何未替换成功的 ``{...}`` 都会保留原样，交给连接测试暴露问题。
     """
-    command = sys.executable if entry.command == PYTHON_SENTINEL else entry.command
     home = str(Path.home())
+    if entry.command == PYTHON_SENTINEL:
+        # 冻结后 sys.executable 是 sidecar.exe，不能当解释器；改用 --mcp 子命令，
+        # 由同一个 exe 跑内置 server，彻底不需要用户装 Python。
+        from dev_swarm.storage.toolchain import is_frozen, resolve_python
+
+        if is_frozen():
+            return sys.executable, ["--mcp", entry.id, *entry.args]
+        python = resolve_python()
+        if not python:
+            raise MCPRuntimeUnavailable("内置 MCP 需要 Python，但当前环境没有可用解释器")
+        args = [arg.replace("{home}", home).replace("{cwd}", os.getcwd()) for arg in entry.args]
+        return python, args
     args = [arg.replace("{home}", home).replace("{cwd}", os.getcwd()) for arg in entry.args]
-    return command, args
+    return entry.command, args
 
 
 def require_confirm(entry: CatalogEntry, confirm: bool, *, action: str = "启用") -> None:

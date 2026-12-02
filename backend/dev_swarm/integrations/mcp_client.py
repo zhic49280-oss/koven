@@ -617,7 +617,11 @@ class MCPClient:
         extra_env: Mapping[str, str] | None = None,
     ) -> "MCPClient":
         """按配置记录构造；env 引用在 spawn 前才解密到内存。"""
-        env = resolve_env(record, vault)
+        # 子进程只看见随包运行时：清 PYTHONHOME/PYTHONPATH、前插自带 python/node，
+        # 缓存写到应用数据目录（对标 Hermes 的 tools/ 布局）。
+        from dev_swarm.storage.toolchain import child_env
+
+        env = child_env(resolve_env(record, vault))
         if extra_env:
             env.update({str(k): str(v) for k, v in extra_env.items()})
         return cls(

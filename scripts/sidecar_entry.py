@@ -16,7 +16,14 @@ from __future__ import annotations
 
 import sys
 
-from dev_swarm.server_main import main
-
 if __name__ == "__main__":
+    # 内置 MCP：`sidecar.exe --mcp <id>` 与其他内置 server 共用同一份冻结产物，
+    # 这样打包后不再需要用户机器上存在 Python。
+    if len(sys.argv) > 1 and sys.argv[1] == "--mcp":
+        from dev_swarm.mcp_launcher import main as mcp_main
+
+        raise SystemExit(mcp_main(sys.argv[2:]))
+
+    from dev_swarm.server_main import main
+
     raise SystemExit(main(sys.argv))
