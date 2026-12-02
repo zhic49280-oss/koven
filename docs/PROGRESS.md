@@ -68,6 +68,8 @@
 
 ### Phase 3：7 角色档案 / AgentRuntime / 原子工具 / 防幻觉
 
+> **Phase 3 前置审计（2026-12-02 完成）**：`docs/design/PARITY_AUDIT.md` 对照 DeepSeek Harness 八个能力面；结论登记 **A-008 ~ A-012**（token_meter 独立服务、压缩写前日志事务 + 剪枝优先、`LLMErrorCode` 与 `llm_requests`、`anchor_events` 追加流、确定性折叠 + 可选 handoff）。本 Phase 的 `P3-02/P3-03` 验收**必须**包含上述追加条款，原文未覆盖处以 AMENDMENTS 为准。
+
 | 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
 |---|---|---|---|
 | `P3-01` | 统一 7 角色档案配置中心（`architect` 为 #1 号档案）与 Team Preset 团队预设 | `[ ]` | — |

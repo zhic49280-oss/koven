@@ -132,3 +132,76 @@
 3. `scripts/check_import_layers.py` 通过（36 模块 / 11 层），`core` 未 import `runtime`/`api`。
 
 **影响范围**：`05` P2-04 的「精确文件路径」失效，其余要求（短路径 <90、junction 复用、unlink 不跟随、remove 后 prune）全部照做。后续 `05` 若再引用 `runtime/worktree_manager.py`，以 `core/worktree.py` 为准。
+
+---
+
+## A-008 2026-12-02 · `05` P3-03 · 新增独立 `token_meter` 服务，取代"估算 token 达 80%"
+
+**依据**：`PARITY_AUDIT.md` §1 面 2。P3-03 原文写"当**估算** token 达到模型窗口 `80%` 时"，但仓库内 `token_meter|count_tokens|tiktoken` **零命中**（`rg` 实测），即这句话在施工时无从执行；参照实现 `dsh` 的 `ctx.tokenMeter` 是独立服务：usage 锚点 + 增量重定价 + 每 surface node 单价 + `logRevision`。
+
+**改动**：
+1. 新增 `backend/dev_swarm/core/token_meter.py`：
+   - `measure(session_id, request_header?) -> TokenMeasurement`，字段至少含 `based_on_seq`（测量所依据的会话最大 seq）、`total_tokens`、`surface_tokens`、`nodes[]`；
+   - 估算规则**必须 CJK 感知**（中文/日文/韩文按字符近似 `1 char ≈ 1 token`，ASCII 按 `4 chars ≈ 1 token`）；禁止直接抄 dsh 的 4 字符/token（其 README 自认低估 CJK）；
+   - 能拿到 provider 真实 usage 时以 usage 为锚点，只对锚点之后的增量重定价。
+2. P3-03 的 80% 判断改为 `token_meter.measure(...).total_tokens >= 0.8 * context_window`，`context_window` 来自 provider 配置（缺失时按 provider 默认值并在事件里标注 `estimated`）。
+3. 硬验收追加：`pytest tests/test_token_meter.py` 断言 ①中英混排 1000 字估算不偏离真实 usage 25% 以上 ②`based_on_seq` 随会话增长单调不减 ③窗口 8k 时构造 35 轮大输出必须触发裁剪且 `Contract` 段逐字保留。
+
+**代价**：多一个服务与一份估算误差预算；不做则 P3-03/P3-08 的预算全是空话。
+
+---
+
+## A-009 2026-12-02 · `05` P3-03 / P3-08 · 压缩改为写前日志事务，且顺序固定「剪枝 → 折叠 → 摘要」
+
+**依据**：`PARITY_AUDIT.md` §1 面 2。`dsh` 的 `compaction/start → summary → end` 让崩溃留下**可检测的孤儿锁**，且其 `toolResultPruner` 在摘要前做确定性裁剪，**能剪到阈值内就不发生摘要**（省一次调用，更关键：不产生 checkpoint 从而不破坏主对话的 prefix cache）。
+
+**改动**：
+1. 迁移 **v5** 新增表 `compaction_runs`：`id / session_id / run_id / wave_no / reason(pressure|overflow|manual) / stage(started|pruned|summarized|committed|failed) / shadowed_from_seq / shadowed_to_seq / freed_tokens / started_at / ended_at / error_code / meta_json`；**孤儿锁判定** = 存在 `stage='started'` 且 `ended_at IS NULL` 超过 10 分钟的记录，启动时清理并记事件。
+2. P3-03 长循环处理顺序固定为：**① 工具输出剪枝（确定性，无模型调用）→ ② 重新计量 → ③ 仍超阈值才折叠早期 turn → ④ 仍超阈值才摘要**；每一步都写 `compaction_runs.stage`。
+3. P3-08 的 `memory_compactor` 必须在事务内运行：进入前写 `stage='started'`，完成写 `stage='committed'`，异常写 `stage='failed'` + 回滚未提交的消息替换。
+4. 硬验收追加：①在折叠/摘要中途 `kill -9` 模拟崩溃 → 重启后孤儿锁被清理且**消息未被半替换**（断言行数与折叠前一致）；②剪枝后已低于阈值时**零摘要调用**（用 mock LLM 计数 = 0 断言）。
+
+**代价**：多一张表与两阶段提交逻辑；不做则压缩崩溃会留下"半折叠"状态，且永远无法自证。
+
+---
+
+## A-010 2026-12-02 · `05` P3-02 / P3-04 · LLM 错误归一化 + `llm_requests` 落库（成本与回放的唯一来源）
+
+**依据**：`PARITY_AUDIT.md` §1 面 5/6。我方 `cost_ledger` 的 `add_cost_entry` **零调用方**、`cache_read|cached_tokens` 零命中、无 LLM 错误分类；`dsh` 把 provider 错误归一化为 `CONTEXT_WINDOW_EXCEEDED` 等类型供策略判定，并把 usage 随消息落库。
+
+**改动**：
+1. `providers/gateway.py` 新增 `LLMErrorCode` 枚举（至少：`CONTEXT_WINDOW_EXCEEDED`、`RATE_LIMITED`、`AUTH_FAILED`、`MODEL_NOT_FOUND`、`NETWORK_TIMEOUT`、`UPSTREAM_5XX`、`MALFORMED_STREAM`、`UNKNOWN`），**按类型而非文案**做重试/降级决策。
+2. 迁移 **v5** 新增 `llm_requests`：`id / session_id / run_id / card_id / provider / model / purpose(chat|compaction|probe) / prompt_tokens / completion_tokens / cached_tokens / latency_ms / error_code / attempt_no / created_at`；每次调用（含失败）写一行。
+3. `cost_ledger` 由 `llm_requests` 聚合写入（`add_cost_entry` 获得真实调用方）；新增 `GET /api/v1/projects/{id}/costs` 返回按会话/卡片的汇总。
+4. 失败的模型尝试**不写 `chat_turns`**（不污染历史），只写 `llm_requests` + 事件。
+5. 硬验收：`pytest` 断言 ①模拟 429 → `RATE_LIMITED` 且退避重试，最终 fallback 记录两条 `llm_requests` ②模拟超窗 → `CONTEXT_WINDOW_EXCEEDED` 触发压缩路径而非直接失败 ③`costs` 端点金额与 `llm_requests` 聚合一致。
+
+**代价**：多一张表与一次写；不做则成本面板永远是空壳，且"为什么这次失败了"只能靠翻日志。
+
+---
+
+## A-011 2026-12-02 · `05` P3-08 · 锚点增加 append-only 事件流（表仍是投影）
+
+**依据**：`PARITY_AUDIT.md` §1 面 1。`dsh` 的会话是 append-only，任何"改历史"表现为追加 `surfaceOp: replace`，因此可回放；我方 `context_anchors` 是 `UPDATE` 就地改状态，**无法回答"这个锚点什么时候变成 stale 的、谁改的"**。
+
+**改动**：
+1. 迁移 **v5** 新增 `anchor_events`：`id / session_id / workspace_key / target_path / anchor_type / event(fresh|refreshed|stale|missing|unknown) / old_sha256 / new_sha256 / reason / source(session|card:<id>|merge|fork|watcher) / merge_id / seq / created_at`；`context_anchors` 继续作为**当前状态投影**（读写路径不变，避免返工）。
+2. 每次 `upsert_context_anchor` / 标记 stale / fork 重算 / merge 传播 stale，都必须在同一事务内追加一条 `anchor_events`。
+3. 新增只读接口 `GET /api/v1/sessions/{id}/anchors/{path}/history`，返回该路径的状态变迁时间线。
+4. 硬验收：`pytest` 断言 ①A 会话 merge 后 B 的 `a.py` 由 fresh→stale，`anchor_events` 恰有 1 条 `merge` 来源记录且 `merge_id` 对齐 ②fork 重算产生 `fork` 来源记录 ③历史接口按时间正序返回且不含未发生的状态。
+
+**代价**：每锚点变更多一次 insert；不做则"防幻觉审计"缺最后一环——能看当前状态，看不到演变。
+
+---
+
+## A-012 2026-12-02 · `05` P3-08 · 压缩形态 = 确定性折叠底座 + 可选 LLM handoff（且向模型公开压缩事实）
+
+**依据**：`PARITY_AUDIT.md` §1 面 2 与 §2。`dsh` 用一次带 8 段模板（Primary Request / Key Technical Concepts / Files and Code / Errors and Fixes / Pending Jobs / Current Work / Next Step / Critical Context）的模型调用生成 checkpoint，并明令**不得提及压缩发生过**；其社区故障（#7650 不触发、#3201 摘要被 `maxTokens` 截断导致永不完成）说明"纯 LLM 摘要"不可验证也不可靠。
+
+**改动**：
+1. P3-08 的默认路径保持**零 LLM 确定性折叠**（四分区：`Active Decisions / Fresh|Stale Pinned Facts / Open Questions / Evidence Ledger`），不产生任何模型调用。
+2. 新增**可选** `handoff` 步骤：仅当①折叠后仍超阈值 且 ②总控配置开启了 `handoff_enabled` 时触发；输入**只允许**折叠后的索引（分区文本 + 锚点表 + 证据编号），**禁止重放原始历史**；输出按 `dsh` 的 8 段模板，并标注对应的 `ev-*`/锚点路径以便核对。
+3. 压缩产物向模型**公开**：注入 `[compacted: N turns folded, M anchors stale, re-read required]` 提示（与 `dsh` 的隐瞒策略相反），并列出 stale 锚点路径。
+4. 硬验收：①折叠路径 `mock LLM` 调用计数 **= 0** ②`Active Decisions` 逐字保留 ③开启 handoff 后输入不含任何 `chat_turns` 原文（断言输入字符串不含旧 turn 的正文片段）④提示语包含 stale 路径列表。
+
+**代价**：多一条可选路径与一份模板；不做的代价是"意图"在折叠后丢失（模型知道做过什么，不知道为什么）。
