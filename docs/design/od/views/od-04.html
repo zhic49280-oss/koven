@@ -79,6 +79,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   margin-bottom: 3px; word-break: normal;
 }
 .nav-foot .eng { display: block; margin-top: 7px; word-break: normal; }
+.nav-foot .path { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* --- content shell ------------------------------------------------------ */
 .ds-settings-main.od-main { padding: 0; display: flex; flex-direction: column; min-width: 0; }
@@ -416,7 +417,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
         <div class="nav-foot">
           <b>配置与凭据</b>
-          %LOCALAPPDATA%\DevSwarmDesktop\
+          <span class="path">%LOCALAPPDATA%\DevSwarmDesktop\</span>
           <span class="eng">引擎 v0.1.0-dev · 本地运行</span>
         </div>
       </nav>

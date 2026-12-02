@@ -153,14 +153,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .c-inputbox span { flex: 1; font-size: 12.5px; color: var(--ds-text-muted); }
 .c-send { width: 26px; height: 26px; border-radius: 7px; background: var(--ds-accent); color: var(--ds-accent-fg); display: flex; align-items: center; justify-content: center; flex: none; }
 
-/* 遮罩：只做 ≤20% 的轻暗化（不加 blur），中栏文字保持可读，焦点仍落在右栏抽屉 */
-.scrim {
-  position: absolute; inset: 0;
-  background: linear-gradient(90deg,
-    color-mix(in oklab, var(--ds-text) 20%, transparent) 0%,
-    color-mix(in oklab, var(--ds-text) 14%, transparent) 55%,
-    color-mix(in oklab, var(--ds-text) 8%, transparent) 100%);
-}
+/* 遮罩：抽屉是 panel-scoped（只在 .ds-right 内），中栏保持原对比度，不再整体压暗；
+   如需表达“抽屉已打开”，只由右栏自身的 border + shadow 承担。 */
 
 /* ================================ 右栏骨架 ============================== */
 .ds-right { width: 372px; min-width: 22rem; position: relative; }
@@ -401,7 +395,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
     <div class="ds-body">
 
-      <!-- ============ 中栏衬底（遮罩压暗，只露气泡边缘与输入框顶部） ============ -->
+      <!-- ============ 中栏衬底（保持原亮度：抽屉打开不压暗中栏） ============ -->
       <div class="stage" aria-hidden="true">
         <div class="ghost">
           <div class="g-msg user">
@@ -440,8 +434,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
             </div>
           </div>
         </div>
-
-        <div class="scrim"></div>
       </div>
 
       <!-- ============================== 右栏 ============================== -->
