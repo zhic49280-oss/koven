@@ -468,6 +468,8 @@ class SessionForker:
                 file_size=size,
                 status=status,
                 stale_reason=reason,
+                event_source="fork",
+                event_reason=f"fork recompute from {str(source.get('id') or '')}",
             )
             stats[status] = stats.get(status, 0) + 1
             stats["total"] += 1

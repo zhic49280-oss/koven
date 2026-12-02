@@ -33,6 +33,8 @@ __all__ = [
     "SCHEMA_V3",
     "SCHEMA_V4",
     "SCHEMA_V5",
+    "SCHEMA_V6",
+    "SCHEMA_V7",
     "SchemaVersionError",
     "apply_migrations",
     "current_version",
@@ -581,6 +583,38 @@ CREATE INDEX IF NOT EXISTS idx_compaction_runs_open
     ON compaction_runs(stage, started_at) WHERE stage = 'started' AND ended_at IS NULL;
 """
 
+# ---------------------------------------------------------------------------
+# v7：A-011 锚点 append-only 事件流（``context_anchors`` 仍是当前状态投影）
+# ---------------------------------------------------------------------------
+#: 每次锚点状态变更（fresh/refreshed/stale/missing/unknown）都在同一事务内追加
+#: 一行，``old_sha256`` / ``new_sha256`` 成对保存，回答「谁、何时、从什么状态
+#: 变成了什么」。``source`` 记录触发方（``session`` / ``card:<id>`` / ``merge`` /
+#: ``fork`` / ``watcher``），``merge_id`` 只在 merge 传播时有值。
+#: 索引固定为 ``(session_id, target_path, created_at)``：历史接口按路径正序回放。
+SCHEMA_V7: Final = """
+CREATE TABLE IF NOT EXISTS anchor_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES swarm_sessions(id) ON DELETE CASCADE,
+    workspace_key TEXT NOT NULL DEFAULT 'session',
+    target_path TEXT NOT NULL,
+    anchor_type TEXT NOT NULL DEFAULT '',
+    event TEXT NOT NULL CHECK (event IN ('fresh', 'refreshed', 'stale', 'missing', 'unknown')),
+    old_sha256 TEXT NOT NULL DEFAULT '',
+    new_sha256 TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'session',
+    merge_id TEXT NOT NULL DEFAULT '',
+    seq INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_anchor_events_path
+    ON anchor_events(session_id, target_path, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_anchor_events_seq
+    ON anchor_events(session_id, seq);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -589,6 +623,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (4, SCHEMA_V4, "v4: working_memory_items.source_turn_seq for fork checkpoint ordering"),
     (5, SCHEMA_V5, "v5: llm_requests call ledger for A-010 error codes, cached tokens and cost"),
     (6, SCHEMA_V6, "v6: compaction_runs write-ahead log for A-009 prune/fold/handoff stages"),
+    (7, SCHEMA_V7, "v7: anchor_events append-only stream for A-011 anchor status history"),
 ]
 
 

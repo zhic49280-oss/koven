@@ -1093,6 +1093,43 @@ class SwarmDB:
             )
         return {str(row["id"]) for row in rows}
 
+    def mark_turns_compacted(
+        self,
+        *,
+        session_id: str,
+        turn_ids: Iterable[str],
+        group_id: str = "",
+        now: Optional[float] = None,
+    ) -> int:
+        """把早期 ``chat_turns`` 标为已折叠（A-009 / P3-08 确定性折叠）。
+
+        只改 ``is_compacted`` / ``compacted_group_id`` 两列，**不删除正文**：
+        折叠必须可审计、可回滚；``is_compacted=1`` 表示该轮已由机械索引代表。
+        幂等：已折叠的轮次不会被重复计数。返回本次真正标记的行数。
+        """
+        sid = require_session_id(session_id)
+        ids = [str(tid) for tid in (turn_ids or []) if str(tid or "").strip()]
+        if not ids:
+            return 0
+        group = str(group_id or "").strip() or _new_id("cmp", 6)
+        ts = float(now if now is not None else _now())
+        marked = 0
+        with self.tx() as conn:
+            for tid in ids:
+                cursor = conn.execute(
+                    "UPDATE chat_turns SET is_compacted = 1, compacted_group_id = ? "
+                    "WHERE session_id = ? AND id = ? AND is_compacted = 0",
+                    (group, sid, tid),
+                )
+                marked += int(cursor.rowcount or 0)
+            if marked:
+                conn.execute(
+                    "UPDATE swarm_sessions SET compaction_count = compaction_count + 1, "
+                    "updated_at = ? WHERE id = ?",
+                    (ts, sid),
+                )
+        return marked
+
     # ---- Context anchors ---------------------------------------------
 
     def upsert_context_anchor(
@@ -1114,11 +1151,18 @@ class SwarmDB:
         status: str = "fresh",
         stale_reason: str = "",
         anchor_id: str | None = None,
+        event_source: str = "session",
+        event_reason: str = "",
     ) -> dict[str, Any]:
         """按 ``(session, workspace_key, anchor_type, path, symbol, lines)`` 幂等刷新。
 
         ``workspace_key`` 是作用域边界：同会话的 ``session`` Worktree 与
         ``card:<id>`` 子 Worktree 读同一文件时各自保留一条锚点，互不覆盖。
+
+        A-011：每次刷新都在**同一事务内**追加一条 ``anchor_events``，用实际发生的
+        状态迁移决定事件名（``fresh`` / ``refreshed`` / ``stale`` / ``missing`` /
+        ``unknown``）。``event_source`` 记录触发方（``session`` / ``card:<id>`` /
+        ``fork`` / ``watcher``），默认 ``session`` 不改变既有调用方语义。
         """
         sid = require_session_id(session_id)
         clean_workspace = str(workspace_key or "session").strip() or "session"
@@ -1137,6 +1181,14 @@ class SwarmDB:
                 if session is None:
                     raise ValueError(f"会话不存在：{sid}")
                 resolved_project = str(session["project_id"])
+            existing = conn.execute(
+                """
+                SELECT * FROM context_anchors
+                WHERE session_id = ? AND workspace_key = ? AND anchor_type = ?
+                  AND target_path = ? AND symbol_name = ? AND line_start = ? AND line_end = ?
+                """,
+                (sid, clean_workspace, clean_type, clean_path, symbol_name, int(line_start), int(line_end)),
+            ).fetchone()
             conn.execute(
                 """
                 INSERT INTO context_anchors (
@@ -1185,6 +1237,28 @@ class SwarmDB:
                 """,
                 (sid, clean_workspace, clean_type, clean_path, symbol_name, int(line_start), int(line_end)),
             ).fetchone()
+            old_sha = str(existing["content_sha256"] or "") if existing is not None else ""
+            new_sha = str(content_sha256 or "")
+            if status in ("stale", "missing", "unknown"):
+                event = str(status)
+            elif existing is not None and old_sha and new_sha and old_sha != new_sha:
+                event = "refreshed"
+            else:
+                event = "fresh"
+            self._append_anchor_event(
+                conn,
+                session_id=sid,
+                target_path=clean_path,
+                event=event,
+                workspace_key=clean_workspace,
+                anchor_type=clean_type,
+                old_sha256=old_sha,
+                new_sha256=new_sha,
+                reason=str(event_reason or stale_reason or ""),
+                source=str(event_source or "session"),
+                merge_id="",
+                created_at=ts,
+            )
         return dict(row) if row else {}
 
     def list_anchors(
@@ -1218,6 +1292,129 @@ class SwarmDB:
             rows = self._get_conn().execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
+    # ---- Anchor events（A-011：append-only 状态流）---------------------
+
+    ANCHOR_EVENTS: tuple[str, ...] = ("fresh", "refreshed", "stale", "missing", "unknown")
+
+    def _append_anchor_event(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        session_id: str,
+        target_path: str,
+        event: str,
+        workspace_key: str = "session",
+        anchor_type: str = "",
+        old_sha256: str = "",
+        new_sha256: str = "",
+        reason: str = "",
+        source: str = "session",
+        merge_id: str = "",
+        created_at: float | None = None,
+    ) -> dict[str, Any]:
+        """在既有事务内追加一行（调用方必须已持有 ``tx()``）。"""
+        sid = require_session_id(session_id)
+        clean_event = str(event or "").strip()
+        if clean_event not in self.ANCHOR_EVENTS:
+            raise ValueError(f"非法锚点事件：{event!r}；允许 {self.ANCHOR_EVENTS}")
+        clean_path = str(target_path or "").strip()
+        if not clean_path:
+            raise ValueError("target_path 必填")
+        clean_source = str(source or "session").strip() or "session"
+        if not (
+            clean_source in ("session", "merge", "fork", "watcher")
+            or clean_source.startswith("card:")
+        ):
+            raise ValueError(f"非法锚点事件来源：{source!r}")
+        ts = float(created_at if created_at is not None else _now())
+        seq_row = conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM anchor_events WHERE session_id = ?",
+            (sid,),
+        ).fetchone()
+        seq = int(seq_row["next"] if seq_row else 1)
+        cursor = conn.execute(
+            """
+            INSERT INTO anchor_events (
+                session_id, workspace_key, target_path, anchor_type, event,
+                old_sha256, new_sha256, reason, source, merge_id, seq, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sid,
+                str(workspace_key or "session").strip() or "session",
+                clean_path,
+                str(anchor_type or ""),
+                clean_event,
+                str(old_sha256 or ""),
+                str(new_sha256 or ""),
+                str(reason or ""),
+                clean_source,
+                str(merge_id or ""),
+                seq,
+                ts,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM anchor_events WHERE id = ?", (cursor.lastrowid,)
+        ).fetchone()
+        return dict(row) if row else {}
+
+    def record_anchor_event(
+        self,
+        *,
+        session_id: str,
+        target_path: str,
+        event: str,
+        workspace_key: str = "session",
+        anchor_type: str = "",
+        old_sha256: str = "",
+        new_sha256: str = "",
+        reason: str = "",
+        source: str = "session",
+        merge_id: str = "",
+        created_at: float | None = None,
+    ) -> dict[str, Any]:
+        """独立事务追加一条锚点事件（手工补记 / 测试 / 外部工具用）。
+
+        正常路径（upsert / stale 传播 / watcher）应在自己的事务里调用
+        :meth:`_append_anchor_event`，保证「状态投影」与「事件流」同进同退。
+        """
+        with self.tx() as conn:
+            return self._append_anchor_event(
+                conn,
+                session_id=session_id,
+                target_path=target_path,
+                event=event,
+                workspace_key=workspace_key,
+                anchor_type=anchor_type,
+                old_sha256=old_sha256,
+                new_sha256=new_sha256,
+                reason=reason,
+                source=source,
+                merge_id=merge_id,
+                created_at=created_at,
+            )
+
+    def list_anchor_events(
+        self,
+        session_id: str,
+        *,
+        target_path: str = "",
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """按时间正序回放某会话（或某路径）的锚点状态变迁。"""
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM anchor_events WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if target_path:
+            sql += " AND target_path = ?"
+            params.append(str(target_path))
+        sql += " ORDER BY created_at ASC, seq ASC, id ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
     def mark_project_anchors_stale(
         self,
         project_id: str,
@@ -1227,6 +1424,8 @@ class SwarmDB:
         exclude_session_id: str = "",
         project_root: str = "",
         limit: int = 10_000,
+        source: str = "merge",
+        merge_id: str = "",
     ) -> list[dict[str, Any]]:
         """项目级陈旧传播：命中变更文件的**其他会话**锚点一律标 ``stale``。
 
@@ -1270,6 +1469,20 @@ class SwarmDB:
                 row["status"] = "stale"
                 row["stale_reason"] = reason
                 row["last_verified_at"] = ts
+                self._append_anchor_event(
+                    conn,
+                    session_id=str(row["session_id"]),
+                    target_path=str(row.get("target_path") or ""),
+                    event="stale",
+                    workspace_key=str(row.get("workspace_key") or "session"),
+                    anchor_type=str(row.get("anchor_type") or ""),
+                    old_sha256=str(row.get("content_sha256") or ""),
+                    new_sha256="",
+                    reason=str(reason or ""),
+                    source=str(source or "merge"),
+                    merge_id=str(merge_id or ""),
+                    created_at=ts,
+                )
                 updated.append(row)
         return updated
 

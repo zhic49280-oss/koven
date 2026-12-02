@@ -606,8 +606,8 @@ def test_runtime_satisfies_protocol_and_worker_result_shape() -> None:
         AttachmentRef(id="a", mime_type="text/plain", local_path="x")
 
 
-def test_migration_v6_adds_only_compaction_runs_table(db: SwarmDB) -> None:
-    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) == 6
+def test_migration_v7_is_latest_and_keeps_compaction_runs_table(db: SwarmDB) -> None:
+    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) == 7
     columns = {
         row["name"] for row in db.connection.execute("PRAGMA table_info('compaction_runs')").fetchall()
     }
