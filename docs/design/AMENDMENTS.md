@@ -118,3 +118,17 @@
 **影响范围**：`docs/design/07_role_catalog.md` §7、`docs/PROGRESS.md` 的 `P3-04` 备注；`P2-01` 的 `runs.mode` 仍为 `TEXT`，无需迁移。
 
 
+
+---
+
+## A-007 2026-12-02 · `05` P2-04 文件路径 · Worktree 管理器落在 `core/worktree.py`
+
+**偏差**：`05` P2-04 写的是 `backend/dev_swarm/runtime/worktree_manager.py`；实际交付为 `backend/dev_swarm/core/worktree.py`。
+
+**理由**：
+
+1. Worktree 管理是纯 Git 域同步逻辑，与已合并的 `core/project_manager.py` 同层，二者共用 `WorktreeError` / 路径归一化；
+2. 依赖方向决定归属：`runtime`（层 3）依赖 `core`（层 2），若放在 `runtime`，则 `core` 的会话/编排代码要反向 import `runtime`，会形成环；
+3. `scripts/check_import_layers.py` 通过（36 模块 / 11 层），`core` 未 import `runtime`/`api`。
+
+**影响范围**：`05` P2-04 的「精确文件路径」失效，其余要求（短路径 <90、junction 复用、unlink 不跟随、remove 后 prune）全部照做。后续 `05` 若再引用 `runtime/worktree_manager.py`，以 `core/worktree.py` 为准。
