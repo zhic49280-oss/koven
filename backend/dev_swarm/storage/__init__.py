@@ -5,6 +5,16 @@
 
 from __future__ import annotations
 
+from .attachments import (
+    ALLOWED_MIME_TYPES,
+    MAX_ATTACHMENT_BYTES,
+    MIME_BY_EXT,
+    AttachmentError,
+    AttachmentMeta,
+    AttachmentStore,
+    AttachmentTooLargeError,
+    UnsupportedAttachmentError,
+)
 from .config_store import CONFIG_FILENAMES, DEFAULT_CONFIGS, ConfigStore
 from .logging_setup import (
     LOG_FORMAT,
@@ -28,6 +38,14 @@ __all__ = [
     "MANAGED_DIRS",
     "DEFAULT_APP_DIR_NAME",
     "default_home",
+    "AttachmentStore",
+    "AttachmentMeta",
+    "AttachmentError",
+    "AttachmentTooLargeError",
+    "UnsupportedAttachmentError",
+    "ALLOWED_MIME_TYPES",
+    "MAX_ATTACHMENT_BYTES",
+    "MIME_BY_EXT",
     "ConfigStore",
     "CONFIG_FILENAMES",
     "DEFAULT_CONFIGS",

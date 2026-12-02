@@ -17,6 +17,7 @@ import os
 
 from fastapi import FastAPI
 
+from dev_swarm.api.attachments import router as attachments_router
 from dev_swarm.api.auth import BearerAuthMiddleware
 from dev_swarm.api.auth import router as auth_router
 from dev_swarm.api.ws import router as ws_router
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     app.add_middleware(BearerAuthMiddleware)
     app.include_router(auth_router)
     app.include_router(ws_router)
+    app.include_router(attachments_router)
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:
