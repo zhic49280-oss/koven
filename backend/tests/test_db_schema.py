@@ -53,6 +53,7 @@ EXPECTED_TABLES = {
     "evolution_snapshots",
     "role_profiles",
     "llm_requests",
+    "compaction_runs",
 }
 
 REQUIRED_INDEXES = {
@@ -82,6 +83,8 @@ REQUIRED_INDEXES = {
     "idx_snapshots_proposal",
     "idx_role_profiles_archived",
     "idx_llm_requests_session",
+    "idx_compaction_runs_session",
+    "idx_compaction_runs_open",
 }
 
 
