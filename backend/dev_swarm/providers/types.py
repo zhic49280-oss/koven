@@ -24,15 +24,28 @@ __all__ = [
     "CHUNK_TEXT",
     "CHUNK_TOOL_CALL_DELTA",
     "CHUNK_USAGE",
+    "CREDENTIAL_KINDS",
     "ChunkKind",
     "NormalizedChunk",
     "ProviderConfig",
     "TokenUsage",
     "ToolCall",
     "merge_tool_calls",
+    "normalize_credential_kind",
 ]
 
 ChunkKind = Literal["text", "reasoning", "tool_call_delta", "usage", "done"]
+
+#: 凭据种类（08 §2.1）：API Key / 设备码登录 / 复用 CLI 登录态。
+CREDENTIAL_KINDS: Final[tuple[str, ...]] = ("api_key", "oauth_device", "oauth_cli_import")
+
+
+def normalize_credential_kind(value: object) -> str:
+    """把 ``credential_kind`` 归一化；未知/缺失一律按 ``api_key``（旧配置兼容）。"""
+
+    kind = str(value or "").strip().lower()
+    return kind if kind in CREDENTIAL_KINDS else "api_key"
+
 
 CHUNK_TEXT: Final[ChunkKind] = "text"
 CHUNK_REASONING: Final[ChunkKind] = "reasoning"
@@ -166,7 +179,7 @@ class ProviderConfig:
     """``providers.json`` 的一条供应商元数据（**不含明文 Key**）。"""
 
     id: str
-    type: str  # openai | anthropic | gemini
+    type: str  # openai | anthropic | gemini | openai_compatible
     base_url: str = ""
     default_model: str = ""
     models: list[str] = field(default_factory=list)
@@ -179,6 +192,16 @@ class ProviderConfig:
     input_rate: float | None = None
     output_rate: float | None = None
     extra_headers: dict[str, str] = field(default_factory=dict)
+    #: 凭据种类（08 §2.1）：``api_key`` / ``oauth_device`` / ``oauth_cli_import``。
+    #: 旧 ``providers.json`` 无此字段时按 ``api_key`` 读（向后兼容）。
+    credential_kind: str = "api_key"
+    #: 保险库引用；留空表示默认 ``cred:provider:<id>``（旧配置同样适用）。
+    credential_ref: str = ""
+
+    @property
+    def vault_ref(self) -> str:
+        """实际使用的保险库引用（未显式指定时按 id 推导）。"""
+        return self.credential_ref or f"cred:provider:{self.id}"
 
     @classmethod
     def from_dict(cls, raw: Mapping[str, Any]) -> "ProviderConfig":
@@ -212,6 +235,8 @@ class ProviderConfig:
                 float(raw["output_rate"]) if raw.get("output_rate") is not None else None
             ),
             extra_headers=headers,
+            credential_kind=normalize_credential_kind(raw.get("credential_kind")),
+            credential_ref=str(raw.get("credential_ref") or "").strip(),
         )
 
     def as_public_dict(self) -> dict[str, Any]:
@@ -227,4 +252,6 @@ class ProviderConfig:
             "fallback_provider_id": self.fallback_provider_id,
             "fallback_model": self.fallback_model,
             "timeout_s": self.timeout_s,
+            "credential_kind": self.credential_kind,
+            "credential_ref": self.credential_ref,
         }

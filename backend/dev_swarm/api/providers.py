@@ -40,6 +40,9 @@ class ProviderIn(BaseModel):
     timeout_s: float = 120.0
     input_rate: float | None = None
     output_rate: float | None = None
+    #: 08 §2.1：凭据种类（api_key / oauth_device / oauth_cli_import）与自定义保险库引用。
+    credential_kind: str = "api_key"
+    credential_ref: str = ""
     api_key: str | None = Field(default=None, repr=False)
 
 
@@ -55,6 +58,8 @@ class ProviderOut(BaseModel):
     fallback_provider_id: str
     fallback_model: str
     timeout_s: float
+    credential_kind: str = "api_key"
+    credential_ref: str = ""
     has_key: bool
 
 

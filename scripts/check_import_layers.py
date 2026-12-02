@@ -29,6 +29,7 @@ LAYERS = {
     "storage": 1,
     "providers": 1,
     "integrations": 1,
+    "secrets": 1,  # 密钥中心（P6-01）：目录 + DPAPI 读写 + CLI 登录态只读导入
     "core": 2,
     "roles": 2,
     "skills": 2,  # 内置提示词资源包（仅 SKILL.md 等数据），与 core/roles 同层
