@@ -83,6 +83,9 @@ def main() -> int:
 
     for path in files:
         mod = module_name(root, path)
+        if not mod:
+            # 包根 __init__.py（如 dev_swarm/__init__.py）不属于任何分层目录，跳过
+            continue
         src = top_layer(mod)
         if not src:
             errors.append(f"[layer] {mod}: 不在已知分层目录下（{sorted(LAYERS)}）")
