@@ -179,3 +179,20 @@ PS7 语法再翻四倍体积不值，且要背安全更新。因此选择三条�
 用户侧提示（`devswarm doctor` 与首次启动的一次性提示）：
 「检测到 PowerShell 5.1，建议升级到 7：`winget install --id Microsoft.PowerShell -e`」。
 升级是可选的：5.1 下绝大多数命令可用，链式命令会被自动降级。
+
+
+## 9. `B-D6` 交付记录（2026-12-03）
+
+统一 OAuth 引擎已落地：`providers/oauth/{flows,registry,service}.py` + `api/oauth.py`。
+
+| provider | 状态 | 说明 |
+|---|---|---|
+| `nous` | ✅ 可登录 | 设备码；client_id 默认 `hermes-cli`（可配置）；`start` 响应带完整 `risk_note`；实测超时有界（12s 只轮询 2 次） |
+| `xai` | ✅ 可登录 | OIDC discovery + 设备码；token 约 6 小时，提前 1 小时刷新 |
+| `minimax` | ✅ 可登录 | `grant_type=urn:ietf:params:oauth:grant-type:user_code`，国内/国际双域名 |
+| `openrouter` | ✅ 可登录 | loopback PKCE，换回普通 API Key（无 refresh） |
+| `codex` | ⚠️ 标 unsupported | token 端点与 client_id 已知，但 **device/authorize 端点未核实**；不猜，等实请求确认后再加 |
+| `qwen` | ⚠️ 标 unsupported | 同上：`chat.qwen.ai/api/v1/oauth2/token` 已知，但未核实设备码/授权端点 |
+| `anthropic` | ❌ 不做 | 官方即「终端登录一次」，走 CLI 复用（`B-D3`） |
+
+测试：`test_nous_login.py` 13 例、`test_oauth_flows.py` 17 例；`device_code` 在任何 API 响应里都不出现（有断言）。

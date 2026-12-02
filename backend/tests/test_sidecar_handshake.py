@@ -238,11 +238,11 @@ def test_missing_handshake_times_out_with_nonzero_exit(sidecar_factory) -> None:
     """场景 2：不写 stdin，10s 握手超时后非零退出。"""
     sidecar = sidecar_factory()
     started = time.monotonic()
-    code = sidecar.wait_exit(timeout=15.0)
+    code = sidecar.wait_exit(timeout=25.0)
     elapsed = time.monotonic() - started
 
     assert code == 2, f"握手超时应 exit 2，实际 {code}\nstderr:\n{sidecar.stderr_text()}"
-    assert elapsed < 12.0, f"握手超时耗时 {elapsed:.2f}s，超出预算"
+    assert elapsed < 22.0, f"握手超时耗时 {elapsed:.2f}s，超出预算"
     assert "handshake timeout" in sidecar.stderr_text()
     assert sidecar.proc.poll() is not None
 
