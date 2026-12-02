@@ -71,18 +71,18 @@
       name: "前端",
       title: "Frontend",
       label: "frontend",
-      tone: "霓虹珊瑚洋红",
+      tone: "霓虹洋红粉",
       signature: "棱镜调色盘 + 斜角画笔",
       signatureNote: "左下圆角调色盘块 + 右上 45° 斜插画笔，剪影呈「团块 + 斜棒」组合。",
-      accent: "#e11d48",
-      accentSoft: "#fb7185",
+      accent: "#db2777",
+      accentSoft: "#f472b6",
       accentDeep: "#9f1239",
-      hue: 346.8,
-      silhouette: { light: "#26090f", dark: "#dcabb7" },
+      hue: 333.3,
+      silhouette: { light: "#270719", dark: "#d5b2c6" },
       tokens: {
-        light: { deep: "#150508", edge: "#863844", decor: "#fb7185",
+        light: { deep: "#150409", edge: "#863863", decor: "#f472b6",
                  decor2: "#38bdf8", detail: "#f8fafc", glint: "#0b1220" },
-        dark: { deep: "#e7c6ce", edge: "#c7758b", decor: "#9f1239",
+        dark: { deep: "#e7c6d3", edge: "#c775a2", decor: "#9f1239",
                  decor2: "#075985", detail: "#0b1220", glint: "#f8fafc" },
       },
       states: ACTIVITY_KINDS.slice(),
@@ -551,8 +551,8 @@
   <g fill="#38bdf8">
     <rect x="23" y="9" width="2" height="2"/>
   </g>
-  <!-- 角色色站点 #fb7185 -->
-  <g fill="#fb7185">
+  <!-- 角色色站点 #f472b6 -->
+  <g fill="#f472b6">
     <rect x="26" y="18" width="2" height="2"/>
   </g>
   <!-- 角色色站点 #a78bfa -->
@@ -573,6 +573,254 @@
   </g>
     `,
   };
+
+  /* ---------------------------------------------------------------------------
+     24px compact bodies (P0-01.2).
+
+     At 24 CSS px one grid unit is 0.75 px, so the 32x32 standard bodies degrade
+     the brand marks into mush. These bodies are a *redrawn* small-size geometry,
+     not a scale-down:
+
+       * only big masses survive: every rect is >= 2 units wide AND >= 2 units tall
+       * the whole sprite uses 3..6 fill layers (a layer == one visual mass colour)
+       * rect count stays <= 60% of the standard body (proof of simplification)
+       * signature marks (data-sig="<part>") grow: their tight bbox must cover
+         >= 25% of the 32x32 sprite area (see COMPACT_META + check_sprite_contrast.py)
+
+     `all` keeps its standard geometry at 24px: the crest needs 7 identity hexes on
+     the orbit, which would blow the 3..6 layer budget, and it is a filter-tab
+     crest rather than a role avatar.
+     --------------------------------------------------------------------------- */
+  var SPRITE_BODIES_COMPACT = {
+    /* frontend · 大调色盘 + 3 枚大颜料点 + 斜杖笔 */
+    frontend: `
+  <!-- 调色盘主体（大块，圆角靠三段错宽模拟） -->
+  <g fill="var(--sp-shell)" data-part="palette">
+    <rect x="3" y="13" width="18" height="13"/>
+    <rect x="6" y="10" width="12" height="3"/>
+    <rect x="6" y="26" width="12" height="3"/>
+  </g>
+  <!-- 盘面内凹（颜料池） -->
+  <g fill="var(--sp-deep)" data-part="well">
+    <rect x="5" y="15" width="15" height="7"/>
+  </g>
+  <!-- 3 枚大颜料点（4x4 = 24px 下 3px） -->
+  <g fill="var(--sp-decor)" data-part="dots">
+    <rect x="6" y="16" width="4" height="4" data-sig="dots"/>
+    <rect x="11" y="16" width="4" height="4" data-sig="dots"/>
+    <rect x="16" y="16" width="4" height="4" data-sig="dots"/>
+  </g>
+  <!-- 斜杖笔（45° 三块阶梯，压住盘沿） -->
+  <g fill="var(--sp-decor2)" data-part="brush">
+    <rect x="20" y="11" width="5" height="5" data-sig="brush"/>
+    <rect x="24" y="7" width="5" height="5" data-sig="brush"/>
+    <rect x="28" y="3" width="4" height="4" data-sig="brush"/>
+  </g>
+    `,
+    /* backend · 两个大齿轮（咬合）+ 机架灯 */
+    backend: `
+  <!-- 机架塔 + 机架灯 -->
+  <g fill="var(--sp-shell)" data-part="rack">
+    <rect x="1" y="4" width="6" height="24"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="rack-light">
+    <rect x="2" y="8" width="4" height="4" data-sig="rack-light"/>
+  </g>
+  <!-- 大齿轮：12x12 轮体 + 四向齿（4x4）+ 内凹轮毂 -->
+  <g fill="var(--sp-shell)" data-part="gear-big">
+    <rect x="12" y="5" width="12" height="12" data-sig="gear-big"/>
+  </g>
+  <g fill="var(--sp-deep)" data-part="gear-hub">
+    <rect x="15" y="8" width="6" height="6" data-sig="gear-big"/>
+  </g>
+  <g fill="var(--sp-decor)" data-part="teeth-big">
+    <rect x="16" y="1" width="4" height="4" data-sig="gear-big"/>
+    <rect x="16" y="17" width="4" height="4" data-sig="gear-big"/>
+    <rect x="8" y="9" width="4" height="4" data-sig="gear-big"/>
+    <rect x="24" y="9" width="4" height="4" data-sig="gear-big"/>
+  </g>
+  <!-- 小齿轮：8x8 轮体 + 四向齿，齿顶与大齿轮下齿咬合 -->
+  <g fill="var(--sp-shell)" data-part="gear-small">
+    <rect x="20" y="20" width="8" height="8" data-sig="gear-small"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="teeth-small">
+    <rect x="22" y="17" width="3" height="3" data-sig="gear-small"/>
+    <rect x="28" y="22" width="3" height="3" data-sig="gear-small"/>
+    <rect x="17" y="22" width="3" height="3" data-sig="gear-small"/>
+    <rect x="22" y="28" width="3" height="3" data-sig="gear-small"/>
+  </g>
+    `,
+    /* architect · 三尖王冠 + 权杖 */
+    architect: `
+  <g fill="var(--sp-shell)" data-part="crown">
+    <rect x="6" y="4" width="20" height="4" data-sig="crown"/>
+    <rect x="13" y="0" width="6" height="4" data-sig="crown"/>
+    <rect x="7" y="1" width="4" height="3" data-sig="crown"/>
+    <rect x="21" y="1" width="4" height="3" data-sig="crown"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="head">
+    <rect x="8" y="8" width="16" height="8"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="shoulders">
+    <rect x="4" y="16" width="24" height="10"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="scepter">
+    <rect x="28" y="4" width="3" height="24" data-sig="scepter"/>
+  </g>
+  <g fill="var(--sp-decor)" data-part="marks">
+    <rect x="11" y="10" width="4" height="4"/>
+    <rect x="18" y="10" width="4" height="4"/>
+    <rect x="14" y="19" width="5" height="4"/>
+    <rect x="26" y="1" width="5" height="5" data-sig="scepter"/>
+    <rect x="13" y="1" width="6" height="2" data-sig="crown"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="crossbar">
+    <rect x="25" y="5" width="6" height="2" data-sig="scepter"/>
+  </g>
+    `,
+    /* researcher · 雷达猫头鹰 */
+    researcher: `
+  <g fill="var(--sp-shell)" data-part="head">
+    <rect x="5" y="8" width="22" height="14"/>
+    <rect x="15" y="4" width="3" height="4" data-sig="radar"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="wings">
+    <rect x="2" y="14" width="3" height="10" data-sig="wings"/>
+    <rect x="27" y="14" width="3" height="10" data-sig="wings"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="torso">
+    <rect x="10" y="22" width="12" height="7"/>
+  </g>
+  <g fill="var(--sp-deep)" data-part="face-panel">
+    <rect x="8" y="10" width="16" height="8"/>
+  </g>
+  <g fill="var(--sp-decor)" data-part="radar">
+    <rect x="12" y="2" width="9" height="3" data-sig="radar"/>
+    <rect x="9" y="11" width="6" height="6" data-sig="eyes"/>
+    <rect x="17" y="11" width="6" height="6" data-sig="eyes"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="beak">
+    <rect x="14" y="19" width="4" height="3"/>
+  </g>
+    `,
+    /* security · 菱形护盾 + 锁 */
+    security: `
+  <g fill="var(--sp-shell)" data-part="shield">
+    <rect x="13" y="2" width="6" height="4" data-sig="shield"/>
+    <rect x="8" y="6" width="16" height="6" data-sig="shield"/>
+    <rect x="5" y="12" width="22" height="9" data-sig="shield"/>
+    <rect x="9" y="21" width="14" height="6" data-sig="shield"/>
+    <rect x="13" y="27" width="6" height="3" data-sig="shield"/>
+  </g>
+  <g fill="var(--sp-deep)" data-part="shield-panel">
+    <rect x="8" y="13" width="16" height="7"/>
+  </g>
+  <g fill="var(--sp-decor)" data-part="lock">
+    <rect x="14" y="9" width="4" height="3" data-sig="lock"/>
+    <rect x="12" y="14" width="8" height="6" data-sig="lock"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="gem">
+    <rect x="14" y="4" width="4" height="4"/>
+  </g>
+    `,
+    /* docs · 卷轴 + 火漆 */
+    docs: `
+  <g fill="var(--sp-shell)" data-part="scroll">
+    <rect x="5" y="4" width="20" height="24" data-sig="scroll"/>
+    <rect x="3" y="24" width="24" height="5" data-sig="scroll"/>
+  </g>
+  <g fill="var(--sp-deep)" data-part="text">
+    <rect x="8" y="9" width="12" height="3"/>
+    <rect x="8" y="14" width="14" height="3"/>
+    <rect x="8" y="19" width="10" height="3"/>
+  </g>
+  <g fill="var(--sp-decor)" data-part="seal">
+    <rect x="16" y="19" width="5" height="5" data-sig="seal"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="fold">
+    <rect x="20" y="3" width="5" height="5" data-sig="fold"/>
+  </g>
+    `,
+    /* verifier · 目镜带 + 对勾印台 */
+    verifier: `
+  <g fill="var(--sp-shell)" data-part="goggles">
+    <rect x="2" y="6" width="28" height="10" data-sig="goggles"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="jaw">
+    <rect x="10" y="16" width="12" height="4"/>
+  </g>
+  <g fill="var(--sp-shell)" data-part="stamp">
+    <rect x="5" y="20" width="22" height="10" data-sig="stamp"/>
+  </g>
+  <g fill="var(--sp-deep)" data-part="recess">
+    <rect x="6" y="8" width="20" height="6"/>
+    <rect x="15" y="8" width="2" height="6"/>
+    <rect x="7" y="22" width="18" height="6"/>
+  </g>
+  <g fill="var(--sp-decor)" data-part="ir-eyes">
+    <rect x="7" y="9" width="8" height="4" data-sig="eyes"/>
+    <rect x="18" y="9" width="8" height="4" data-sig="eyes"/>
+  </g>
+  <g fill="var(--sp-decor2)" data-part="check">
+    <rect x="11" y="26" width="6" height="3" data-sig="check"/>
+    <rect x="16" y="22" width="7" height="3" data-sig="check"/>
+  </g>
+    `,
+  };
+
+  /* Declared signature sets for the compact bodies: the parts that must stay
+     big enough to be recognisable at 24px. `signatureBBox` is the tight bbox of
+     the tagged rects, locked here so the gate can detect silent shrinking. */
+  var COMPACT_META = {
+    frontend: {
+      signatureParts: ["dots", "brush"],
+      signatureBBox: { x: 6, y: 3, w: 26, h: 17 },
+      note: "3 枚 4x4 颜料点 + 45° 斜杖笔（5x5 阶梯），组合成本角色独占的「画/调色」标志。",
+    },
+    backend: {
+      signatureParts: ["gear-big", "gear-small", "rack-light"],
+      signatureBBox: { x: 2, y: 1, w: 29, h: 30 },
+      note: "12x12 大齿轮（4x4 四向齿 + 6x6 轮毂）与 8x8 小齿轮（3x3 四向齿）齿顶咬合，加机架灯。",
+    },
+    architect: {
+      signatureParts: ["crown", "scepter"],
+      signatureBBox: { x: 6, y: 0, w: 25, h: 28 },
+      note: "三尖王冠越出头部 + 右侧权杖贯穿到底，冠杖轴构成非对称剪影。",
+    },
+    researcher: {
+      signatureParts: ["radar", "eyes", "wings"],
+      signatureBBox: { x: 2, y: 2, w: 28, h: 22 },
+      note: "头顶雷达横杆 + 两枚 6x6 目镜 + 双侧机翼，展翼横向轮廓。",
+    },
+    security: {
+      signatureParts: ["shield", "lock"],
+      signatureBBox: { x: 5, y: 2, w: 22, h: 28 },
+      note: "上下收尖的菱形盾体 + 中央 8x6 锁体，唯一纵向菱形轮廓。",
+    },
+    docs: {
+      signatureParts: ["scroll", "fold", "seal"],
+      signatureBBox: { x: 3, y: 3, w: 24, h: 26 },
+      note: "纸面 + 下宽卷筒 + 折角翻片 + 火漆印，「下宽上窄」轮廓。",
+    },
+    verifier: {
+      signatureParts: ["goggles", "eyes", "stamp", "check"],
+      signatureBBox: { x: 2, y: 6, w: 28, h: 24 },
+      note: "全宽目镜带 + 两枚 8x4 红外目 + 印台对勾，T 形头 + 方形印。",
+    },
+  };
+
+  /* Geometry chooser: the only place that decides which body a size renders.
+     24px gets the compact body when one exists, everything else the standard. */
+  function bodyFor(roleId, size) {
+    if (size === 24 && Object.prototype.hasOwnProperty.call(SPRITE_BODIES_COMPACT, roleId)) {
+      return SPRITE_BODIES_COMPACT[roleId];
+    }
+    return SPRITE_BODIES[roleId] || "";
+  }
+
+  function isCompact(roleId, size) {
+    return size === 24 && Object.prototype.hasOwnProperty.call(SPRITE_BODIES_COMPACT, roleId);
+  }
 
   var ACTIVITY_KEYFRAMES = {
     reading: {
@@ -684,27 +932,31 @@
     done: "<span class=\"sp-done\" aria-hidden=\"true\">&#10003;</span>",
   };
 
-  /* Hue-separation gate. The 7 mandated primaries are fixed by 05 §4.1; the two
-     warm reds (verifier #dc2626 = 0deg vs frontend #e11d48 = 346.8deg) are 13.2deg
-     apart, so this pair is registered as an explicit, measured exception instead of
-     silently lowering the 20deg rule for everyone. */
+  /* Hue-separation gate. The 7 mandated primaries are fixed by 05 §4.1. The
+     frontend primary was re-picked to #db2777 (hue 333.3deg) by user decision, so
+     the old 13.2deg red/red adjacency is gone: frontend~verifier is now 26.7deg
+     and frontend~backend 69.9deg, i.e. every pair clears the 20deg floor.
+
+     The exception mechanism stays available (a registered, measured pair may be
+     admitted down to exceptionMinSeparationDeg), but an exception must carry its
+     measured value + reason, and the gate fails a *stale* exception whose pair
+     already cleared the floor. This round registers none: exceptions = []. */
   var HUE_RULES = {
     minSeparationDeg: 20,
     exceptionMinSeparationDeg: 12,
-    exceptions: [
-      {
-        roles: ["verifier", "frontend"],
-        measuredDeg: 13.2,
-        reason: "05 §4.1 固定 hex 导致猩红 #dc2626 与洋红 #e11d48 色相仅差 13.2 度；两者以明度差 + 完全不同的剪影（全宽目镜 vs 调色盘）区分，需用户拍板是否放宽或改色。",
-      },
-    ],
+    exceptions: [],
   };
 
   global.SpriteData = {
-    version: "P0-01.1",
+    version: "P0-01.2",
     ACTIVITY_KINDS: ACTIVITY_KINDS,
     ROLE_CATALOG: ROLE_CATALOG,
     SPRITE_BODIES: SPRITE_BODIES,
+    SPRITE_BODIES_COMPACT: SPRITE_BODIES_COMPACT,
+    COMPACT_META: COMPACT_META,
+    COMPACT_SIZES: [24],
+    bodyFor: bodyFor,
+    isCompact: isCompact,
     ACTIVITY_KEYFRAMES: ACTIVITY_KEYFRAMES,
     ACTIVITY_OVERLAYS: ACTIVITY_OVERLAYS,
     THEME_TOKENS: THEME_TOKENS,

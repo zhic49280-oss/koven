@@ -22,6 +22,7 @@
       <span class="chip">viewBox 0 0 32 32</span>
       <span class="chip">shape-rendering="crispEdges"</span>
       <span class="chip">sizes 24 / 32 / 48</span>
+      <span class="chip">24px compact 几何</span>
       <span class="chip">8 activity_kind × @keyframes</span>
       <span class="chip">0 外部依赖</span>
     </div>
@@ -55,7 +56,8 @@
     </table>
     <p class="gate-note">
       门禁：壳体轮廓对画布 ≥ 4.5:1；冠饰 / 次色 / 瞳孔 / 细线对所在形状 ≥ 3.0:1；
-      7 个主色两两色相 ≥ 20°（猩红 ↔ 洋红 为已登记例外，见 <code>sprite_tokens.md</code> 色相分离表）。
+      7 个主色两两色相 ≥ 20°（本轮<strong>无例外</strong>：frontend `#db2777` 后 frontend ↔ verifier 为 26.7°，
+      frontend ↔ backend 为 69.9°）。24px 专用 compact 几何另有一组可计算硬指标（见上方对比区）。
       机读版本：<code>python scripts/check_sprite_contrast.py</code> → <code>docs/design/sprite_contrast_report.json</code>。
     </p>
   </section>
@@ -68,6 +70,15 @@
       <span class="theme-hex">--ds-canvas: #f2f5f9 · 深壳体 + 亮冠饰（正极）</span>
     </div>
     <div class="roster"></div>
+    <h3 class="section-title">24px 辨识度对比 · 标准几何 vs compact 几何</h3>
+    <div class="card compare" data-compare="24px-standard-vs-compact">
+      <div class="compare-grid"></div>
+      <p class="compare-note">
+        左格：32×32 标准几何等比缩到 24px（内部 1px 碎块会糊）；右格：<code>SPRITE_BODIES_COMPACT</code>
+        专用小尺寸几何。24px 单元格真实走 compact（DOM 上带 <code>data-compact="true"</code>，虚线框标记），
+        32/48px 仍用标准几何。硬指标：每块 ≥ 2×2 网格单位、3–6 个色层、rect 数 ≤ 标准 60%、标志物 bbox ≥ 25%。
+      </p>
+    </div>
     <h3 class="section-title">8 种 activity_kind 动效行（代表角色）</h3>
     <div class="activity-grid"></div>
   </section>
@@ -80,6 +91,14 @@
       <span class="theme-hex">--ds-canvas: #0b0f16 · 亮壳体 + 深冠饰（负极）</span>
     </div>
     <div class="roster"></div>
+    <h3 class="section-title">24px 辨识度对比 · 标准几何 vs compact 几何</h3>
+    <div class="card compare" data-compare="24px-standard-vs-compact">
+      <div class="compare-grid"></div>
+      <p class="compare-note">
+        Dark 画布下同一套 compact 几何通过 <code>--sp-*</code> 反相渲染：亮壳体 + 深冠饰，
+        标志物（调色盘颜料点 / 斜杖笔、双齿轮 + 机架灯）在 24px 仍是 ≥ 2 单位的大块。
+      </p>
+    </div>
     <h3 class="section-title">8 种 activity_kind 动效行（代表角色）</h3>
     <div class="activity-grid"></div>
   </section>
@@ -125,9 +144,18 @@
     return D.ROLE_CATALOG[0];
   }
 
-  /* --- sprite markup: one body, per-theme --sp-* variables ------------------ */
-  function spriteHTML(role, size, activity, theme) {
+  /* --- sprite markup: one body per size, per-theme --sp-* variables ---------
+     `geometry` (optional) forces "standard" or "compact"; leaving it out lets
+     SpriteData.isCompact() decide, i.e. 24px -> compact body, 32/48 -> standard. */
+  function spriteHTML(role, size, activity, theme, geometry) {
     var t = role.tokens[theme];
+    var compact;
+    if (geometry === "compact") compact = D.isCompact(role.id, 24);
+    else if (geometry === "standard") compact = false;
+    else compact = D.isCompact(role.id, size);
+    var body = compact
+      ? D.SPRITE_BODIES_COMPACT[role.id]
+      : (geometry === "standard" ? D.SPRITE_BODIES[role.id] : D.bodyFor(role.id, size));
     var vars = [
       "--sprite-size:" + size + "px",
       "--sp-shell:" + role.silhouette[theme],
@@ -138,12 +166,13 @@
       "--sp-detail:" + t.detail,
       "--sp-glint:" + t.glint
     ].join(";");
-    var label = role.title + " · " + activity;
+    var label = role.title + " · " + activity + " · " + size + "px" + (compact ? " · compact" : "");
     return '<span class="ds-sprite" data-role="' + role.id + '" data-size="' + size + '"' +
+      ' data-compact="' + (compact ? "true" : "false") + '"' +
       ' data-activity="' + activity + '" style="' + vars + '">' +
       '<svg viewBox="0 0 32 32" width="' + size + '" height="' + size + '"' +
       ' shape-rendering="crispEdges" role="img" aria-label="' + label + '">' +
-      '<title>' + label + '</title>' + D.SPRITE_BODIES[role.id] + '</svg>' +
+      '<title>' + label + '</title>' + body + '</svg>' +
       D.ACTIVITY_OVERLAYS[activity] + '</span>';
   }
 
@@ -210,8 +239,9 @@
           "</div>" +
           '<div class="sizes">' +
             SPRITE_SIZES.map(function (size) {
+              var kind = D.isCompact(role.id, size) ? " · compact" : "";
               return '<figure data-size="' + size + '">' + spriteHTML(role, size, "idle", theme) +
-                "<figcaption>" + size + "px</figcaption></figure>";
+                "<figcaption>" + size + "px" + kind + "</figcaption></figure>";
             }).join("") +
           "</div>" +
           '<p class="state-label"><span>当前 activity_kind</span><b data-role-state>' + role.id + " · idle</b></p>" +
@@ -221,6 +251,33 @@
     });
 
     roster.innerHTML = html.join("");
+  }
+
+  /* --- 2b. 24px standard-vs-compact comparison ------------------------------ */
+  function renderCompare(section, theme) {
+    var grid = section.querySelector(".compare-grid");
+    if (!grid) return;
+    grid.innerHTML = D.ROLE_CATALOG.map(function (role) {
+      var meta = D.COMPACT_META[role.id];
+      var compact = D.isCompact(role.id, 24);
+      var delta;
+      if (meta) {
+        var ratio = (meta.signatureBBox.w * meta.signatureBBox.h) / 1024;
+        delta = "sig " + Math.round(ratio * 100) + "% · " + meta.signatureParts.join("+");
+      } else {
+        delta = "保留标准几何（聚合徽章超出 3–6 层预算）";
+      }
+      return '<div class="compare-cell" data-role="' + role.id + '">' +
+        "<figure>" + spriteHTML(role, 24, "idle", theme, "standard") +
+          "<figcaption>standard 24px</figcaption></figure>" +
+        "<figure>" + spriteHTML(role, 24, "idle", theme, "compact") +
+          "<figcaption>" + (compact ? "compact 24px" : "compact n/a") + "</figcaption></figure>" +
+        '<span class="compare-cell__meta">' +
+          '<span class="compare-cell__name">' + role.id + "</span>" +
+          '<span class="compare-cell__delta">' + delta + "</span>" +
+        "</span>" +
+      "</div>";
+    }).join("");
   }
 
   /* --- 3. per-card state switching ----------------------------------------- */
@@ -293,6 +350,7 @@
   document.querySelectorAll(".theme-block").forEach(function (section) {
     var theme = section.dataset.theme;
     renderRoster(section, theme);
+    renderCompare(section, theme);
     renderActivity(section, theme);
     bindRoster(section);
   });

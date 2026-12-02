@@ -7,14 +7,25 @@ computes WCAG 2.x relative luminance / contrast ratios and verifies:
   1. every role silhouette >= 4.5:1 against BOTH canvases (#f2f5f9 / #0b0f16)
   2. every in-sprite decoration >= 3.0:1 against the shape it is painted on
      (decor/decor2/detail/glint vs shell, decor/decor2 vs the recessed panel)
-  3. the 7 mandated role primaries keep >= 20 deg hue separation, except for
-     explicitly registered, measured adjacencies (see HUE_RULES)
-  4. activity chrome tokens (light + dark) >= 4.5:1 against their canvas, and
-     preview.css mirrors sprite_data.js exactly
+  3. the 7 mandated role primaries keep >= 20 deg hue separation. A measured
+     exception may be *registered* in HUE_RULES.exceptions (>= exception floor,
+     declared value must match the measurement), but a stale exception whose pair
+     already clears the 20 deg floor is itself an error. This round: none.
+  4. activity chrome tokens (light + dark) >= 4.5:1 against their canvas,
+     preview.css mirrors sprite_data.js exactly, and the --role-* identity tokens
+     in preview.css mirror ROLE_CATALOG accent/accentSoft/accentDeep
   5. all 8 activity_kind keyframes exist in preview.css and each has a
      @media (prefers-reduced-motion: reduce) fallback
   6. every sprite body is integer-aligned inside the 0..32 grid and only uses
      the documented --sp-* fill tokens (no blurry overflow, no stray colours)
+  7. the preview page renders Light + Dark, 24/32/48, crispEdges and the
+     activity switch, and routes 24px through the compact geometry
+  8. 24px compact geometry is a *redrawn* small-size body, verified as hard
+     numbers: body exists for every non-aggregate role, every rect is >= 2x2
+     grid units, the sprite keeps 3..6 fill layers, its rect count is <= 60% of
+     the standard body, the signature marks' tight bbox covers >= 25% of the
+     32x32 area (and matches the bbox declared in COMPACT_META), and the
+     dominant/compact marker colours still meet 4.5:1 / 3.0:1.
 
 Exit code 0 = every gate passed, 1 = at least one failure.
 Writes docs/design/sprite_contrast_report.json next to the printed table.
@@ -39,6 +50,19 @@ MIN_HUE_SEPARATION = 20.0
 ALLOWED_TOKENS = {"shell", "deep", "edge", "decor", "decor2", "detail", "glint"}
 SIZES = (24, 32, 48)
 HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
+
+# 24px compact-geometry hard metrics (see section 8).
+COMPACT_REQUIRED = ("frontend", "backend")
+COMPACT_MIN_RECT_UNITS = 2
+COMPACT_MIN_SIG_AREA_RATIO = 0.25
+COMPACT_MAX_RECT_RATIO = 0.60
+COMPACT_MIN_LAYERS = 3
+COMPACT_MAX_LAYERS = 6
+COMPACT_MIN_SIG_RECTS = 3
+SPRITE_AREA = 32 * 32
+RECT_TAG_RE = re.compile(r"<rect\b([^/>]*)/>")
+ATTR_RE = re.compile(r'([a-zA-Z-]+)="([^"]*)"')
+ROLE_TOKEN_KEYS = (("", "accent"), ("-soft", "accentSoft"), ("-deep", "accentDeep"))
 
 
 # --------------------------------------------------------------------------- #
@@ -267,10 +291,10 @@ def parse_activity(text: str) -> dict:
     return {"order": order, "entries": entries}
 
 
-def parse_sprite_bodies(text: str) -> dict[str, str]:
-    m = re.search(r'var\s+SPRITE_BODIES\s*=\s*\{', text)
+def parse_sprite_bodies(text: str, var_name: str = "SPRITE_BODIES") -> dict[str, str]:
+    m = re.search(r'var\s+' + re.escape(var_name) + r'\s*=\s*\{', text)
     if not m:
-        raise SystemExit("FATAL: SPRITE_BODIES missing")
+        raise SystemExit(f"FATAL: {var_name} missing")
     block, _ = slice_block(text, m.end() - 1)
     bodies = {}
     for bm in re.finditer(r'\n\s{4}(\w+)\s*:\s*`', block):
@@ -279,6 +303,72 @@ def parse_sprite_bodies(text: str) -> dict[str, str]:
         end = block.find("`", start)
         bodies[name] = block[start:end]
     return bodies
+
+
+def parse_rect_tags(body: str) -> list[dict]:
+    """Tolerant <rect> reader used by the compact checks (allows data-* attrs)."""
+    out = []
+    for tag in RECT_TAG_RE.finditer(body):
+        attrs = dict(ATTR_RE.findall(tag.group(1)))
+        try:
+            rect = {
+                "x": float(attrs["x"]),
+                "y": float(attrs["y"]),
+                "w": float(attrs["width"]),
+                "h": float(attrs["height"]),
+                "sig": attrs.get("data-sig"),
+                "fill": attrs.get("fill"),
+            }
+        except (KeyError, ValueError):
+            out.append({"x": float("nan"), "y": float("nan"), "w": float("nan"),
+                        "h": float("nan"), "sig": None, "fill": None})
+            continue
+        out.append(rect)
+    return out
+
+
+def parse_compact_meta(text: str) -> dict[str, dict]:
+    """COMPACT_META = { role: { signatureParts: [...], signatureBBox: {x,y,w,h}, note } }"""
+    m = re.search(r'var\s+COMPACT_META\s*=\s*\{', text)
+    if not m:
+        return {}
+    block, _ = slice_block(text, m.end() - 1)
+    block = "{" + block + "}"
+    metas = {}
+    for key in dict.fromkeys(re.findall(r'[{,]\s*(\w+)\s*:\s*\{', block)):
+        sub = sub_block(block, key)
+        if not sub:
+            continue
+        pm = re.search(r'signatureParts\s*:\s*\[([^\]]*)\]', sub)
+        parts = re.findall(r'"([^"]+)"', pm.group(1)) if pm else []
+        bbox_src = sub_block(sub, "signatureBBox") or ""
+        metas[key] = {
+            "signatureParts": parts,
+            "signatureBBox": {k: number_of(bbox_src, k) for k in ("x", "y", "w", "h")},
+            "note": value_of(sub, "note") or "",
+        }
+    return metas
+
+
+def body_fill_layers(body: str) -> list[str]:
+    """Distinct paint layers (one layer == one visual mass colour)."""
+    layers = []
+    for fill in re.findall(r'fill="([^"]+)"', body):
+        if fill.startswith("var(--sp-"):
+            token = fill[len("var(--sp-"):].rstrip(")").strip()
+        else:
+            token = fill
+        if token not in layers:
+            layers.append(token)
+    return layers
+
+
+def tight_bbox(rects: list[dict]) -> dict:
+    x1 = min(r["x"] for r in rects)
+    y1 = min(r["y"] for r in rects)
+    x2 = max(r["x"] + r["w"] for r in rects)
+    y2 = max(r["y"] + r["h"] for r in rects)
+    return {"x": int(x1), "y": int(y1), "w": int(x2 - x1), "h": int(y2 - y1)}
 
 
 # --------------------------------------------------------------------------- #
@@ -300,6 +390,15 @@ def css_media_block(css: str) -> str:
     return inner
 
 
+def css_root_vars(css: str) -> dict[str, str]:
+    """--role-* identity tokens declared in the top-level :root block."""
+    m = re.search(r'(?m)^:root\s*\{', css)
+    if not m:
+        return {}
+    block, _ = slice_block(css, m.end() - 1)
+    return {k: v.lower() for k, v in re.findall(r'--([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})', block)}
+
+
 # --------------------------------------------------------------------------- #
 # Checks
 # --------------------------------------------------------------------------- #
@@ -318,6 +417,8 @@ def main() -> int:
     hue_rules = parse_hue_rules(data_js)
     activity = parse_activity(data_js)
     bodies = parse_sprite_bodies(data_js)
+    compact_bodies = parse_sprite_bodies(data_js, "SPRITE_BODIES_COMPACT")
+    compact_metas = parse_compact_meta(data_js)
 
     errors: list[str] = []
     checks_total = 0
@@ -418,6 +519,19 @@ def main() -> int:
                               "reason": (exc or {}).get("reason", "")})
     hue_pairs.sort(key=lambda p: p["deg"])
 
+    # ---- 3b. stale exceptions (registered but no longer needed) ------------ #
+    stale_exceptions = []
+    for exc in hue_rules["exceptions"]:
+        pair = next((p for p in hue_pairs if frozenset({p["a"], p["b"]}) == frozenset(exc["roles"])), None)
+        checks_total += 1
+        if pair is None:
+            stale_exceptions.append(exc)
+            errors.append(f"[hue] exception {exc['roles']} does not match any primary pair")
+        elif pair["deg"] >= hue_rules["minSeparationDeg"]:
+            stale_exceptions.append(exc)
+            errors.append(f"[hue] stale exception {exc['roles']}: {pair['deg']} deg already clears "
+                          f"{hue_rules['minSeparationDeg']:.0f} deg, remove it from HUE_RULES.exceptions")
+
     # ---- 4. chrome tokens + css parity ------------------------------------ #
     chrome_rows = []
     css_match = {"light": True, "dark": True}
@@ -436,6 +550,21 @@ def main() -> int:
                 errors.append(f"[chrome] {theme}.{key} = {ratio:.2f}:1 < {MIN_SILHOUETTE_CONTRAST}")
             chrome_rows.append({"theme": theme, "token": key, "hex": themes[theme][key],
                                 "bg": themes[theme]["canvas"], "ratio": round(ratio, 2), "pass": ok})
+
+    # ---- 4b. --role-* identity tokens in preview.css ----------------------- #
+    root_vars = css_root_vars(css)
+    role_token_rows = []
+    for role in roles:
+        for suffix, key in ROLE_TOKEN_KEYS:
+            token = f"role-{role['id']}{suffix}"
+            checks_total += 1
+            declared = root_vars.get(token, "")
+            expected = (role[key] or "").lower()
+            ok = declared == expected
+            if not ok:
+                errors.append(f"[css] :root --{token} = {declared!r} != ROLE_CATALOG {key} {expected!r}")
+            role_token_rows.append({"token": f"--{token}", "css": declared,
+                                    "catalog": expected, "pass": ok})
 
     # ---- 5. activity keyframes + reduced motion --------------------------- #
     media = css_media_block(css)
@@ -518,6 +647,178 @@ def main() -> int:
     else:
         errors.append("[page] index.html has no activity_kind switch surface")
 
+    checks_total += 1
+    if 'data-compact="' in html or "data-compact=" in html:
+        page["compact_attr"] = html.count("data-compact")
+    else:
+        errors.append('[page] index.html never emits data-compact attributes')
+    checks_total += 1
+    if "D.bodyFor(" in html or "SpriteData.bodyFor(" in html:
+        page["compact_body"] = True
+    else:
+        errors.append("[page] index.html does not route sprite bodies through SpriteData.bodyFor")
+    checks_total += 1
+    if "D.isCompact(" in html or "SpriteData.isCompact(" in html:
+        page["compact_switch"] = True
+    else:
+        errors.append("[page] index.html does not query SpriteData.isCompact")
+    checks_total += 1
+    if 'data-compare="24px-standard-vs-compact"' in html:
+        page["compare_block"] = True
+    else:
+        errors.append('[page] index.html has no 24px standard-vs-compact comparison block '
+                      '(data-compare="24px-standard-vs-compact")')
+    # the 24px switch itself lives in sprite_data.js; lock its shape
+    checks_total += 1
+    chooser = re.search(r'function\s+bodyFor\s*\(([^)]*)\)\s*\{', data_js)
+    chooser_src = ""
+    if chooser:
+        inner, _ = slice_block(data_js, chooser.end() - 1)
+        chooser_src = inner
+    if chooser and re.search(r'size\s*===\s*24', chooser_src) and "SPRITE_BODIES_COMPACT" in chooser_src:
+        page["chooser"] = True
+    else:
+        errors.append("[page] bodyFor() does not switch to SPRITE_BODIES_COMPACT on size === 24")
+
+    # ---- 8. 24px compact geometry (hard numbers) --------------------------- #
+    role_by_id = {r["id"]: r for r in roles}
+    non_aggregate = [r["id"] for r in roles if not r["aggregate"]]
+    compact_rows = []
+    compact_info = []
+
+    checks_total += 1
+    missing_compact = [rid for rid in non_aggregate if rid not in compact_bodies]
+    if missing_compact:
+        errors.append(f"[compact] missing compact body for role(s): {missing_compact}")
+    for rid in COMPACT_REQUIRED:
+        checks_total += 1
+        if rid not in compact_bodies or not compact_bodies[rid].strip():
+            errors.append(f"[compact] required compact body {rid!r} missing or empty")
+
+    for rid, body in compact_bodies.items():
+        role = role_by_id.get(rid)
+        if role is None:
+            checks_total += 1
+            errors.append(f"[compact] {rid}: compact body has no matching ROLE_CATALOG entry")
+            continue
+        rects = parse_rect_tags(body)
+        std_rects = parse_rect_tags(bodies.get(rid, ""))
+        layers = body_fill_layers(body)
+        meta = compact_metas.get(rid) or {}
+        parts = meta.get("signatureParts") or []
+        declared_bbox = meta.get("signatureBBox") or {}
+        sig_rects = [r for r in rects if r["sig"] and r["sig"] in parts]
+        stray = sorted({r["sig"] for r in rects if r["sig"] and r["sig"] not in parts})
+        row = {"role": rid, "rects": len(rects), "standard_rects": len(std_rects),
+               "layers": layers, "signature_parts": parts, "violations": []}
+
+        checks_total += 1
+        if len(rects) < 4:
+            row["violations"].append(f"only {len(rects)} rects (need >= 4 big masses)")
+        for r in rects:
+            checks_total += 1
+            vals = [r["x"], r["y"], r["w"], r["h"]]
+            if any(v != int(v) for v in vals):
+                row["violations"].append(f"non-integer rect {r['x']},{r['y']},{r['w']},{r['h']}")
+            elif r["x"] < 0 or r["y"] < 0 or r["x"] + r["w"] > 32 or r["y"] + r["h"] > 32:
+                row["violations"].append(f"out of 0..32 grid {r['x']},{r['y']},{r['w']},{r['h']}")
+            checks_total += 1
+            if r["w"] < COMPACT_MIN_RECT_UNITS or r["h"] < COMPACT_MIN_RECT_UNITS:
+                row["violations"].append(
+                    f"rect {int(r['w'])}x{int(r['h'])} at {int(r['x'])},{int(r['y'])} below "
+                    f"{COMPACT_MIN_RECT_UNITS}x{COMPACT_MIN_RECT_UNITS} units")
+        checks_total += 1
+        if not (COMPACT_MIN_LAYERS <= len(layers) <= COMPACT_MAX_LAYERS):
+            row["violations"].append(
+                f"{len(layers)} fill layers outside {COMPACT_MIN_LAYERS}..{COMPACT_MAX_LAYERS}")
+        checks_total += 1
+        max_rects = COMPACT_MAX_RECT_RATIO * len(std_rects)
+        if not std_rects:
+            row["violations"].append("no standard body to compare against")
+        elif len(rects) > max_rects:
+            row["violations"].append(
+                f"{len(rects)} rects > {COMPACT_MAX_RECT_RATIO:.0%} of standard {len(std_rects)} "
+                f"(<= {max_rects:.1f})")
+        checks_total += 1
+        if not parts:
+            row["violations"].append("COMPACT_META.signatureParts missing/empty")
+        checks_total += 1
+        if len(sig_rects) < COMPACT_MIN_SIG_RECTS:
+            row["violations"].append(
+                f"only {len(sig_rects)} signature rects (need >= {COMPACT_MIN_SIG_RECTS})")
+        checks_total += 1
+        if stray:
+            row["violations"].append(f"data-sig parts not declared in COMPACT_META: {stray}")
+
+        if sig_rects:
+            bbox = tight_bbox(sig_rects)
+            ratio = (bbox["w"] * bbox["h"]) / SPRITE_AREA
+            row["signature_bbox"] = bbox
+            row["signature_area_ratio"] = round(ratio, 3)
+            checks_total += 1
+            if ratio < COMPACT_MIN_SIG_AREA_RATIO:
+                row["violations"].append(
+                    f"signature bbox {bbox['w']}x{bbox['h']} = {ratio:.1%} < "
+                    f"{COMPACT_MIN_SIG_AREA_RATIO:.0%} of sprite area")
+            checks_total += 1
+            declared = {k: (int(declared_bbox[k]) if declared_bbox.get(k) is not None else None)
+                        for k in ("x", "y", "w", "h")}
+            if declared != bbox:
+                row["violations"].append(
+                    f"declared signatureBBox {declared} != computed tight bbox {bbox}")
+        else:
+            row["signature_bbox"] = None
+            row["signature_area_ratio"] = 0.0
+
+        # ---- dominant + marker colours at 24px ---------------------------- #
+        # attribute each rect to its enclosing <g> fill so the dominant mass can
+        # be identified (the shell must stay the colour that carries the read)
+        area_by_token: dict[str, float] = {}
+        for gm in re.finditer(r'<g\b([^>]*)>(.*?)</g>', body, re.S):
+            attrs = dict(ATTR_RE.findall(gm.group(1)))
+            fill = attrs.get("fill", "")
+            token = fill[len("var(--sp-"):].rstrip(")") if fill.startswith("var(--sp-") else fill
+            for r in parse_rect_tags(gm.group(2)):
+                area_by_token[token] = area_by_token.get(token, 0.0) + r["w"] * r["h"]
+        dominant = max(area_by_token.items(), key=lambda kv: kv[1])[0] if area_by_token else ""
+        row["dominant_layer"] = dominant
+        checks_total += 1
+        if dominant != "shell":
+            row["violations"].append(f"dominant layer is {dominant!r}, expected shell (silhouette carries the read)")
+
+        tl, td = role["tokens"]["light"], role["tokens"]["dark"]
+        for theme, canvas in (("light", light_bg), ("dark", dark_bg)):
+            checks_total += 1
+            ratio = contrast(role["silhouette"][theme], canvas)
+            if ratio < MIN_SILHOUETTE_CONTRAST:
+                row["violations"].append(
+                    f"{theme}: shell vs canvas {ratio:.2f}:1 < {MIN_SILHOUETTE_CONTRAST}")
+        for token in (t for t in layers if t not in ("shell", "deep")):
+            for theme in ("light", "dark"):
+                checks_total += 1
+                fg = (role["tokens"][theme].get(token) or "")
+                if not fg:
+                    row["violations"].append(f"compact uses unknown token {token!r}")
+                    continue
+                ratio = contrast(fg, role["silhouette"][theme])
+                if ratio < MIN_DECOR_CONTRAST:
+                    row["violations"].append(
+                        f"{theme}: {token} vs shell {ratio:.2f}:1 < {MIN_DECOR_CONTRAST}")
+
+        compact_info.append({
+            "role": rid,
+            "decor_vs_canvas": {
+                "light": round(contrast(tl["decor"], light_bg), 2),
+                "dark": round(contrast(td["decor"], dark_bg), 2),
+            },
+            "note": "informational: decor(400/700) is tuned to contrast against the shell, "
+                    "not the canvas; the 4.5:1 canvas gate is carried by the shell.",
+        })
+        errors.extend(f"[compact] {rid}: {v}" for v in row["violations"])
+        compact_rows.append(row)
+
+    compact_rows.sort(key=lambda r: r["role"])
+
     # ---- report ----------------------------------------------------------- #
     summary_pass = not errors
     report = {
@@ -529,14 +830,26 @@ def main() -> int:
             "decoration_vs_shape": MIN_DECOR_CONTRAST,
             "hue_separation_deg": hue_rules["minSeparationDeg"],
             "hue_exception_floor_deg": hue_rules["exceptionMinSeparationDeg"],
+            "compact_min_rect_units": COMPACT_MIN_RECT_UNITS,
+            "compact_min_signature_area_ratio": COMPACT_MIN_SIG_AREA_RATIO,
+            "compact_max_rect_ratio_vs_standard": COMPACT_MAX_RECT_RATIO,
+            "compact_fill_layers": [COMPACT_MIN_LAYERS, COMPACT_MAX_LAYERS],
         },
         "canvases": {"light": light_bg, "dark": dark_bg},
         "roles": role_rows,
         "theme_tokens": chrome_rows,
+        "role_identity_tokens": role_token_rows,
         "accent_500_accounting": accent_info,
         "hue_pairs": hue_pairs,
+        "hue_exceptions": hue_rules["exceptions"],
+        "hue_stale_exceptions": [e["roles"] for e in stale_exceptions],
         "activity": activity_rows,
         "geometry": geometry,
+        "compact_geometry": {
+            "required_roles": list(COMPACT_REQUIRED),
+            "bodies": compact_rows,
+            "decor_vs_canvas_info": compact_info,
+        },
         "preview_page": page,
         "css_parity": css_match,
         "summary": {
@@ -572,12 +885,33 @@ def main() -> int:
         cd = next(c["ratio"] for c in chrome_rows if c["theme"] == "dark" and c["token"] == key)
         print(f"{key:16}{cl:18.2f}{cd:18.2f}")
     print("-" * w)
-    print(f"hue separation (min {hue_rules['minSeparationDeg']:.0f} deg, exceptions >= "
+    print(f"hue separation (min {hue_rules['minSeparationDeg']:.0f} deg, exception floor "
           f"{hue_rules['exceptionMinSeparationDeg']:.0f} deg):")
     for pair in hue_pairs[:6]:
         tag = pair["status"].upper()
         print(f"  {pair['a']:11}~ {pair['b']:11}{pair['deg']:6.1f} deg   {tag}")
     print(f"  ... {len(hue_pairs)} pairs total")
+    if hue_rules["exceptions"]:
+        for exc in hue_rules["exceptions"]:
+            print(f"  registered exception {'~'.join(exc['roles'])}: {exc['measuredDeg']} deg")
+    else:
+        print(f"  exceptions: none (all {len(hue_pairs)} pairs clear the "
+              f"{hue_rules['minSeparationDeg']:.0f} deg floor)")
+    fe = sorted((p for p in hue_pairs if "frontend" in (p["a"], p["b"])), key=lambda p: p["deg"])
+    print("  frontend pairs: " + " · ".join(
+        f"{p['b'] if p['a'] == 'frontend' else p['a']} {p['deg']:g} deg" for p in fe))
+    print("-" * w)
+    print(f"24px compact geometry (rects >= {COMPACT_MIN_RECT_UNITS}x{COMPACT_MIN_RECT_UNITS} units, "
+          f"<= {COMPACT_MAX_RECT_RATIO:.0%} of standard, layers {COMPACT_MIN_LAYERS}..{COMPACT_MAX_LAYERS}, "
+          f"signature >= {COMPACT_MIN_SIG_AREA_RATIO:.0%}):")
+    print(f"{'role':11}{'std':>5}{'compact':>9}{'keep':>8}{'layers':>8}{'sig bbox':>11}{'sig%':>8}  status")
+    for row in compact_rows:
+        bbox = row.get("signature_bbox") or {}
+        status = "PASS" if not row["violations"] else "FAIL"
+        keep = f"{row['rects'] / row['standard_rects']:.0%}" if row["standard_rects"] else "n/a"
+        print(f"{row['role']:11}{row['standard_rects']:5}{row['rects']:9}{keep:>8}"
+              f"{len(row['layers']):8}{bbox.get('w', 0):5}x{bbox.get('h', 0):<5}"
+              f"{row['signature_area_ratio'] * 100:7.1f}  {status}")
     print("-" * w)
     kf_ok = sum(1 for a in activity_rows if a["keyframes_present"])
     rm_ok = sum(1 for a in activity_rows if a["reduced_present"])
@@ -590,7 +924,9 @@ def main() -> int:
     print(f"sprites: {geometry['sprites']}  rects: {geometry['rects']}  "
           f"geometry violations: {len(geometry['violations'])}")
     print(f"preview page: themes {page['themes']}/2  sizes {page['sizes']}/3  "
-          f"activity switch {'yes' if page['activity_rows'] else 'no'}")
+          f"activity switch {'yes' if page['activity_rows'] else 'no'}  "
+          f"24px compact routing {'yes' if page.get('chooser') and page.get('compact_attr') else 'no'}  "
+          f"compare block {'yes' if page.get('compare_block') else 'no'}")
     print("=" * w)
     if errors:
         print(f"FAIL · {len(errors)} error(s)")
