@@ -1,34 +1,35 @@
 /**
- * 右栏团队协作面板（P4-05，自包含）。
+ * Right-side team panel (P4-05, self-contained).
  *
- * 只接受 `{ sessionId?: string }`（额外可选 `onSteer` 用于把图文 steer 交给上层路由）；
- * 内部严格 3 页签 `Overview | Board | Members`，不包含 Graph。
+ * Accepts `{ sessionId?: string }` (plus an optional `onSteer` that hands image+text
+ * guidance to the host router); strictly 3 tabs `Overview | Board | Members`, no Graph.
  *
- * 数据链：
- * - `GET /sessions/{id}/snapshot` 校准卡/波次/成本/成员；
- * - 独立 `WsClient` 订阅 `tool.started` / `tool.completed` / `board.message.created` /
- *   `merge.updated` / `context.stale.detected`，事件直接进 `teamStore` 原子流；
- * - 卸载或切换会话时 `dispose()`，抽屉/选中态由 store 原子复位。
+ * Data flow:
+ * - `GET /sessions/{id}/snapshot` hydrates tasks / rounds / cost / members;
+ * - a dedicated `WsClient` subscribes to `tool.started` / `tool.completed` /
+ *   `board.message.created` / `merge.updated` / `context.stale.detected`; events land
+ *   directly in the `teamStore` atom stream;
+ * - `dispose()` on unmount or session switch; drawers and selection reset atomically.
  *
- * 样式全部走 `var(--ds-*)` / `var(--role-*)`，并 import 本目录 `team.css`；
- * 不修改 App.tsx、workspaceStore 或任何共享样式。
+ * All styling uses `var(--ds-*)` / `var(--role-*)` and the local `team.css`;
+ * App.tsx, workspaceStore and shared styles are untouched.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
-import { ROLE_SPRITES } from '@/components/sprites/spriteData'
 import { ROLE_IDS } from '@/types/swarm'
 import { ApiError, fetchSessionSnapshot, postJson } from '@/api/client'
 import { WsClient } from '@/api/wsClient'
 import type { WsConnectionState } from '@/api/wsClient'
+import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import TeamBoard from './TeamBoard'
 import TeamMembers from './TeamMembers'
 import { CardDetailDrawer, ToolLogsDrawer } from './TeamDrawers'
 import type { SteerPayload } from './steerTypes'
 import {
   TEAM_TABS,
-  TEAM_TAB_LABELS,
   formatClock,
   formatUsd,
   selectConnection,
@@ -57,36 +58,42 @@ import './team.css'
 
 export interface TeamPanelProps {
   sessionId?: string
-  /** 上层接入运行器后注入；未注入时 steer 只落本地时间线并明确提示。 */
+  /** Injected once the host wires a runner; without it guidance only lands on the local timeline. */
   onSteer?: (payload: SteerPayload) => Promise<void> | void
 }
 
 type RunStatus = 'live' | 'planning' | 'paused' | 'blocked' | 'done' | 'idle'
 
-const RUN_STATUS_LABELS: Record<RunStatus, string> = {
-  live: 'Live',
-  planning: 'Planning',
-  paused: 'Paused',
-  blocked: 'Blocked',
-  done: 'Done',
-  idle: 'Idle',
+const RUN_STATUS_KEY: Record<RunStatus, MessageKey> = {
+  live: 'status.live',
+  planning: 'status.planning',
+  paused: 'status.paused',
+  blocked: 'status.blocked',
+  done: 'status.done',
+  idle: 'status.idle',
 }
 
-const CONNECTION_LABELS: Record<WsConnectionState, string> = {
-  idle: '待命',
-  connecting: '连接中',
-  open: '已连接',
-  reconnecting: '重连中',
-  closed: '已断开',
+const CONNECTION_KEY: Record<WsConnectionState, MessageKey> = {
+  idle: 'team.conn.idle',
+  connecting: 'titlebar.connecting',
+  open: 'titlebar.connected',
+  reconnecting: 'team.conn.reconnecting',
+  closed: 'team.conn.closed',
 }
 
-const ACTIVITY_TAG_LABELS: Record<ActivityKindTag, string> = {
-  'tool-start': '开始',
-  'tool-result': '结果',
-  message: '协作板',
-  merge: '合并',
-  stale: '锚点',
-  steer: '你',
+const ACTIVITY_TAG_KEY: Record<ActivityKindTag, MessageKey> = {
+  'tool-start': 'activity.tag.start',
+  'tool-result': 'activity.tag.result',
+  message: 'activity.tag.message',
+  merge: 'activity.tag.merge',
+  stale: 'activity.tag.stale',
+  steer: 'roles.you',
+}
+
+const TEAM_TAB_KEY: Record<(typeof TEAM_TABS)[number], MessageKey> = {
+  overview: 'team.overview',
+  board: 'team.board',
+  members: 'team.members',
 }
 
 const STATUS_ACTIVITY: Record<RunStatus, string> = {
@@ -100,7 +107,7 @@ const STATUS_ACTIVITY: Record<RunStatus, string> = {
 
 function describeError(error: unknown): string {
   if (error instanceof ApiError) {
-    return `${error.code}：${error.message}`
+    return `${error.code}: ${error.message}`
   }
   if (error instanceof Error) {
     return error.message
@@ -164,6 +171,8 @@ function Overview({
   sessionSelected: boolean
   mergeQueue: MergeQueueView[]
 }): JSX.Element {
+  const t = useT()
+
   const counts = useMemo(() => {
     const done = cards.filter((card) => card.column === 'done').length
     const blocked = cards.filter((card) => card.column === 'blocked').length
@@ -184,44 +193,44 @@ function Overview({
   return (
     <div className="ds-overview">
       {error !== null ? <div className="ds-team-alert">{error}</div> : null}
-      {loading ? <div className="ds-team-loading">正在加载团队状态…</div> : null}
+      {loading ? <div className="ds-team-loading">{t('team.loading')}</div> : null}
 
-      <section className="ds-section" aria-label="Run 进度">
+      <section className="ds-section" aria-label={t('team.runProgress')}>
         <div className="ds-team-kpis">
           <div className="ds-team-kpi ds-kpi-working">
-            <span>执行中</span>
+            <span>{t('task.doing')}</span>
             <b>{counts.working}</b>
           </div>
           <div className="ds-team-kpi ds-kpi-blocked">
-            <span>阻塞</span>
+            <span>{t('task.blocked')}</span>
             <b>{counts.blocked}</b>
           </div>
           <div className="ds-team-kpi ds-kpi-done">
-            <span>已完成</span>
+            <span>{t('task.done')}</span>
             <b>{counts.done}</b>
           </div>
           <div className="ds-team-kpi ds-kpi-todo">
-            <span>待处理</span>
+            <span>{t('task.todo')}</span>
             <b>{counts.todo}</b>
           </div>
         </div>
 
-        <div className="ds-progress" aria-label={`完成 ${String(done)} / ${String(total)}`}>
+        <div className="ds-progress" aria-label={t('team.progressAria', { done, total })}>
           <i className="ds-progress-done" style={{ width: segment(counts.done) }} />
           <i className="ds-progress-working" style={{ width: segment(counts.working) }} />
           <i className="ds-progress-blocked" style={{ width: segment(counts.blocked) }} />
         </div>
         <div className="ds-run-summary-line">
-          <span>
-            Wave {run?.currentWave ?? 0} · {done}/{total} 张卡
+          <span>{t('team.roundLine', { wave: run?.currentWave ?? 0, done, total })}</span>
+          <span className="ds-run-cost">
+            {run === null ? t('team.costEmpty') : t('team.costValue', { value: formatUsd(run.costUsd) })}
           </span>
-          <span className="ds-run-cost">{run === null ? '成本 —' : formatUsd(run.costUsd)}</span>
         </div>
       </section>
 
-      <section className="ds-section" aria-label="Swarm 阵列">
+      <section className="ds-section" aria-label={t('team.roster')}>
         <div className="ds-sec-label">
-          Swarm 阵列 <span className="tag">7 角色 + 全部</span>
+          {t('team.roster')} <span className="tag">{t('team.rosterTag', { count: ROLE_IDS.length })}</span>
         </div>
         <div className="ds-roster">
           <button
@@ -229,13 +238,13 @@ function Overview({
             className="ds-roster-tile ds-roster-all"
             data-roster-role="all"
             data-activity={allActivity}
-            title="全部角色聚合视图"
+            title={t('team.rosterAllHint')}
             onClick={() => {
               teamStore.setTab('members')
             }}
           >
             <RoleAvatar role="all" size={32} activity={allActivity} />
-            <span className="ds-roster-name">全部</span>
+            <span className="ds-roster-name">{t('roles.all')}</span>
             <span className={`ds-roster-status ds-activity-${allActivity}`} aria-hidden="true" />
           </button>
           {ROLE_IDS.map((role) => {
@@ -248,13 +257,13 @@ function Overview({
                 className="ds-roster-tile"
                 data-roster-role={role}
                 data-activity={activity}
-                title={`${ROLE_SPRITES[role].name} · ${member?.action ?? '待命中'}`}
+                title={`${t(`roles.${role}`)} · ${member?.action ?? t('activity.idle')}`}
                 onClick={() => {
                   teamStore.focusMember(role)
                 }}
               >
                 <RoleAvatar role={role} size={32} activity={activity} />
-                <span className="ds-roster-name">{ROLE_SPRITES[role].name}</span>
+                <span className="ds-roster-name">{t(`roles.${role}`)}</span>
                 <span className={`ds-roster-status ds-activity-${activity}`} aria-hidden="true" />
               </button>
             )
@@ -262,14 +271,14 @@ function Overview({
         </div>
       </section>
 
-      <section className="ds-section" aria-label="实时动作流">
+      <section className="ds-section" aria-label={t('team.activityAria')}>
         <div className="ds-sec-label">
-          Live Activity <span className="tag">WS 实时</span>
+          {t('team.liveActivity')} <span className="tag">{t('team.liveTag')}</span>
         </div>
         {recent.length === 0 ? (
           <div className="ds-team-empty ds-team-empty--inline" data-team-empty="activity">
-            <span className="ds-team-empty-title">还没有实时工具事件</span>
-            <span>Worker 触发工具调用后会在这里逐条出现。</span>
+            <span className="ds-team-empty-title">{t('empty.noActivity')}</span>
+            <span>{t('team.noActivityHint')}</span>
           </div>
         ) : (
           <ol className="ds-activity">
@@ -289,7 +298,7 @@ function Overview({
                 >
                   <span className="ds-activity-time">{formatClock(activity.ts)}</span>
                   <span className={`ds-activity-tag ds-tag-${activity.tag}`}>
-                    {ACTIVITY_TAG_LABELS[activity.tag]}
+                    {t(ACTIVITY_TAG_KEY[activity.tag])}
                   </span>
                   <span className="ds-activity-summary" title={activity.summary}>
                     {activity.summary}
@@ -301,21 +310,25 @@ function Overview({
         )}
       </section>
 
-      <section className="ds-section" aria-label="等待拆解">
-        <div className="ds-sec-label">Run 摘要</div>
+      <section className="ds-section" aria-label={t('team.runSummary')}>
+        <div className="ds-sec-label">{t('team.runSummary')}</div>
         {!sessionSelected ? (
-          <p className="ds-team-hint">未选择 Swarm 会话；选择左栏会话后自动接入实时事件。</p>
+          <p className="ds-team-hint">{t('team.noSession')}</p>
         ) : total === 0 ? (
           loading ? null : (
             <div className="ds-team-empty ds-team-empty--inline" data-team-empty="planning">
-              <span className="ds-team-empty-title">待命拆解中</span>
-              <span>总控正在分析目标；拆卡完成后 Board 会立即填充。</span>
+              <span className="ds-team-empty-title">{t('team.planning')}</span>
+              <span>{t('team.planningHint')}</span>
             </div>
           )
         ) : (
           <p className="ds-team-hint">
-            {activeCount} active · {done}/{total} complete
-            {run === null ? '' : ` · 预算 ${run.budgetUsd === null ? '未设置' : formatUsd(run.budgetUsd)}`}
+            {t('team.runHint', { active: activeCount, done, total })}
+            {run === null
+              ? ''
+              : ` · ${t('team.budget', {
+                  value: run.budgetUsd === null ? t('team.budgetUnset') : formatUsd(run.budgetUsd),
+                })}`}
           </p>
         )}
       </section>
@@ -326,6 +339,7 @@ function Overview({
 }
 
 function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
+  const t = useT()
   const [notice, setNotice] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
@@ -338,7 +352,7 @@ function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
           ? `/merges/${String(id)}/retry`
           : `/merges/${String(id)}/notify-architect`
       await postJson<Record<string, unknown>>(path, {})
-      setNotice(action === 'retry' ? '已提交重试，等待 merge.updated 回执。' : '已通知 Architect 生成修复卡。')
+      setNotice(action === 'retry' ? t('team.retrySent') : t('team.architectNotified'))
     } catch (error) {
       setNotice(describeError(error))
     } finally {
@@ -347,9 +361,9 @@ function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
   }
 
   return (
-    <section className="ds-section ds-merge-strip" aria-label="Merge Queue">
+    <section className="ds-section ds-merge-strip" aria-label={t('team.mergeQueue')}>
       <div className="ds-sec-label">
-        Merge Queue <b className="ds-warn">{items.length}</b>
+        {t('team.mergeQueue')} <b className="ds-warn">{items.length}</b>
       </div>
       <div className="ds-merge-list">
         {items.map((item) => (
@@ -363,7 +377,7 @@ function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
             {item.detail.length > 0 ? <p className="ds-merge-detail">{item.detail}</p> : null}
             {item.conflictFiles.length > 0 ? (
               <p className="ds-merge-files">
-                冲突文件：<code>{item.conflictFiles.join('、')}</code>
+                {t('team.conflictFiles', { files: item.conflictFiles.join(', ') })}
               </p>
             ) : null}
             <div className="ds-merge-actions">
@@ -375,7 +389,7 @@ function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
                   void call(item.id, 'retry')
                 }}
               >
-                重试合并
+                {t('team.retryMerge')}
               </button>
               <button
                 type="button"
@@ -385,7 +399,7 @@ function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
                   void call(item.id, 'notify')
                 }}
               >
-                通知 Architect 解决
+                {t('team.notifyArchitect')}
               </button>
             </div>
           </div>
@@ -397,6 +411,7 @@ function MergeQueueStrip({ items }: { items: MergeQueueView[] }): JSX.Element {
 }
 
 export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.Element {
+  const t = useT()
   const tab = useTeam(selectTeamTab)
   const cards = useTeam(selectTeamCards)
   const run = useTeam(selectTeamRun)
@@ -478,8 +493,13 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
 
   const subline =
     total === 0
-      ? '0/0 · 等待总控拆解'
-      : `${String(active)} active · ${String(done)}/${String(total)} complete · ${formatUsd(run?.costUsd ?? 0)}`
+      ? t('team.sublineEmpty')
+      : t('team.subline', {
+          active,
+          done,
+          total,
+          cost: formatUsd(run?.costUsd ?? 0),
+        })
 
   return (
     <section
@@ -487,26 +507,29 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
       data-team-panel
       data-session-id={sessionId ?? ''}
       data-run-status={status}
-      aria-label="团队协作面板"
+      aria-label={t('team.panelAria')}
     >
       <header className="ds-team-head">
         <div className="ds-team-head-top">
           <div className="ds-team-head-title">
             <span className="ds-team-run-title" title={run?.title ?? ''}>
-              {run?.title ?? '团队协作'}
+              {run?.title ?? t('team.title')}
             </span>
             <span className="ds-run-subline">{subline}</span>
           </div>
           <span className={`ds-run-pill ds-run-${status}`} data-run-status={status}>
             <i className={`ds-run-dot ds-activity-${STATUS_ACTIVITY[status]}`} aria-hidden="true" />
-            {RUN_STATUS_LABELS[status]}
+            {t(RUN_STATUS_KEY[status])}
           </span>
         </div>
 
         <div className="ds-team-head-actions">
-          <span className={`ds-conn ds-conn-${connection}`} title={`事件通道：${CONNECTION_LABELS[connection]}`}>
+          <span
+            className={`ds-conn ds-conn-${connection}`}
+            title={t('team.connHint', { state: t(CONNECTION_KEY[connection]) })}
+          >
             <i aria-hidden="true" />
-            {CONNECTION_LABELS[connection]}
+            {t(CONNECTION_KEY[connection])}
           </span>
           <button
             type="button"
@@ -515,25 +538,25 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
               teamStore.openLogs(null)
             }}
           >
-            Tool Logs <b>{toolLogs.length}</b>
+            {t('team.toolLogs')} <b>{toolLogs.length}</b>
           </button>
         </div>
 
-        <nav className="ds-team-tabs" role="tablist" aria-label="右栏团队页签">
+        <nav className="ds-team-tabs" role="tablist" aria-label={t('team.tabsAria')}>
           {TEAM_TABS.map((item) => (
             <button
               key={item}
               type="button"
               role="tab"
               aria-selected={tab === item}
-              aria-label={TEAM_TAB_LABELS[item]}
+              aria-label={t(TEAM_TAB_KEY[item])}
               data-team-tab={item}
               className={tab === item ? 'is-active' : ''}
               onClick={() => {
                 teamStore.setTab(item)
               }}
             >
-              <span>{TEAM_TAB_LABELS[item]}</span>
+              <span>{t(TEAM_TAB_KEY[item])}</span>
               {tabCount(item) === null ? null : <b className="ds-tab-count">{tabCount(item)}</b>}
             </button>
           ))}
@@ -561,7 +584,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
         {steerNotice !== null ? (
           <div className="ds-steer-notice" role="status">
             <span>{steerNotice}</span>
-            <button type="button" aria-label="关闭提示" onClick={closeSteerNotice}>
+            <button type="button" aria-label={t('app.closeNotice')} onClick={closeSteerNotice}>
               ×
             </button>
           </div>

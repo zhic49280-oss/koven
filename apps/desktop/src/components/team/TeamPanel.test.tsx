@@ -1,16 +1,18 @@
 /**
- * P4-05 TeamPanel 行为测试（react-dom/server，不依赖 jsdom）。
+ * P4-05 TeamPanel behaviour tests (react-dom/server, no jsdom).
  *
- * 覆盖：三页签无 Graph、五状态分列、角色过滤、Live Activity 原子句、
- * ToolLogs 绝不出现 `[object Object]`、双抽屉内容与 138px 顶栏安全区、
- * 0/0 诚实 Planning 空态、成员 7 角色、steer 本地时间线。
+ * Covers: three tabs and no Graph, five status columns, role filter, atomic activity
+ * sentences, ToolLogs never rendering `[object Object]`, both drawers and the 138px
+ * title-bar safe area, honest 0/0 planning empty state, 7 members, local guidance
+ * timeline — plus zh/en copy so the panel proves it is localized.
  */
 
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
 import type { Card, Project, RoleId, Run, SwarmSession } from '@/types/swarm'
 import type { SessionSnapshot, SnapshotRun } from '@/api/client'
+import { zhCN } from '@/i18n/locales/zh-CN'
+import { renderMarkup } from '@/test/render'
 import TeamPanel from './TeamPanel'
 import {
   describeToolAction,
@@ -124,7 +126,7 @@ const FIVE_CARDS: Card[] = [
 ]
 
 function render(): string {
-  return renderToStaticMarkup(<TeamPanel sessionId="s1" />)
+  return renderMarkup(<TeamPanel sessionId="s1" />)
 }
 
 function columnSlice(html: string, column: string): string {
@@ -167,14 +169,17 @@ describe('TeamPanel 页签与 Overview', () => {
     expect(tabs).toEqual(['overview', 'board', 'members'])
     expect(html).not.toContain('>Graph<')
     expect(html).not.toContain('data-team-tab="graph"')
+    expect(html).toContain(zhCN['team.overview'])
+    expect(html).toContain(zhCN['team.board'])
+    expect(html).toContain(zhCN['team.members'])
   })
 
   it('0/0 空会话冷静显示 Planning，不含假 Live', () => {
     const html = render()
     expect(html).toContain('0/0')
-    expect(html).toContain('Planning')
+    expect(html).toContain(zhCN['status.planning'])
     expect(html).toContain('data-run-status="planning"')
-    expect(html).toContain('待命拆解中')
+    expect(html).toContain(zhCN['team.planning'])
     expect(html).not.toContain('ds-run-pill ds-run-live')
   })
 
@@ -195,13 +200,22 @@ describe('TeamPanel 页签与 Overview', () => {
     expect(html).toContain('data-activity="idle"')
   })
 
-  it('Overview 展示当前 Wave、卡计数与真实成本', () => {
+  it('Overview 展示当前轮次、任务计数与真实成本', () => {
     teamStore.hydrateSnapshot(makeSnapshot(FIVE_CARDS))
     const html = render()
-    expect(html).toContain('Wave 2')
+    expect(html).toContain('第 2 轮')
     expect(html).toContain('1/5')
     expect(html).toContain('$0.42')
-    expect(html).toContain('2 active · 1/5 complete · $0.42')
+    expect(html).toContain('2 个进行中 · 1/5 已完成 · $0.42')
+  })
+
+  it('en-US 渲染英文文案（同一份 key，无中文默认值）', () => {
+    const html = renderMarkup(<TeamPanel />, 'en-US')
+    expect(html).toContain('Overview')
+    expect(html).toContain('Tasks')
+    expect(html).toContain('Members')
+    expect(html).toContain('No chat selected')
+    expect(html).not.toContain('还没有选择对话')
   })
 })
 
@@ -218,7 +232,10 @@ describe('TeamPanel Board', () => {
     expect(columnSlice(html, 'blocked')).toContain('data-card-id="C-05"')
 
     expect(columnSlice(html, 'done')).not.toContain('data-card-id="C-01"')
-    expect(html).toContain('证据 2')
+    expect(html).toContain('依据 2')
+    expect(html).toContain(zhCN['task.todo'])
+    expect(html).toContain(zhCN['task.blocked'])
+    expect(html).not.toContain('Wave 2')
   })
 
   it('角色过滤轨只保留选中角色的卡片，并保留计数', () => {
@@ -238,7 +255,7 @@ describe('TeamPanel Board', () => {
     teamStore.setTab('board')
     const html = render()
     expect(html).toContain('data-team-empty="board"')
-    expect(html).toContain('暂无任务卡')
+    expect(html).toContain(zhCN['empty.noTasks'])
     expect(html).not.toContain('data-board-column="todo"')
   })
 })
@@ -305,7 +322,7 @@ describe('Live Activity 原子动作流', () => {
     expect(logs[0]?.durationMs).toBe(800)
   })
 
-  it('活动流渲染一行摘要且带时间戳', () => {
+  it('活动流渲染一行摘要且带时间戳与本地化标签', () => {
     teamStore.ingestEvent({
       seq: 1,
       ts: 100,
@@ -316,6 +333,8 @@ describe('Live Activity 原子动作流', () => {
     const html = render()
     expect(html).toContain('backend 正在跑 pytest -q')
     expect(html).toContain('ds-activity-summary')
+    expect(html).toContain(zhCN['activity.tag.start'])
+    expect(html).toContain(zhCN['team.liveActivity'])
   })
 })
 
@@ -349,7 +368,8 @@ describe('ToolLogs 与 [object Object] 防线', () => {
     teamStore.openLogs()
     const html = render()
     expect(html).toContain('data-team-drawer="logs"')
-    expect(html).toContain('暂无工具调用')
+    expect(html).toContain(zhCN['team.logsEmpty'])
+    expect(html).toContain(zhCN['team.logsEmptyHint'])
   })
 
   it('merge.updated / context.stale.detected 进入 Merge Queue 与原子流', () => {
@@ -377,8 +397,13 @@ describe('ToolLogs 与 [object Object] 防线', () => {
     const state = teamStore.getState()
     expect(state.mergeQueue[0]?.status).toBe('conflict')
     expect(state.mergeQueue[0]?.conflictFiles).toEqual(['core/merge_queue.py'])
-    expect(state.activities[0]?.summary).toContain('2 个锚点文件过期')
+    expect(state.activities[0]?.summary).toContain('2 个已读文件有改动')
     expect(state.activities[1]?.summary).toContain('swarm/s9f8e → main')
+
+    const html = render()
+    expect(html).toContain(zhCN['team.mergeQueue'])
+    expect(html).toContain(zhCN['team.retryMerge'])
+    expect(html).not.toContain('aria-label="Merge Queue"')
   })
 
   it('兼容 tool.result / message.created 别名并入规范事件', () => {
@@ -416,12 +441,12 @@ describe('双抽屉与安全区', () => {
     teamStore.openCard('C-03')
     const html = render()
     expect(html).toContain('data-team-drawer="card"')
-    expect(html).toContain('评论与回执')
-    expect(html).toContain('任务目标')
-    expect(html).toContain('发送 steer')
+    expect(html).toContain(zhCN['team.comments'])
+    expect(html).toContain(zhCN['team.cardGoal'])
+    expect(html).toContain(zhCN['team.steer'])
   })
 
-  it('运行详情展示工作分支、ownership 与锚点状态', () => {
+  it('运行详情展示工作分支、文件范围与已读记录状态', () => {
     teamStore.hydrateSnapshot(makeSnapshot(FIVE_CARDS))
     teamStore.openCard('C-03')
     teamStore.setCardDrawerTab('run')
@@ -429,8 +454,10 @@ describe('双抽屉与安全区', () => {
     expect(html).toContain('data-drawer-pane="run"')
     expect(html).toContain('swarm/s9f8e')
     expect(html).toContain('src/api/session.ts')
-    expect(html).toContain('锚点状态：新鲜（已校验）')
-    expect(html).toContain('ownership')
+    expect(html).toContain(`已读记录：${zhCN['team.read.fresh']}`)
+    expect(html).toContain(zhCN['team.ownership'])
+    expect(html).not.toContain('锚点')
+    expect(html).not.toContain('worktree:')
   })
 
   it('抽屉 absolute 限定在 panel body，绝不 fixed，保留 138px 顶栏安全区', () => {
@@ -459,26 +486,28 @@ describe('双抽屉与安全区', () => {
 })
 
 describe('Members 与 steer', () => {
-  it('0/0 时 Members 仍展示 7 个待命角色与内联 Steer 入口', () => {
+  it('0/0 时 Members 仍展示 7 个待命角色与内联调整入口', () => {
     teamStore.setTab('members')
     const html = render()
     const members = [...html.matchAll(/data-member-role="([^"]+)"/g)].map((match) => match[1])
     expect(new Set(members).size).toBe(7)
-    expect(html).toContain('7 个角色待命')
-    expect(html).toContain('派话 Steer')
+    expect(html).toContain(zhCN['team.membersIdle'].replace('{count}', '7'))
+    expect(html).toContain(zhCN['team.steer'])
   })
 
-  it('Members 展示 7 个角色与内联 Steer 入口', () => {
+  it('Members 展示 7 个角色与内联调整入口', () => {
     teamStore.hydrateSnapshot(makeSnapshot(FIVE_CARDS))
     teamStore.setTab('members')
     const html = render()
     const members = [...html.matchAll(/data-member-role="([^"]+)"/g)].map((match) => match[1])
     expect(new Set(members).size).toBe(7)
-    expect(html).toContain('派话 Steer')
-    expect(html).toContain('继承主模型')
+    expect(html).toContain(zhCN['team.steer'])
+    expect(html).toContain(zhCN['team.modelInherit'])
+    expect(html).toContain(zhCN['team.activeMembers'])
+    expect(html).toContain(zhCN['team.archived'].replace('{count}', '1'))
   })
 
-  it('本地 steer 评论进入卡片时间线并明确标记未投递', () => {
+  it('本地调整评论进入任务时间线并明确标记未投递', () => {
     teamStore.hydrateSnapshot(makeSnapshot(FIVE_CARDS))
     teamStore.addSteer({
       cardId: 'C-03',
@@ -490,6 +519,6 @@ describe('Members 与 steer', () => {
     teamStore.openCard('C-03')
     const html = render()
     expect(html).toContain('请先补 DoD 实测记录')
-    expect(html).toContain('本地时间线（未投递）')
+    expect(html).toContain(zhCN['team.deliveryLocal'])
   })
 })
