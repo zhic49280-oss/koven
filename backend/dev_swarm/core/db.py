@@ -1,0 +1,1464 @@
+"""五级分层 SQLite 数据访问层（P2-01）。
+
+职责与边界（``ARCHITECTURE.md`` §2.2 / §4）：
+
+- **唯一写库入口之一**：所有 SQLite 连接只在 ``core/db.py`` 与
+  ``core/migrations.py`` 创建（``storage/paths.py`` 仅提供路径）；
+- **单写者**：同步 ``sqlite3`` + WAL；写事务一律 ``BEGIN IMMEDIATE``，
+  读操作走同一连接的短查询，由 ``RLock`` 串行化，供 P2-02 的
+  ``asyncio.to_thread`` 单线程执行器包装；
+- **会话隔离**：``list_runs`` / ``list_cards`` / ``list_messages`` /
+  ``list_turns`` / ``list_memory`` 等读取接口**强制要求非空 ``session_id``**，
+  不提供无 session 的全表遍历入口；
+- **数据根**：未显式传 ``db_path`` 时只使用 ``AppPaths().db_path``，
+  测试通过 ``DEV_SWARM_HOME`` 重定向到仓库内 ``.tmp``。
+
+核心并发/恢复函数（02 §2.4、05 P2-01）：
+
+:meth:`SwarmDB.try_claim_wave_advance`   CAS：同一波次只有一次推进唤醒；
+:meth:`SwarmDB.reconcile_interrupted_on_startup` 释放孤儿锁并把在途卡片置 interrupted；
+:meth:`SwarmDB.check_stalled_cards`      看门狗：超时无活动卡片转 blocked；
+:func:`compute_card_counts`              卡片状态计数；
+:func:`enrich_run_live_state`            给 Run 补充真实 live 状态。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator, Mapping, Optional
+
+from dev_swarm.core.migrations import (
+    SCHEMA_MIGRATIONS_DDL,
+    apply_migrations,
+    current_version,
+)
+from dev_swarm.schemas import BoardMessageKind
+from dev_swarm.storage.paths import AppPaths
+
+__all__ = [
+    "SwarmDB",
+    "compute_card_counts",
+    "enrich_run_live_state",
+]
+
+
+# ---------------------------------------------------------------------------
+# 小工具
+# ---------------------------------------------------------------------------
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _new_id(prefix: str, size: int = 8) -> str:
+    return f"{prefix}-{uuid.uuid4().hex[:size]}"
+
+
+def _json_dumps(value: Any) -> str:
+    return json.dumps(value if value is not None else {}, ensure_ascii=False, separators=(",", ":"))
+
+
+def _json_loads(raw: Any, default: Any) -> Any:
+    if isinstance(raw, (list, dict)):
+        return raw
+    if raw is None or raw == "":
+        return default
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def require_session_id(session_id: Any) -> str:
+    """会话级读取/写入的统一门禁：空 ``session_id`` 一律拒绝。"""
+    sid = str(session_id or "").strip()
+    if not sid:
+        raise ValueError("session_id 必填：禁止无会话的全表遍历（02 §2.2 零隐式串台）")
+    return sid
+
+
+def _open_connection(db_path: str | Path) -> sqlite3.Connection:
+    target = Path(db_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target), timeout=10.0, check_same_thread=False, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+# 动态 UPDATE 的列白名单：拒绝调用方把任意字段名拼进 SQL。
+_RUN_WRITABLE = {
+    "title",
+    "goal",
+    "mode",
+    "phase",
+    "repo_path",
+    "base_branch",
+    "base_commit_sha",
+    "controller_session_key",
+    "controller_session_id",
+    "contract_md",
+    "dod_commands_json",
+    "plan_approved",
+    "current_wave",
+    "max_concurrent_workers",
+    "max_card_rejections",
+    "max_run_cost_usd",
+    "estimated_cost_usd",
+}
+_CARD_WRITABLE = {
+    "wave",
+    "role",
+    "stage",
+    "ui_mode",
+    "title",
+    "goal",
+    "ownership_json",
+    "depends_on_json",
+    "status",
+    "attempt",
+    "rejections",
+    "last_rejection_reason",
+    "blocked_reason",
+    "human_reply",
+    "subagent_id",
+    "verifier_subagent_id",
+    "child_session_id",
+    "correlation_id",
+    "worktree_path",
+    "worktree_branch",
+    "base_commit_sha",
+    "head_commit_sha",
+    "evidence_status",
+    "handle_json",
+    "summary",
+    "last_activity_at",
+}
+
+_BOARD_KINDS = {item.value for item in BoardMessageKind}
+_MEMORY_CATEGORIES = {"pinned_fact", "decision", "open_question", "evidence_ledger"}
+
+
+class SwarmDB:
+    """同步 SQLite DAL（WAL，单连接单写者，``BEGIN IMMEDIATE`` 写事务）。"""
+
+    def __init__(self, db_path: str | Path | None = None) -> None:
+        self._db_path = Path(db_path) if db_path is not None else AppPaths().db_path
+        self._lock = threading.RLock()
+        self._conn: Optional[sqlite3.Connection] = None
+        self._closed = False
+
+    # ---- 连接与事务 ---------------------------------------------------
+
+    @property
+    def db_path(self) -> Path:
+        return self._db_path
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """返回已初始化连接（仅供同层/测试只读检查，业务优先使用 DAL 方法）。"""
+        return self._get_conn()
+
+    @property
+    def schema_version(self) -> int:
+        return current_version(self._get_conn())
+
+    def _get_conn(self) -> sqlite3.Connection:
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("SwarmDB 已关闭")
+            if self._conn is None:
+                conn = _open_connection(self._db_path)
+                try:
+                    # executescript 不用：迁移器自行逐条执行，保持事务原子。
+                    conn.execute(SCHEMA_MIGRATIONS_DDL)
+                    apply_migrations(conn)
+                except BaseException:
+                    conn.close()
+                    raise
+                self._conn = conn
+            return self._conn
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        """写事务：``BEGIN IMMEDIATE`` + 提交/回滚。禁止在事务内 ``await``。"""
+        with self._lock:
+            conn = self._get_conn()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield conn
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            else:
+                conn.execute("COMMIT")
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
+            self._closed = True
+
+    def __enter__(self) -> "SwarmDB":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    # ---- 行水合 -------------------------------------------------------
+
+    @staticmethod
+    def _card(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["ownership"] = _json_loads(data.pop("ownership_json", "[]"), [])
+        data["depends_on"] = _json_loads(data.pop("depends_on_json", "[]"), [])
+        data["handle"] = _json_loads(data.pop("handle_json", "{}"), {})
+        return data
+
+    @staticmethod
+    def _run(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["dod_commands"] = _json_loads(data.pop("dod_commands_json", "[]"), [])
+        data["plan_approved"] = bool(data.get("plan_approved", 0))
+        return data
+
+    @staticmethod
+    def _message(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["to_roles"] = _json_loads(data.pop("to_roles", "[]"), [])
+        data["attachments"] = _json_loads(data.pop("attachments_json", "[]"), [])
+        data["evidence_refs"] = _json_loads(data.pop("evidence_refs_json", "[]"), [])
+        data["meta"] = _json_loads(data.pop("meta_json", "{}"), {})
+        return data
+
+    @staticmethod
+    def _turn(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["attachments"] = _json_loads(data.pop("attachments_json", "[]"), [])
+        data["tool_calls"] = _json_loads(data.pop("tool_calls_json", "[]"), [])
+        return data
+
+    @staticmethod
+    def _memory(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["pinned_by_user"] = bool(data.get("pinned_by_user", 0))
+        return data
+
+    # ---- Project ------------------------------------------------------
+
+    def create_project(
+        self,
+        *,
+        name: str,
+        root_path: str,
+        vcs_type: str = "git",
+        default_base_branch: str = "main",
+        default_dod_commands: Optional[list[str]] = None,
+        agents_md_sha256: str = "",
+        project_id: str | None = None,
+    ) -> dict[str, Any]:
+        pid = project_id or _new_id("proj")
+        ts = _now()
+        with self.tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO projects (
+                    id, name, root_path, vcs_type, default_base_branch,
+                    default_dod_commands_json, agents_md_sha256, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    pid,
+                    name,
+                    root_path,
+                    vcs_type,
+                    default_base_branch,
+                    _json_dumps(default_dod_commands or []),
+                    agents_md_sha256,
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        data = dict(row)
+        data["default_dod_commands"] = _json_loads(data.pop("default_dod_commands_json", "[]"), [])
+        return data
+
+    def get_project(self, project_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = self._get_conn().execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        if row is None:
+            return None
+        data = dict(row)
+        data["default_dod_commands"] = _json_loads(data.pop("default_dod_commands_json", "[]"), [])
+        return data
+
+    def list_projects(self, limit: int = 100) -> list[dict[str, Any]]:
+        """项目级列表（跨会话只读共享层，按项目而非会话聚合）。"""
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute("SELECT * FROM projects ORDER BY updated_at DESC LIMIT ?", (int(limit),))
+                .fetchall()
+            )
+        return [self._project(r) for r in rows]
+
+    @staticmethod
+    def _project(row: sqlite3.Row) -> dict[str, Any]:
+        data = dict(row)
+        data["default_dod_commands"] = _json_loads(data.pop("default_dod_commands_json", "[]"), [])
+        return data
+
+    # ---- SwarmSession -------------------------------------------------
+
+    def create_session(
+        self,
+        *,
+        project_id: str,
+        title: str,
+        workspace_mode: str = "isolated_worktree",
+        worktree_path: str = "",
+        session_branch: str = "",
+        base_branch: str = "main",
+        base_commit_sha: str = "",
+        head_commit_sha: str = "",
+        parent_session_id: str = "",
+        forked_from_turn_id: str = "",
+        forked_from_wave: int | None = None,
+        session_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = session_id or _new_id("sess")
+        ts = _now()
+        with self.tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO swarm_sessions (
+                    id, project_id, title, workspace_mode, worktree_path, session_branch,
+                    base_branch, base_commit_sha, head_commit_sha, parent_session_id,
+                    forked_from_turn_id, forked_from_wave, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sid,
+                    project_id,
+                    title,
+                    workspace_mode,
+                    worktree_path,
+                    session_branch,
+                    base_branch,
+                    base_commit_sha,
+                    head_commit_sha,
+                    parent_session_id,
+                    forked_from_turn_id,
+                    forked_from_wave,
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM swarm_sessions WHERE id = ?", (sid,)).fetchone()
+        return dict(row)
+
+    def get_session(self, session_id: str) -> Optional[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = self._get_conn().execute("SELECT * FROM swarm_sessions WHERE id = ?", (sid,)).fetchone()
+        return dict(row) if row else None
+
+    # ---- Run / Wave ---------------------------------------------------
+
+    def create_run(
+        self,
+        *,
+        session_id: str,
+        title: str,
+        goal: str,
+        mode: str = "collab",
+        project_id: str = "",
+        phase: str = "planning",
+        repo_path: str = "",
+        base_branch: str = "main",
+        base_commit_sha: str = "",
+        contract_md: str = "",
+        dod_commands: Optional[list[str]] = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        rid = run_id or _new_id("run")
+        ts = _now()
+        with self.tx() as conn:
+            session = conn.execute(
+                "SELECT project_id FROM swarm_sessions WHERE id = ?", (sid,)
+            ).fetchone()
+            if session is None:
+                raise ValueError(f"会话不存在：{sid}")
+            resolved_project = str(session["project_id"])
+            if project_id and project_id != resolved_project:
+                raise ValueError(f"project_id 与会话不一致：{project_id} != {resolved_project}")
+            conn.execute(
+                """
+                INSERT INTO runs (
+                    id, project_id, session_id, title, goal, mode, phase, repo_path,
+                    base_branch, base_commit_sha, controller_session_id, contract_md,
+                    dod_commands_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rid,
+                    resolved_project,
+                    sid,
+                    title,
+                    goal,
+                    mode,
+                    phase,
+                    repo_path,
+                    base_branch,
+                    base_commit_sha,
+                    sid,
+                    contract_md,
+                    _json_dumps(dod_commands or []),
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM runs WHERE id = ?", (rid,)).fetchone()
+        return self._run(row) or {}
+
+    def get_run(self, session_id: str, run_id: str) -> Optional[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute("SELECT * FROM runs WHERE id = ? AND session_id = ?", (run_id, sid))
+                .fetchone()
+            )
+        return self._run(row)
+
+    def list_runs(self, session_id: str, limit: int = 30) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM runs WHERE session_id = ? ORDER BY updated_at DESC LIMIT ?",
+                    (sid, int(limit)),
+                )
+                .fetchall()
+            )
+        return [self._run(r) or {} for r in rows]
+
+    def update_run(self, session_id: str, run_id: str, **fields: Any) -> Optional[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        if not fields:
+            return self.get_run(sid, run_id)
+        mapped: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in _RUN_WRITABLE:
+                raise ValueError(f"runs 不可写字段：{key}")
+            if key == "dod_commands_json":
+                value = _json_dumps(value)
+            if key == "plan_approved":
+                value = int(bool(value))
+            mapped[key] = value
+        mapped["updated_at"] = _now()
+        cols = ", ".join(f"{key} = ?" for key in mapped)
+        with self.tx() as conn:
+            conn.execute(
+                f"UPDATE runs SET {cols} WHERE id = ? AND session_id = ?",
+                list(mapped.values()) + [run_id, sid],
+            )
+            row = conn.execute("SELECT * FROM runs WHERE id = ? AND session_id = ?", (run_id, sid)).fetchone()
+        return self._run(row)
+
+    def _assert_run(self, conn: sqlite3.Connection, session_id: str, run_id: str) -> None:
+        row = conn.execute(
+            "SELECT 1 FROM runs WHERE id = ? AND session_id = ?", (run_id, session_id)
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"run {run_id} 不属于会话 {session_id}")
+
+    def ensure_wave(
+        self,
+        session_id: str,
+        run_id: str,
+        wave: int,
+        status: str = "running",
+        reset_claim: bool = False,
+    ) -> None:
+        sid = require_session_id(session_id)
+        ts = _now()
+        with self.tx() as conn:
+            self._assert_run(conn, sid, run_id)
+            if reset_claim:
+                conn.execute(
+                    """
+                    INSERT INTO waves (run_id, wave, status, advance_claimed, created_at, updated_at)
+                    VALUES (?, ?, ?, 0, ?, ?)
+                    ON CONFLICT(run_id, wave) DO UPDATE SET
+                        status = excluded.status,
+                        advance_claimed = 0,
+                        updated_at = excluded.updated_at
+                    """,
+                    (run_id, int(wave), status, ts, ts),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO waves (run_id, wave, status, advance_claimed, created_at, updated_at)
+                    VALUES (?, ?, ?, 0, ?, ?)
+                    ON CONFLICT(run_id, wave) DO UPDATE SET
+                        status = excluded.status,
+                        updated_at = excluded.updated_at
+                    """,
+                    (run_id, int(wave), status, ts, ts),
+                )
+
+    def try_claim_wave_advance(self, session_id: str, run_id: str, wave: int) -> bool:
+        """CAS：同一 ``(run, wave)`` 只有一个调用能把 ``advance_claimed`` 从 0 置 1。"""
+        sid = require_session_id(session_id)
+        ts = _now()
+        with self.tx() as conn:
+            self._assert_run(conn, sid, run_id)
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO waves (run_id, wave, status, advance_claimed, created_at, updated_at)
+                VALUES (?, ?, 'running', 0, ?, ?)
+                """,
+                (run_id, int(wave), ts, ts),
+            )
+            cur = conn.execute(
+                """
+                UPDATE waves
+                SET advance_claimed = 1, status = 'completed', updated_at = ?
+                WHERE run_id = ? AND wave = ? AND advance_claimed = 0
+                """,
+                (ts, run_id, int(wave)),
+            )
+            return cur.rowcount == 1
+
+    def is_wave_terminal(self, session_id: str, run_id: str, wave: int) -> bool:
+        cards = self.list_cards(session_id, run_id=run_id, wave=wave, limit=10_000)
+        if not cards:
+            return False
+        for card in cards:
+            if card["status"] == "developing":
+                return False
+            if card["status"] == "review" and str(card.get("verifier_subagent_id") or "").strip():
+                return False
+        return True
+
+    # ---- Card ---------------------------------------------------------
+
+    def create_card(
+        self,
+        *,
+        session_id: str,
+        run_id: str,
+        role: str,
+        title: str,
+        goal: str,
+        wave: int = 1,
+        stage: str = "develop",
+        ui_mode: str = "app",
+        ownership: Optional[list[str]] = None,
+        depends_on: Optional[list[str]] = None,
+        status: str = "contract",
+        blocked_reason: str = "",
+        card_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        cid = card_id or _new_id("card", 6)
+        ts = _now()
+        with self.tx() as conn:
+            self._assert_run(conn, sid, run_id)
+            conn.execute(
+                """
+                INSERT INTO cards (
+                    id, session_id, run_id, wave, role, stage, ui_mode, title, goal,
+                    ownership_json, depends_on_json, status, blocked_reason,
+                    last_activity_at, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    cid,
+                    sid,
+                    run_id,
+                    int(wave),
+                    role,
+                    stage,
+                    ui_mode,
+                    title,
+                    goal,
+                    _json_dumps(ownership or []),
+                    _json_dumps(depends_on or []),
+                    status,
+                    blocked_reason,
+                    ts,
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM cards WHERE id = ?", (cid,)).fetchone()
+        return self._card(row) or {}
+
+    def get_card(self, session_id: str, card_id: str) -> Optional[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute("SELECT * FROM cards WHERE id = ? AND session_id = ?", (card_id, sid))
+                .fetchone()
+            )
+        return self._card(row)
+
+    def list_cards(
+        self,
+        session_id: str,
+        run_id: str = "",
+        wave: int | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM cards WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if run_id:
+            sql += " AND run_id = ?"
+            params.append(run_id)
+        if wave is not None:
+            sql += " AND wave = ?"
+            params.append(int(wave))
+        sql += " ORDER BY wave ASC, created_at ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [self._card(r) or {} for r in rows]
+
+    def update_card(self, session_id: str, card_id: str, **fields: Any) -> Optional[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        if not fields:
+            return self.get_card(sid, card_id)
+        mapped: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key == "ownership":
+                mapped["ownership_json"] = _json_dumps(value or [])
+            elif key == "depends_on":
+                mapped["depends_on_json"] = _json_dumps(value or [])
+            elif key == "handle":
+                mapped["handle_json"] = _json_dumps(value or {})
+            elif key in _CARD_WRITABLE:
+                mapped[key] = value
+            else:
+                raise ValueError(f"cards 不可写字段：{key}")
+        mapped.setdefault("last_activity_at", _now())
+        mapped["updated_at"] = _now()
+        cols = ", ".join(f"{key} = ?" for key in mapped)
+        with self.tx() as conn:
+            conn.execute(
+                f"UPDATE cards SET {cols} WHERE id = ? AND session_id = ?",
+                list(mapped.values()) + [card_id, sid],
+            )
+            row = conn.execute(
+                "SELECT * FROM cards WHERE id = ? AND session_id = ?", (card_id, sid)
+            ).fetchone()
+        return self._card(row)
+
+    # ---- Board messages / chat turns ---------------------------------
+
+    def post_message(
+        self,
+        *,
+        session_id: str,
+        author: str,
+        kind: str,
+        body: str,
+        run_id: str = "",
+        card_id: str = "",
+        thread_id: str = "",
+        to_roles: Optional[list[str]] = None,
+        reply_to_seq: int | None = None,
+        attachments: Optional[list[dict[str, Any]]] = None,
+        evidence_refs: Optional[list[str]] = None,
+        meta: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        clean_author = str(author or "").strip()
+        clean_kind = str(kind or "").strip()
+        clean_body = str(body or "").strip()
+        if not clean_author:
+            raise ValueError("board_messages.author 必填")
+        if clean_kind not in _BOARD_KINDS:
+            raise ValueError(f"非法 board kind：{clean_kind!r}（见 06 §2.1）")
+        if not clean_body:
+            raise ValueError("board_messages.body 必填")
+        if len(clean_body) > 2000:
+            raise ValueError("board_messages.body 超过 2000 字符预算（06 §3.7）")
+        thread = str(thread_id or card_id or "session").strip() or "session"
+        ts = _now()
+        with self.tx() as conn:
+            if reply_to_seq is not None:
+                target = conn.execute(
+                    "SELECT thread_id FROM board_messages WHERE seq = ? AND session_id = ?",
+                    (int(reply_to_seq), sid),
+                ).fetchone()
+                if target is None:
+                    raise ValueError(f"reply_to_seq={reply_to_seq} 不存在于当前会话")
+                if str(target["thread_id"] or "") != thread:
+                    raise ValueError("reply_to_seq 只能回复同 session、同 thread 的消息（06 §2.2）")
+            cur = conn.execute(
+                """
+                INSERT INTO board_messages (
+                    session_id, run_id, card_id, thread_id, author, to_roles, kind,
+                    reply_to_seq, body, attachments_json, evidence_refs_json, meta_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sid,
+                    run_id,
+                    card_id,
+                    thread,
+                    clean_author,
+                    _json_dumps(to_roles or []),
+                    clean_kind,
+                    int(reply_to_seq) if reply_to_seq is not None else None,
+                    clean_body,
+                    _json_dumps(attachments or []),
+                    _json_dumps(evidence_refs or []),
+                    _json_dumps(meta or {}),
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM board_messages WHERE seq = ?", (cur.lastrowid,)).fetchone()
+        return self._message(row) or {}
+
+    def list_messages(
+        self,
+        session_id: str,
+        *,
+        thread_id: str = "",
+        card_id: str = "",
+        since_seq: int = 0,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM board_messages WHERE session_id = ? AND seq > ?"
+        params: list[Any] = [sid, int(since_seq)]
+        if thread_id:
+            sql += " AND thread_id = ?"
+            params.append(thread_id)
+        if card_id:
+            sql += " AND card_id = ?"
+            params.append(card_id)
+        sql += " ORDER BY seq ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [self._message(r) or {} for r in rows]
+
+    def add_chat_turn(
+        self,
+        *,
+        session_id: str,
+        role: str,
+        content: str,
+        run_id: str = "",
+        attachments: Optional[list[dict[str, Any]]] = None,
+        tool_calls: Optional[list[dict[str, Any]]] = None,
+        token_count: int = 0,
+        turn_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        tid = turn_id or _new_id("turn", 6)
+        ts = _now()
+        with self.tx() as conn:
+            seq_row = conn.execute(
+                "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM chat_turns WHERE session_id = ?",
+                (sid,),
+            ).fetchone()
+            seq = int(seq_row["next"] if seq_row else 1)
+            conn.execute(
+                """
+                INSERT INTO chat_turns (
+                    id, session_id, run_id, seq, role, content, attachments_json,
+                    tool_calls_json, token_count, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tid,
+                    sid,
+                    run_id,
+                    seq,
+                    role,
+                    content,
+                    _json_dumps(attachments or []),
+                    _json_dumps(tool_calls or []),
+                    int(token_count),
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM chat_turns WHERE id = ?", (tid,)).fetchone()
+        return self._turn(row) or {}
+
+    def list_turns(self, session_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM chat_turns WHERE session_id = ? ORDER BY seq ASC LIMIT ?",
+                    (sid, int(limit)),
+                )
+                .fetchall()
+            )
+        return [self._turn(r) or {} for r in rows]
+
+    # ---- Context anchors ---------------------------------------------
+
+    def upsert_context_anchor(
+        self,
+        *,
+        session_id: str,
+        anchor_type: str,
+        target_path: str,
+        workspace_key: str = "session",
+        project_id: str = "",
+        run_id: str = "",
+        symbol_name: str = "",
+        line_start: int = 0,
+        line_end: int = 0,
+        repo_commit_sha: str = "",
+        content_sha256: str = "",
+        file_mtime: float = 0.0,
+        file_size: int = 0,
+        status: str = "fresh",
+        stale_reason: str = "",
+        anchor_id: str | None = None,
+    ) -> dict[str, Any]:
+        """按 ``(session, workspace_key, anchor_type, path, symbol, lines)`` 幂等刷新。
+
+        ``workspace_key`` 是作用域边界：同会话的 ``session`` Worktree 与
+        ``card:<id>`` 子 Worktree 读同一文件时各自保留一条锚点，互不覆盖。
+        """
+        sid = require_session_id(session_id)
+        clean_workspace = str(workspace_key or "session").strip() or "session"
+        clean_path = str(target_path or "").strip()
+        clean_type = str(anchor_type or "").strip()
+        if not clean_path or not clean_type:
+            raise ValueError("anchor_type 与 target_path 必填")
+        ts = _now()
+        with self.tx() as conn:
+            if project_id:
+                resolved_project = project_id
+            else:
+                session = conn.execute(
+                    "SELECT project_id FROM swarm_sessions WHERE id = ?", (sid,)
+                ).fetchone()
+                if session is None:
+                    raise ValueError(f"会话不存在：{sid}")
+                resolved_project = str(session["project_id"])
+            conn.execute(
+                """
+                INSERT INTO context_anchors (
+                    id, project_id, session_id, run_id, workspace_key, anchor_type,
+                    target_path, symbol_name, line_start, line_end, repo_commit_sha,
+                    content_sha256, file_mtime, file_size, status, stale_reason,
+                    last_verified_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id, workspace_key, anchor_type, target_path, symbol_name, line_start, line_end)
+                DO UPDATE SET
+                    run_id = excluded.run_id,
+                    repo_commit_sha = excluded.repo_commit_sha,
+                    content_sha256 = excluded.content_sha256,
+                    file_mtime = excluded.file_mtime,
+                    file_size = excluded.file_size,
+                    status = excluded.status,
+                    stale_reason = excluded.stale_reason,
+                    last_verified_at = excluded.last_verified_at
+                """,
+                (
+                    anchor_id or _new_id("anc", 8),
+                    resolved_project,
+                    sid,
+                    run_id,
+                    clean_workspace,
+                    clean_type,
+                    clean_path,
+                    symbol_name,
+                    int(line_start),
+                    int(line_end),
+                    repo_commit_sha,
+                    content_sha256,
+                    float(file_mtime),
+                    int(file_size),
+                    status,
+                    stale_reason,
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute(
+                """
+                SELECT * FROM context_anchors
+                WHERE session_id = ? AND workspace_key = ? AND anchor_type = ?
+                  AND target_path = ? AND symbol_name = ? AND line_start = ? AND line_end = ?
+                """,
+                (sid, clean_workspace, clean_type, clean_path, symbol_name, int(line_start), int(line_end)),
+            ).fetchone()
+        return dict(row) if row else {}
+
+    def list_anchors(
+        self,
+        session_id: str,
+        *,
+        workspace_key: str = "",
+        target_path: str = "",
+        status: str = "",
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM context_anchors WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if workspace_key:
+            sql += " AND workspace_key = ?"
+            params.append(workspace_key)
+        if target_path:
+            sql += " AND target_path = ?"
+            params.append(target_path)
+        if status:
+            sql += " AND status = ?"
+            params.append(status)
+        sql += " ORDER BY created_at ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---- Working memory ----------------------------------------------
+
+    def add_memory_item(
+        self,
+        *,
+        session_id: str,
+        category: str,
+        title: str,
+        content: str,
+        project_id: str = "",
+        run_id: str = "",
+        status: str = "active",
+        anchor_id: str = "",
+        evidence_id: str = "",
+        source_role: str = "architect",
+        source_turn_id: str = "",
+        pinned_by_user: bool = False,
+        item_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        clean_category = str(category or "").strip()
+        if clean_category not in _MEMORY_CATEGORIES:
+            raise ValueError(f"非法记忆分区：{clean_category!r}")
+        mid = item_id or _new_id("mem", 6)
+        ts = _now()
+        with self.tx() as conn:
+            if project_id:
+                resolved_project = project_id
+            else:
+                session = conn.execute(
+                    "SELECT project_id FROM swarm_sessions WHERE id = ?", (sid,)
+                ).fetchone()
+                if session is None:
+                    raise ValueError(f"会话不存在：{sid}")
+                resolved_project = str(session["project_id"])
+            conn.execute(
+                """
+                INSERT INTO working_memory_items (
+                    id, project_id, session_id, run_id, category, title, content, status,
+                    anchor_id, evidence_id, source_role, source_turn_id, pinned_by_user,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    mid,
+                    resolved_project,
+                    sid,
+                    run_id,
+                    clean_category,
+                    title,
+                    content,
+                    status,
+                    anchor_id,
+                    evidence_id,
+                    source_role,
+                    source_turn_id,
+                    int(bool(pinned_by_user)),
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM working_memory_items WHERE id = ?", (mid,)).fetchone()
+        return self._memory(row) or {}
+
+    def list_memory(
+        self,
+        session_id: str,
+        *,
+        category: str = "",
+        status: str = "",
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM working_memory_items WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if category:
+            sql += " AND category = ?"
+            params.append(category)
+        if status:
+            sql += " AND status = ?"
+            params.append(status)
+        sql += " ORDER BY created_at ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [self._memory(r) or {} for r in rows]
+
+    # ---- Evidence / tool logs / cost ---------------------------------
+
+    def add_evidence(
+        self,
+        *,
+        session_id: str,
+        run_id: str,
+        card_id: str,
+        actor_role: str,
+        kind: str,
+        command: str = "",
+        cwd: str = "",
+        exit_code: int | None = None,
+        output_excerpt: str = "",
+        output_sha256: str = "",
+        files_touched: Optional[list[str]] = None,
+        commit_sha: str = "",
+        attempt: int = 1,
+        evidence_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        eid = evidence_id or _new_id("ev", 8)
+        with self.tx() as conn:
+            self._assert_run(conn, sid, run_id)
+            card = conn.execute(
+                "SELECT 1 FROM cards WHERE id = ? AND session_id = ?", (card_id, sid)
+            ).fetchone()
+            if card is None:
+                raise ValueError(f"card {card_id} 不属于会话 {sid}")
+            conn.execute(
+                """
+                INSERT INTO evidence_records (
+                    id, session_id, run_id, card_id, attempt, actor_role, kind, command,
+                    cwd, exit_code, output_excerpt, output_sha256, files_touched_json,
+                    commit_sha, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    eid,
+                    sid,
+                    run_id,
+                    card_id,
+                    int(attempt),
+                    actor_role,
+                    kind,
+                    command,
+                    cwd,
+                    exit_code,
+                    output_excerpt,
+                    output_sha256,
+                    _json_dumps(files_touched or []),
+                    commit_sha,
+                    _now(),
+                ),
+            )
+            row = conn.execute("SELECT * FROM evidence_records WHERE id = ?", (eid,)).fetchone()
+        data = dict(row)
+        data["files_touched"] = _json_loads(data.pop("files_touched_json", "[]"), [])
+        return data
+
+    def list_evidence(self, session_id: str, *, card_id: str = "", limit: int = 200) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM evidence_records WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if card_id:
+            sql += " AND card_id = ?"
+            params.append(card_id)
+        sql += " ORDER BY created_at ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            data = dict(row)
+            data["files_touched"] = _json_loads(data.pop("files_touched_json", "[]"), [])
+            out.append(data)
+        return out
+
+    def log_tool_execution(
+        self,
+        *,
+        session_id: str,
+        actor_role: str,
+        tool_name: str,
+        run_id: str = "",
+        card_id: str = "",
+        subagent_id: str = "",
+        args: Optional[dict[str, Any]] = None,
+        result_summary: str = "",
+        status: str = "ok",
+        duration_ms: int = 0,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        with self.tx() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO tool_execution_logs (
+                    session_id, run_id, card_id, subagent_id, actor_role, tool_name,
+                    args_json, result_summary, status, duration_ms, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sid,
+                    run_id,
+                    card_id,
+                    subagent_id,
+                    actor_role,
+                    tool_name,
+                    _json_dumps(args or {}),
+                    result_summary,
+                    status,
+                    int(duration_ms),
+                    _now(),
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM tool_execution_logs WHERE id = ?", (cur.lastrowid,)
+            ).fetchone()
+        data = dict(row)
+        data["args"] = _json_loads(data.pop("args_json", "{}"), {})
+        return data
+
+    def list_tool_logs(self, session_id: str, *, card_id: str = "", limit: int = 200) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM tool_execution_logs WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if card_id:
+            sql += " AND card_id = ?"
+            params.append(card_id)
+        sql += " ORDER BY id ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            data = dict(row)
+            data["args"] = _json_loads(data.pop("args_json", "{}"), {})
+            out.append(data)
+        return out
+
+    def add_cost_entry(
+        self,
+        *,
+        session_id: str,
+        run_id: str,
+        card_id: str = "",
+        actor_role: str = "",
+        model: str = "",
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        cost_usd: float = 0.0,
+    ) -> float:
+        sid = require_session_id(session_id)
+        ts = _now()
+        with self.tx() as conn:
+            run = conn.execute(
+                "SELECT project_id FROM runs WHERE id = ? AND session_id = ?", (run_id, sid)
+            ).fetchone()
+            if run is None:
+                raise ValueError(f"run {run_id} 不属于会话 {sid}")
+            conn.execute(
+                """
+                INSERT INTO cost_ledger (
+                    project_id, session_id, run_id, card_id, actor_role, model,
+                    input_tokens, output_tokens, cost_usd, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(run["project_id"]),
+                    sid,
+                    run_id,
+                    card_id,
+                    actor_role,
+                    model,
+                    int(input_tokens),
+                    int(output_tokens),
+                    float(cost_usd),
+                    ts,
+                ),
+            )
+            conn.execute(
+                "UPDATE runs SET estimated_cost_usd = estimated_cost_usd + ?, updated_at = ? "
+                "WHERE id = ? AND session_id = ?",
+                (float(cost_usd), ts, run_id, sid),
+            )
+            row = conn.execute(
+                "SELECT estimated_cost_usd FROM runs WHERE id = ? AND session_id = ?", (run_id, sid)
+            ).fetchone()
+        return float(row["estimated_cost_usd"]) if row else float(cost_usd)
+
+    # ---- Workspace locks ---------------------------------------------
+
+    def acquire_lock(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        lock_scope: str,
+        resource_key: str,
+        run_id: str = "",
+        card_id: str = "",
+        lock_id: str | None = None,
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        lid = lock_id or _new_id("lock", 8)
+        ts = _now()
+        with self.tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO workspace_locks (
+                    id, project_id, session_id, run_id, card_id, lock_scope,
+                    resource_key, acquired_at, heartbeat_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (lid, project_id, sid, run_id, card_id, lock_scope, resource_key, ts, ts),
+            )
+            row = conn.execute("SELECT * FROM workspace_locks WHERE id = ?", (lid,)).fetchone()
+        return dict(row)
+
+    def release_lock(self, lock_id: str, *, session_id: str) -> bool:
+        """只允许持有会话释放自己的锁；全局清理由启动对账完成。"""
+        sid = require_session_id(session_id)
+        with self.tx() as conn:
+            cur = conn.execute(
+                "UPDATE workspace_locks SET released_at = ? "
+                "WHERE id = ? AND session_id = ? AND released_at IS NULL",
+                (_now(), lock_id, sid),
+            )
+            return cur.rowcount > 0
+
+    def list_active_locks(self, project_id: str, *, lock_scope: str = "") -> list[dict[str, Any]]:
+        """项目级锁视图（``workspace_locks`` 是跨会话只读状态，不是会话私有数据）。"""
+        sql = "SELECT * FROM workspace_locks WHERE project_id = ? AND released_at IS NULL"
+        params: list[Any] = [project_id]
+        if lock_scope:
+            sql += " AND lock_scope = ?"
+            params.append(lock_scope)
+        sql += " ORDER BY acquired_at ASC"
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---- 启动对账 / 看门狗 -------------------------------------------
+
+    def reconcile_interrupted_on_startup(self) -> int:
+        """启动对账：释放孤儿锁、在途卡片置 ``interrupted``、Run 暂停并留系统消息。"""
+        ts = _now()
+        with self.tx() as conn:
+            conn.execute(
+                "UPDATE workspace_locks SET released_at = ? WHERE released_at IS NULL", (ts,)
+            )
+            stale = conn.execute(
+                "SELECT id, session_id, run_id, title FROM cards WHERE status IN ('developing', 'review')"
+            ).fetchall()
+            if not stale:
+                return 0
+            conn.execute(
+                """
+                UPDATE cards
+                SET status = 'interrupted', verifier_subagent_id = '', updated_at = ?
+                WHERE status IN ('developing', 'review')
+                """,
+                (ts,),
+            )
+            affected_runs = {str(row["run_id"]) for row in stale}
+            for run_id in affected_runs:
+                conn.execute(
+                    "UPDATE runs SET phase = 'paused', updated_at = ? "
+                    "WHERE id = ? AND phase IN ('running', 'verifying')",
+                    (ts, run_id),
+                )
+            by_session: dict[str, int] = {}
+            for row in stale:
+                by_session[str(row["session_id"])] = by_session.get(str(row["session_id"]), 0) + 1
+            for session_id, count in by_session.items():
+                conn.execute(
+                    """
+                    INSERT INTO board_messages (
+                        session_id, run_id, card_id, thread_id, author, to_roles, kind,
+                        body, meta_json, created_at
+                    ) VALUES (?, '', '', 'session', 'system', '[]', 'progress', ?, ?, ?)
+                    """,
+                    (
+                        session_id,
+                        f"检测到宿主进程重启：{count} 张未完成卡片已标记为 interrupted，"
+                        "可在卡片抽屉中从断点继续。",
+                        _json_dumps({"reason": "startup_reconcile", "affected_cards": count}),
+                        ts,
+                    ),
+                )
+        return len(stale)
+
+    def check_stalled_cards(
+        self,
+        session_id: str,
+        run_id: str,
+        timeout_seconds: int,
+        *,
+        now: float | None = None,
+        mark_blocked: bool = True,
+    ) -> list[dict[str, Any]]:
+        """超时无活动的在途卡片：可选标 ``blocked`` 并写入协作板提醒。"""
+        sid = require_session_id(session_id)
+        if timeout_seconds <= 0:
+            return []
+        current = float(now if now is not None else _now())
+        stalled: list[dict[str, Any]] = []
+        for card in self.list_cards(sid, run_id=run_id, limit=10_000):
+            is_active_dev = card["status"] == "developing"
+            is_active_ver = card["status"] == "review" and bool(
+                str(card.get("verifier_subagent_id") or "").strip()
+            )
+            if not (is_active_dev or is_active_ver):
+                continue
+            age = current - float(card.get("last_activity_at") or current)
+            if age <= float(timeout_seconds):
+                continue
+            if not mark_blocked:
+                stalled.append(card)
+                continue
+            reason = (
+                f"Watchdog timeout: no activity for {int(age)}s "
+                f"(limit {int(timeout_seconds)}s)."
+            )
+            updated = self.update_card(
+                sid,
+                card["id"],
+                status="blocked",
+                blocked_reason=reason,
+                verifier_subagent_id="",
+                last_activity_at=card.get("last_activity_at") or current,
+            )
+            self.post_message(
+                session_id=sid,
+                run_id=run_id,
+                card_id=card["id"],
+                thread_id=card["id"],
+                author="system",
+                kind="progress",
+                body=reason,
+                meta={"watchdog": True, "timeout_seconds": int(timeout_seconds)},
+            )
+            stalled.append(updated or card)
+        return stalled
+
+
+# ---------------------------------------------------------------------------
+# 纯函数：统计 / live 状态
+# ---------------------------------------------------------------------------
+
+
+def compute_card_counts(cards: list[Mapping[str, Any]]) -> dict[str, int]:
+    """汇总卡片状态，区分「真正在跑的 worker」与「等审」。"""
+    counts = {
+        "total": 0,
+        "active": 0,
+        "active_workers": 0,
+        "pending_review": 0,
+        "done": 0,
+        "blocked": 0,
+    }
+    for card in cards or []:
+        status = str(card.get("status") or "")
+        verifier_id = str(card.get("verifier_subagent_id") or "").strip()
+        counts["total"] += 1
+        if status == "developing":
+            counts["active"] += 1
+            counts["active_workers"] += 1
+        elif status == "review":
+            counts["active"] += 1
+            if verifier_id:
+                counts["active_workers"] += 1
+            else:
+                counts["pending_review"] += 1
+        elif status == "done":
+            counts["done"] += 1
+        elif status in ("blocked", "interrupted"):
+            counts["blocked"] += 1
+    return counts
+
+
+def enrich_run_live_state(
+    run: Mapping[str, Any],
+    card_counts: Optional[Mapping[str, int]] = None,
+    *,
+    orchestrator_active: bool = False,
+) -> dict[str, Any]:
+    """给 Run 附加真实 ``active_workers`` / ``pending_review`` / ``is_live`` / ``status_state``。"""
+    counts = dict(
+        card_counts
+        or {
+            "total": 0,
+            "active": 0,
+            "active_workers": 0,
+            "pending_review": 0,
+            "done": 0,
+            "blocked": 0,
+        }
+    )
+    phase = str(run.get("phase") or "planning").strip().lower()
+    active_workers = int(counts.get("active_workers") or 0)
+    pending_review = int(counts.get("pending_review") or 0)
+    total = int(counts.get("total") or 0)
+    is_live = bool(phase in ("running", "verifying") and (active_workers > 0 or orchestrator_active))
+    if phase == "completed":
+        status_state = "completed"
+    elif phase == "paused":
+        status_state = "paused"
+    elif is_live:
+        status_state = "live"
+    elif phase in ("planning", "contract_locked") or total == 0:
+        status_state = "planning"
+    else:
+        status_state = "idle"
+    return {
+        **run,
+        "card_counts": counts,
+        "active_workers": active_workers,
+        "pending_review": pending_review,
+        "is_live": is_live,
+        "status_state": status_state,
+    }
