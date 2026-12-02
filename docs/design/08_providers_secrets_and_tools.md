@@ -108,26 +108,34 @@ client_id=hermes-cli         → HTTP 200（返回 device_code）
 | ② 复用 Hermes 账号库 | 只读 `~/.hermes/auth.json` 里的 Nous token（`B-D3` 已包含） | 不依赖 CLI 进程 | token 复制属灰区，刷新靠 Hermes 的 client_id |
 | ③ 自己注册 client | 向 Nous 申请 `client_id` / 或在 Portal 开放注册后登记 | 最干净的原生登录 | 目前 Portal 没有自助注册入口 |
 
-## 6. `cli_agent`：把本机 CLI 当模型后端（对标 Open Design 的「本机 CLI」）
+## 6. `cli_agent`：本机 CLI 怎么用才不破坏 harness（重要修正）
 
-Open Design 的模型页有一整套「本机 CLI」列表（Claude Code、OpenCode、Hermes ACP、Antigravity…），每个条目显示版本、可用模型，还能点「测试」。这个思路比复制 token 干净得多：**CLI 自己登录、自己刷新、自己遵守订阅条款；我们只负责把 prompt 交给它并读回结果。**
+Open Design 的「本机 CLI」列表很诱人，但它能用，是因为**它的定位是设计工具**：只要求"把 prompt 交给一个会写代码的 CLI，拿回文件"，没有多角色、没有卡片、没有证据门禁。
 
-### 6.1 形态
+**我们是 harness，核心资产恰恰是那套编排**。如果把整段任务丢给外部 CLI：
 
-```
-ProviderConfig.type = "cli_agent"
-  command:  "hermes"          # 或 claude / codex / opencode / gemini / qwen
-  args:     ["-p", "{prompt}"] 或 stdin 模式
-  model:    ""                 # 空 = CLI 默认设置
-  timeout_s: 300
-```
+| 会被绕过的资产 | 后果 |
+|---|---|
+| 工具沙箱（`ToolSandbox`） | 外部 CLI 自己读写文件，我们看不到任何工具调用，越权/越界无从拦截 |
+| 五层防幻觉 | 它说"改好了"，我们没有证据链，只能信 |
+| 四分区记忆 + 压缩 | 它有自己的一套压缩，我们的 Contract/Pinned Facts 断了 |
+| 7 角色人格与权限矩阵 | 它不听我们的 role prompt，architect 也可能去写文件 |
+| 结构化输出 | 它输出自然语言，我们拿不到 `tool_calls`，无法驱动卡片状态机 |
 
-- **扫描**：探测 PATH 上的已知 CLI（`hermes`、`claude`、`codex`、`opencode`、`gemini`、`qwen`、`antigravity`），记录可执行路径与 `--version`。
-- **模型列表**：能拿就拿（`hermes models --json` 之类的只读子命令），拿不到就显示「跟随 CLI 默认设置」，**不编造模型名**。
-- **执行**：`subprocess` 起进程，prompt 走 stdin（避免命令行长度与转义问题），stdout 按行流式回传，超时杀进程树。
-- **失败语义**：CLI 不存在 → `CLI_NOT_FOUND`；退出码非 0 → 透传 stderr 末 200 行；超时 → `CLI_TIMEOUT` 并确保子进程已死。
-- **合规**：界面必须写明「这些 CLI 使用你自己的账号与订阅，费用与条款由对应厂商决定」。
+再加一层：**双层 harness**（我们的 system + 它的 system、两套压缩、两套工具）。用户担心的"提示词混乱"是真实存在的，不是假想。
 
-### 6.2 为什么它同时解决 Nous
+### 6.1 正确的用法（两个窄场景，都不做"主循环后端"）
 
-`hermes` CLI 已经登录了 Nous Portal（`~/.hermes/auth.json`），把任务交给它跑，就等于**我们借用了 Hermes 的合法 client_id，而没有冒用**。这条路径对 Claude Code / Codex / Qwen 同样成立。
+| 编号 | 场景 | 形态 | 为什么安全 |
+|---|---|---|---|
+| `B-D8a` | **CLI 作为单轮推理后端** | 一次一问一答，无工具、无会话、无文件；只用于问答、摘要、评审打分 | 只借"模型能力"，不借"编排"；链路上明确标注该角色在此模式下无工具 |
+| `B-D8b` | **CLI 作为卡片执行器（worker 兜底）** | 一张卡 → 独立 worktree → CLI 在里面干活 → **我们跑 DoD + 证据校验验收** | 与现有架构同构：变更看 git、通过看证据、失败看真实退出码；CLI 的自述不参与判定 |
+
+**明确不做**：把 CLI 当成 7 角色主循环的后端（那等于把 harness 架在另一个 harness 上）。
+
+### 6.2 Nous 的最优路径因此是 `B-D8b`
+
+`hermes` CLI 已登录 Nous Portal。我们派一张卡给它、在自己的 worktree 里执行，然后用 **`git diff` + DoD 命令 + 证据门禁** 验收——这条路径：
+- 不冒用 `hermes-cli`（用它自己的合法登录）；
+- 不复制 token；
+- 不破坏我们的编排（编排归我们，执行归它）。

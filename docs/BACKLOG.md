@@ -48,13 +48,14 @@
 | `B-D5` | 设置里没有「模型 / 提供方 / 工具与密钥 / 搜索」四个页面 | 现有设置只有「通用」 | 对齐 Hermes 信息密度；Key 只显示掩码；每项带「测试连接」 |
 | `B-D6` | 没有原生 OAuth 登录（浏览器授权 + 回环回调） | 完全依赖 CLI 复用，用户没装对应 CLI 就用不了 | 通用 loopback PKCE + 设备码引擎；只接有公开 client_id 的厂商；无文档的一律不做 |
 | `B-D7` | 订阅模型复用的合规提示缺失 | 有技术路径但没说清风险 | 导入前必须显示 `risk_note`；默认关闭；诊断包与日志不含凭据 |
-| `B-D8` | 没有「本机 CLI 当模型后端」（Open Design 已有） | 只有 HTTP API 一种接入方式；没装 API Key 就完全用不了 | `cli_agent` 类型：扫描 7 种 CLI、显示版本、prompt 走 stdin、stdout 流式回传、超时杀进程树；`CLI_NOT_FOUND` / `CLI_TIMEOUT` 真实报错 |
-| `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=dev-swarm-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8`（调用已登录的 `hermes` CLI）而不是冒用 `hermes-cli` |
+| `B-D8a` | 没有「CLI 作为单轮推理后端」（问答/摘要/评审打分） | 只有 HTTP API；没有 Key 就用不了 | `cli_agent` 单轮模式：扫描 7 种 CLI、显示版本、prompt 走 stdin、超时杀进程树；该模式下**明确无工具**，只借模型能力 |
+| `B-D8b` | 没有「CLI 作为卡片执行器」（worker 兜底） | 订阅模型无法参与真正的编码任务 | 卡片 → 独立 worktree → CLI 执行 → **我们跑 DoD + 证据门禁验收**，CLI 自述不参与判定 |
+| `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=dev-swarm-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8b`（把卡片交给已登录的 `hermes` CLI 执行，我们用证据门禁验收）而不是冒用 `hermes-cli` |
 
 ## 排期建议
 
 1. **P5 收口后第一轮**：`B-A1`、`B-A2`、`B-A3`、`B-A7`（都是小改动、用户每天都在看）。
-2. **并行推进**：`B-D1`→`B-D2`→`B-D3`→`B-D4`（后端先行，`B-D5` 前端紧随）。
+2. **并行推进**：`B-D1`→`B-D2`→`B-D3`→`B-D4`（后端先行，`B-D5` 前端紧随；`B-D8a`/`B-D8b` 排在其后，避免与 `providers/` 冲突）。
 3. **第二轮**：`B-B1` + `B-B2`（先有真实跑通和评测集，后面所有优化才有依据）。
 4. **第三轮**：`B-A4`、`B-A5`、`B-A6`、`B-B3`、`B-D6`。
 5. **上线前**：`B-B4`、`B-B5`、`B-B6`、`B-D7`。
