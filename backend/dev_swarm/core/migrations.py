@@ -30,6 +30,7 @@ __all__ = [
     "SCHEMA_MIGRATIONS_DDL",
     "SCHEMA_V1",
     "SCHEMA_V2",
+    "SCHEMA_V3",
     "SchemaVersionError",
     "apply_migrations",
     "current_version",
@@ -485,10 +486,30 @@ ALTER TABLE workspace_locks ADD COLUMN ttl_seconds REAL NOT NULL DEFAULT 0;
 ALTER TABLE workspace_locks ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}';
 """
 
+# ---------------------------------------------------------------------------
+# v3：P2-06 合并队列状态机字段（冲突清单 / DoD 重跑证据 / Architect 通知回执）
+# ---------------------------------------------------------------------------
+#: 只做增量列扩展。冲突文件与片段必须落库，否则 ``notify-architect`` 重启后
+#: 无法重放「带冲突清单」的唤醒（05 P2-06 防敷衍红线二）；``dod_rerun`` 是
+#: 「Rebase 后强制重跑验证门禁」的真实执行证据，不能只靠 detail 文本自证。
+SCHEMA_V3: Final = """
+ALTER TABLE merge_queue ADD COLUMN pre_merge_sha TEXT NOT NULL DEFAULT '';
+ALTER TABLE merge_queue ADD COLUMN changed_files_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE merge_queue ADD COLUMN conflict_files_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE merge_queue ADD COLUMN conflict_snippets_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE merge_queue ADD COLUMN dod_commands_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE merge_queue ADD COLUMN dod_rerun INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE merge_queue ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE merge_queue ADD COLUMN notify_seq INTEGER;
+ALTER TABLE merge_queue ADD COLUMN notify_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE merge_queue ADD COLUMN repair_card_id TEXT NOT NULL DEFAULT '';
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
     (2, SCHEMA_V2, "v2: workspace_locks owner_pid/ttl_seconds/meta_json for P2-05 lock reclaim"),
+    (3, SCHEMA_V3, "v3: merge_queue conflict/dod/notify evidence columns for P2-06"),
 ]
 
 

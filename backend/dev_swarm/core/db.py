@@ -31,7 +31,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Optional
+from typing import Any, Iterable, Iterator, Mapping, Optional
 
 from dev_swarm.core.migrations import (
     SCHEMA_MIGRATIONS_DDL,
@@ -82,6 +82,28 @@ def require_session_id(session_id: Any) -> str:
     if not sid:
         raise ValueError("session_id 必填：禁止无会话的全表遍历（02 §2.2 零隐式串台）")
     return sid
+
+
+def normalize_relative_path(path: Any, project_root: str = "") -> str:
+    """把仓库路径归一成「相对项目根、POSIX 分隔、小写」的比较键（P2-06）。
+
+    Windows 上 ``C:\\Repo\\A.PY`` 与 ``a.py`` 是同一个文件；锚点行可能存相对路径、
+    反斜杠或绝对路径，合并后做陈旧传播时必须用同一套归一规则，否则会漏标
+    （比误标更危险：模型继续复用旧内容）。空路径返回 ``""``。
+    """
+    text = str(path or "").strip().replace("\\", "/")
+    if not text:
+        return ""
+    root = str(project_root or "").strip().replace("\\", "/").rstrip("/")
+    if root:
+        if text.casefold() == root.casefold():
+            return ""
+        prefix = root.casefold() + "/"
+        if text.casefold().startswith(prefix):
+            text = text[len(root) + 1 :]
+    while text.startswith("./"):
+        text = text[2:]
+    return text.casefold()
 
 
 def _open_connection(db_path: str | Path) -> sqlite3.Connection:
@@ -147,6 +169,36 @@ _CARD_WRITABLE = {
 
 _BOARD_KINDS = {item.value for item in BoardMessageKind}
 _MEMORY_CATEGORIES = {"pinned_fact", "decision", "open_question", "evidence_ledger"}
+
+#: ``merge_queue`` 可写列白名单（P2-06）：状态机只允许这些字段被更新。
+_MERGE_WRITABLE = {
+    "merge_level",
+    "branch",
+    "target_branch",
+    "base_commit_sha",
+    "head_commit_sha",
+    "merged_commit_sha",
+    "status",
+    "detail",
+    "pre_merge_sha",
+    "changed_files_json",
+    "conflict_files_json",
+    "conflict_snippets_json",
+    "dod_commands_json",
+    "dod_rerun",
+    "retry_count",
+    "notify_seq",
+    "notify_json",
+    "repair_card_id",
+}
+
+_MERGE_JSON_COLUMNS = {
+    "changed_files",
+    "conflict_files",
+    "conflict_snippets",
+    "dod_commands",
+    "notify",
+}
 
 # 会话可写列白名单（P2-05 会话 CRUD）：workspace_mode / 分支 / worktree 只由
 # SessionManager 在创建阶段一次写定，PATCH 不允许事后改动隔离策略。
@@ -1062,6 +1114,83 @@ class SwarmDB:
             rows = self._get_conn().execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
+    def mark_project_anchors_stale(
+        self,
+        project_id: str,
+        paths: Iterable[str],
+        *,
+        reason: str,
+        exclude_session_id: str = "",
+        project_root: str = "",
+        limit: int = 10_000,
+    ) -> list[dict[str, Any]]:
+        """项目级陈旧传播：命中变更文件的**其他会话**锚点一律标 ``stale``。
+
+        跨会话批量失效是 Merge Queue 状态机的项目级职责（02 §3.3），因此这里
+        允许按 ``project_id`` 扫描；``exclude_session_id`` 用于排除合并发起方
+        自己的锚点（它刚提交，自己知道内容）。已被标 stale 的行不重复更新。
+        """
+        targets = {
+            normalize_relative_path(path, project_root)
+            for path in (paths or [])
+            if str(path or "").strip()
+        }
+        targets.discard("")
+        if not targets:
+            return []
+        with self.tx() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM context_anchors
+                WHERE project_id = ? AND status != 'stale' AND session_id != ?
+                  AND session_id IN (
+                      SELECT id FROM swarm_sessions
+                      WHERE project_id = ? AND archived_at IS NULL
+                  )
+                ORDER BY created_at ASC LIMIT ?
+                """,
+                (project_id, exclude_session_id, project_id, int(limit)),
+            ).fetchall()
+            updated: list[dict[str, Any]] = []
+            ts = _now()
+            for raw in rows:
+                row = dict(raw)
+                key = normalize_relative_path(row.get("target_path"), project_root)
+                if key not in targets:
+                    continue
+                conn.execute(
+                    "UPDATE context_anchors SET status = 'stale', stale_reason = ? "
+                    "WHERE id = ? AND status != 'stale'",
+                    (reason, row["id"]),
+                )
+                row["status"] = "stale"
+                row["stale_reason"] = reason
+                row["last_verified_at"] = ts
+                updated.append(row)
+        return updated
+
+    def refresh_session_grounding(self, session_id: str) -> dict[str, int]:
+        """按真实锚点重算 ``stale_anchor_count`` 与 ``grounding_status``。"""
+        sid = require_session_id(session_id)
+        with self.tx() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN status = 'stale' THEN 1 ELSE 0 END) AS stale
+                FROM context_anchors WHERE session_id = ?
+                """,
+                (sid,),
+            ).fetchone()
+            total = int((row["total"] if row else 0) or 0)
+            stale = int((row["stale"] if row else 0) or 0)
+            conn.execute(
+                "UPDATE swarm_sessions SET stale_anchor_count = ?, grounding_status = ?, updated_at = ? "
+                "WHERE id = ?",
+                (stale, "stale" if stale else "healthy", _now(), sid),
+            )
+        return {"total": total, "stale": stale}
+
     # ---- Working memory ----------------------------------------------
 
     def add_memory_item(
@@ -1406,6 +1535,133 @@ class SwarmDB:
         with self._lock:
             rows = self._get_conn().execute(sql, params).fetchall()
         return [dict(r) for r in rows]
+
+    # ---- Merge queue（P2-06 两级串行合并状态机）----------------------
+
+    @staticmethod
+    def _merge(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["changed_files"] = _json_loads(data.pop("changed_files_json", "[]"), [])
+        data["conflict_files"] = _json_loads(data.pop("conflict_files_json", "[]"), [])
+        data["conflict_snippets"] = _json_loads(data.pop("conflict_snippets_json", "{}"), {})
+        data["dod_commands"] = _json_loads(data.pop("dod_commands_json", "[]"), [])
+        data["notify"] = _json_loads(data.pop("notify_json", "{}"), {})
+        data["dod_rerun"] = bool(data.get("dod_rerun") or 0)
+        return data
+
+    def create_merge_item(
+        self,
+        *,
+        project_id: str,
+        session_id: str,
+        run_id: str,
+        branch: str,
+        target_branch: str,
+        merge_level: str = "session_to_base",
+        card_id: str = "",
+        base_commit_sha: str = "",
+        head_commit_sha: str = "",
+        pre_merge_sha: str = "",
+        status: str = "queued",
+        detail: str = "",
+        dod_commands: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        """入队一条合并项（FIFO 由自增 ``id`` 保证）。"""
+        sid = require_session_id(session_id)
+        ts = _now()
+        with self.tx() as conn:
+            self._assert_run(conn, sid, run_id)
+            cur = conn.execute(
+                """
+                INSERT INTO merge_queue (
+                    project_id, session_id, run_id, card_id, merge_level, branch,
+                    target_branch, base_commit_sha, head_commit_sha, pre_merge_sha,
+                    status, detail, dod_commands_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    project_id,
+                    sid,
+                    run_id,
+                    card_id,
+                    merge_level,
+                    branch,
+                    target_branch,
+                    base_commit_sha,
+                    head_commit_sha,
+                    pre_merge_sha,
+                    status,
+                    detail,
+                    _json_dumps(dod_commands or []),
+                    ts,
+                    ts,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM merge_queue WHERE id = ?", (cur.lastrowid,)
+            ).fetchone()
+        return self._merge(row) or {}
+
+    def get_merge_item(self, merge_id: int) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute("SELECT * FROM merge_queue WHERE id = ?", (int(merge_id),))
+                .fetchone()
+            )
+        return self._merge(row)
+
+    def list_merge_items(
+        self,
+        project_id: str = "",
+        *,
+        session_id: str = "",
+        status: str = "",
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """项目级合并队列视图（按 id 升序 = FIFO）；项目聚合不是会话私有数据。"""
+        sql = "SELECT * FROM merge_queue WHERE 1 = 1"
+        params: list[Any] = []
+        if project_id:
+            sql += " AND project_id = ?"
+            params.append(project_id)
+        if session_id:
+            sql += " AND session_id = ?"
+            params.append(session_id)
+        if status:
+            sql += " AND status = ?"
+            params.append(status)
+        sql += " ORDER BY id ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [self._merge(r) or {} for r in rows]
+
+    def update_merge_item(self, merge_id: int, **fields: Any) -> Optional[dict[str, Any]]:
+        """更新合并项状态；JSON 字段允许传 list/dict 自动序列化。"""
+        if not fields:
+            return self.get_merge_item(merge_id)
+        mapped: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key in _MERGE_JSON_COLUMNS:
+                mapped[f"{key}_json"] = _json_dumps(value)
+            elif key == "dod_rerun":
+                mapped["dod_rerun"] = int(bool(value))
+            elif key in _MERGE_WRITABLE:
+                mapped[key] = value
+            else:
+                raise ValueError(f"merge_queue 不可写字段：{key}")
+        mapped["updated_at"] = _now()
+        cols = ", ".join(f"{key} = ?" for key in mapped)
+        with self.tx() as conn:
+            conn.execute(
+                f"UPDATE merge_queue SET {cols} WHERE id = ?",
+                list(mapped.values()) + [int(merge_id)],
+            )
+            row = conn.execute("SELECT * FROM merge_queue WHERE id = ?", (int(merge_id),)).fetchone()
+        return self._merge(row)
 
     # ---- 启动对账 / 看门狗 -------------------------------------------
 

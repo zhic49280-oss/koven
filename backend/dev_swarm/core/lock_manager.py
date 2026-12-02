@@ -9,6 +9,8 @@
                                      双写**（``card_id`` 相同即冲突）。
 ``project_exclusive_write``          非 Git 项目 ``direct_workspace`` 的全局互斥；
                                      同项目任何其他写锁（含 isolated）都会冲突。
+``merge_queue``                      P2-06 项目级合并锁：两级 Merge Queue 串行化，
+                                     同项目同时只允许一个合并（冲突/失败也必须释放）。
 ===================================  ==========================================
 
 死锁回收
@@ -60,6 +62,7 @@ LOCK_SCOPES: tuple[str, ...] = (
     "readonly_head",
     "isolated_worktree",
     "project_exclusive_write",
+    "merge_queue",
 )
 
 _WRITE_SCOPES = {"isolated_worktree", "project_exclusive_write"}
@@ -480,7 +483,12 @@ class LockManager:
             if str(row["session_id"]) == session_id:
                 continue
             locked_scope = str(row["lock_scope"])
-            if scope == "project_exclusive_write" and locked_scope in _WRITE_SCOPES:
+            if scope == "merge_queue" and locked_scope in ("merge_queue", "project_exclusive_write"):
+                # 合并需要独占 base_branch；与另一个合并或直写会话互斥。
+                return row
+            if scope == "project_exclusive_write" and locked_scope in (
+                _WRITE_SCOPES | {"merge_queue"}
+            ):
                 # SQL 已按 project_id 过滤，同项目任何其他写锁都阻断全局独占写。
                 return row
             if (
