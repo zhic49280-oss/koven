@@ -100,9 +100,13 @@
 
 /* 2. sprite fill tokens ----------------------------------------------------- */
 /* Set inline per role/theme by index.html: --sp-shell / --sp-deep / --sp-edge /
-   --sp-decor / --sp-decor2 / --sp-detail / --sp-glint. Fallback = neutral slate. */
+   --sp-decor / --sp-decor2 / --sp-detail / --sp-glint.
+   --sp-shell deliberately carries NO role hex: every role shell is hue-shifted inside its
+   accent family and injected inline from ROLE_CATALOG.silhouette (P0-01.4). currentColor is
+   the theme-polarity safety net, so a sprite that misses the inline vars still reads as a
+   solid mass instead of falling back to the old shared slate. */
 .ds-sprite {
-  --sp-shell: #1e293b;
+  --sp-shell: currentColor;
   --sp-deep: #0f172a;
   --sp-edge: #475569;
   --sp-decor: #2dd4bf;

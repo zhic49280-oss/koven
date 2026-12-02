@@ -22,7 +22,11 @@
   };
 
   /* 7 roles + All crest.  silhouette = the theme-polarity shell that carries the outline;
-     tokens = the 6 other fills used inside SPRITE_BODIES. */
+     tokens = the 6 other fills used inside SPRITE_BODIES.
+     P0-01.4 (user decision A): every role shell is hue-shifted into its own accent family so
+     the 32px roster is readable by colour alone. The shell hue is NOT stored here — the gate
+     derives it from the hex (HSV) and requires |shellHue - accentHue| <= 12 deg plus >= 15 deg
+     pairwise separation inside each theme group. See docs/design/sprite_tokens.md §7.4. */
   var ROLE_CATALOG = [
     {
       id: "architect",
@@ -36,7 +40,7 @@
       accentSoft: "#fbbf24",
       accentDeep: "#78350f",
       hue: 32.1,
-      silhouette: { light: "#251a08", dark: "#d9b980" },
+      silhouette: { light: "#402404", dark: "#f7d49a" },
       tokens: {
         light: { deep: "#140e04", edge: "#856415", decor: "#fbbf24",
                  decor2: "#2dd4bf", detail: "#f8fafc", glint: "#0b1220" },
@@ -57,7 +61,7 @@
       accentSoft: "#38bdf8",
       accentDeep: "#0c4a6e",
       hue: 200.4,
-      silhouette: { light: "#0a1a26", dark: "#a9c8de" },
+      silhouette: { light: "#06303f", dark: "#a6dcf7" },
       tokens: {
         light: { deep: "#060e15", edge: "#1f6384", decor: "#38bdf8",
                  decor2: "#f59e0b", detail: "#f8fafc", glint: "#0b1220" },
@@ -78,7 +82,7 @@
       accentSoft: "#f472b6",
       accentDeep: "#9f1239",
       hue: 333.3,
-      silhouette: { light: "#270719", dark: "#d5b2c6" },
+      silhouette: { light: "#3d0920", dark: "#f7bcd3" },
       tokens: {
         light: { deep: "#150409", edge: "#863863", decor: "#f472b6",
                  decor2: "#38bdf8", detail: "#f8fafc", glint: "#0b1220" },
@@ -99,7 +103,7 @@
       accentSoft: "#a78bfa",
       accentDeep: "#4c1d95",
       hue: 263.4,
-      silhouette: { light: "#180f2e", dark: "#b9aeda" },
+      silhouette: { light: "#240d40", dark: "#ceb0ff" },
       tokens: {
         light: { deep: "#0d0819", edge: "#58478a", decor: "#a78bfa",
                  decor2: "#34d399", detail: "#f8fafc", glint: "#0b1220" },
@@ -120,7 +124,7 @@
       accentSoft: "#34d399",
       accentDeep: "#064e3b",
       hue: 161.4,
-      silhouette: { light: "#062018", dark: "#a2cbbf" },
+      silhouette: { light: "#06382a", dark: "#a7f0d3" },
       tokens: {
         light: { deep: "#03120d", edge: "#1b7152", decor: "#34d399",
                  decor2: "#fbbf24", detail: "#f8fafc", glint: "#0b1220" },
@@ -141,7 +145,7 @@
       accentSoft: "#60a5fa",
       accentDeep: "#1e3a8a",
       hue: 221.2,
-      silhouette: { light: "#0a1633", dark: "#acbfe0" },
+      silhouette: { light: "#0a1c4e", dark: "#b8c9f7" },
       tokens: {
         light: { deep: "#060c1c", edge: "#31568d", decor: "#60a5fa",
                  decor2: "#fbbf24", detail: "#f8fafc", glint: "#0b1220" },
@@ -162,7 +166,7 @@
       accentSoft: "#f87171",
       accentDeep: "#7f1d1d",
       hue: 0.0,
-      silhouette: { light: "#260a0a", dark: "#d9abab" },
+      silhouette: { light: "#3d0a0a", dark: "#f7b3b3" },
       tokens: {
         light: { deep: "#150606", edge: "#843838", decor: "#f87171",
                  decor2: "#34d399", detail: "#f8fafc", glint: "#0b1220" },

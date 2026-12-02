@@ -12,6 +12,14 @@ computes WCAG 2.x relative luminance / contrast ratios and verifies:
      ``ROLE_CATALOG.hue`` is only a cached label and must stay within 0.6 deg of
      the derived value. ``HUE_RULES.exceptions`` is forbidden outright — any
      non-empty list fails the gate (all 21 pairs must clear 20 deg).
+  3b. every role SHELL (``silhouette.light`` / ``silhouette.dark``) is hue-shifted
+     into its own accent family: |shellHue - accentHue| <= 12 deg, and the 7
+     shells inside each theme group stay >= 15 deg apart pairwise. Both values are
+     computed from the shell hex itself (HSV), so a shell without a matching colour
+     cast — e.g. the old shared slate — cannot pass. This is what makes the 32px
+     roster readable by colour alone (P0-01.4, user decision A). preview.css must
+     not re-introduce a shared ``--sp-shell`` hex; index.html must inject it per
+     role/theme.
   4. activity chrome tokens (light + dark) >= 4.5:1 against their canvas,
      preview.css mirrors sprite_data.js exactly, and the --role-* identity tokens
      in preview.css mirror ROLE_CATALOG accent/accentSoft/accentDeep
@@ -49,6 +57,9 @@ MIN_SILHOUETTE_CONTRAST = 4.5
 MIN_DECOR_CONTRAST = 3.0
 MIN_HUE_SEPARATION = 20.0
 HUE_TOLERANCE_DEG = 0.6
+# P0-01.4 shell hue contract (32px roster readable by colour alone).
+MIN_SHELL_HUE_DELTA = 12.0
+MIN_SHELL_HUE_SEPARATION = 15.0
 ALLOWED_TOKENS = {"shell", "deep", "edge", "decor", "decor2", "detail", "glint"}
 SIZES = (24, 32, 48)
 HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
@@ -554,6 +565,62 @@ def main() -> int:
                               "reason": ""})
     hue_pairs.sort(key=lambda p: p["deg"])
 
+    # ---- 3b. shell hue: accent family + pairwise readability at 32px ------- #
+    # P0-01.4 (user decision A): the 32px roster must be readable by colour alone,
+    # so each shell is hue-shifted into its own accent family. Both constraints are
+    # computed from the silhouette hex itself (HSV) — no stored field can buy a pass.
+    shell_rows = []
+    for role in primaries:
+        row = {"id": role["id"], "accent": role["accent"],
+               "accent_hue": role["hueComputed"], "themes": {}}
+        for theme in ("light", "dark"):
+            checks_total += 1
+            hexv = role["silhouette"][theme]
+            shell_hue = hex_to_hue(hexv)
+            delta = hue_delta(shell_hue, role["hueComputed"])
+            ok = delta <= MIN_SHELL_HUE_DELTA
+            if not ok:
+                errors.append(
+                    f"[shell-hue] {role['id']}.{theme}: shell {hexv} hue {shell_hue} deg is "
+                    f"{delta} deg from accent {role['accent']} ({role['hueComputed']} deg) > "
+                    f"{MIN_SHELL_HUE_DELTA:.0f} deg")
+            row["themes"][theme] = {"hex": hexv, "hue": shell_hue, "delta": delta, "pass": ok}
+        row["min_delta"] = max(row["themes"]["light"]["delta"], row["themes"]["dark"]["delta"])
+        shell_rows.append(row)
+
+    shell_pairs = []
+    for theme in ("light", "dark"):
+        for i, a in enumerate(primaries):
+            for b in primaries[i + 1:]:
+                checks_total += 1
+                ha = hex_to_hue(a["silhouette"][theme])
+                hb = hex_to_hue(b["silhouette"][theme])
+                deg = hue_delta(ha, hb)
+                ok = deg >= MIN_SHELL_HUE_SEPARATION
+                if not ok:
+                    errors.append(
+                        f"[shell-hue] {theme}: {a['id']} ({a['silhouette'][theme]} {ha} deg) ~ "
+                        f"{b['id']} ({b['silhouette'][theme]} {hb} deg) = {deg} deg < "
+                        f"{MIN_SHELL_HUE_SEPARATION:.0f} deg")
+                shell_pairs.append({"theme": theme, "a": a["id"], "b": b["id"], "deg": deg,
+                                    "hue_a": ha, "hue_b": hb, "pass": ok})
+    shell_pairs.sort(key=lambda p: (p["theme"], p["deg"]))
+    shell_pair_floor = {
+        theme: min((p["deg"] for p in shell_pairs if p["theme"] == theme), default=None)
+        for theme in ("light", "dark")
+    }
+
+    # ---- 3c. shells are per-role/per-theme, never a shared hardcoded slate -- #
+    checks_total += 1
+    if re.search(r'"--sp-shell:"\s*\+\s*role\.silhouette\[theme\]', html) is None:
+        errors.append("[page] index.html does not inject --sp-shell from role.silhouette[theme] "
+                      "(per-role shells must come from ROLE_CATALOG)")
+
+    checks_total += 1
+    if re.search(r'--sp-shell\s*:\s*#[0-9a-fA-F]{6}', css):
+        errors.append("[css] preview.css hardcodes --sp-shell: <hex>; a shared shell is exactly "
+                      "what P0-01.4 removes — inject the role silhouette instead")
+
     # ---- 4. chrome tokens + css parity ------------------------------------ #
     chrome_rows = []
     css_match = {"light": True, "dark": True}
@@ -854,6 +921,8 @@ def main() -> int:
             "hue_derived_from": "accent hex (HSV), never the stored ROLE_CATALOG.hue",
             "hue_stored_tolerance_deg": HUE_TOLERANCE_DEG,
             "hue_exceptions_allowed": False,
+            "shell_hue_vs_accent_deg": MIN_SHELL_HUE_DELTA,
+            "shell_hue_separation_deg": MIN_SHELL_HUE_SEPARATION,
             "compact_min_rect_units": COMPACT_MIN_RECT_UNITS,
             "compact_min_signature_area_ratio": COMPACT_MIN_SIG_AREA_RATIO,
             "compact_max_rect_ratio_vs_standard": COMPACT_MAX_RECT_RATIO,
@@ -867,6 +936,14 @@ def main() -> int:
         "hue_source": "hue from hex (HSV on ROLE_CATALOG.accent)",
         "hue_sync": hue_sync_rows,
         "hue_pairs": hue_pairs,
+        "shell_hue": {
+            "source": "hue from silhouette hex (HSV); never a stored field",
+            "tolerance_vs_accent_deg": MIN_SHELL_HUE_DELTA,
+            "min_separation_deg": MIN_SHELL_HUE_SEPARATION,
+            "min_pair_deg": shell_pair_floor,
+            "roles": shell_rows,
+            "pairs": shell_pairs,
+        },
         "hue_exceptions_forbidden": True,
         "hue_exceptions_found": hue_rules["exceptions"],
         "activity": activity_rows,
@@ -932,6 +1009,21 @@ def main() -> int:
     fe = sorted((p for p in hue_pairs if "frontend" in (p["a"], p["b"])), key=lambda p: p["deg"])
     print("  frontend pairs: " + " · ".join(
         f"{p['b'] if p['a'] == 'frontend' else p['a']} {p['deg']:g} deg" for p in fe))
+    print("-" * w)
+    print(f"shell hue (P0-01.4): from silhouette hex; |shell-accent| <= {MIN_SHELL_HUE_DELTA:.0f} deg,"
+          f" pairwise >= {MIN_SHELL_HUE_SEPARATION:.0f} deg per theme")
+    print(f"{'role':11}{'shell·L':>9}{'hue':>6}{'dhue':>6}{'shell·D':>10}{'hue':>6}{'dhue':>6}  status")
+    for row in shell_rows:
+        l, d = row["themes"]["light"], row["themes"]["dark"]
+        status = "PASS" if l["pass"] and d["pass"] else "FAIL"
+        print(f"{row['id']:11}{l['hex']:>9}{l['hue']:6.1f}{l['delta']:6.1f}"
+              f"{d['hex']:>10}{d['hue']:6.1f}{d['delta']:6.1f}  {status}")
+    for theme in ("light", "dark"):
+        ps = [p for p in shell_pairs if p["theme"] == theme]
+        worst = ps[0] if ps else None
+        if worst:
+            print(f"  {theme} min pair: {worst['a']} ~ {worst['b']} {worst['deg']:.1f} deg"
+                  f"  ({len(ps)} pairs)")
     print("-" * w)
     print(f"24px compact geometry (rects >= {COMPACT_MIN_RECT_UNITS}x{COMPACT_MIN_RECT_UNITS} units, "
           f"<= {COMPACT_MAX_RECT_RATIO:.0%} of standard, layers {COMPACT_MIN_LAYERS}..{COMPACT_MAX_LAYERS}, "
