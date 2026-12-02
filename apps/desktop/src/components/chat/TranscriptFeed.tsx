@@ -6,12 +6,13 @@
  * - Wave 结算卡（来自 snapshot.runs[].waves，带 from_wave Fork）。
  */
 
+import { useEffect, useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import type { ChatTurn } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
-import { formatRelative } from '@/components/sidebar/format'
+import { useRelativeLabel } from '@/components/sidebar/format'
 import { renderMarkdown } from './markdown'
 import { roleKey } from './roles'
 import { formatDuration, summarizeToolRun } from './toolSummary'
@@ -164,6 +165,7 @@ function MessageRow({
   onForkTurn?: (turnId: string) => void
 }): JSX.Element {
   const t = useT()
+  const timeLabel = useRelativeLabel()
   const mine = turn.role === 'user'
   const tools = summarizeToolCalls(turn.tool_calls_json)
   const attachments = Array.isArray(turn.attachments_json) ? turn.attachments_json : []
@@ -174,7 +176,7 @@ function MessageRow({
         <div className="ds-msg-role">
           <span className="ds-msg-who">{roleText(turn.role, t)}</span>
           <span className="ds-msg-seq">#{String(turn.seq)}</span>
-          <span className="ds-msg-time">{formatRelative(turn.created_at)}</span>
+          <span className="ds-msg-time">{timeLabel(turn.created_at)}</span>
         </div>
 
         <div
@@ -282,21 +284,37 @@ export default function TranscriptFeed({
   onForkWave,
 }: TranscriptFeedProps): JSX.Element {
   const t = useT()
+  const feedRef = useRef<HTMLDivElement>(null)
+
+  // 新消息到达时贴底；用户向上翻阅历史时不打断（距底 < 80px 才算"在底部"）。
+  useEffect(() => {
+    const el = feedRef.current
+    if (el === null) {
+      return
+    }
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    if (distance < 80) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [messages.length, waves.length])
+
   return (
-    <div className="ds-feed" data-testid="transcript-feed">
-      {messages.length === 0 && waves.length === 0 ? empty : null}
+    <div className="ds-feed" data-testid="transcript-feed" ref={feedRef}>
+      <div className="ds-feed__inner">
+        {messages.length === 0 && waves.length === 0 ? empty : null}
 
-      {messages.map((turn) => (
-        <MessageRow key={turn.id} turn={turn} onForkTurn={onForkTurn} />
-      ))}
+        {messages.map((turn) => (
+          <MessageRow key={turn.id} turn={turn} onForkTurn={onForkTurn} />
+        ))}
 
-      {waves.length > 0 ? (
-        <div className="ds-wave-list" aria-label={t('chat.stageSummary')}>
-          {waves.map((wave) => (
-            <WaveCard key={wave.key} wave={wave} onForkWave={onForkWave} />
-          ))}
-        </div>
-      ) : null}
+        {waves.length > 0 ? (
+          <div className="ds-wave-list" aria-label={t('chat.stageSummary')}>
+            {waves.map((wave) => (
+              <WaveCard key={wave.key} wave={wave} onForkWave={onForkWave} />
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 /** 左栏展示用的纯格式化函数（返回 i18n key，组件里再翻译）。 */
 
+import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import type { SwarmSession } from '@/types/swarm'
 
@@ -53,18 +54,37 @@ function toMillis(timestamp: number): number {
   return timestamp > 0 && timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp
 }
 
-export function formatRelative(timestamp: number, now = Date.now()): string {
+export interface RelativeTime {
+  key: MessageKey
+  vars: { n: string }
+}
+
+/**
+ * 相对时间返回 **i18n key + 变量**，不返回成品英文。
+ * 之前直接拼 `1m ago`，导致中文界面里冒出英文——这是可机检的缺陷。
+ */
+export function relativeTime(timestamp: number, now = Date.now()): RelativeTime {
   const seconds = Math.max(0, Math.round((now - toMillis(timestamp)) / 1000))
   if (seconds < 60) {
-    return `${String(seconds)}s ago`
+    return { key: 'time.secondsAgo', vars: { n: String(seconds) } }
   }
   const minutes = Math.round(seconds / 60)
   if (minutes < 60) {
-    return `${String(minutes)}m ago`
+    return { key: 'time.minutesAgo', vars: { n: String(minutes) } }
   }
   const hours = Math.round(minutes / 60)
   if (hours < 24) {
-    return `${String(hours)}h ago`
+    return { key: 'time.hoursAgo', vars: { n: String(hours) } }
   }
-  return `${String(Math.round(hours / 24))}d ago`
+  return { key: 'time.daysAgo', vars: { n: String(Math.round(hours / 24)) } }
+}
+
+
+/** 渲染层便捷 hook：把相对时间直接翻成当前语言的文字。 */
+export function useRelativeLabel(): (timestamp: number) => string {
+  const t = useT()
+  return (timestamp: number): string => {
+    const rel = relativeTime(timestamp)
+    return t(rel.key, rel.vars)
+  }
 }

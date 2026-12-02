@@ -25,6 +25,12 @@ export const enUS: Record<MessageKey, string> = {
   'titlebar.usage': 'Context used in this chat',
   'titlebar.switchLanguage': 'Switch language',
 
+  // Relative time
+  'time.secondsAgo': '{n}s ago',
+  'time.minutesAgo': '{n}m ago',
+  'time.hoursAgo': '{n}h ago',
+  'time.daysAgo': '{n}d ago',
+
   // Settings
   'settings.title': 'Settings',
   'settings.language': 'Language',

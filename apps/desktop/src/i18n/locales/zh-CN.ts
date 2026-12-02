@@ -25,6 +25,12 @@ export const zhCN = {
   'titlebar.usage': '本次对话已用的上下文',
   'titlebar.switchLanguage': '切换语言',
 
+  // 相对时间
+  'time.secondsAgo': '{n} 秒前',
+  'time.minutesAgo': '{n} 分钟前',
+  'time.hoursAgo': '{n} 小时前',
+  'time.daysAgo': '{n} 天前',
+
   // 设置
   'settings.title': '设置',
   'settings.language': '界面语言',

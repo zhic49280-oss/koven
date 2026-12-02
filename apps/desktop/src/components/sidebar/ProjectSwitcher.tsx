@@ -11,7 +11,7 @@
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import type { Project, ProjectGitStatus } from '@/types/swarm'
-import { formatRelative } from './format'
+import { useRelativeLabel } from './format'
 
 export interface ProjectSwitcherProps {
   projects: Project[]
@@ -43,6 +43,7 @@ export default function ProjectSwitcher({
   onAddProject,
 }: ProjectSwitcherProps): JSX.Element {
   const t = useT()
+  const timeLabel = useRelativeLabel()
   return (
     <section className="ds-left-section" data-testid="project-switcher">
       <div className="ds-sec-label">
@@ -117,7 +118,7 @@ export default function ProjectSwitcher({
                   ) : (
                     <span className="ds-plain-badge">{t('titlebar.folder')}</span>
                   )}
-                  <span className="ds-project-time">{formatRelative(project.updated_at)}</span>
+                  <span className="ds-project-time">{timeLabel(project.updated_at)}</span>
                 </span>
               </span>
               {active && live?.unborn_head === true ? (

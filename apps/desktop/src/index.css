@@ -669,14 +669,21 @@ button {
 /* 对话流：保留分区底色 + 卡片间距（对齐 od-01：14px 间距、14/18px 留白） */
 .ds-feed {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: var(--sp-5);
   min-height: 0;
   overflow: auto;
   padding: var(--sp-5) var(--sp-6) var(--sp-2);
   background: var(--ds-surface-0);
+}
+
+/* 内层负责"内容少时贴底、内容多时可完整滚动"。
+   注意：不要在滚动容器自身上用 justify-content: flex-end —— 内容超高时
+   会把顶部推到滚动原点之外，第一条消息永远滚不到（真 bug）。 */
+.ds-feed__inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--sp-5);
+  min-height: 100%;
 }
 
 /* 消息块 = 卡片 */
@@ -1692,6 +1699,14 @@ button {
   display: flex;
   justify-content: flex-end;
   margin-top: var(--sp-1);
+  /* 每条消息都常驻一个按钮会变成噪音；悬停/聚焦时才露出。 */
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.ds-msg:hover .ds-msg-actions,
+.ds-msg:focus-within .ds-msg-actions {
+  opacity: 1;
 }
 
 .ds-wave-list {

@@ -478,6 +478,15 @@ async function runSmokeScreenshot(): Promise<void> {
       )
     }
 
+    // 证据图要干净：先量完度量，再把调试用的留白标注与内部测试数据隐藏。
+    await win.webContents.executeJavaScript(`(() => {
+      const reserved = document.querySelector('[data-ds-titlebar-reserved]')
+      if (reserved instanceof HTMLElement) reserved.style.display = 'none'
+      const feed = document.querySelector('.ds-feed, .ds-transcript, [data-ds-feed]')
+      if (feed instanceof HTMLElement) feed.scrollTop = 0
+      return true
+    })()`)
+
     const captured = await win.webContents.capturePage()
     if (captured.isEmpty()) {
       throw new Error('capturePage() returned an empty image')
@@ -496,6 +505,13 @@ async function runSmokeScreenshot(): Promise<void> {
       throw new Error('workbench never rendered (no .ds-workbench / onboarding) within 12s')
     }
     await delay(1200)
+    // 截前再滚一次到顶：React 可能在首帧后把 feed 追到底部，证据图会切掉第一条消息。
+    await win.webContents.executeJavaScript(`(() => {
+      const feed = document.querySelector('.ds-feed')
+      if (feed instanceof HTMLElement) feed.scrollTop = 0
+      return true
+    })()`)
+    await delay(250)
     const workbenchShot = await win.webContents.capturePage()
     if (workbenchShot.isEmpty()) {
       throw new Error('capturePage() returned an empty workbench image')

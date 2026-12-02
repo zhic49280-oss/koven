@@ -9,7 +9,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import type { SwarmSession } from '@/types/swarm'
-import { formatRelative, sessionBranchChip, sessionStatus } from './format'
+import { sessionBranchChip, sessionStatus, useRelativeLabel } from './format'
 
 export interface SessionListProps {
   sessions: SwarmSession[]
@@ -33,6 +33,7 @@ function SessionRow({
   onFork: (sessionId: string) => void
 }): JSX.Element {
   const t = useT()
+  const timeLabel = useRelativeLabel()
   const status = sessionStatus(session.status)
   const branch = sessionBranchChip(session)
   const stale = session.stale_anchor_count ?? 0
@@ -54,7 +55,7 @@ function SessionRow({
           <span className="ds-session-title" title={session.title}>
             {session.title.length > 0 ? session.title : t('chat.untitled')}
           </span>
-          <span className="ds-session-time">{formatRelative(session.updated_at)}</span>
+          <span className="ds-session-time">{timeLabel(session.updated_at)}</span>
         </span>
         <span className="ds-session-meta">
           <span className="ds-status-badge" data-status={status.tone}>

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
 import type { SwarmSession } from '@/types/swarm'
 import SessionList from './SessionList'
-import { formatRelative, sessionBranchChip, sessionStatus } from './format'
+import { relativeTime, sessionBranchChip, sessionStatus } from './format'
 
 function session(overrides: Partial<SwarmSession>): SwarmSession {
   return {
@@ -113,10 +113,10 @@ describe('format helpers', () => {
     expect(sessionStatus('mystery')).toEqual({ tone: 'idle', key: 'status.idle' })
   })
 
-  it('formatRelative 兼容后端 Unix 秒与毫秒时间戳', () => {
+  it('relativeTime 兼容后端 Unix 秒与毫秒时间戳（返回 i18n key，不拼英文）', () => {
     const now = 1_700_000_060_000
-    expect(formatRelative(1_700_000_000, now)).toBe('1m ago')
-    expect(formatRelative(1_699_999_940_000, now)).toBe('2m ago')
-    expect(formatRelative(now - 5_000, now)).toBe('5s ago')
+    expect(relativeTime(1_700_000_000, now)).toEqual({ key: 'time.minutesAgo', vars: { n: '1' } })
+    expect(relativeTime(1_699_999_940_000, now)).toEqual({ key: 'time.minutesAgo', vars: { n: '2' } })
+    expect(relativeTime(now - 5_000, now)).toEqual({ key: 'time.secondsAgo', vars: { n: '5' } })
   })
 })
