@@ -90,3 +90,44 @@ XAI_OAUTH_CLIENT_ID      = "b1a00492-073a-47ea-816f-4c329264a828"
 
 > 顺带说明：`B-D6`（原生 OAuth）与 `B-D3`（CLI 复用）是两条独立路径，不是同一件事的两种叫法。
 > 前者不要求用户装任何 CLI；后者要求那条 CLI 已经登录过。
+
+### 5.1 Nous Portal 的实测结论（2026-12-02，真发请求验的）
+
+Nous Portal 走的是**设备码**：`POST {portal}/api/oauth/device/code`。我用两个 client_id 各打了一次：
+
+```
+client_id=dev-swarm-desktop  → HTTP 400（拒绝：未注册）
+client_id=hermes-cli         → HTTP 200（返回 device_code）
+```
+
+**结论：Portal 校验 client_id 注册，不能自造。** 所以 Nous 有三条可行路径，按推荐度排：
+
+| 方案 | 做法 | 优点 | 缺点 |
+|---|---|---|---|
+| **① 本机 CLI 作为后端（推荐）** | 把任务交给已登录的 `hermes` CLI 执行，凭据全程由 Hermes 自己管 | 零冒用、零复制 token、覆盖所有订阅厂商 | 依赖用户装了对应 CLI；一次任务多一层进程 |
+| ② 复用 Hermes 账号库 | 只读 `~/.hermes/auth.json` 里的 Nous token（`B-D3` 已包含） | 不依赖 CLI 进程 | token 复制属灰区，刷新靠 Hermes 的 client_id |
+| ③ 自己注册 client | 向 Nous 申请 `client_id` / 或在 Portal 开放注册后登记 | 最干净的原生登录 | 目前 Portal 没有自助注册入口 |
+
+## 6. `cli_agent`：把本机 CLI 当模型后端（对标 Open Design 的「本机 CLI」）
+
+Open Design 的模型页有一整套「本机 CLI」列表（Claude Code、OpenCode、Hermes ACP、Antigravity…），每个条目显示版本、可用模型，还能点「测试」。这个思路比复制 token 干净得多：**CLI 自己登录、自己刷新、自己遵守订阅条款；我们只负责把 prompt 交给它并读回结果。**
+
+### 6.1 形态
+
+```
+ProviderConfig.type = "cli_agent"
+  command:  "hermes"          # 或 claude / codex / opencode / gemini / qwen
+  args:     ["-p", "{prompt}"] 或 stdin 模式
+  model:    ""                 # 空 = CLI 默认设置
+  timeout_s: 300
+```
+
+- **扫描**：探测 PATH 上的已知 CLI（`hermes`、`claude`、`codex`、`opencode`、`gemini`、`qwen`、`antigravity`），记录可执行路径与 `--version`。
+- **模型列表**：能拿就拿（`hermes models --json` 之类的只读子命令），拿不到就显示「跟随 CLI 默认设置」，**不编造模型名**。
+- **执行**：`subprocess` 起进程，prompt 走 stdin（避免命令行长度与转义问题），stdout 按行流式回传，超时杀进程树。
+- **失败语义**：CLI 不存在 → `CLI_NOT_FOUND`；退出码非 0 → 透传 stderr 末 200 行；超时 → `CLI_TIMEOUT` 并确保子进程已死。
+- **合规**：界面必须写明「这些 CLI 使用你自己的账号与订阅，费用与条款由对应厂商决定」。
+
+### 6.2 为什么它同时解决 Nous
+
+`hermes` CLI 已经登录了 Nous Portal（`~/.hermes/auth.json`），把任务交给它跑，就等于**我们借用了 Hermes 的合法 client_id，而没有冒用**。这条路径对 Claude Code / Codex / Qwen 同样成立。
