@@ -1,45 +1,95 @@
 /**
- * Electron 主进程入口（P1-02）。
+ * Electron 主进程入口（P1-02 托管 + P1-03 窗口壳）。
  *
  * 职责边界（docs/ARCHITECTURE.md §1）：
- * - 应用启动时派生并托管 Python Sidecar，READY 后把 ``{baseUrl, token}`` 经
- *   ``ds:runtime`` IPC 暴露给受控 preload；
+ * - 启动时派生并托管 Python Sidecar，READY 后把 ``{baseUrl, token}`` 经
+ *   ``ds:runtime`` IPC 暴露给受控 preload（P1-02 语义不变）；
  * - 窗口/应用退出前先优雅停掉 Sidecar（不留 python 残留）；
- * - 原生能力白名单：``ds:pickDirectory`` / ``ds:openInExplorer``；
- * - ``DEVSWARM_SMOKE=1`` 时执行无 GUI 冒烟：握手 → health 200 → 无 token 401 →
- *   打印一行 JSON → 退出码 0，失败 ``app.exit(1)``。
+ * - P1-03：``titleBarStyle: 'hidden'`` + 36px ``titleBarOverlay``（跟随系统主题），
+ *   窗口尺寸/位置/最大化持久化到 ``<DEV_SWARM_HOME>/config/window_state.json``，
+ *   多显示器拔插越界自动归位主屏；
+ * - 原生能力白名单全部在 ``electron/ipc_handlers.ts``，注册时逐通道校验
+ *   ``isTrustedSender()``；
+ * - ``DEVSWARM_SMOKE=1`` 无 GUI 链路冒烟；``=2`` 窗口壳自测（窗口状态归位 +
+ *   剪贴板 PNG 兜底 + IPC 注册表）；``=3`` 截 1440×900 标题栏验收图。
  */
 
-import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import type { IpcMainInvokeEvent } from 'electron'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  ClipboardItem,
+  dialog,
+  ipcMain,
+  nativeImage,
+  nativeTheme,
+  screen
+} from 'electron'
+import type { BrowserWindowConstructorOptions } from 'electron'
 import { startSidecar } from './sidecar'
 import type { SidecarHandle } from './sidecar'
+import {
+  IPC,
+  P1_03_CHANNELS,
+  readImageAsPng,
+  registerIpcHandlers,
+  requireTrusted
+} from './ipc_handlers'
+import {
+  MIN_VISIBLE_RATIO,
+  centerIn,
+  readWindowState,
+  resolveWindowState,
+  visibleRatio,
+  windowStatePath,
+  writeWindowState
+} from './window_state'
+import type { Rect, ResolvedWindowState, WindowState } from './window_state'
+import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX, themePalette } from '../shared/titlebar'
 
-const SMOKE = process.env.DEVSWARM_SMOKE === '1' || process.argv.includes('--smoke')
+/** ``DEVSWARM_SMOKE=1|2|3``（``--smoke`` 等价于 1）。0 表示正常启动。 */
+const SMOKE_LEVEL = (() => {
+  const raw = process.env.DEVSWARM_SMOKE
+  if (raw === undefined || raw.trim().length === 0) {
+    return process.argv.includes('--smoke') ? 1 : 0
+  }
+  const parsed = Number.parseInt(raw.trim(), 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+})()
+const SMOKE = SMOKE_LEVEL > 0
 
 let sidecar: SidecarHandle | null = null
 let mainWindow: BrowserWindow | null = null
+let registeredChannels: string[] = []
 let quitting = false
 
-/** 只允许本地 file:// 页面或 electron-vite dev server 调用 IPC。 */
-function isTrustedSender(event: IpcMainInvokeEvent): boolean {
-  const url = event.senderFrame?.url ?? ''
-  if (url.startsWith('file://')) {
-    return true
+/** 冒烟截图/临时文件必须留在仓库内；从编译产物目录向上找仓库根。 */
+function findRepoRoot(): string {
+  let dir = __dirname
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (existsSync(join(dir, 'docs', 'design', 'od', 'views'))) {
+      return dir
+    }
+    const parent = dirname(dir)
+    if (parent === dir) {
+      break
+    }
+    dir = parent
   }
-  const devServerUrl = process.env.VITE_DEV_SERVER_URL ?? process.env.ELECTRON_RENDERER_URL
-  return Boolean(devServerUrl && url.startsWith(devServerUrl))
+  return process.cwd()
 }
 
-function requireTrusted(event: IpcMainInvokeEvent): void {
-  if (!isTrustedSender(event)) {
-    throw new Error('IPC sender is not a trusted local renderer')
-  }
+// 冒烟会写 window_state.json / SQLite 等运行数据：默认隔离到仓库 .tmp，
+// 避免污染真实用户目录；显式设置 DEV_SWARM_HOME 时尊重调用方。
+if (SMOKE_LEVEL >= 2 && !process.env.DEV_SWARM_HOME) {
+  process.env.DEV_SWARM_HOME = join(findRepoRoot(), '.tmp', 'p1-03-smoke', 'home')
 }
 
-function registerIpc(): void {
-  ipcMain.handle('ds:runtime', (event) => {
+function registerIpc(): string[] {
+  // P1-02 的运行时握手通道：只返回内存中的 { baseUrl, token }，不改鉴权语义。
+  ipcMain.handle(IPC.runtime, (event) => {
     requireTrusted(event)
     if (sidecar === null) {
       return null
@@ -47,29 +97,8 @@ function registerIpc(): void {
     return { baseUrl: sidecar.baseUrl, token: sidecar.token }
   })
 
-  ipcMain.handle('ds:pickDirectory', async (event) => {
-    requireTrusted(event)
-    const options: Electron.OpenDialogOptions = {
-      title: '选择本地项目目录',
-      properties: ['openDirectory', 'createDirectory']
-    }
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options)
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
-    }
-    return result.filePaths[0]
-  })
-
-  ipcMain.handle('ds:openInExplorer', (event, target: unknown) => {
-    requireTrusted(event)
-    if (typeof target !== 'string' || target.trim().length === 0) {
-      return false
-    }
-    shell.showItemInFolder(target)
-    return true
-  })
+  const channels = registerIpcHandlers({ getWindow: () => mainWindow })
+  return [IPC.runtime, ...channels]
 }
 
 function webPreferences(): Electron.WebPreferences {
@@ -81,28 +110,93 @@ function webPreferences(): Electron.WebPreferences {
   }
 }
 
-function loadRenderer(win: BrowserWindow): void {
+function overlayOptions(): Electron.TitleBarOverlay {
+  const palette = themePalette(nativeTheme.shouldUseDarkColors)
+  return { color: palette.titlebar, symbolColor: palette.symbol, height: TITLEBAR_HEIGHT }
+}
+
+function loadRenderer(
+  win: BrowserWindow,
+  blank: boolean,
+  query: Record<string, string>
+): Promise<void> {
+  if (blank) {
+    return win.loadURL('about:blank')
+  }
   const devServerUrl = process.env.VITE_DEV_SERVER_URL ?? process.env.ELECTRON_RENDERER_URL
+  const search = new URLSearchParams(query).toString()
   if (devServerUrl) {
-    void win.loadURL(devServerUrl)
-  } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    return win.loadURL(search.length > 0 ? `${devServerUrl}?${search}` : devServerUrl)
+  }
+  const file = join(__dirname, '../renderer/index.html')
+  return search.length > 0
+    ? win.loadFile(file, { query })
+    : win.loadFile(file)
+}
+
+interface WindowOverrides {
+  /** 是否在 ready-to-show 后显示；默认 true。 */
+  show?: boolean
+  /** 截图窗口用：让 1440×900 指内容区而非外框。 */
+  useContentSize?: boolean
+  /** 冒烟用白屏窗口（about:blank），不依赖 renderer 构建产物。 */
+  blank?: boolean
+  query?: Record<string, string>
+}
+
+/** 关闭时保存：最大化时 ``getNormalBounds()`` 给出还原后的坐标。 */
+function persistWindowState(win: BrowserWindow): void {
+  if (win.isDestroyed()) {
+    return
+  }
+  try {
+    const state: WindowState = {
+      version: 1,
+      bounds: win.getNormalBounds(),
+      isMaximized: win.isMaximized()
+    }
+    writeWindowState(windowStatePath(), state)
+  } catch (error) {
+    // 持久化失败不能阻止窗口关闭；只记录（不含 token/路径隐私以外的内容）。
+    console.error(
+      `[window-state] failed to save: ${error instanceof Error ? error.message : String(error)}`
+    )
   }
 }
 
-function createWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+async function createWindow(
+  resolved: ResolvedWindowState,
+  overrides: WindowOverrides = {}
+): Promise<BrowserWindow> {
+  const palette = themePalette(nativeTheme.shouldUseDarkColors)
+  const bounds: Rect = resolved.state.bounds
+  const options: BrowserWindowConstructorOptions = {
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
     minWidth: 1024,
     minHeight: 720,
     show: false,
     title: 'Dev Swarm Desktop',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlayOptions(),
+    backgroundColor: palette.canvas,
+    useContentSize: overrides.useContentSize === true,
     webPreferences: webPreferences()
-  })
+  }
 
+  const win = new BrowserWindow(options)
   win.once('ready-to-show', () => {
-    win.show()
+    if (resolved.state.isMaximized) {
+      win.maximize()
+    }
+    if (overrides.show !== false) {
+      win.show()
+    }
+  })
+  win.on('close', () => {
+    persistWindowState(win)
   })
   win.on('closed', () => {
     if (mainWindow === win) {
@@ -110,19 +204,7 @@ function createWindow(): BrowserWindow {
     }
   })
 
-  loadRenderer(win)
-  return win
-}
-
-/** 冒烟用的隐藏窗口：只验证 Electron 与 Sidecar 链路，不依赖 renderer 构建产物。 */
-function createHiddenWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 640,
-    height: 480,
-    show: false,
-    webPreferences: webPreferences()
-  })
-  void win.loadURL('about:blank')
+  await loadRenderer(win, overrides.blank === true, overrides.query ?? {})
   return win
 }
 
@@ -151,9 +233,21 @@ async function quitGracefully(code = 0): Promise<void> {
   }
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((done) => setTimeout(done, ms))
+}
+
+// ---------------------------------------------------------------------------
+// 冒烟 1：P1-02 链路（sidecar READY → health 200 → 无 token 401）
+// ---------------------------------------------------------------------------
+
 async function runSmoke(): Promise<void> {
-  const win = createHiddenWindow()
+  let win: BrowserWindow | null = null
   try {
+    win = await createWindow(
+      resolveWindowState(null, screen.getAllDisplays(), screen.getPrimaryDisplay()),
+      { show: false, blank: true }
+    )
     const runtime = sidecar
     if (runtime === null) {
       throw new Error('sidecar handle missing after startSidecar()')
@@ -189,29 +283,240 @@ async function runSmoke(): Promise<void> {
       })
     )
 
-    await stopSidecar()
-    if (!win.isDestroyed()) {
-      win.destroy()
-    }
-    quitting = true
-    app.quit()
+    await finishSmoke(win, 0)
   } catch (error) {
-    console.error(`[smoke] FAILED: ${error instanceof Error ? error.message : String(error)}`)
-    try {
-      await stopSidecar()
-    } catch {
-      // 失败路径尽力清理，不掩盖原始错误。
-    }
-    if (!win.isDestroyed()) {
-      win.destroy()
-    }
-    quitting = true
-    app.exit(1)
+    await failSmoke(win, error)
   }
 }
 
+// ---------------------------------------------------------------------------
+// 冒烟 2：P1-03 窗口壳自测
+// ---------------------------------------------------------------------------
+
+/**
+ * 剪贴板兜底桥验证：
+ * 2×2 BGRA 位图 → ``toPNG()`` → ``nativeImage.createFromBuffer`` 解码 →
+ * ``clipboard.write`` 写入 → 自己的 ``readImageAsPng()``，断言 PNG 签名与字节数 > 0。
+ *
+ * 注：Electron 45 的 clipboard 已改为异步 W3C API（``write/read`` + ``ClipboardItem``），
+ * 不再提供 ``writeImage``；写回路径随之使用规范 API。
+ */
+async function verifyClipboardBridge(): Promise<number> {
+  const pixels = [
+    [0, 0, 255, 255], // 红 (BGRA)
+    [0, 255, 0, 255], // 绿
+    [255, 0, 0, 255], // 蓝
+    [255, 255, 255, 255] // 白
+  ]
+  const bitmap = Buffer.alloc(2 * 2 * 4)
+  pixels.forEach((pixel, index) => {
+    bitmap.set(pixel, index * 4)
+  })
+
+  const source = nativeImage.createFromBitmap(bitmap, { width: 2, height: 2, scaleFactor: 1 })
+  if (source.isEmpty()) {
+    throw new Error('nativeImage.createFromBitmap produced an empty image')
+  }
+  const png = source.toPNG()
+  const decoded = nativeImage.createFromBuffer(png)
+  if (decoded.isEmpty()) {
+    throw new Error('nativeImage.createFromBuffer rejected the generated 2x2 PNG')
+  }
+
+  await clipboard.write([
+    new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })
+  ])
+  try {
+    const bytes = await readImageAsPng()
+    if (bytes === null) {
+      throw new Error('readImageAsPng() returned null after clipboard.write()')
+    }
+    if (bytes.length <= 0) {
+      throw new Error('readImageAsPng() returned 0 bytes')
+    }
+    const signature = [bytes[0], bytes[1], bytes[2], bytes[3]]
+    if (signature[0] !== 0x89 || signature[1] !== 0x50 || signature[2] !== 0x4e || signature[3] !== 0x47) {
+      throw new Error(`readImageAsPng() did not return a PNG header: ${signature.join(',')}`)
+    }
+    return bytes.length
+  } finally {
+    clipboard.clear()
+  }
+}
+
+function requireChannels(channels: readonly string[], required: readonly string[]): void {
+  const missing = required.filter((channel) => !channels.includes(channel))
+  if (missing.length > 0) {
+    throw new Error(`IPC channels not registered: ${missing.join(', ')}`)
+  }
+}
+
+async function runSmokeWindowState(): Promise<void> {
+  let win: BrowserWindow | null = null
+  try {
+    const statePath = windowStatePath()
+    // 1) 先写一份"显示器外"的旧坐标，模拟拔掉副屏后的残留状态。
+    writeWindowState(statePath, {
+      version: 1,
+      bounds: { x: 99_999, y: -50_000, width: 1440, height: 900 },
+      isMaximized: true
+    })
+
+    const displays = screen.getAllDisplays()
+    const primary = screen.getPrimaryDisplay()
+    const resolved = readWindowState(statePath, displays, primary)
+
+    if (!resolved.restored) {
+      throw new Error('windowStateRestored=false: window_state.json was not used')
+    }
+    if (!resolved.clamped) {
+      throw new Error('outOfBoundsClamped=false: out-of-bounds bounds were not clamped')
+    }
+    const restoredRatio = visibleRatio(resolved.state.bounds, displays)
+    if (restoredRatio < MIN_VISIBLE_RATIO) {
+      throw new Error(
+        `clamped bounds still only ${(restoredRatio * 100).toFixed(1)}% visible (< 30%)`
+      )
+    }
+
+    // 2) 用恢复结果建一个真实（但隐藏）的 BrowserWindow，验证窗口系统也接受该几何。
+    win = await createWindow(resolved, { show: false, blank: true })
+    const actual = win.getBounds()
+    const actualRatio = visibleRatio(actual, displays)
+    if (actualRatio < MIN_VISIBLE_RATIO) {
+      throw new Error(
+        `BrowserWindow bounds are ${(actualRatio * 100).toFixed(1)}% visible after restore`
+      )
+    }
+
+    // 3) 剪贴板兜底桥。
+    const clipboardPngBytes = await verifyClipboardBridge()
+
+    // 4) IPC 注册表。
+    requireChannels(registeredChannels, [...P1_03_CHANNELS, IPC.runtime])
+
+    console.log(
+      JSON.stringify({
+        windowStateRestored: resolved.restored,
+        outOfBoundsClamped: resolved.clamped,
+        clipboardPngBytes,
+        ipcRegistered: registeredChannels,
+        titlebarHeight: TITLEBAR_HEIGHT,
+        overlayReservedPx: WINDOW_CONTROLS_RESERVED_PX
+      })
+    )
+
+    // 关闭前落盘：留下"归位后"的真实状态，供人工检查文件内容。
+    persistWindowState(win)
+    await finishSmoke(win, 0)
+  } catch (error) {
+    await failSmoke(win, error)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 冒烟 3：截 1440×900 标题栏验收图
+// ---------------------------------------------------------------------------
+
+interface TitlebarMetrics {
+  titlebarHeight: number | null
+  overlayReservedPx: number | null
+  viewport: { width: number; height: number }
+}
+
+async function runSmokeScreenshot(): Promise<void> {
+  let win: BrowserWindow | null = null
+  try {
+    const primary = screen.getPrimaryDisplay()
+    const bounds = centerIn(primary.workArea, { width: 1440, height: 900 })
+    const resolved: ResolvedWindowState = {
+      state: { version: 1, bounds, isMaximized: false },
+      restored: false,
+      clamped: false,
+      originalVisibleRatio: 1,
+      source: 'default'
+    }
+
+    win = await createWindow(resolved, {
+      show: true,
+      useContentSize: true,
+      query: { titlebarDebug: '1' }
+    })
+    // 等 React 挂载 + 字体/阴影稳定；固定等待比轮询更可复现。
+    await delay(800)
+
+    const metrics = (await win.webContents.executeJavaScript(`(() => {
+      const tb = document.querySelector('[data-ds-titlebar]')
+      const reserved = document.querySelector('[data-ds-titlebar-reserved]')
+      return {
+        titlebarHeight: tb ? Math.round(tb.getBoundingClientRect().height) : null,
+        overlayReservedPx: reserved ? Math.round(reserved.getBoundingClientRect().width) : null,
+        viewport: { width: window.innerWidth, height: window.innerHeight }
+      }
+    })()`)) as TitlebarMetrics
+
+    if (metrics.titlebarHeight !== TITLEBAR_HEIGHT) {
+      throw new Error(`titlebar measured ${String(metrics.titlebarHeight)}px, expected ${TITLEBAR_HEIGHT}px`)
+    }
+    if (metrics.overlayReservedPx === null || metrics.overlayReservedPx < WINDOW_CONTROLS_RESERVED_PX) {
+      throw new Error(
+        `window controls reserved ${String(metrics.overlayReservedPx)}px, expected >= ${WINDOW_CONTROLS_RESERVED_PX}px`
+      )
+    }
+
+    const captured = await win.webContents.capturePage()
+    if (captured.isEmpty()) {
+      throw new Error('capturePage() returned an empty image')
+    }
+    const png = captured.resize({ width: 1440, height: 900 }).toPNG()
+    const outPath = join(findRepoRoot(), 'docs', 'design', 'od', 'screenshots', 'titlebar-p1-03.png')
+    mkdirSync(dirname(outPath), { recursive: true })
+    writeFileSync(outPath, png)
+
+    console.log(
+      JSON.stringify({
+        screenshot: 'docs/design/od/screenshots/titlebar-p1-03.png',
+        titlebarHeight: metrics.titlebarHeight,
+        overlayReservedPx: metrics.overlayReservedPx,
+        viewport: metrics.viewport,
+        pngBytes: png.length
+      })
+    )
+
+    await finishSmoke(win, 0)
+  } catch (error) {
+    await failSmoke(win, error)
+  }
+}
+
+async function finishSmoke(win: BrowserWindow | null, code: number): Promise<void> {
+  try {
+    await stopSidecar()
+  } catch {
+    // 清理路径不掩盖退出码。
+  }
+  if (win !== null && !win.isDestroyed()) {
+    win.destroy()
+  }
+  quitting = true
+  if (code === 0) {
+    app.quit()
+  } else {
+    app.exit(code)
+  }
+}
+
+async function failSmoke(win: BrowserWindow | null, error: unknown): Promise<void> {
+  console.error(`[smoke] FAILED: ${error instanceof Error ? error.message : String(error)}`)
+  await finishSmoke(win, 1)
+}
+
+// ---------------------------------------------------------------------------
+// 生命周期
+// ---------------------------------------------------------------------------
+
 void app.whenReady().then(async () => {
-  registerIpc()
+  registeredChannels = registerIpc()
 
   try {
     sidecar = await startSidecar()
@@ -225,17 +530,47 @@ void app.whenReady().then(async () => {
     dialog.showErrorBox('后端引擎启动失败', `${message}\n\n诊断日志：logs/sidecar-crash.log`)
   }
 
-  if (SMOKE) {
+  if (SMOKE_LEVEL === 1) {
     await runSmoke()
     return
   }
+  if (SMOKE_LEVEL === 2) {
+    await runSmokeWindowState()
+    return
+  }
+  if (SMOKE_LEVEL >= 3) {
+    await runSmokeScreenshot()
+    return
+  }
 
-  mainWindow = createWindow()
+  const resolved = readWindowState(windowStatePath(), screen.getAllDisplays(), screen.getPrimaryDisplay())
+  mainWindow = await createWindow(resolved)
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      mainWindow = createWindow()
+      void createWindow(
+        readWindowState(windowStatePath(), screen.getAllDisplays(), screen.getPrimaryDisplay())
+      ).then((win) => {
+        mainWindow = win
+      })
     }
   })
+})
+
+// 系统主题切换时同步原生窗口按钮底色/符号色（titleBarOverlay 跟随主题）。
+nativeTheme.on('updated', () => {
+  const win = mainWindow
+  if (win === null || win.isDestroyed()) {
+    return
+  }
+  try {
+    win.setTitleBarOverlay(overlayOptions())
+    win.setBackgroundColor(themePalette(nativeTheme.shouldUseDarkColors).canvas)
+  } catch (error) {
+    console.error(
+      `[theme] failed to update title bar overlay: ${error instanceof Error ? error.message : String(error)}`
+    )
+  }
 })
 
 app.on('window-all-closed', () => {
