@@ -331,6 +331,20 @@ class SwarmDB:
         data["default_dod_commands"] = _json_loads(data.pop("default_dod_commands_json", "[]"), [])
         return data
 
+    def delete_project(self, project_id: str) -> Optional[dict[str, Any]]:
+        """删除项目记录并返回被删行（不存在返回 ``None``）。
+
+        只删数据库记录：``root_path`` 指向的磁盘源码/``.git`` 一律不碰
+        （05 P2-03 防敷衍红线）。外键 ``ON DELETE CASCADE`` 负责清理该项目下的
+        会话/运行等从属记录。
+        """
+        with self.tx() as conn:
+            row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+            if row is None:
+                return None
+            conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+        return self._project(row)
+
     # ---- SwarmSession -------------------------------------------------
 
     def create_session(

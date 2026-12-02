@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from dev_swarm.api.attachments import router as attachments_router
 from dev_swarm.api.auth import BearerAuthMiddleware
 from dev_swarm.api.auth import router as auth_router
+from dev_swarm.api.projects import router as projects_router
 from dev_swarm.api.ws import router as ws_router
 
 #: Sidecar 版本串。与 ``apps/desktop`` 打包版本无强绑定，仅用于健康检查探测。
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(ws_router)
     app.include_router(attachments_router)
+    app.include_router(projects_router)
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:
