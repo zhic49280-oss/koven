@@ -206,7 +206,7 @@ export const zhCN = {
   'composer.draftAlt': '待发送图片',
 
   // 应用 / 团队
-  'app.noProject': '未添加项目',
+  'app.noProject': '还没有项目',
   'app.connectFailed': '连接不上本地服务，请重启应用后重试。',
   'app.settingsSoon': '设置即将开放，先添加一个代码文件夹就能开始。',
   'app.closeError': '关闭错误提示',
@@ -223,10 +223,10 @@ export const zhCN = {
   'onboarding.brand': 'Dev Team Desktop',
   'onboarding.tagline': '本地 AI 开发团队 · 代码和数据只留在这台电脑',
   'onboarding.step1': '添加你正在写的代码文件夹',
-  'onboarding.step1Desc': '选一个文件夹，之后可以让团队在独立分支上改代码。',
+  'onboarding.step1Desc': '团队会在副本上改代码，不会动你的原文件。',
   'onboarding.step2': '连接一个模型服务',
   'onboarding.step2Desc': '填入你自己的模型账号，密钥只保存在这台电脑。',
-  'onboarding.pending': '待完成',
+  'onboarding.pending': '下一步',
   'onboarding.added': '已添加 {count} 个',
   'onboarding.connected': '已连接 {count} 个',
   'onboarding.firstAdd': '先添加文件夹',

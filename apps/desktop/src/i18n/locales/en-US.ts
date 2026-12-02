@@ -206,7 +206,7 @@ export const enUS: Record<MessageKey, string> = {
   'composer.draftAlt': 'Image to send',
 
   // App / team
-  'app.noProject': 'No project added',
+  'app.noProject': 'No projects yet',
   'app.connectFailed': 'Cannot reach the local service. Restart the app and try again.',
   'app.settingsSoon': 'Settings are coming soon. Add a code folder to get started.',
   'app.closeError': 'Dismiss error',
@@ -223,10 +223,10 @@ export const enUS: Record<MessageKey, string> = {
   'onboarding.brand': 'Dev Team Desktop',
   'onboarding.tagline': 'Your local AI dev team · code and data stay on this computer',
   'onboarding.step1': 'Add the code folder you are working on',
-  'onboarding.step1Desc': 'Pick a folder. The team can then work on its own branch.',
+  'onboarding.step1Desc': 'The team edits a copy, never your original files.',
   'onboarding.step2': 'Connect a model service',
   'onboarding.step2Desc': 'Enter your own model account. The key stays on this computer.',
-  'onboarding.pending': 'To do',
+  'onboarding.pending': 'Next',
   'onboarding.added': '{count} added',
   'onboarding.connected': '{count} connected',
   'onboarding.firstAdd': 'Add a folder first',
