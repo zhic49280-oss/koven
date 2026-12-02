@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import inspect
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Protocol, Sequence
+from typing import Any, ClassVar, Iterable, Mapping, Protocol, Sequence
 
 from dev_swarm.runtime.interfaces import ToolExecutionResult
 
@@ -79,11 +79,13 @@ class ToolError(Exception):
         self.message = message
         self.hint = hint
 
-    def to_result(self) -> ToolExecutionResult:
+    def to_result(self, tool_name: str = "") -> ToolExecutionResult:
         return ToolExecutionResult(
+            tool_name=tool_name,
+            ok=False,
             content=f"[{self.code}] {self.message}" + (f"\n提示：{self.hint}" if self.hint else ""),
-            is_error=True,
             error_code=self.code,
+            activity_kind=TOOL_ACTIVITY.get(tool_name, ""),
         )
 
 
@@ -138,7 +140,7 @@ class ToolContext:
 class ToolModule(Protocol):
     """一个工具实现模块的形状（``builtin_tools`` / ``swarm_tools`` 都满足）。"""
 
-    SPECS: Sequence[ToolSpec]
+    SPECS: ClassVar[Sequence[ToolSpec]]
 
     async def execute(
         self, ctx: ToolContext, name: str, args: Mapping[str, Any]
