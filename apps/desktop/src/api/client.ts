@@ -34,14 +34,27 @@ export class ApiError extends Error {
   readonly code: string
   readonly hint: string
   readonly path: string
+  /**
+   * 后端 `detail` 里的附加字段（如 409 的 `expected_sha256` / `current_sha256`、
+   * 目标拦截的 `target_path`）。仅用于展示，调用方仍以 `code` 为唯一分支依据。
+   */
+  readonly details: Record<string, unknown>
 
-  constructor(status: number, code: string, message: string, path: string, hint = '') {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    path: string,
+    hint = '',
+    details: Record<string, unknown> = {}
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.hint = hint
     this.path = path
+    this.details = details
   }
 }
 
@@ -115,23 +128,29 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
-function extractErrorDetail(payload: unknown): { code: string; message: string; hint: string } {
+function extractErrorDetail(payload: unknown): {
+  code: string
+  message: string
+  hint: string
+  details: Record<string, unknown>
+} {
   if (isRecord(payload)) {
     const detail = payload.detail
     if (isApiErrorDetail(detail)) {
-      return { code: detail.code, message: detail.message, hint: detail.hint ?? '' }
+      const { code, message, hint, ...rest } = detail
+      return { code, message, hint: hint ?? '', details: rest }
     }
     if (typeof detail === 'string') {
-      return { code: 'HTTP_ERROR', message: detail, hint: '' }
+      return { code: 'HTTP_ERROR', message: detail, hint: '', details: {} }
     }
     if (typeof payload.message === 'string') {
-      return { code: 'HTTP_ERROR', message: payload.message, hint: '' }
+      return { code: 'HTTP_ERROR', message: payload.message, hint: '', details: {} }
     }
   }
   if (typeof payload === 'string' && payload.length > 0) {
-    return { code: 'HTTP_ERROR', message: payload, hint: '' }
+    return { code: 'HTTP_ERROR', message: payload, hint: '', details: {} }
   }
-  return { code: 'HTTP_ERROR', message: '请求失败（响应体不可解析）', hint: '' }
+  return { code: 'HTTP_ERROR', message: '请求失败（响应体不可解析）', hint: '', details: {} }
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -182,7 +201,14 @@ export async function apiRequest<T>(options: RequestOptions): Promise<T> {
   const payload = await readJson(response)
   if (!response.ok) {
     const detail = extractErrorDetail(payload)
-    throw new ApiError(response.status, detail.code, detail.message, fullPath, detail.hint)
+    throw new ApiError(
+      response.status,
+      detail.code,
+      detail.message,
+      fullPath,
+      detail.hint,
+      detail.details
+    )
   }
   return payload as T
 }
