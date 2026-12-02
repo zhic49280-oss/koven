@@ -1,4 +1,4 @@
-"""多 SwarmSession 管理 REST 适配层（P2-05）。
+"""多 SwarmSession 管理 REST 适配层（P2-05 / P2-07）。
 
 路由（全部挂在 ``/api/v1``）：
 
@@ -7,11 +7,18 @@
 - ``GET    /sessions/{session_id}``           会话详情
 - ``PATCH  /sessions/{session_id}``           重命名 / 状态 / 归档
 - ``DELETE /sessions/{session_id}``           释放锁 → 删 Worktree → 删 DB 行
-- ``GET    /sessions/{session_id}/snapshot``  Project→Session→Run→Wave→Card 聚合树
+- ``GET    /sessions/{session_id}/snapshot``  Project→Session→Run→Wave→Card + 摘要 turn
+- ``POST   /sessions/{session_id}/fork``      从 turn/wave 检查点派生干净会话
+- ``POST   /sessions/{session_id}/references`` 显式声明跨会话只读摘要引用
+- ``GET    /sessions/{session_id}/references`` 引用列表（GET 时惰性校验 stale）
+- ``GET    /sessions/{session_id}/references/{target}/turns`` 授权后只读摘要
 
 关键 HTTP 语义：非 Git 项目开启第二个 ``direct_workspace`` 写会话时，核心层抛
 ``LockConflict``，本层原样映射为 **409 Conflict**，``detail.hint`` 固定为
 「请以只读模式加入，或等待当前写会话结束」。
+
+P2-07 安全语义：跨项目引用 **403 CROSS_PROJECT_REFERENCE_DENIED**；未声明引用
+读取他会话 **403 REFERENCE_NOT_DECLARED**（不存在隐式读取路径）。
 
 分层：本层只做请求/响应映射与线程隔离，**禁止** SQL、subprocess、文件读写。
 """
@@ -26,6 +33,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from dev_swarm.core.lock_manager import LockError
+from dev_swarm.core.session_fork import SessionForker
 from dev_swarm.core.session_manager import SessionError, SessionManager
 
 __all__ = ["router"]
@@ -146,6 +154,65 @@ class SessionSnapshotOut(BaseModel):
     messages: list[dict[str, Any]]
     since_seq: int = 0
     snapshot_seq: int = 0
+    # P2-07：摘要化 turn（seq/role/≤120 字）、锚点计数、记忆四分区。
+    turns: list[dict[str, Any]] = Field(default_factory=list)
+    anchors: dict[str, Any] = Field(default_factory=dict)
+    memory: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+
+
+class SessionForkIn(BaseModel):
+    """``POST /sessions/{id}/fork``：二选一检查点 + 可选标题。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    from_turn_id: str | None = Field(default=None, description="从指定 chat_turn 检查点 Fork")
+    from_wave: int | None = Field(default=None, ge=1, description="从 Wave 结算点 Fork")
+    title: str | None = Field(default=None, max_length=200)
+    inherit_memory: bool = Field(default=True, description="是否继承检查点前的三类结构化记忆")
+
+
+class SessionForkOut(SessionOut):
+    """新会话 + Fork 统计（继承条数 / 锚点 fresh-stale-missing / 新分支）。"""
+
+    fork: dict[str, Any] = Field(default_factory=dict)
+
+
+class SessionReferenceCreate(BaseModel):
+    """``POST /sessions/{id}/references``：引用方 = 路径里的会话；目标 = 被引用会话。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_session_id: str = Field(min_length=1, description="同项目内被引用的会话 ID")
+    paths: list[str] = Field(min_length=1, description="要冻结摘要的文件相对路径")
+    title: str = Field(default="", max_length=200)
+
+
+class SessionReferenceOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    project_id: str
+    target_session_id: str
+    source_session_id: str
+    ref_type: str
+    title: str
+    status: str = "valid"
+    source_commit_sha: str = ""
+    created_at: float
+    generated_at: float | None = None
+    validated_at: float | None = None
+    paths: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ExternalTurnsOut(BaseModel):
+    """显式引用后的只读读取结果：只有 seq/角色/≤120 字摘要，没有正文。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_session_id: str
+    reference_id: str
+    reference_status: str = "valid"
+    turns: list[dict[str, Any]] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -257,3 +324,77 @@ async def session_snapshot(
     except SessionError as exc:
         raise _http_error(exc) from exc
     return SessionSnapshotOut(**payload)
+
+
+# ---------------------------------------------------------------------------
+# P2-07：Fork / 跨会话只读引用 / 显式授权读取
+# ---------------------------------------------------------------------------
+
+
+@router.post("/sessions/{session_id}/fork", response_model=SessionForkOut, status_code=201)
+async def fork_session(session_id: str, payload: SessionForkIn) -> SessionForkOut:
+    """从检查点派生干净会话（不复制 chat_turns，继承锚点立即重算 hash）。"""
+    try:
+        record = await _call(
+            lambda manager: SessionForker(manager).fork(
+                session_id,
+                from_turn_id=payload.from_turn_id,
+                from_wave=payload.from_wave,
+                title=payload.title,
+                inherit_memory=payload.inherit_memory,
+            )
+        )
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    base = SessionOut.from_record(record)
+    return SessionForkOut(**base.model_dump(), fork=dict(record.get("fork") or {}))
+
+
+@router.post(
+    "/sessions/{session_id}/references",
+    response_model=SessionReferenceOut,
+    status_code=201,
+)
+async def create_session_reference(
+    session_id: str, payload: SessionReferenceCreate
+) -> SessionReferenceOut:
+    """显式声明对同项目另一会话的只读引用；跨项目 → 403。"""
+    try:
+        record = await _call(
+            lambda manager: SessionForker(manager).create_reference(
+                session_id,
+                target_session_id=payload.target_session_id,
+                paths=payload.paths,
+                title=payload.title,
+            )
+        )
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    return SessionReferenceOut(**record)
+
+
+@router.get("/sessions/{session_id}/references", response_model=list[SessionReferenceOut])
+async def list_session_references(session_id: str) -> list[SessionReferenceOut]:
+    """列出引用并做惰性校验：源文件变动的那条立即 ``stale``。"""
+    try:
+        records = await _call(lambda manager: SessionForker(manager).list_references(session_id))
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    return [SessionReferenceOut(**record) for record in records]
+
+
+@router.get(
+    "/sessions/{session_id}/references/{target_session_id}/turns",
+    response_model=ExternalTurnsOut,
+)
+async def read_external_turns(session_id: str, target_session_id: str) -> ExternalTurnsOut:
+    """未声明引用读他会话 → 403；已声明也只返回 seq/角色/≤120 字摘要。"""
+    try:
+        payload = await _call(
+            lambda manager: SessionForker(manager).read_external_turns(
+                session_id, target_session_id
+            )
+        )
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    return ExternalTurnsOut(**payload)

@@ -993,6 +993,52 @@ class SwarmDB:
             )
         return [self._turn(r) or {} for r in rows]
 
+    def get_turn(self, session_id: str, turn_id: str) -> Optional[dict[str, Any]]:
+        """按会话 + turn id 取单轮（Fork 检查点校验：跨会话 turn 必须 404）。"""
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM chat_turns WHERE session_id = ? AND id = ?",
+                    (sid, str(turn_id)),
+                )
+                .fetchone()
+            )
+        return self._turn(row)
+
+    def list_recent_turns(self, session_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        """最近 ``limit`` 轮，返回按 ``seq`` 升序（快照摘要用，P2-07）。
+
+        与 :meth:`list_turns` 的区别：后者取**最早** N 条，这里取**最新** N 条。
+        快照只暴露 ``seq``/角色/≤120 字摘要，绝不返回正文（05 P2-07 红线）。
+        """
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM chat_turns WHERE session_id = ? ORDER BY seq DESC LIMIT ?",
+                    (sid, int(limit)),
+                )
+                .fetchall()
+            )
+        return [self._turn(r) or {} for r in reversed(rows)]
+
+    def list_turn_ids_after_seq(self, session_id: str, seq: int) -> set[str]:
+        """``seq > 检查点`` 的 turn id 集合（Fork 过滤记忆时用，P2-07）。"""
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT id FROM chat_turns WHERE session_id = ? AND seq > ?",
+                    (sid, int(seq)),
+                )
+                .fetchall()
+            )
+        return {str(row["id"]) for row in rows}
+
     # ---- Context anchors ---------------------------------------------
 
     def upsert_context_anchor(
@@ -1094,6 +1140,7 @@ class SwarmDB:
         workspace_key: str = "",
         target_path: str = "",
         status: str = "",
+        created_before: float | None = None,
         limit: int = 500,
     ) -> list[dict[str, Any]]:
         sid = require_session_id(session_id)
@@ -1108,6 +1155,9 @@ class SwarmDB:
         if status:
             sql += " AND status = ?"
             params.append(status)
+        if created_before is not None:
+            sql += " AND created_at <= ?"
+            params.append(float(created_before))
         sql += " ORDER BY created_at ASC LIMIT ?"
         params.append(int(limit))
         with self._lock:
@@ -1209,6 +1259,7 @@ class SwarmDB:
         source_turn_id: str = "",
         pinned_by_user: bool = False,
         item_id: str | None = None,
+        created_at: float | None = None,
     ) -> dict[str, Any]:
         sid = require_session_id(session_id)
         clean_category = str(category or "").strip()
@@ -1216,6 +1267,8 @@ class SwarmDB:
             raise ValueError(f"非法记忆分区：{clean_category!r}")
         mid = item_id or _new_id("mem", 6)
         ts = _now()
+        # Fork 继承时保留源条目的 created_at（检查点审计需要原始时间）。
+        created_ts = float(created_at) if created_at is not None else ts
         with self.tx() as conn:
             if project_id:
                 resolved_project = project_id
@@ -1248,7 +1301,7 @@ class SwarmDB:
                     source_role,
                     source_turn_id,
                     int(bool(pinned_by_user)),
-                    ts,
+                    created_ts,
                     ts,
                 ),
             )
@@ -1261,6 +1314,7 @@ class SwarmDB:
         *,
         category: str = "",
         status: str = "",
+        created_before: float | None = None,
         limit: int = 200,
     ) -> list[dict[str, Any]]:
         sid = require_session_id(session_id)
@@ -1272,11 +1326,116 @@ class SwarmDB:
         if status:
             sql += " AND status = ?"
             params.append(status)
+        if created_before is not None:
+            sql += " AND created_at <= ?"
+            params.append(float(created_before))
         sql += " ORDER BY created_at ASC LIMIT ?"
         params.append(int(limit))
         with self._lock:
             rows = self._get_conn().execute(sql, params).fetchall()
         return [self._memory(r) or {} for r in rows]
+
+    # ---- External session references（P2-07）---------------------------
+
+    @staticmethod
+    def _reference(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        data = dict(row)
+        data["snapshot"] = _json_loads(data.get("snapshot_md"), {})
+        return data
+
+    def create_session_reference(
+        self,
+        *,
+        project_id: str,
+        target_session_id: str,
+        source_session_id: str,
+        ref_type: str,
+        title: str,
+        snapshot_md: str,
+        source_commit_sha: str = "",
+        source_run_id: str = "",
+        status: str = "valid",
+        ref_id: str | None = None,
+    ) -> dict[str, Any]:
+        """落一条只读引用（``target_*`` = 被引用会话，``source_*`` = 引用方）。"""
+        rid = ref_id or _new_id("ref", 8)
+        ts = _now()
+        with self.tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO session_references (
+                    id, project_id, target_session_id, source_session_id, source_run_id,
+                    ref_type, title, snapshot_md, source_commit_sha, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    rid,
+                    project_id,
+                    require_session_id(target_session_id),
+                    require_session_id(source_session_id),
+                    source_run_id,
+                    ref_type,
+                    title,
+                    snapshot_md,
+                    source_commit_sha,
+                    status,
+                    ts,
+                ),
+            )
+            row = conn.execute("SELECT * FROM session_references WHERE id = ?", (rid,)).fetchone()
+        return self._reference(row) or {}
+
+    def get_session_reference(self, ref_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute("SELECT * FROM session_references WHERE id = ?", (str(ref_id),))
+                .fetchone()
+            )
+        return self._reference(row)
+
+    def list_session_references(
+        self,
+        source_session_id: str,
+        *,
+        target_session_id: str = "",
+        status: str = "",
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """某个**引用方**会话声明的全部外部引用（按创建时间倒序）。"""
+        sid = require_session_id(source_session_id)
+        sql = "SELECT * FROM session_references WHERE source_session_id = ?"
+        params: list[Any] = [sid]
+        if target_session_id:
+            sql += " AND target_session_id = ?"
+            params.append(target_session_id)
+        if status:
+            sql += " AND status = ?"
+            params.append(status)
+        sql += " ORDER BY created_at DESC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [self._reference(r) or {} for r in rows]
+
+    def update_session_reference(self, ref_id: str, **fields: Any) -> Optional[dict[str, Any]]:
+        """只允许刷新 ``status`` 与 ``snapshot_md``（惰性校验的唯一写入口）。"""
+        allowed = {"status", "snapshot_md"}
+        unknown = set(fields) - allowed
+        if unknown:
+            raise ValueError(f"session_references 不可写字段：{sorted(unknown)}")
+        if not fields:
+            return self.get_session_reference(ref_id)
+        cols = ", ".join(f"{key} = ?" for key in fields)
+        with self.tx() as conn:
+            conn.execute(
+                f"UPDATE session_references SET {cols} WHERE id = ?",
+                list(fields.values()) + [str(ref_id)],
+            )
+            row = conn.execute("SELECT * FROM session_references WHERE id = ?", (ref_id,)).fetchone()
+        return self._reference(row)
 
     # ---- Evidence / tool logs / cost ---------------------------------
 

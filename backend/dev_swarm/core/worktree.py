@@ -376,6 +376,30 @@ class WorktreeManager:
 
     # ---- 依赖复用（junction） -----------------------------------------
 
+    def head_sha(self, workspace: str | os.PathLike[str]) -> str:
+        """读取某个工作区当前 ``HEAD`` 提交（Fork 基于源会话真实提交点，P2-07）。
+
+        不使用 ``swarm_sessions.head_commit_sha``：它只是上次写入时的水位，
+        会话内手工提交后不会自动更新，按它 Fork 会丢失真实进度。
+        """
+        path = Path(workspace)
+        if not path.is_dir():
+            raise WorktreeError(
+                "WORKTREE_MISSING",
+                f"工作区目录不存在：{path}",
+                "请确认源会话的 Worktree 未被手工删除；缺失时请新建会话而不是 Fork。",
+                status_code=409,
+            )
+        sha = self._rev_parse(path, "HEAD")
+        if not sha:
+            raise WorktreeError(
+                "WORKTREE_HEAD_UNREADABLE",
+                f"无法读取工作区 HEAD：{path}",
+                "请确认该目录仍是有效 Git 工作区（.git 指针完好）。",
+                status_code=409,
+            )
+        return sha
+
     def link_deps(
         self,
         main_repo_path: str | os.PathLike[str],
