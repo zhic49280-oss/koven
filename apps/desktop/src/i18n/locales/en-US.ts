@@ -110,6 +110,7 @@ export const enUS: Record<MessageKey, string> = {
   'sidebar.copyChat': 'Copy',
   'sidebar.copyChatHint': 'Start a new chat from this point',
   'sidebar.copyChatAria': 'Copy chat “{title}”',
+  'sidebar.sessionCount': '{count} chats',
 
   // Session status extras
   'status.planning': 'Planning',
@@ -191,14 +192,21 @@ export const enUS: Record<MessageKey, string> = {
   'tool.running': 'Running',
   'tool.blocked': 'Blocked',
   'tool.error': 'Failed',
+  'tool.sum.count': '{count} calls',
+  'tool.sum.read': 'read {n}',
+  'tool.sum.write': 'write {n}',
+  'tool.sum.run': 'run {n}',
+  'tool.sum.search': 'search {n}',
+  'tool.sum.other': 'other {n}',
+  'tool.sum.aria': '{count} tool calls, expand details',
   'task.recorded': 'Recorded',
 
   // Composer extras
   'composer.placeholderNoChat': 'Select or start a chat first…',
   'composer.modeLabel': 'Mode',
   'composer.mode.collab': 'Collaborate',
-  'composer.mode.audit': 'Check only',
-  'composer.mode.goal': 'Finish on its own',
+  'composer.mode.audit': 'Read-only',
+  'composer.mode.goal': 'Auto',
   'composer.hint': 'Enter to send · Shift+Enter for a new line · Ctrl+V to paste an image',
   'composer.uploading': 'Uploading {count} images…',
   'composer.imageOnly': 'Images only (PNG / JPEG / WebP / GIF)',

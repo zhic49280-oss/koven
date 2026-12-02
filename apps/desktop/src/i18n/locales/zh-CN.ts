@@ -110,6 +110,7 @@ export const zhCN = {
   'sidebar.copyChat': '复制',
   'sidebar.copyChatHint': '用当前进度新建一个对话',
   'sidebar.copyChatAria': '复制对话「{title}」',
+  'sidebar.sessionCount': '{count} 个对话',
 
   // 会话状态补充
   'status.planning': '规划中',
@@ -191,14 +192,21 @@ export const zhCN = {
   'tool.running': '运行中',
   'tool.blocked': '被拦住',
   'tool.error': '出错',
+  'tool.sum.count': '{count} 次调用',
+  'tool.sum.read': '读 {n}',
+  'tool.sum.write': '写 {n}',
+  'tool.sum.run': '跑 {n}',
+  'tool.sum.search': '查 {n}',
+  'tool.sum.other': '其他 {n}',
+  'tool.sum.aria': '{count} 次工具调用，点击展开明细',
   'task.recorded': '已记录',
 
   // 输入区补充
   'composer.placeholderNoChat': '先选择或新建一个对话…',
   'composer.modeLabel': '方式',
   'composer.mode.collab': '协作',
-  'composer.mode.audit': '只检查',
-  'composer.mode.goal': '自动做完',
+  'composer.mode.audit': '只读',
+  'composer.mode.goal': '自动',
   'composer.hint': 'Enter 发送 · Shift+Enter 换行 · Ctrl+V 粘贴图片',
   'composer.uploading': '正在上传 {count} 张图片…',
   'composer.imageOnly': '只支持图片文件（PNG / JPEG / WebP / GIF）',

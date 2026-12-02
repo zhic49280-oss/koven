@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""UI 密度门禁（P4-04b / docs/design/UI_SPEC.md §6）。
+
+只挡「网页式排版」这类硬红线，不替代人眼：
+
+1. **FAIL** 组件 CSS 里的裸 `font-size: <n>px` —— 必须走 `var(--fs-*)`；
+2. **FAIL** 组件 CSS 里的硬编码 hex 颜色 —— 状态色必须走 `var(--st-*)`；
+3. **WARN** 卡片选择器的 padding 任一分量 ≥ 20px（网页留白会把一屏压成半屏）；
+4. 打印统计：字号种类数 / 卡片数 / 状态色令牌使用数。
+
+扫描范围：`apps/desktop/src/index.css` 与 `apps/desktop/src/components/**/*.css`。
+排除：`components/team/**`（另一张卡负责）、`theme/*.css`（令牌事实源本身含 px 与 hex）。
+
+用法：
+    backend/.venv/Scripts/python.exe scripts/check_ui_density.py
+退出码：0 = 无 FAIL（WARN 允许）；1 = 有 FAIL。
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "apps" / "desktop" / "src"
+
+#: 卡片选择器（UI_SPEC §3）：这些规则的 padding 不允许 ≥ 20px。
+CARD_SELECTORS = (
+    ".ds-project",
+    ".ds-session-item",
+    ".ds-msg-body",
+    ".ds-toolsum",
+    ".ds-tool-card",
+    ".ds-wave-card",
+    ".ds-section",
+    ".ds-empty",
+    ".ds-onb-card",
+    ".ds-onb-step",
+    ".ds-settings-entry",
+    ".ds-newdialog",
+)
+
+FONT_SIZE = re.compile(r"font-size\s*:\s*([^;]+);")
+HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+FS_VAR = re.compile(r"var\(--fs-[0-9]+\)")
+ST_VAR = re.compile(r"var\(--st-[a-z-]+\)")
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+PADDING = re.compile(r"padding(?:-(?:top|right|bottom|left))?\s*:\s*([^;]+);")
+
+
+def scanned_files() -> list[Path]:
+    files: list[Path] = []
+    index = SRC / "index.css"
+    if index.exists():
+        files.append(index)
+    for path in sorted((SRC / "components").rglob("*.css")):
+        rel = path.relative_to(SRC).as_posix()
+        if rel.startswith("components/team/"):
+            continue  # 另一张卡负责
+        files.append(path)
+    return files
+
+
+def strip_comments(text: str) -> str:
+    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+
+
+def main() -> int:
+    failures: list[str] = []
+    warnings: list[str] = []
+    sizes: set[str] = set()
+    statuses: set[str] = set()
+    cards = 0
+    decls = 0
+
+    for path in scanned_files():
+        rel = path.relative_to(ROOT).as_posix()
+        text = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+
+        for match in FONT_SIZE.finditer(text):
+            value = match.group(1).strip()
+            decls += 1
+            if FS_VAR.search(value):
+                sizes.update(FS_VAR.findall(value))
+                continue
+            if re.fullmatch(r"(inherit|initial|unset|1rem|0)", value):
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            failures.append(f"FAIL [bare-font-size] {rel}:{line} font-size: {value}（改用 var(--fs-*)）")
+
+        for match in HEX.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            failures.append(f"FAIL [hardcoded-hex] {rel}:{line} {match.group(0)}（用 var(--ds-*) / var(--st-*)）")
+
+        for match in RULE.finditer(text):
+            selector = " ".join(match.group(1).split())
+            body = match.group(2)
+            statuses.update(ST_VAR.findall(body))
+            if not any(card in selector for card in CARD_SELECTORS):
+                continue
+            cards += 1
+            for pad in PADDING.finditer(body):
+                values = re.findall(r"([0-9.]+)px", pad.group(1))
+                big = [v for v in values if float(v) >= 20]
+                if big:
+                    line = text.count("\n", 0, match.start(2) + pad.start()) + 1
+                    warnings.append(
+                        f"WARN [card-padding] {rel}:{line} {selector} padding: {pad.group(1).strip()}"
+                        f"（>=20px 是网页留白）"
+                    )
+
+    for item in failures:
+        print(item)
+    for item in warnings:
+        print(item)
+
+    print(
+        f"\n字号种类 {len(sizes)} 种：{', '.join(sorted(sizes, key=lambda s: int(re.sub(r'[^0-9]', '', s))))}"
+    )
+    print(f"卡片规则 {cards} 条；status 令牌 {len(statuses)} 个：{', '.join(sorted(statuses))}")
+    print(f"font-size 声明 {decls} 条；扫描 {len(scanned_files())} 个 CSS 文件")
+
+    if failures:
+        print(f"\nFAIL · {len(failures)} 项不满足（WARN {len(warnings)} 项）")
+        return 1
+    print(f"\nPASS · 无裸字号 / 无硬编码 hex（WARN {len(warnings)} 项）")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

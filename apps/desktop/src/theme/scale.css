@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Dev Swarm Desktop — 密度与层次令牌（P4-04b / UI_SPEC.md）
+   来源：docs/design/UI_SPEC.md §1–§4；视觉基准 docs/design/od/views/od-01.html。
+
+   规则：
+   - 组件样式里的字号**只能**用 --fs-*（scripts/check_ui_density.py 会挡裸 px）；
+   - 卡片内边距用 --card-pad / --card-pad-lg，禁止再写 20px 以上的网页式留白；
+   - 状态色只用 --st-*，本文件不出现任何 hex（颜色一律转引 --ds-*）。
+   ========================================================================== */
+
+:root {
+  /* ---- 字号阶梯（9–13 为主，15+ 只给标题）---- */
+  --fs-9: 9px;    /* 序号、极微标签 */
+  --fs-10: 10px;  /* 元信息行 / 分区小标题（大写）*/
+  --fs-11: 11px;  /* 单行 chips、等宽计数 */
+  --fs-12: 12px;  /* 卡片标题、按钮 */
+  --fs-13: 13px;  /* 正文（对话内容 / 描述）*/
+  --fs-14: 14px;  /* 正文强调、markdown 标题 */
+  --fs-15: 15px;  /* 步骤标题 */
+  --fs-18: 18px;  /* 引导主标题 */
+  --fs-22: 22px;  /* 引导品牌字（唯一大字）*/
+
+  /* ---- 间距阶梯（全部 2 的倍数，最高 24 只给引导留白）---- */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 10px;
+  --sp-6: 12px;
+  --sp-7: 14px;
+  --sp-8: 18px;
+  --sp-9: 24px;
+
+  /* ---- 卡片（对齐 od-01：圆角 10px、卡片内边距 8–10px、1px 描边 + 极轻投影）---- */
+  --card-r: 10px;
+  --card-r-sm: 7px;
+  --card-border: 1px solid var(--ds-border);
+  --card-border-strong: 1px solid var(--ds-border-strong);
+  --card-bg: var(--ds-surface-0);
+  --card-bg-sunken: var(--ds-surface-1);
+  --card-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  --card-pad: var(--sp-4) var(--sp-5);        /* 8px 10px — 列表卡 */
+  --card-pad-sm: var(--sp-3) var(--sp-4);     /* 6px 8px  — 行内卡 */
+  --card-pad-lg: var(--sp-6) var(--sp-7);     /* 12px 14px — 大卡 */
+  --card-gap: var(--sp-2);                    /* 卡片之间 4px */
+
+  /* ---- 状态色（只做语义别名，真正的色值仍在 tokens.css）---- */
+  --st-live: var(--ds-working);
+  --st-live-soft: var(--ds-working-soft);
+  --st-idle: var(--ds-idle);
+  --st-idle-soft: var(--ds-idle-soft);
+  --st-blocked: var(--ds-blocked);
+  --st-blocked-soft: var(--ds-blocked-soft);
+  --st-error: var(--ds-danger);
+  --st-error-soft: var(--ds-danger-soft);
+  --st-review: var(--ds-info);
+  --st-review-soft: var(--ds-info-soft);
+  --st-done: var(--ds-done);
+  --st-done-soft: var(--ds-done-soft);
+  --st-accent: var(--ds-accent);
+  --st-accent-soft: var(--ds-accent-soft);
+
+  /* ---- 行高（高密度界面统一 1.4–1.5，正文 1.6 只给 markdown）---- */
+  --lh-tight: 1.35;
+  --lh-normal: 1.5;
+  --lh-body: 1.6;
+}

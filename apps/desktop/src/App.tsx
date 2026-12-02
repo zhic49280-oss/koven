@@ -16,14 +16,12 @@ import type { EngineConnectivity } from './components/shell/TitleBar'
 import { useT } from './i18n'
 import type { MessageKey } from './i18n/types'
 import RoleAvatar from './components/sprites/RoleAvatar'
-import { SPRITE_ROLE_ORDER } from './components/sprites/spriteData'
 import Composer from './components/chat/Composer'
 import ContextHealthBar from './components/chat/ContextHealthBar'
 import MemoryInspectorDrawer from './components/chat/MemoryInspectorDrawer'
 import StaleContextBanner from './components/chat/StaleContextBanner'
 import TranscriptFeed from './components/chat/TranscriptFeed'
 import { deriveContextHealth } from './components/chat/contextHealth'
-import { roleKey } from './components/chat/roles'
 import { extractWaveCards } from './components/chat/waves'
 import type { WaveCardData } from './components/chat/waves'
 import { patchMemory, regroundSession } from './components/chat/chatApi'
@@ -33,9 +31,9 @@ import type { ProviderSummary } from './components/onboarding/onboardingApi'
 import Sidebar from './components/sidebar/Sidebar'
 import { fetchProjectGitStatus, forkSwarmSession, pickAndAddProject } from './components/sidebar/sidebarApi'
 import type { ForkOptions } from './components/sidebar/sidebarApi'
+import TeamPanel from './components/team/TeamPanel'
 import { ApiError, fetchSessionSnapshot, listProjects, listSessions } from './api/client'
 import { WsClient } from './api/wsClient'
-import type { WsConnectionState } from './api/wsClient'
 import {
   selectActiveProjectId,
   selectActiveSession,
@@ -118,7 +116,6 @@ export default function App(): JSX.Element {
 
   const [boot, setBoot] = useState<BootState>('connecting')
   const [providers, setProviders] = useState<ProviderSummary[] | null>(null)
-  const [wsState, setWsState] = useState<WsConnectionState>('idle')
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null)
   const [addingProject, setAddingProject] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
@@ -238,21 +235,18 @@ export default function App(): JSX.Element {
   }, [activeProjectId])
 
   // 活跃会话 → 事件流；切换即重连、离开即清定时器。
+  // 右栏 TeamPanel 自己订阅 tool/board 事件，这里只负责快照失效重取。
   useEffect(() => {
     if (activeSessionId === null) {
-      setWsState('idle')
       return
     }
     const client = new WsClient({
       sessionId: activeSessionId,
       sinceSeq: workspaceStore.getState().snapshotSeq,
       onEvent: () => {
-        // P4-05：tool/board/card 事件在此写入环形缓冲并驱动右栏。
+        // 中栏只关心快照失效；工具流由 TeamPanel 自己的 WsClient 消费。
       },
       onSnapshotRequired: () => loadSnapshot(activeSessionId),
-      onStateChange: (state) => {
-        setWsState(state)
-      },
     })
     client.connect()
     return () => {
@@ -541,31 +535,8 @@ export default function App(): JSX.Element {
             />
           </section>
 
-          <aside className="ds-pane ds-pane-right" aria-label={t('nav.team')}>
-            <div className="ds-right-head">
-              <span className="ds-badge">{t('nav.team')}</span>
-              <span className="ds-muted">{t('team.roles', { count: SPRITE_ROLE_ORDER.length - 1 })}</span>
-            </div>
-            <div className="ds-section">
-              <div className="ds-sec-label">
-                {t('team.headcount')} <b>{SPRITE_ROLE_ORDER.length - 1}</b>
-              </div>
-              <div className="ds-roster">
-                {SPRITE_ROLE_ORDER.map((role) => (
-                  <div className="ds-roster-tile" key={role}>
-                    <RoleAvatar role={role} size={32} activity="idle" />
-                    <span className="ds-roster-name">{t(roleKey(role))}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="ds-section ds-right-fill">
-              <div className="ds-sec-label">{t('team.liveActivity')}</div>
-              <p className="ds-muted">
-                {wsState === 'open' ? t('team.ready') : t('team.idle')}
-              </p>
-            </div>
-          </aside>
+          {/* 右栏：P4-05 TeamPanel 自包含（栏宽 22rem 起，样式由 team.css 负责）。 */}
+          <TeamPanel sessionId={activeSessionId ?? undefined} />
         </div>
       )}
     </div>
