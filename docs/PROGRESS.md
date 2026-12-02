@@ -58,7 +58,7 @@
 
 | 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
 |---|---|---|---|
-| `P2-01` | 5 级分层 SQLite Schema 与版本化迁移器 | `[ ]` | — |
+| `P2-01` | 5 级分层 SQLite Schema 与版本化迁移器 | `[x]` | **2026-12-02 通过**<br>① `pytest tests/test_db_schema.py -q` → **16 passed**；全量 **140 passed**<br>② 我自己跑：`apply_migrations` 首次 `[1]`、重复 `[]`、`version=1`（幂等且不回退）<br>③ **21 张表**全齐；`idx_anchors_dedup` `unique=1` 且列序为 `session_id, workspace_key, anchor_type, target_path, symbol_name, line_start, line_end`（workspace_key 在第 2 位，A-002 要求成立）<br>④ `runs.mode` 类型 **TEXT**（batch 可扩展）；`board_messages` 含 `to_roles/reply_to_seq/thread_id/meta_json`<br>⑤ 无 session 读 → `list_cards("")` 抛 `ValueError`（禁止全表遍历）<br>⑥ 并发 CAS：两连接只有一个 `advance_claimed=True`；`reconcile_interrupted_on_startup` 释放锁 + 卡转 `interrupted` 且幂等<br>⑦ `check_import_layers` PASS（32 模块）；参考仓哈希不变 |
 | `P2-02` | 异步 FastAPI 单写者队列与无锁隔离（Async DB Bridge） | `[ ]` | — |
 | `P2-03` | 项目管理（Projects）与 Git / Plain 目录探测 API | `[ ]` | — |
 | `P2-04` | Windows 安全 Git Worktree 管理器（短路径 + Junction 安全剥离） | `[ ]` | — |
