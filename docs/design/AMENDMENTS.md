@@ -44,3 +44,23 @@
 
 **影响范围**：`P2-01`（DDL）、`P3-04`（编排触发规则）、`P3-06`（`devswarm_post_message`）、`P4-04`（中栏折叠）、`P4-05`（Work Strip + Threads）、`P5-01`（验收）。
 
+---
+
+## A-003 2026-12-02 · 05 文档 P0-06 / ARCHITECTURE §4 · 共享类型契约分层归属
+
+**原因**：`05` 的 `P0-06` 把 Pydantic 权威模型放在 `backend/dev_swarm/api/schemas.py`，但 `ARCHITECTURE.md` §2.1 规定 `core` / `runtime` / `storage` 等下层**不得 import `api`**（`scripts/check_import_layers.py` 会判反向依赖 FAIL）。分层规则是代码必须遵守的硬约束，路径以分层为准。
+
+**决策（2026-12-02，P0-06 施工拍板）**：
+
+| 位置 | 角色 |
+|---|---|
+| `backend/dev_swarm/schemas.py` | **权威定义**（顶层模块，分层 0：谁都可以 import，它不 import 任何业务层） |
+| `backend/dev_swarm/api/schemas.py` | 兼容薄层：仅显式 re-export 常用名，供 `api/routes` / `api/ws` 使用，不持有模型定义 |
+
+**结果**：
+- `scripts/check_schema_sync.py` 从 `dev_swarm.schemas` 导出 `model_json_schema()` 校验 `apps/desktop/src/types/swarm.ts`；
+- `api/schemas.py` 保留 P0-06 约定的 import 路径，路由无需感知分层调整；
+- `ACTIVITY_KIND_BY_TOOL`、全部枚举与 `WsEventEnvelope` 均只在权威模块定义一次，禁止两处复制。
+
+**覆盖**：`docs/ARCHITECTURE.md` §4「前后端类型」权威位置一栏中的 `backend/dev_swarm/api/schemas.py` 按本条解释为 `backend/dev_swarm/schemas.py`。`05` 原文保持只读，以本条为准。
+

@@ -1,52 +1,406 @@
 /**
- * 前后端共享类型（唯一事实源为 backend/dev_swarm/api/schemas.py，P0-06 起由
- * scripts/check_schema_sync.py 门禁校验）。字段名保持 snake_case 与后端一致。
+ * 前后端共享类型（P0-06）。
+ *
+ * 权威定义：`backend/dev_swarm/schemas.py`（Pydantic v2，分层 0）。
+ * 本文件是 TS 镜像，由 `scripts/check_schema_sync.py` 门禁校验：
+ * 枚举集合、模型字段名/可选性、ACTIVITY_KIND_BY_TOOL 工具映射必须逐项一致。
+ * 字段名保持 snake_case，禁止用宽泛类型代替联合事件类型。
  */
 
-/** 八种动作状态，必须由后端事件 payload.activity_kind 携带，前端不得自行推断。 */
-export type ActivityKind =
-  | 'reading'
-  | 'writing'
-  | 'running_cmd'
-  | 'searching'
-  | 'thinking'
-  | 'blocked'
-  | 'idle'
-  | 'done'
+export const ACTIVITY_KINDS = [
+  'reading',
+  'writing',
+  'running_cmd',
+  'searching',
+  'thinking',
+  'blocked',
+  'idle',
+  'done',
+] as const
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
 
-export type SwarmMode = 'collab' | 'audit' | 'goal'
+export const BOARD_MESSAGE_KINDS = [
+  'handoff',
+  'question',
+  'answer',
+  'block',
+  'unblock',
+  'review_request',
+  'review_result',
+  'decision',
+  'progress',
+  'note',
+] as const
+export type BoardMessageKind = (typeof BOARD_MESSAGE_KINDS)[number]
 
-export type SessionStatus = 'idle' | 'running' | 'paused' | 'done' | 'failed'
+export const WS_EVENT_TYPES = [
+  'llm.delta',
+  'llm.done',
+  'session.created',
+  'session.updated',
+  'session.forked',
+  'session.archived',
+  'git.status.changed',
+  'context.health.updated',
+  'context.stale.detected',
+  'context.grounded',
+  'memory.updated',
+  'run.updated',
+  'wave.updated',
+  'card.updated',
+  'board.message.created',
+  'board.thread.updated',
+  'board.question.overdue',
+  'tool.started',
+  'tool.completed',
+  'merge.updated',
+  'evolution.proposal.ready',
+  'evolution.proposal.applied',
+  'evolution.proposal.rolled_back',
+  'sync.snapshot_required',
+] as const
+export type WsEventType = (typeof WS_EVENT_TYPES)[number]
 
-export type CardStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'blocked'
+export const CARD_STATUSES = [
+  'contract',
+  'developing',
+  'review',
+  'done',
+  'blocked',
+  'interrupted',
+] as const
+export type CardStatus = (typeof CARD_STATUSES)[number]
+
+export const ROLE_IDS = [
+  'architect',
+  'researcher',
+  'frontend',
+  'backend',
+  'security',
+  'docs',
+  'verifier',
+] as const
+export type RoleId = (typeof ROLE_IDS)[number]
+
+export const WORKSPACE_MODES = [
+  'readonly_head',
+  'isolated_worktree',
+  'direct_workspace',
+  'mirror_sandbox',
+] as const
+export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
+
+export const RUN_MODES = ['audit', 'collab', 'goal'] as const
+export type RunMode = (typeof RUN_MODES)[number]
+
+/** 10 个原子工具 + llm.delta 的唯一活动语义映射；前端不得自行推断。 */
+export const ACTIVITY_KIND_BY_TOOL: Record<string, ActivityKind> = {
+  read_file: 'reading',
+  list_dir: 'reading',
+  git_inspect: 'reading',
+  write_file: 'writing',
+  edit_file: 'writing',
+  delete_file: 'writing',
+  run_command: 'running_cmd',
+  search_code: 'searching',
+  web_search: 'searching',
+  web_fetch: 'searching',
+  'llm.delta': 'thinking',
+}
 
 export interface Project {
   id: string
   name: string
   root_path: string
-  default_branch: string
-  created_at: string
+  vcs_type?: string
+  default_base_branch?: string
+  default_dod_commands_json?: string[]
+  agents_md_sha256?: string
+  created_at: number
+  updated_at: number
 }
 
 export interface SwarmSession {
   id: string
   project_id: string
   title: string
-  mode: SwarmMode
-  status: SessionStatus
-  created_at: string
-  updated_at: string
+  status?: string
+  workspace_mode?: WorkspaceMode
+  worktree_path?: string
+  session_branch?: string
+  base_branch?: string
+  base_commit_sha?: string
+  head_commit_sha?: string
+  grounding_status?: string
+  stale_anchor_count?: number
+  parent_session_id?: string
+  forked_from_turn_id?: string
+  forked_from_wave?: number | null
+  compaction_count?: number
+  archived_at?: number | null
+  created_at: number
+  updated_at: number
+}
+
+export interface Run {
+  id: string
+  project_id: string
+  session_id: string
+  title: string
+  goal: string
+  mode?: RunMode
+  phase?: string
+  repo_path?: string
+  base_branch?: string
+  base_commit_sha?: string
+  controller_session_key?: string
+  controller_session_id?: string
+  contract_md?: string
+  dod_commands_json?: string[]
+  plan_approved?: number
+  current_wave?: number
+  max_concurrent_workers?: number
+  max_card_rejections?: number
+  max_run_cost_usd?: number
+  estimated_cost_usd?: number
+  created_at: number
+  updated_at: number
+}
+
+export interface Wave {
+  run_id: string
+  wave: number
+  status?: string
+  advance_claimed?: number
+  created_at: number
+  updated_at: number
 }
 
 export interface Card {
   id: string
   session_id: string
+  run_id: string
+  wave?: number
+  role: RoleId
+  stage?: string
+  ui_mode?: string
   title: string
+  goal: string
+  ownership_json?: string[]
+  depends_on_json?: string[]
+  status?: CardStatus
+  attempt?: number
+  rejections?: number
+  last_rejection_reason?: string
+  blocked_reason?: string
+  human_reply?: string
+  subagent_id?: string
+  verifier_subagent_id?: string
+  child_session_id?: string
+  correlation_id?: string
+  worktree_path?: string
+  worktree_branch?: string
+  base_commit_sha?: string
+  head_commit_sha?: string
+  evidence_status?: string
+  handle_json?: Record<string, unknown>
+  summary?: string
+  last_activity_at: number
+  created_at: number
+  updated_at: number
+}
+
+export interface ChatTurn {
+  id: string
+  session_id: string
+  run_id?: string
+  seq: number
+  role: string
+  content: string
+  attachments_json?: Array<Record<string, unknown>>
+  tool_calls_json?: Array<Record<string, unknown>>
+  token_count?: number
+  is_compacted?: number
+  compacted_group_id?: string
+  created_at: number
+}
+
+export interface BoardMessage {
+  seq: number
+  session_id: string
+  run_id?: string
+  card_id?: string
+  thread_id?: string
+  author: string
+  to_roles?: string[]
+  kind?: BoardMessageKind
+  reply_to_seq?: number | null
   body: string
-  status: CardStatus
-  activity_kind: ActivityKind
-  assignee_role: string | null
-  depends_on: string[]
-  created_at: string
-  updated_at: string
+  attachments_json?: Array<Record<string, unknown>>
+  evidence_refs_json?: string[]
+  meta_json?: Record<string, unknown>
+  created_at: number
+}
+
+export interface ContextAnchor {
+  id: string
+  project_id: string
+  session_id: string
+  run_id?: string
+  workspace_key?: string
+  anchor_type: string
+  target_path: string
+  symbol_name?: string
+  line_start?: number
+  line_end?: number
+  repo_commit_sha?: string
+  content_sha256?: string
+  file_mtime?: number
+  file_size?: number
+  status?: string
+  stale_reason?: string
+  last_verified_at: number
+  created_at: number
+}
+
+export interface WorkingMemoryItem {
+  id: string
+  project_id: string
+  session_id: string
+  run_id?: string
+  category: string
+  title: string
+  content: string
+  status?: string
+  anchor_id?: string
+  evidence_id?: string
+  source_role?: string
+  source_turn_id?: string
+  superseded_by?: string
+  pinned_by_user?: number
+  created_at: number
+  updated_at: number
+}
+
+export interface EvidenceRecord {
+  id: string
+  session_id: string
+  run_id: string
+  card_id: string
+  attempt?: number
+  actor_role: string
+  kind: string
+  command?: string
+  cwd?: string
+  exit_code?: number | null
+  output_excerpt?: string
+  output_sha256?: string
+  files_touched_json?: string[]
+  commit_sha?: string
+  created_at: number
+}
+
+export interface ToolExecutionLog {
+  id: number
+  session_id: string
+  run_id?: string
+  card_id?: string
+  subagent_id?: string
+  actor_role: string
+  tool_name: string
+  args_json?: Record<string, unknown>
+  result_summary?: string
+  status?: string
+  duration_ms?: number
+  created_at: number
+}
+
+export interface SessionReference {
+  id: string
+  project_id: string
+  target_session_id: string
+  source_session_id: string
+  source_run_id?: string
+  ref_type: string
+  title: string
+  snapshot_md: string
+  source_commit_sha?: string
+  status?: string
+  created_at: number
+}
+
+export interface MergeQueueItem {
+  id: number
+  project_id: string
+  session_id: string
+  run_id: string
+  card_id?: string
+  merge_level?: string
+  branch: string
+  target_branch?: string
+  base_commit_sha?: string
+  head_commit_sha?: string
+  merged_commit_sha?: string
+  status?: string
+  detail?: string
+  created_at: number
+  updated_at: number
+}
+
+export interface RoleProfile {
+  role_id: RoleId
+  title?: string
+  accent?: string
+  silhouette?: string
+  tools?: string[]
+  skills?: string[]
+  provider_id?: string
+  model?: string
+  reasoning_effort?: string
+  max_concurrent?: number
+  timeout_seconds?: number
+  max_turns?: number
+  skill_budget_chars?: number
+  tool_overrides?: Record<string, boolean>
+  mcp_server_ids?: string[]
+  custom_instructions?: string
+  max_context_chars?: number
+}
+
+export interface TeamPreset {
+  id: string
+  name: string
+  description?: string
+  role_profiles?: Record<string, RoleProfile>
+  builtin?: boolean
+  is_default?: boolean
+}
+
+export interface EvolutionProposal {
+  id: string
+  version?: number
+  status?: string
+  title: string
+  summary?: string
+  target_path: string
+  base_sha256: string
+  unified_diff: string
+  risk_note?: string
+  source_signal_ids?: number[]
+  created_at: number
+  applied_at?: number | null
+  rolled_back_at?: number | null
+}
+
+/** 统一 WS 信封；run_id / card_id 可缺省或显式 null。 */
+export interface WsEventEnvelope {
+  seq: number
+  ts: number
+  project_id: string
+  session_id: string
+  run_id?: string | null
+  card_id?: string | null
+  actor: string
+  type: WsEventType
+  payload: Record<string, unknown>
 }
