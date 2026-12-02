@@ -7,10 +7,11 @@ computes WCAG 2.x relative luminance / contrast ratios and verifies:
   1. every role silhouette >= 4.5:1 against BOTH canvases (#f2f5f9 / #0b0f16)
   2. every in-sprite decoration >= 3.0:1 against the shape it is painted on
      (decor/decor2/detail/glint vs shell, decor/decor2 vs the recessed panel)
-  3. the 7 mandated role primaries keep >= 20 deg hue separation. A measured
-     exception may be *registered* in HUE_RULES.exceptions (>= exception floor,
-     declared value must match the measurement), but a stale exception whose pair
-     already clears the 20 deg floor is itself an error. This round: none.
+  3. the 7 mandated role primaries keep >= 20 deg hue separation. Separation is
+     ALWAYS derived from the ``accent`` hex (HSV), never from the stored field:
+     ``ROLE_CATALOG.hue`` is only a cached label and must stay within 0.6 deg of
+     the derived value. ``HUE_RULES.exceptions`` is forbidden outright — any
+     non-empty list fails the gate (all 21 pairs must clear 20 deg).
   4. activity chrome tokens (light + dark) >= 4.5:1 against their canvas,
      preview.css mirrors sprite_data.js exactly, and the --role-* identity tokens
      in preview.css mirror ROLE_CATALOG accent/accentSoft/accentDeep
@@ -47,6 +48,7 @@ REPORT_JSON = ROOT / "docs" / "design" / "sprite_contrast_report.json"
 MIN_SILHOUETTE_CONTRAST = 4.5
 MIN_DECOR_CONTRAST = 3.0
 MIN_HUE_SEPARATION = 20.0
+HUE_TOLERANCE_DEG = 0.6
 ALLOWED_TOKENS = {"shell", "deep", "edge", "decor", "decor2", "detail", "glint"}
 SIZES = (24, 32, 48)
 HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
@@ -85,7 +87,13 @@ def contrast(a: str, b: str) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
-def hsl_hue(hex_color: str) -> float:
+def hex_to_hue(hex_color: str) -> float:
+    """HSV hue of an accent hex, rounded to 1 decimal.
+
+    HSV and HSL share the same hue wheel, so this is directly comparable with
+    the values cached in ROLE_CATALOG.hue. Callers must never trust the cached
+    field: hue separation is always derived here from the colour itself.
+    """
     h = hex_color.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
     mx, mn = max(r, g, b), min(r, g, b)
@@ -98,7 +106,7 @@ def hsl_hue(hex_color: str) -> float:
         hue = 60.0 * (((b - r) / delta) + 2)
     else:
         hue = 60.0 * (((r - g) / delta) + 4)
-    return round(hue, 1)
+    return round(hue % 360.0, 1)
 
 
 def hue_delta(a: float, b: float) -> float:
@@ -210,6 +218,7 @@ def parse_roles(text: str) -> list[dict]:
             "accentSoft": value_of(block, "accentSoft"),
             "accentDeep": value_of(block, "accentDeep"),
             "hue": number_of(block, "hue"),
+            "hueComputed": hex_to_hue(value_of(block, "accent") or "#000000"),
             "silhouette": {"light": value_of(sil, "light"), "dark": value_of(sil, "dark")},
             "tokens": {
                 theme: {k: value_of(src, k) for k in ("deep", "edge", "decor", "decor2", "detail", "glint")}
@@ -259,7 +268,6 @@ def parse_hue_rules(text: str) -> dict:
             })
     return {
         "minSeparationDeg": number_of(block, "minSeparationDeg") or MIN_HUE_SEPARATION,
-        "exceptionMinSeparationDeg": number_of(block, "exceptionMinSeparationDeg") or 12.0,
         "exceptions": exceptions,
     }
 
@@ -460,6 +468,7 @@ def main() -> int:
             "aggregate": role["aggregate"],
             "accent": role["accent"],
             "hue": role["hue"],
+            "hue_from_hex": role["hueComputed"],
             "silhouette": {
                 "light": {"hex": role["silhouette"]["light"],
                           "ratio": round(contrast(role["silhouette"]["light"], light_bg), 2)},
@@ -490,47 +499,60 @@ def main() -> int:
             "accent_itself_reaches_3": best_dark >= MIN_DECOR_CONTRAST,
         })
 
-    # ---- 3. hue separation ------------------------------------------------ #
+    # ---- 3. hue separation, derived from the accent hex ------------------- #
+    # The stored ROLE_CATALOG.hue is a cache only: a colour edit that leaves the
+    # old number behind must not be able to buy a pass, so every separation below
+    # is computed by hex_to_hue() from the accent itself.
     primaries = [r for r in roles if not r["aggregate"]]
-    exceptions = {(frozenset(e["roles"]), e["measuredDeg"]): e for e in hue_rules["exceptions"]}
-    exception_pairs = {frozenset(e["roles"]): e for e in hue_rules["exceptions"]}
+    declared_floor = hue_rules["minSeparationDeg"]
+    checks_total += 1
+    if declared_floor < MIN_HUE_SEPARATION:
+        errors.append(f"[hue] HUE_RULES.minSeparationDeg = {declared_floor} < required "
+                      f"{MIN_HUE_SEPARATION:.0f} deg (floor cannot be lowered)")
+
+    checks_total += 1
+    if hue_rules["exceptions"]:
+        found = ", ".join("~".join(e["roles"]) or "<unnamed>" for e in hue_rules["exceptions"])
+        errors.append("[hue] HUE_RULES.exceptions is not supported: "
+                      "本项目要求 21 对全部 ≥20°，不允许例外 "
+                      f"(found {len(hue_rules['exceptions'])}: {found})")
+
+    hue_sync_rows = []
+    for role in roles:
+        checks_total += 1
+        derived = role["hueComputed"]
+        stored = role["hue"]
+        gap = hue_delta(stored, derived) if stored is not None else None
+        ok = gap is not None and gap <= HUE_TOLERANCE_DEG
+        if not ok:
+            errors.append(
+                f"[hue] {role['id']}: stored hue {stored!r} != {derived:.1f} deg computed from "
+                f"accent {role['accent']} (delta {gap if gap is not None else 'missing'} deg, "
+                f"tolerance {HUE_TOLERANCE_DEG})")
+        hue_sync_rows.append({
+            "id": role["id"],
+            "accent": role["accent"],
+            "hue_from_hex": derived,
+            "hue_stored": stored,
+            "delta_deg": gap,
+            "pass": ok,
+        })
+
     hue_pairs = []
     for i, a in enumerate(primaries):
         for b in primaries[i + 1:]:
             checks_total += 1
-            deg = hue_delta(a["hue"], b["hue"])
-            key = frozenset({a["id"], b["id"]})
-            exc = exception_pairs.get(key)
-            if deg >= hue_rules["minSeparationDeg"]:
-                status = "ok"
-            elif exc:
-                declared = exc["measuredDeg"] is not None
-                good = deg >= hue_rules["exceptionMinSeparationDeg"] and declared and bool(exc["reason"])
-                status = "exception" if good else "fail"
-                if not good:
-                    errors.append(f"[hue] {a['id']}~{b['id']} = {deg} deg under exception floor")
-                elif abs(deg - (exc["measuredDeg"] or -1)) > 0.15:
-                    status = "fail"
-                    errors.append(f"[hue] {a['id']}~{b['id']} measured {deg} != declared {exc['measuredDeg']}")
-            else:
-                status = "fail"
-                errors.append(f"[hue] {a['id']}~{b['id']} = {deg} deg < {hue_rules['minSeparationDeg']}")
-            hue_pairs.append({"a": a["id"], "b": b["id"], "deg": deg, "status": status,
-                              "reason": (exc or {}).get("reason", "")})
+            deg = hue_delta(a["hueComputed"], b["hueComputed"])
+            ok = deg >= MIN_HUE_SEPARATION
+            if not ok:
+                errors.append(f"[hue] {a['id']}~{b['id']} = {deg} deg < {MIN_HUE_SEPARATION:.0f} deg "
+                              f"(hue from hex: {a['accent']} / {b['accent']})")
+            hue_pairs.append({"a": a["id"], "b": b["id"], "deg": deg,
+                              "hue_a_from_hex": a["hueComputed"],
+                              "hue_b_from_hex": b["hueComputed"],
+                              "status": "ok" if ok else "fail", "pass": ok,
+                              "reason": ""})
     hue_pairs.sort(key=lambda p: p["deg"])
-
-    # ---- 3b. stale exceptions (registered but no longer needed) ------------ #
-    stale_exceptions = []
-    for exc in hue_rules["exceptions"]:
-        pair = next((p for p in hue_pairs if frozenset({p["a"], p["b"]}) == frozenset(exc["roles"])), None)
-        checks_total += 1
-        if pair is None:
-            stale_exceptions.append(exc)
-            errors.append(f"[hue] exception {exc['roles']} does not match any primary pair")
-        elif pair["deg"] >= hue_rules["minSeparationDeg"]:
-            stale_exceptions.append(exc)
-            errors.append(f"[hue] stale exception {exc['roles']}: {pair['deg']} deg already clears "
-                          f"{hue_rules['minSeparationDeg']:.0f} deg, remove it from HUE_RULES.exceptions")
 
     # ---- 4. chrome tokens + css parity ------------------------------------ #
     chrome_rows = []
@@ -828,8 +850,10 @@ def main() -> int:
         "thresholds": {
             "silhouette_vs_canvas": MIN_SILHOUETTE_CONTRAST,
             "decoration_vs_shape": MIN_DECOR_CONTRAST,
-            "hue_separation_deg": hue_rules["minSeparationDeg"],
-            "hue_exception_floor_deg": hue_rules["exceptionMinSeparationDeg"],
+            "hue_separation_deg": MIN_HUE_SEPARATION,
+            "hue_derived_from": "accent hex (HSV), never the stored ROLE_CATALOG.hue",
+            "hue_stored_tolerance_deg": HUE_TOLERANCE_DEG,
+            "hue_exceptions_allowed": False,
             "compact_min_rect_units": COMPACT_MIN_RECT_UNITS,
             "compact_min_signature_area_ratio": COMPACT_MIN_SIG_AREA_RATIO,
             "compact_max_rect_ratio_vs_standard": COMPACT_MAX_RECT_RATIO,
@@ -840,9 +864,11 @@ def main() -> int:
         "theme_tokens": chrome_rows,
         "role_identity_tokens": role_token_rows,
         "accent_500_accounting": accent_info,
+        "hue_source": "hue from hex (HSV on ROLE_CATALOG.accent)",
+        "hue_sync": hue_sync_rows,
         "hue_pairs": hue_pairs,
-        "hue_exceptions": hue_rules["exceptions"],
-        "hue_stale_exceptions": [e["roles"] for e in stale_exceptions],
+        "hue_exceptions_forbidden": True,
+        "hue_exceptions_found": hue_rules["exceptions"],
         "activity": activity_rows,
         "geometry": geometry,
         "compact_geometry": {
@@ -885,18 +911,24 @@ def main() -> int:
         cd = next(c["ratio"] for c in chrome_rows if c["theme"] == "dark" and c["token"] == key)
         print(f"{key:16}{cl:18.2f}{cd:18.2f}")
     print("-" * w)
-    print(f"hue separation (min {hue_rules['minSeparationDeg']:.0f} deg, exception floor "
-          f"{hue_rules['exceptionMinSeparationDeg']:.0f} deg):")
+    print(f"hue: hue from hex — HSV of ROLE_CATALOG.accent (stored .hue must match within "
+          f"{HUE_TOLERANCE_DEG} deg)")
+    for row in hue_sync_rows:
+        tag = "PASS" if row["pass"] else "FAIL"
+        print(f"  {row['id']:11}{row['accent']}  stored {row['hue_stored']!s:>6}  "
+              f"from hex {row['hue_from_hex']:6.1f}  d={row['delta_deg']!s:>4}  {tag}")
+    print("-" * w)
+    print(f"hue separation (min {MIN_HUE_SEPARATION:.0f} deg, no exceptions allowed):")
     for pair in hue_pairs[:6]:
         tag = pair["status"].upper()
         print(f"  {pair['a']:11}~ {pair['b']:11}{pair['deg']:6.1f} deg   {tag}")
     print(f"  ... {len(hue_pairs)} pairs total")
     if hue_rules["exceptions"]:
         for exc in hue_rules["exceptions"]:
-            print(f"  registered exception {'~'.join(exc['roles'])}: {exc['measuredDeg']} deg")
+            print(f"  FORBIDDEN exception {'~'.join(exc['roles'])}: {exc['measuredDeg']} deg")
     else:
-        print(f"  exceptions: none (all {len(hue_pairs)} pairs clear the "
-              f"{hue_rules['minSeparationDeg']:.0f} deg floor)")
+        print(f"  exceptions: none (forbidden by policy; all {len(hue_pairs)} pairs must clear "
+              f"{MIN_HUE_SEPARATION:.0f} deg)")
     fe = sorted((p for p in hue_pairs if "frontend" in (p["a"], p["b"])), key=lambda p: p["deg"])
     print("  frontend pairs: " + " · ".join(
         f"{p['b'] if p['a'] == 'frontend' else p['a']} {p['deg']:g} deg" for p in fe))
