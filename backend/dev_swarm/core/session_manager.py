@@ -51,6 +51,9 @@ SESSION_STATUSES: tuple[str, ...] = (
 
 _WORKSPACE_MODES = {"readonly_head", "isolated_worktree", "direct_workspace"}
 
+#: 快照 / 跨会话摘要的最大字符数（05 P2-07：只给 ≤120 字摘要）。
+TURN_EXCERPT_CHARS = 120
+
 
 class SessionError(RuntimeError):
     """带结构化错误码的会话异常（API 映射 HTTP 状态）。"""
@@ -119,6 +122,14 @@ class SessionManager:
     def db(self) -> SwarmDB:
         return self._db
 
+    @property
+    def paths(self) -> AppPaths:
+        return self._paths
+
+    @property
+    def worktrees(self) -> WorktreeManager:
+        return self._worktrees
+
     # ---- 查询 ---------------------------------------------------------
 
     def list_sessions(
@@ -150,6 +161,10 @@ class SessionManager:
         workspace_mode: str = "isolated_worktree",
         base_branch: str = "",
         session_branch: str = "",
+        base_commit: str = "",
+        parent_session_id: str = "",
+        forked_from_turn_id: str = "",
+        forked_from_wave: int | None = None,
         owner_pid: Optional[int] = None,
         ttl_s: float = DEFAULT_TTL_SECONDS,
         ownership: Optional[Iterable[str]] = None,
@@ -189,7 +204,7 @@ class SessionManager:
         status = probe(root) if Path(root).is_dir() else {}
         session_id = f"sess-{uuid.uuid4().hex[:8]}"
         resolved_base = str(base_branch or project.get("default_base_branch") or "").strip()
-        base_sha = str(status.get("head_sha") or "")
+        base_sha = str(base_commit or status.get("head_sha") or "").strip()
         worktree_created = False
         lock_id = ""
         warnings: list[dict[str, Any]] = []
@@ -204,17 +219,22 @@ class SessionManager:
             base_branch=resolved_base,
             base_commit_sha=base_sha,
             head_commit_sha=base_sha,
+            parent_session_id=str(parent_session_id or ""),
+            forked_from_turn_id=str(forked_from_turn_id or ""),
+            forked_from_wave=forked_from_wave,
         )
         try:
             if mode == "isolated_worktree":
-                info = self._worktrees.create(project, session_id, resolved_base, session_branch)
+                info = self._worktrees.create(
+                    project, session_id, base_commit or resolved_base, session_branch
+                )
                 worktree_created = True
                 self._worktrees.link_deps(root, info["worktree_path"])
                 self._db.update_session(
                     session_id,
                     worktree_path=str(info["worktree_path"]),
                     session_branch=str(info["branch"]),
-                    base_branch=str(info["base_branch"]),
+                    base_branch=resolved_base or str(info["base_branch"]),
                     base_commit_sha=str(info["head_sha"]),
                     head_commit_sha=str(info["head_sha"]),
                 )
@@ -381,7 +401,11 @@ class SessionManager:
     # ---- 聚合快照 -----------------------------------------------------
 
     def snapshot_tree(self, session_id: str, *, since_seq: int = 0) -> dict[str, Any]:
-        """Project → Session → Run → Wave → Card 完整树 + ``since_seq`` 后的消息。"""
+        """Project → Session → Run → Wave → Card 完整树 + 摘要化 turn / 锚点 / 记忆。
+
+        P2-07 硬约束：``turns`` 只给 ``seq`` / 角色 / ≤120 字摘要，**绝不**返回
+        ``chat_turns.content`` 正文；前端需要全文时按需拉取单条消息。
+        """
         session = self.get_session(session_id)
         project = self._db.get_project(str(session["project_id"]))
         if project is None:
@@ -416,6 +440,12 @@ class SessionManager:
             run_payload["waves"] = waves
             runs.append(run_payload)
         messages = self._db.list_messages(session_id, since_seq=since, limit=500)
+
+        turns = [
+            self._turn_summary(turn) for turn in self._db.list_recent_turns(session_id, limit=50)
+        ]
+        anchors = self._anchor_overview(session_id)
+        memory = self._memory_partitions(session_id)
         return {
             "project": project,
             "session": session,
@@ -423,7 +453,64 @@ class SessionManager:
             "messages": messages,
             "since_seq": since,
             "snapshot_seq": self._db.max_board_seq(session_id),
+            "turns": turns,
+            "anchors": anchors,
+            "memory": memory,
         }
+
+    @staticmethod
+    def _turn_summary(turn: dict[str, Any]) -> dict[str, Any]:
+        """只暴露摘要：超过 120 字截断并标记 ``truncated``（P2-07）。"""
+        clean = " ".join(str(turn.get("content") or "").split())
+        return {
+            "seq": int(turn.get("seq") or 0),
+            "role": str(turn.get("role") or ""),
+            "excerpt": clean[:TURN_EXCERPT_CHARS],
+            "truncated": len(clean) > TURN_EXCERPT_CHARS,
+        }
+
+    def _anchor_overview(self, session_id: str) -> dict[str, Any]:
+        rows = self._db.list_anchors(session_id, limit=5_000)
+        counts = {"fresh": 0, "stale": 0, "missing": 0}
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            status = str(row.get("status") or "fresh")
+            if status in counts:
+                counts[status] += 1
+            items.append(
+                {
+                    "target_path": str(row.get("target_path") or ""),
+                    "workspace_key": str(row.get("workspace_key") or "session"),
+                    "anchor_type": str(row.get("anchor_type") or ""),
+                    "status": status,
+                    "stale_reason": str(row.get("stale_reason") or ""),
+                }
+            )
+        return {**counts, "total": len(rows), "items": items}
+
+    def _memory_partitions(self, session_id: str) -> dict[str, list[dict[str, Any]]]:
+        partitions: dict[str, list[dict[str, Any]]] = {
+            "pinned_fact": [],
+            "decision": [],
+            "open_question": [],
+            "evidence_ledger": [],
+        }
+        for row in self._db.list_memory(session_id, limit=2_000):
+            category = str(row.get("category") or "")
+            if category not in partitions:
+                continue
+            partitions[category].append(
+                {
+                    "id": str(row.get("id") or ""),
+                    "title": str(row.get("title") or ""),
+                    "content": str(row.get("content") or ""),
+                    "status": str(row.get("status") or "active"),
+                    "pinned_by_user": bool(row.get("pinned_by_user")),
+                    "source_role": str(row.get("source_role") or ""),
+                    "created_at": float(row.get("created_at") or 0.0),
+                }
+            )
+        return partitions
 
     # ---- 内部 ---------------------------------------------------------
 
