@@ -1,6 +1,17 @@
 # OD 视图施工规格（od-02 ~ od-07）
 
 > 与 `docs/design/03_desktop_ui_ux_design.md` §5.1 的 OD-02~OD-06 对应，OD-07 为用户新增。每张图单独一次 `start_run`，文件落在 OpenDesign 项目根，命名 `od-0X.html`。
+
+> **⚠️ v2 交互增量（2026-12-02 用户拍板，优先于下文任何冲突描述）** —— 详见 `docs/design/06_interaction_and_comms.md`：
+> 1. **Work Strip（工作带）**：右栏面板头下方常驻一行，只列**正在工作/阻塞**的角色（16px 精灵 + 角色 + 动作动词 + 目标 + 计时），空闲角色不出现；点击跳 Members / 右键开 ToolLogs 过滤。→ 影响 **od-01 / od-02 / od-03**
+> 2. **Board 第三视图 Threads（交接线）**：`Cards | Feed | Threads`，按卡片聚合成 `architect ─handoff→ @backend ─question→ architect ─answer→ …` 的箭头链，标签显示 kind，未回答的 question 行首琥珀点。→ 影响 **od-01（Board 页可见 Threads 页签）/ od-02**
+> 3. **中栏只留四类内容**：用户消息 / Architect 结论 / Wave 结算卡 / 阻塞卡。工具调用聚合成**一行灰字统计** `⚙ 14 次调用 · 读6 写3 跑2 · 3 个文件 · 2m18s`，点击跳右栏 ToolLogs，**不在中栏展开**。→ 影响 **od-01 / od-02**
+> 4. 版本号必须用 Dev Swarm 自己的（`v0.1.0-dev`），**禁止出现 `v0.23.5` 等 Hermes 版本号**。→ 影响 **od-06**
+>
+> **机检契约（必须照此写 data 属性，否则 `check_od_views.py` 直接 FAIL）**：
+> - Work Strip 容器：`<div data-ds="work-strip">`，内部每个角色 chip 带 `data-work-role="<roleId>"`，至少 2 个，且**不得**包含空闲角色；
+> - 中栏工具统计行：`<div data-ds="tool-summary">`，且中栏内不允许出现多于 1 个 `data-ds="tool-row"`（工具明细必须收进右栏 ToolLogs）；
+> - Threads 视图：`<section data-ds="threads">`，每张卡一个 `data-thread-card="<cardId>"`，卡内至少 3 个 `data-thread-hop` 且每个带 `data-kind="handoff|question|answer|review_request|review_result|block|unblock|decision|broadcast"`。
 > 共用资产：`tokens.css` / `sprites.js` / `ui.js`（引入顺序即此）。视图内只写布局与视图特有样式，颜色一律 `var(--ds-*)`、`var(--role-*)`。
 > 通用硬约束：无 Hermes 品牌、无「N 个子代理」、无「批准开干」、无「记痛点」、右栏仅 `Overview|Board|Members` 三页签、右栏 `min-width: 22rem`、中文业务文案不写 lorem、`1440×900` 桌面窗口、浅色主题（OD-03 的 ToolLogs 抽屉用深色代码面板）。
 

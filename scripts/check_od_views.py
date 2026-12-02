@@ -74,6 +74,25 @@ def check(path: Path, vid: str) -> list[tuple[str, str, str]]:
         tabs = [t for t in ("Overview", "Board", "Members") if t in text]
         res.append(("PASS" if len(tabs) == 3 else "FAIL", "tabs:3", f"{tabs}"))
         res.append(("FAIL" if re.search(r">\s*Graph\s*<", text) else "PASS", "no:Graph", "无 Graph 页签"))
+
+    # ---- v2 交互契约（A-002）----
+    if vid in ("od-01", "od-02"):
+        res.append(("PASS" if 'data-ds="work-strip"' in text else "FAIL", "work-strip", "Work Strip 容器"))
+        wr = len(re.findall(r'data-work-role\s*=', text))
+        res.append(("PASS" if wr >= 2 else "FAIL", "work-roles", f"工作角色 chip {wr} 个 (>=2)"))
+        res.append(("PASS" if 'data-ds="tool-summary"' in text else "FAIL", "tool-summary", "单行工具统计"))
+        rows = len(re.findall(r'data-ds="tool-row"', text))
+        res.append(("PASS" if rows <= 1 else "FAIL", "tool-rows<=1", f"中栏工具明细 {rows} 条 (<=1)"))
+    if vid in ("od-01", "od-02"):
+        res.append(("PASS" if 'data-ds="threads"' in text else "FAIL", "threads", "Threads 视图"))
+        cards = len(re.findall(r'data-thread-card\s*=', text))
+        hops = len(re.findall(r'data-thread-hop', text))
+        kinds = len(re.findall(r'data-kind="(?:handoff|question|answer|review_request|review_result|block|unblock|decision|broadcast)"', text))
+        res.append(("PASS" if cards >= 1 and hops >= 3 else "FAIL", "thread-chain", f"卡 {cards} / 跳 {hops} (>=3)"))
+        res.append(("PASS" if kinds >= 3 else "FAIL", "thread-kinds", f"带 kind 的跳 {kinds} (>=3)"))
+    if vid == "od-06":
+        bad = re.search(r"v0\.2\d\.\d", text) or ("Hermes" in text and "hermes-" not in text)
+        res.append(("FAIL" if bad else "PASS", "own-version", "使用自己的版本号，无 Hermes 版本"))
     return res
 
 

@@ -19,3 +19,28 @@
 - 门禁：`scripts/check_sprite_contrast.py`（`HUE_RULES.exceptions = []`）
 
 **未改**：`docs/design/05_master_implementation_plan.md` 原文保持只读，以本条为准。
+
+---
+
+## A-002 2026-12-02 · 交互与通信（新增 06 号文档）
+
+**用户原话要点**：UI 风格认可；但「谁在工作 / 智能体之间怎么互动」看不出来；对话框要简洁，工具调用与命令要隐藏；**通信最重要，必须做好**。
+
+**用户拍板的 4 项**（全部按建议方案）：
+
+| # | 决策 | 结果 |
+|---|---|---|
+| Q1 | Work Strip 位置 | **A：右栏面板头下方常驻一行**，只列正在工作/阻塞的角色 |
+| Q2 | 互动可视化 | **A：`Board` 增加第三视图 `Threads`（按卡片聚合的交接线）** |
+| Q3 | `board_messages` 结构化 | **加** `to_roles` / `reply_to_seq` / `thread_id` / `meta_json`，`kind` 收紧为固定枚举 |
+| Q4 | 中栏工具信息 | **A：单行统计 + 点击跳右栏 ToolLogs**，不在中栏展开 |
+
+**新增施工文档**：`docs/design/06_interaction_and_comms.md`（通信协议 8 条硬规则、线程规则、事件与接口增补、8 条可执行验收）。
+
+**对既有文档的覆盖**：
+- `02` 号 §2.3 的 `board_messages` DDL：追加 4 列 + 3 个索引（**在 `P2-01` 建表前生效，不产生迁移成本**）。
+- `03` 号 §2.3（中栏工具摘要折叠条）→ 改为「单轮一行统计，点击跳 ToolLogs」。
+- `03` 号 §2.4（Board 双视图）→ 改为三视图 `Cards | Feed | Threads`。
+
+**影响范围**：`P2-01`（DDL）、`P3-04`（编排触发规则）、`P3-06`（`devswarm_post_message`）、`P4-04`（中栏折叠）、`P4-05`（Work Strip + Threads）、`P5-01`（验收）。
+
