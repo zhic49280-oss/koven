@@ -1,6 +1,6 @@
 /* =============================================================================
    Dev Swarm Desktop — P0-01 sprite single source of truth
-   Role: ROLE_CATALOG / SPRITE_BODIES / ACTIVITY_KEYFRAMES / ACTIVITY_OVERLAYS
+   Role: ROLE_CATALOG / SPRITE_BODIES / PRESET_SPRITES / ACTIVITY_KEYFRAMES
    Contract: viewBox="0 0 32 32", integer <rect>, shape-rendering="crispEdges",
    fills are CSS custom properties (--sp-*) so one body serves Light + Dark.
    Consumed by: docs/design/sprite_preview/index.html, preview.css,
@@ -813,6 +813,796 @@
     },
   };
 
+  /* ---------------------------------------------------------------------------
+     PRESET_SPRITES (07 §4 · 预设精灵库)
+
+     12 colourless preset bodies for the "add role" wizard. They are geometry
+     only: every fill is a --sp-* token, so ONE body renders under ANY accent
+     (see presetPalette() below). Same contract as SPRITE_BODIES:
+     viewBox 0 0 32 32, integer rects, crispEdges. bodyCompact is the 24px
+     redraw: every rect >= 2x2 units and rect count <= 60% of the standard body.
+     --------------------------------------------------------------------------- */
+  var PRESET_SPRITES = [
+    {
+      id: "gear",
+      name: "齿轮",
+      fitting: "构建/CI、运维",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="8" y="8" width="16" height="16"/>
+    <rect x="13" y="3" width="6" height="5"/>
+    <rect x="13" y="24" width="6" height="5"/>
+    <rect x="3" y="13" width="5" height="6"/>
+    <rect x="24" y="13" width="5" height="6"/>
+    <rect x="5" y="5" width="5" height="5"/>
+    <rect x="22" y="5" width="5" height="5"/>
+    <rect x="5" y="22" width="5" height="5"/>
+    <rect x="22" y="22" width="5" height="5"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="12" y="12" width="8" height="8"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="13" y="13" width="6" height="6"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="9" y="9" width="2" height="2"/>
+    <rect x="21" y="9" width="2" height="2"/>
+    <rect x="9" y="21" width="2" height="2"/>
+    <rect x="21" y="21" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="8" y="8" width="16" height="1"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="var(--sp-glint)">
+    <rect x="15" y="15" width="2" height="2"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="7" y="7" width="18" height="18"/>
+    <rect x="13" y="3" width="6" height="5"/>
+    <rect x="13" y="24" width="6" height="5"/>
+    <rect x="3" y="13" width="5" height="6"/>
+    <rect x="24" y="13" width="5" height="6"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="12" y="12" width="8" height="8"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="14" y="14" width="4" height="4"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="9" y="9" width="3" height="3"/>
+    <rect x="20" y="9" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "terminal",
+      name: "终端",
+      fitting: "脚本、命令行",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="2" y="4" width="28" height="21"/>
+    <rect x="4" y="24" width="24" height="2"/>
+    <rect x="13" y="25" width="6" height="3"/>
+    <rect x="8" y="28" width="16" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="4" y="7" width="24" height="16"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="7" y="11" width="2" height="2"/>
+    <rect x="9" y="13" width="2" height="2"/>
+    <rect x="11" y="15" width="2" height="2"/>
+    <rect x="14" y="18" width="6" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="22" y="16" width="4" height="4"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="4" y="7" width="24" height="1"/>
+    <rect x="8" y="28" width="16" height="1"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="2" y="5" width="28" height="19"/>
+    <rect x="11" y="25" width="10" height="4"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="5" y="8" width="22" height="13"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="8" y="12" width="3" height="3"/>
+    <rect x="11" y="15" width="3" height="3"/>
+    <rect x="16" y="19" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="24" y="17" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "database",
+      name: "数据库",
+      fitting: "数据、迁移",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="6" y="4" width="20" height="3"/>
+    <rect x="4" y="7" width="24" height="5"/>
+    <rect x="4" y="12" width="24" height="12"/>
+    <rect x="6" y="24" width="20" height="3"/>
+    <rect x="8" y="27" width="16" height="2"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="6" y="8" width="20" height="2"/>
+    <rect x="6" y="14" width="20" height="2"/>
+    <rect x="6" y="20" width="20" height="2"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="5" y="9" width="6" height="2"/>
+    <rect x="5" y="15" width="5" height="2"/>
+    <rect x="5" y="21" width="5" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="22" y="9" width="3" height="2"/>
+    <rect x="22" y="15" width="3" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="15" y="12" width="2" height="12"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="7" y="2" width="18" height="3"/>
+    <rect x="5" y="4" width="22" height="24"/>
+    <rect x="8" y="26" width="16" height="2"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="7" y="10" width="18" height="3"/>
+    <rect x="7" y="18" width="18" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="8" y="13" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="20" y="13" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "table",
+      name: "表格",
+      fitting: "数据录入、报表",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="4" y="4" width="24" height="2"/>
+    <rect x="3" y="6" width="26" height="21"/>
+    <rect x="3" y="27" width="4" height="2"/>
+    <rect x="25" y="27" width="4" height="2"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="5" y="8" width="22" height="17"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="5" y="8" width="22" height="4"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="11" y="12" width="2" height="13"/>
+    <rect x="18" y="12" width="2" height="13"/>
+    <rect x="5" y="16" width="22" height="2"/>
+    <rect x="5" y="22" width="22" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="11" y="8" width="1" height="4"/>
+    <rect x="18" y="8" width="1" height="4"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="4" y="3" width="24" height="3"/>
+    <rect x="3" y="6" width="26" height="21"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="6" y="9" width="20" height="15"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="6" y="9" width="20" height="5"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="13" y="14" width="2" height="10"/>
+    <rect x="6" y="18" width="20" height="2"/>
+  </g>
+      `,
+    },
+    {
+      id: "magnifier",
+      name: "放大镜",
+      fitting: "检索、审计",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="6" y="3" width="16" height="3"/>
+    <rect x="4" y="6" width="20" height="4"/>
+    <rect x="3" y="10" width="22" height="10"/>
+    <rect x="5" y="20" width="18" height="4"/>
+    <rect x="8" y="24" width="12" height="2"/>
+    <rect x="22" y="22" width="4" height="4"/>
+    <rect x="25" y="25" width="4" height="4"/>
+    <rect x="28" y="28" width="3" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="6" y="6" width="16" height="16"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="8" y="8" width="3" height="8"/>
+    <rect x="11" y="8" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="24" y="24" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="6" y="6" width="16" height="1"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="5" y="5" width="18" height="4"/>
+    <rect x="4" y="9" width="20" height="11"/>
+    <rect x="6" y="20" width="16" height="4"/>
+    <rect x="21" y="21" width="5" height="5"/>
+    <rect x="26" y="26" width="4" height="4"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="7" y="9" width="14" height="14"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="9" y="11" width="4" height="7"/>
+  </g>
+      `,
+    },
+    {
+      id: "cloud",
+      name: "云",
+      fitting: "部署、同步",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="10" y="4" width="9" height="3"/>
+    <rect x="7" y="7" width="18" height="4"/>
+    <rect x="4" y="11" width="24" height="7"/>
+    <rect x="7" y="18" width="16" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="8" y="9" width="16" height="7"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="14" y="23" width="4" height="5"/>
+    <rect x="10" y="27" width="12" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="9" y="13" width="3" height="3"/>
+    <rect x="20" y="13" width="3" height="3"/>
+    <rect x="24" y="15" width="3" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="9" y="8" width="14" height="1"/>
+    <rect x="4" y="11" width="24" height="1"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="8" y="5" width="16" height="4"/>
+    <rect x="5" y="9" width="22" height="8"/>
+    <rect x="8" y="17" width="16" height="4"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="8" y="10" width="16" height="5"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="14" y="22" width="4" height="5"/>
+    <rect x="10" y="26" width="12" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="10" y="12" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "cube",
+      name: "立方体",
+      fitting: "架构、模块",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="12" y="3" width="8" height="2"/>
+    <rect x="9" y="5" width="14" height="2"/>
+    <rect x="6" y="7" width="20" height="2"/>
+    <rect x="4" y="9" width="24" height="2"/>
+    <rect x="4" y="11" width="12" height="4"/>
+    <rect x="5" y="15" width="11" height="6"/>
+    <rect x="7" y="21" width="9" height="6"/>
+    <rect x="10" y="27" width="6" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="16" y="9" width="12" height="6"/>
+    <rect x="16" y="15" width="11" height="6"/>
+    <rect x="16" y="21" width="9" height="6"/>
+    <rect x="16" y="27" width="6" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="12" y="5" width="8" height="3"/>
+    <rect x="16" y="8" width="2" height="22"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="6" y="12" width="3" height="3"/>
+    <rect x="9" y="18" width="3" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="4" y="9" width="24" height="1"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="9" y="6" width="14" height="3"/>
+    <rect x="6" y="9" width="20" height="3"/>
+    <rect x="6" y="12" width="10" height="10"/>
+    <rect x="8" y="22" width="8" height="6"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="16" y="12" width="10" height="10"/>
+    <rect x="16" y="22" width="8" height="6"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="15" y="9" width="2" height="19"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="8" y="14" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "flask",
+      name: "烧瓶",
+      fitting: "实验、测试",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="11" y="2" width="10" height="2"/>
+    <rect x="13" y="4" width="6" height="5"/>
+    <rect x="11" y="9" width="10" height="3"/>
+    <rect x="9" y="12" width="14" height="4"/>
+    <rect x="7" y="16" width="18" height="4"/>
+    <rect x="5" y="20" width="22" height="4"/>
+    <rect x="4" y="24" width="24" height="4"/>
+    <rect x="5" y="28" width="22" height="2"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="7" y="21" width="18" height="4"/>
+    <rect x="5" y="25" width="22" height="2"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="12" y="17" width="3" height="3"/>
+    <rect x="17" y="13" width="3" height="3"/>
+    <rect x="9" y="12" width="2" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="20" y="11" width="3" height="2"/>
+    <rect x="21" y="15" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="6" y="22" width="2" height="5"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="13" y="3" width="6" height="6"/>
+    <rect x="9" y="9" width="14" height="5"/>
+    <rect x="5" y="14" width="22" height="12"/>
+    <rect x="6" y="26" width="20" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="8" y="20" width="16" height="7"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="12" y="16" width="4" height="4"/>
+    <rect x="18" y="11" width="3" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="22" y="8" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "megaphone",
+      name: "喇叭",
+      fitting: "通知、运营",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="24" y="6" width="4" height="20"/>
+    <rect x="20" y="8" width="5" height="16"/>
+    <rect x="16" y="11" width="5" height="10"/>
+    <rect x="12" y="14" width="4" height="6"/>
+    <rect x="8" y="16" width="4" height="4"/>
+    <rect x="9" y="23" width="5" height="7"/>
+    <rect x="11" y="21" width="3" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="25" y="9" width="2" height="14"/>
+    <rect x="17" y="12" width="2" height="8"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="10" y="25" width="3" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="28" y="8" width="2" height="5"/>
+    <rect x="28" y="15" width="2" height="5"/>
+    <rect x="30" y="11" width="2" height="4"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="24" y="6" width="1" height="20"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="22" y="5" width="6" height="22"/>
+    <rect x="16" y="8" width="6" height="16"/>
+    <rect x="11" y="12" width="5" height="8"/>
+    <rect x="10" y="20" width="5" height="9"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="24" y="9" width="3" height="14"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="11" y="24" width="3" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="29" y="10" width="3" height="4"/>
+    <rect x="29" y="18" width="3" height="4"/>
+  </g>
+      `,
+    },
+    {
+      id: "clipboard",
+      name: "剪贴板",
+      fitting: "流程、验收",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="5" y="4" width="22" height="26"/>
+    <rect x="11" y="2" width="10" height="6"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="7" y="8" width="18" height="20"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="13" y="3" width="6" height="2"/>
+    <rect x="10" y="12" width="3" height="2"/>
+    <rect x="13" y="14" width="4" height="2"/>
+    <rect x="10" y="19" width="3" height="2"/>
+    <rect x="13" y="21" width="4" height="2"/>
+    <rect x="10" y="26" width="3" height="2"/>
+    <rect x="13" y="28" width="4" height="2"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="24" y="5" width="2" height="2"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="18" y="13" width="5" height="2"/>
+    <rect x="18" y="20" width="5" height="2"/>
+    <rect x="18" y="27" width="5" height="2"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="4" y="4" width="24" height="26"/>
+    <rect x="11" y="1" width="10" height="5"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="7" y="9" width="18" height="19"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="11" y="14" width="4" height="3"/>
+    <rect x="15" y="17" width="6" height="3"/>
+    <rect x="11" y="23" width="4" height="3"/>
+    <rect x="15" y="26" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="23" y="7" width="3" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "wrench",
+      name: "扳手",
+      fitting: "修复、维护",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="20" y="2" width="6" height="6"/>
+    <rect x="18" y="5" width="6" height="6"/>
+    <rect x="16" y="8" width="6" height="6"/>
+    <rect x="14" y="11" width="6" height="6"/>
+    <rect x="12" y="14" width="6" height="6"/>
+    <rect x="10" y="17" width="6" height="6"/>
+    <rect x="8" y="20" width="6" height="6"/>
+    <rect x="24" y="2" width="5" height="4"/>
+    <rect x="24" y="9" width="5" height="4"/>
+    <rect x="20" y="4" width="4" height="7"/>
+    <rect x="2" y="20" width="9" height="3"/>
+    <rect x="1" y="23" width="11" height="4"/>
+    <rect x="2" y="27" width="9" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="5" y="24" width="4" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="19" y="4" width="3" height="3"/>
+    <rect x="15" y="10" width="3" height="3"/>
+    <rect x="11" y="16" width="3" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="26" y="2" width="2" height="3"/>
+    <rect x="3" y="24" width="2" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="24" y="7" width="4" height="1"/>
+    <rect x="20" y="4" width="4" height="1"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="19" y="8" width="7" height="7"/>
+    <rect x="15" y="13" width="7" height="7"/>
+    <rect x="11" y="18" width="7" height="7"/>
+    <rect x="24" y="2" width="6" height="4"/>
+    <rect x="24" y="9" width="6" height="4"/>
+    <rect x="20" y="4" width="4" height="7"/>
+    <rect x="3" y="20" width="8" height="3"/>
+    <rect x="2" y="23" width="9" height="4"/>
+    <rect x="3" y="27" width="8" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="5" y="24" width="3" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="17" y="13" width="3" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="25" y="2" width="2" height="3"/>
+  </g>
+      `,
+    },
+    {
+      id: "robot",
+      name: "机器人",
+      fitting: "通用自定义",
+      body: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="15" y="1" width="2" height="5"/>
+    <rect x="7" y="6" width="18" height="14"/>
+    <rect x="9" y="21" width="14" height="7"/>
+    <rect x="4" y="21" width="4" height="7"/>
+    <rect x="24" y="21" width="4" height="7"/>
+    <rect x="11" y="28" width="4" height="3"/>
+    <rect x="17" y="28" width="4" height="3"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="9" y="8" width="14" height="10"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="12" y="11" width="8" height="4"/>
+    <rect x="13" y="22" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="14" y="0" width="4" height="2"/>
+    <rect x="5" y="23" width="2" height="3"/>
+    <rect x="25" y="23" width="2" height="3"/>
+  </g>
+  <!-- 高反差细线 / 轮毂 -->
+  <g fill="var(--sp-detail)">
+    <rect x="12" y="17" width="8" height="1"/>
+    <rect x="9" y="21" width="14" height="1"/>
+  </g>
+      `,
+      bodyCompact: `
+  <!-- 主体剪影壳体 -->
+  <g fill="var(--sp-shell)">
+    <rect x="14" y="1" width="4" height="5"/>
+    <rect x="6" y="6" width="20" height="14"/>
+    <rect x="9" y="20" width="14" height="8"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="var(--sp-deep)">
+    <rect x="9" y="9" width="14" height="8"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="var(--sp-decor)">
+    <rect x="12" y="11" width="8" height="4"/>
+    <rect x="13" y="22" width="6" height="3"/>
+  </g>
+  <!-- 次强调色标记 -->
+  <g fill="var(--sp-decor2)">
+    <rect x="13" y="0" width="6" height="2"/>
+  </g>
+      `,
+    },
+  ];
+
+  /* Accent -> --sp-* ladder for presets. Light theme: deep shell + bright decor;
+     dark theme: pale shell + deep decor (same polarity as ROLE_CATALOG). Only
+     HSL lightness targets live here — hue and saturation come from the role's
+     accent, so a preset can wear any hue. check_sprite_contrast.py parses these
+     numbers and re-derives the palettes to gate 4.5:1 / 3.0:1. */
+  var PRESET_PALETTE_STEPS = {
+    light: { shellL: 0.22, deepL: 0.11, edgeL: 0.42, decorL: 0.64, decor2L: 0.80 },
+    dark: { shellL: 0.80, deepL: 0.70, edgeL: 0.55, decorL: 0.30, decor2L: 0.22 },
+  };
+
+  function hexToHsl(hex) {
+    var n = parseInt(hex.replace("#", ""), 16);
+    var r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    var h = 0, s = 0, l = (mx + mn) / 2;
+    if (d !== 0) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (mx === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    return [h * 360, s, l];
+  }
+
+  function hue2rgb(p, q, t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  }
+
+  function hslToHex(h, s, l) {
+    h = (((h % 360) + 360) % 360) / 360;
+    var r, g, b;
+    if (s === 0) {
+      r = g = b = l;
+    } else {
+      var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      var p = 2 * l - q;
+      r = hue2rgb(p, q, h + 1 / 3);
+      g = hue2rgb(p, q, h);
+      b = hue2rgb(p, q, h - 1 / 3);
+    }
+    var to = function (v) {
+      var c = Math.max(0, Math.min(255, Math.round(v * 255))).toString(16);
+      return c.length === 1 ? "0" + c : c;
+    };
+    return "#" + to(r) + to(g) + to(b);
+  }
+
+  /* presetPalette("#0891b2") -> { light: {shell, deep, ...}, dark: {...} }.
+     The page and the add-role wizard both call THIS, so an accent never gets a
+     second, hand-tuned colour set. */
+  function presetPalette(accent) {
+    var hsl = hexToHsl(accent);
+    var hue = hsl[0];
+    var sat = Math.max(0.35, Math.min(0.9, hsl[1]));
+    var out = {};
+    ["light", "dark"].forEach(function (theme) {
+      var st = PRESET_PALETTE_STEPS[theme];
+      out[theme] = {
+        shell: hslToHex(hue, sat, st.shellL),
+        deep: hslToHex(hue, sat, st.deepL),
+        edge: hslToHex(hue, sat, st.edgeL),
+        decor: hslToHex(hue, sat, st.decorL),
+        decor2: hslToHex(hue, sat, st.decor2L),
+        detail: theme === "light" ? "#f8fafc" : "#0b1220",
+        glint: theme === "light" ? "#0b1220" : "#f8fafc",
+      };
+    });
+    return out;
+  }
+
   /* Geometry chooser: the only place that decides which body a size renders.
      24px gets the compact body when one exists, everything else the standard. */
   function bodyFor(roleId, size) {
@@ -953,11 +1743,14 @@
   };
 
   global.SpriteData = {
-    version: "P0-01.2",
+    version: "P0-01.3",
     ACTIVITY_KINDS: ACTIVITY_KINDS,
     ROLE_CATALOG: ROLE_CATALOG,
     SPRITE_BODIES: SPRITE_BODIES,
     SPRITE_BODIES_COMPACT: SPRITE_BODIES_COMPACT,
+    PRESET_SPRITES: PRESET_SPRITES,
+    PRESET_PALETTE_STEPS: PRESET_PALETTE_STEPS,
+    presetPalette: presetPalette,
     COMPACT_META: COMPACT_META,
     COMPACT_SIZES: [24],
     bodyFor: bodyFor,

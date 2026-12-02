@@ -2602,13 +2602,1673 @@
       }
     ]
   },
+  "preset_sprites": {
+    "spec": "docs/design/07_role_catalog.md §4",
+    "count": 12,
+    "reference_accent": "#0891b2",
+    "preview_accents": [
+      "#0891b2",
+      "#d97706",
+      "#7c3aed"
+    ],
+    "palette_steps": {
+      "light": {
+        "shellL": 0.22,
+        "deepL": 0.11,
+        "edgeL": 0.42,
+        "decorL": 0.64,
+        "decor2L": 0.8
+      },
+      "dark": {
+        "shellL": 0.8,
+        "deepL": 0.7,
+        "edgeL": 0.55,
+        "decorL": 0.3,
+        "decor2L": 0.22
+      }
+    },
+    "checks": 683,
+    "presets": [
+      {
+        "id": "gear",
+        "name": "齿轮",
+        "fitting": "构建/CI、运维",
+        "standard_rects": 17,
+        "compact_rects": 9,
+        "compact_keep_ratio": 0.529,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "terminal",
+        "name": "终端",
+        "fitting": "脚本、命令行",
+        "standard_rects": 12,
+        "compact_rects": 7,
+        "compact_keep_ratio": 0.583,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "database",
+        "name": "数据库",
+        "fitting": "数据、迁移",
+        "standard_rects": 14,
+        "compact_rects": 7,
+        "compact_keep_ratio": 0.5,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "table",
+        "name": "表格",
+        "fitting": "数据录入、报表",
+        "standard_rects": 12,
+        "compact_rects": 6,
+        "compact_keep_ratio": 0.5,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "magnifier",
+        "name": "放大镜",
+        "fitting": "检索、审计",
+        "standard_rects": 13,
+        "compact_rects": 7,
+        "compact_keep_ratio": 0.538,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "cloud",
+        "name": "云",
+        "fitting": "部署、同步",
+        "standard_rects": 12,
+        "compact_rects": 7,
+        "compact_keep_ratio": 0.583,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "cube",
+        "name": "立方体",
+        "fitting": "架构、模块",
+        "standard_rects": 17,
+        "compact_rects": 8,
+        "compact_keep_ratio": 0.471,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "flask",
+        "name": "烧瓶",
+        "fitting": "实验、测试",
+        "standard_rects": 16,
+        "compact_rects": 8,
+        "compact_keep_ratio": 0.5,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "megaphone",
+        "name": "喇叭",
+        "fitting": "通知、运营",
+        "standard_rects": 14,
+        "compact_rects": 8,
+        "compact_keep_ratio": 0.571,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "clipboard",
+        "name": "剪贴板",
+        "fitting": "流程、验收",
+        "standard_rects": 14,
+        "compact_rects": 8,
+        "compact_keep_ratio": 0.571,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "wrench",
+        "name": "扳手",
+        "fitting": "修复、维护",
+        "standard_rects": 21,
+        "compact_rects": 12,
+        "compact_keep_ratio": 0.571,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      },
+      {
+        "id": "robot",
+        "name": "机器人",
+        "fitting": "通用自定义",
+        "standard_rects": 15,
+        "compact_rects": 7,
+        "compact_keep_ratio": 0.467,
+        "compact_layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "contrast": {
+          "reference_accent": "#0891b2",
+          "shell_light": "#06576b",
+          "shell_dark": "#9ee8fa",
+          "min_ratio": 3.29,
+          "gates": [
+            {
+              "gate": "shell.light vs canvas",
+              "fg": "#06576b",
+              "bg": "#f2f5f9",
+              "min": 4.5,
+              "ratio": 7.43,
+              "pass": true
+            },
+            {
+              "gate": "shell.dark vs canvas",
+              "fg": "#9ee8fa",
+              "bg": "#0b0f16",
+              "min": 4.5,
+              "ratio": 14.05,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs shell",
+              "fg": "#51d6f6",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 4.76,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs shell",
+              "fg": "#087791",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 3.79,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs shell",
+              "fg": "#9ee8fa",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs shell",
+              "fg": "#06576b",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 5.95,
+              "pass": true
+            },
+            {
+              "gate": "detail.light vs shell",
+              "fg": "#f8fafc",
+              "bg": "#06576b",
+              "min": 3.0,
+              "ratio": 7.77,
+              "pass": true
+            },
+            {
+              "gate": "detail.dark vs shell",
+              "fg": "#0b1220",
+              "bg": "#9ee8fa",
+              "min": 3.0,
+              "ratio": 13.71,
+              "pass": true
+            },
+            {
+              "gate": "glint.light vs decor",
+              "fg": "#0b1220",
+              "bg": "#51d6f6",
+              "min": 3.0,
+              "ratio": 10.97,
+              "pass": true
+            },
+            {
+              "gate": "glint.dark vs decor",
+              "fg": "#f8fafc",
+              "bg": "#087791",
+              "min": 3.0,
+              "ratio": 4.95,
+              "pass": true
+            },
+            {
+              "gate": "decor.light vs deep",
+              "fg": "#51d6f6",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 8.78,
+              "pass": true
+            },
+            {
+              "gate": "decor.dark vs deep",
+              "fg": "#087791",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 3.29,
+              "pass": true
+            },
+            {
+              "gate": "decor2.light vs deep",
+              "fg": "#9ee8fa",
+              "bg": "#032b35",
+              "min": 3.0,
+              "ratio": 10.98,
+              "pass": true
+            },
+            {
+              "gate": "decor2.dark vs deep",
+              "fg": "#06576b",
+              "bg": "#6eddf7",
+              "min": 3.0,
+              "ratio": 5.17,
+              "pass": true
+            }
+          ]
+        },
+        "violations": [],
+        "pass": true
+      }
+    ]
+  },
   "preview_page": {
     "themes": 2,
     "sizes": 3,
     "crisp": 1,
     "activity_rows": 1,
-    "size_attrs": 2,
-    "compact_attr": 2,
+    "size_attrs": 4,
+    "compact_attr": 3,
     "compact_body": true,
     "compact_switch": true,
     "compare_block": true,
@@ -2620,7 +4280,7 @@
   },
   "summary": {
     "pass": true,
-    "checks_total": 780,
+    "checks_total": 1463,
     "errors": [],
     "exit_code": 0
   }

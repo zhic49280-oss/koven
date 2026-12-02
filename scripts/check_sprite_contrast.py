@@ -35,6 +35,12 @@ computes WCAG 2.x relative luminance / contrast ratios and verifies:
      the standard body, the signature marks' tight bbox covers >= 25% of the
      32x32 area (and matches the bbox declared in COMPACT_META), and the
      dominant/compact marker colours still meet 4.5:1 / 3.0:1.
+  9. PRESET_SPRITES (07 §4): exactly 12 colourless presets. Each preset's
+     accent -> --sp-* ladder (PRESET_PALETTE_STEPS) is re-derived from the
+     neutral reference accent #0891b2 and must clear the SAME 4.5:1 / 3.0:1
+     gates as ROLE_CATALOG; bodyCompact rects must each be >= 2x2 units and its
+     rect count <= 60% of the standard body; and neither body may contain a
+     #hex literal (geometry is colourless, colour comes from the accent).
 
 Exit code 0 = every gate passed, 1 = at least one failure.
 Writes docs/design/sprite_contrast_report.json next to the printed table.
@@ -76,6 +82,20 @@ SPRITE_AREA = 32 * 32
 RECT_TAG_RE = re.compile(r"<rect\b([^/>]*)/>")
 ATTR_RE = re.compile(r'([a-zA-Z-]+)="([^"]*)"')
 ROLE_TOKEN_KEYS = (("", "accent"), ("-soft", "accentSoft"), ("-deep", "accentDeep"))
+
+# 07 §4 preset sprite library. Geometry only; the accent -> --sp-* ladder is
+# shared with the preview page (SpriteData.presetPalette) and re-derived here
+# from one neutral reference accent.
+PRESET_IDS = (
+    "gear", "terminal", "database", "table", "magnifier", "cloud",
+    "cube", "flask", "megaphone", "clipboard", "wrench", "robot",
+)
+PRESET_EXPECTED_COUNT = 12
+PRESET_REFERENCE_ACCENT = "#0891b2"
+# cyan / amber / violet — the three accents the preview library renders.
+PRESET_PREVIEW_ACCENTS = ("#0891b2", "#d97706", "#7c3aed")
+PRESET_HEX_LITERAL_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+PRESET_MIN_STD_RECTS = 12
 
 
 # --------------------------------------------------------------------------- #
@@ -123,6 +143,90 @@ def hex_to_hue(hex_color: str) -> float:
 def hue_delta(a: float, b: float) -> float:
     d = abs(a - b) % 360.0
     return round(min(d, 360.0 - d), 1)
+
+
+# --------------------------------------------------------------------------- #
+# Accent -> preset palette ladder (mirrors SpriteData.presetPalette)
+# --------------------------------------------------------------------------- #
+def _round_half_up(value: float) -> int:
+    return int(value + 0.5) if value >= 0 else -int(-value + 0.5)
+
+
+def hex_to_hsl(hex_color: str) -> tuple[float, float, float]:
+    """HSL of an accent hex: (hue deg, saturation 0..1, lightness 0..1)."""
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    mx, mn = max(r, g, b), min(r, g, b)
+    delta = mx - mn
+    lightness = (mx + mn) / 2.0
+    if delta == 0:
+        return 0.0, 0.0, lightness
+    sat = delta / (2.0 - mx - mn) if lightness > 0.5 else delta / (mx + mn)
+    if mx == r:
+        hue = ((g - b) / delta + (6.0 if g < b else 0.0)) / 6.0
+    elif mx == g:
+        hue = ((b - r) / delta + 2.0) / 6.0
+    else:
+        hue = ((r - g) / delta + 4.0) / 6.0
+    return hue * 360.0, sat, lightness
+
+
+def _hue2rgb(p: float, q: float, t: float) -> float:
+    if t < 0:
+        t += 1.0
+    if t > 1:
+        t -= 1.0
+    if t < 1.0 / 6.0:
+        return p + (q - p) * 6.0 * t
+    if t < 0.5:
+        return q
+    if t < 2.0 / 3.0:
+        return p + (q - p) * (2.0 / 3.0 - t) * 6.0
+    return p
+
+
+def hsl_to_hex(hue: float, sat: float, lightness: float) -> str:
+    h = ((hue % 360.0) + 360.0) % 360.0 / 360.0
+    if sat == 0:
+        r = g = b = lightness
+    else:
+        q = lightness * (1 + sat) if lightness < 0.5 else lightness + sat - lightness * sat
+        p = 2 * lightness - q
+        r = _hue2rgb(p, q, h + 1 / 3)
+        g = _hue2rgb(p, q, h)
+        b = _hue2rgb(p, q, h - 1 / 3)
+    return "#" + "".join(f"{max(0, min(255, _round_half_up(v * 255))):02x}" for v in (r, g, b))
+
+
+def derive_preset_palette(accent: str, steps: dict) -> dict:
+    """Same ladder as SpriteData.presetPalette: hue/sat from accent, L per theme."""
+    hue, sat, _ = hex_to_hsl(accent)
+    sat = max(0.35, min(0.9, sat))
+    out = {}
+    for theme, st in steps.items():
+        out[theme] = {
+            "shell": hsl_to_hex(hue, sat, st["shellL"]),
+            "deep": hsl_to_hex(hue, sat, st["deepL"]),
+            "edge": hsl_to_hex(hue, sat, st["edgeL"]),
+            "decor": hsl_to_hex(hue, sat, st["decorL"]),
+            "decor2": hsl_to_hex(hue, sat, st["decor2L"]),
+            "detail": "#f8fafc" if theme == "light" else "#0b1220",
+            "glint": "#0b1220" if theme == "light" else "#f8fafc",
+        }
+    return out
+
+
+def parse_preset_palette_steps(text: str) -> dict:
+    m = re.search(r'var\s+PRESET_PALETTE_STEPS\s*=\s*\{', text)
+    if not m:
+        return {}
+    block, _ = slice_block(text, m.end() - 1)
+    block = "{" + block + "}"
+    out = {}
+    for theme in ("light", "dark"):
+        sub = sub_block(block, theme) or ""
+        out[theme] = {k: number_of(sub, k) for k in ("shellL", "deepL", "edgeL", "decorL", "decor2L")}
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -367,6 +471,35 @@ def parse_compact_meta(text: str) -> dict[str, dict]:
             "note": value_of(sub, "note") or "",
         }
     return metas
+
+
+def _template_of(block: str, key: str) -> str:
+    """Extract a JS template literal value (between backticks) by key."""
+    m = re.search(r'\b' + re.escape(key) + r'\s*:\s*`', block)
+    if not m:
+        return ""
+    start = m.end()
+    end = block.find("`", start)
+    return block[start:end] if end != -1 else ""
+
+
+def parse_preset_sprites(text: str) -> list[dict]:
+    """PRESET_SPRITES = [{ id, name, fitting, body, bodyCompact }, ...]."""
+    m = re.search(r'var\s+PRESET_SPRITES\s*=\s*\[', text)
+    if not m:
+        return []
+    inner, _ = slice_block(text, m.end() - 1, "[", "]")
+    presets = []
+    for obj in top_level_objects(inner):
+        pid = value_of(obj, "id")
+        presets.append({
+            "id": pid,
+            "name": value_of(obj, "name") or "",
+            "fitting": value_of(obj, "fitting") or "",
+            "body": _template_of(obj, "body"),
+            "bodyCompact": _template_of(obj, "bodyCompact"),
+        })
+    return presets
 
 
 def body_fill_layers(body: str) -> list[str]:
@@ -908,6 +1041,183 @@ def main() -> int:
 
     compact_rows.sort(key=lambda r: r["role"])
 
+    # ---- 9. preset sprite library (07 §4) --------------------------------- #
+    # The 12 presets carry GEOMETRY ONLY. Colour is derived from an accent by
+    # PRESET_PALETTE_STEPS (same ladder as SpriteData.presetPalette); this gate
+    # re-derives it for one neutral reference accent and applies the same
+    # 4.5:1 / 3.0:1 thresholds as ROLE_CATALOG.
+    presets = parse_preset_sprites(data_js)
+    preset_steps = parse_preset_palette_steps(data_js)
+    preset_rows: list[dict] = []
+    preset_checks = 0
+    steps_ok = bool(preset_steps) and all(
+        preset_steps.get(theme, {}).get(k) is not None
+        for theme in ("light", "dark")
+        for k in ("shellL", "deepL", "edgeL", "decorL", "decor2L")
+    )
+    checks_total += 1
+    preset_checks += 1
+    if not steps_ok:
+        errors.append("[preset] PRESET_PALETTE_STEPS missing/incomplete "
+                      "(light/dark x shellL,deepL,edgeL,decorL,decor2L)")
+    ref_palette = derive_preset_palette(PRESET_REFERENCE_ACCENT, preset_steps) if steps_ok else {}
+
+    checks_total += 1
+    preset_checks += 1
+    preset_ids = [p["id"] for p in presets]
+    if len(presets) != PRESET_EXPECTED_COUNT or preset_ids != list(PRESET_IDS):
+        errors.append(f"[preset] PRESET_SPRITES must be exactly {PRESET_EXPECTED_COUNT} entries "
+                      f"in order {list(PRESET_IDS)}; found {len(presets)}: {preset_ids}")
+
+    for preset in presets:
+        pid = preset["id"] or "<unnamed>"
+        body = preset["body"]
+        compact_body = preset["bodyCompact"]
+        std_rects = parse_rect_tags(body)
+        comp_rects = parse_rect_tags(compact_body)
+        violations: list[str] = []
+
+        checks_total += 1
+        preset_checks += 1
+        if not (preset["id"] and preset["name"] and preset["fitting"]):
+            violations.append("id/name/fitting must all be non-empty")
+
+        checks_total += 1
+        preset_checks += 1
+        if len(std_rects) < PRESET_MIN_STD_RECTS:
+            violations.append(f"standard body only {len(std_rects)} rects "
+                              f"(need >= {PRESET_MIN_STD_RECTS})")
+
+        for r in std_rects:
+            checks_total += 1
+            preset_checks += 1
+            vals = [r["x"], r["y"], r["w"], r["h"]]
+            if any(v != int(v) for v in vals):
+                violations.append(f"non-integer rect {r['x']},{r['y']},{r['w']},{r['h']}")
+            elif r["x"] < 0 or r["y"] < 0 or r["x"] + r["w"] > 32 or r["y"] + r["h"] > 32:
+                violations.append(f"out of 0..32 grid {r['x']},{r['y']},{r['w']},{r['h']}")
+
+        for fill in re.findall(r'fill="([^"]+)"', body):
+            checks_total += 1
+            preset_checks += 1
+            if fill.startswith("var(--sp-"):
+                token = fill[len("var(--sp-"):].rstrip(")").strip()
+                if token not in ALLOWED_TOKENS:
+                    violations.append(f"unknown token {token}")
+            else:
+                violations.append(f"raw fill {fill!r} (presets must use --sp-* vars)")
+
+        checks_total += 1
+        preset_checks += 1
+        if PRESET_HEX_LITERAL_RE.search(body):
+            violations.append("body contains a #hex literal (geometry must be colourless)")
+
+        checks_total += 1
+        preset_checks += 1
+        if len(comp_rects) < 4:
+            violations.append(f"compact body only {len(comp_rects)} rects (need >= 4)")
+
+        checks_total += 1
+        preset_checks += 1
+        max_rects = COMPACT_MAX_RECT_RATIO * len(std_rects)
+        if not std_rects or len(comp_rects) > max_rects:
+            violations.append(f"compact {len(comp_rects)} rects > "
+                              f"{COMPACT_MAX_RECT_RATIO:.0%} of standard {len(std_rects)}")
+
+        for r in comp_rects:
+            checks_total += 1
+            preset_checks += 1
+            vals = [r["x"], r["y"], r["w"], r["h"]]
+            if any(v != int(v) for v in vals):
+                violations.append(f"compact non-integer rect {r['x']},{r['y']},{r['w']},{r['h']}")
+            elif r["x"] < 0 or r["y"] < 0 or r["x"] + r["w"] > 32 or r["y"] + r["h"] > 32:
+                violations.append(f"compact out of 0..32 grid {r['x']},{r['y']},{r['w']},{r['h']}")
+            checks_total += 1
+            preset_checks += 1
+            if r["w"] < COMPACT_MIN_RECT_UNITS or r["h"] < COMPACT_MIN_RECT_UNITS:
+                violations.append(
+                    f"compact rect {int(r['w'])}x{int(r['h'])} at {int(r['x'])},{int(r['y'])} "
+                    f"below {COMPACT_MIN_RECT_UNITS}x{COMPACT_MIN_RECT_UNITS} units")
+
+        checks_total += 1
+        preset_checks += 1
+        layers = body_fill_layers(compact_body)
+        if not (COMPACT_MIN_LAYERS <= len(layers) <= COMPACT_MAX_LAYERS):
+            violations.append(f"compact {len(layers)} fill layers outside "
+                              f"{COMPACT_MIN_LAYERS}..{COMPACT_MAX_LAYERS}")
+
+        checks_total += 1
+        preset_checks += 1
+        if PRESET_HEX_LITERAL_RE.search(compact_body):
+            violations.append("bodyCompact contains a #hex literal")
+
+        contrast_results = []
+        if ref_palette:
+            pl, pd = ref_palette["light"], ref_palette["dark"]
+            gates = [
+                ("shell.light vs canvas", pl["shell"], light_bg, MIN_SILHOUETTE_CONTRAST),
+                ("shell.dark vs canvas", pd["shell"], dark_bg, MIN_SILHOUETTE_CONTRAST),
+                ("decor.light vs shell", pl["decor"], pl["shell"], MIN_DECOR_CONTRAST),
+                ("decor.dark vs shell", pd["decor"], pd["shell"], MIN_DECOR_CONTRAST),
+                ("decor2.light vs shell", pl["decor2"], pl["shell"], MIN_DECOR_CONTRAST),
+                ("decor2.dark vs shell", pd["decor2"], pd["shell"], MIN_DECOR_CONTRAST),
+                ("detail.light vs shell", pl["detail"], pl["shell"], MIN_DECOR_CONTRAST),
+                ("detail.dark vs shell", pd["detail"], pd["shell"], MIN_DECOR_CONTRAST),
+                ("glint.light vs decor", pl["glint"], pl["decor"], MIN_DECOR_CONTRAST),
+                ("glint.dark vs decor", pd["glint"], pd["decor"], MIN_DECOR_CONTRAST),
+                ("decor.light vs deep", pl["decor"], pl["deep"], MIN_DECOR_CONTRAST),
+                ("decor.dark vs deep", pd["decor"], pd["deep"], MIN_DECOR_CONTRAST),
+                ("decor2.light vs deep", pl["decor2"], pl["deep"], MIN_DECOR_CONTRAST),
+                ("decor2.dark vs deep", pd["decor2"], pd["deep"], MIN_DECOR_CONTRAST),
+            ]
+            for name, fg, bg, minimum in gates:
+                checks_total += 1
+                preset_checks += 1
+                ratio = contrast(fg, bg)
+                ok = ratio >= minimum
+                if not ok:
+                    violations.append(f"accent-derived {name} = {ratio:.2f}:1 < {minimum}")
+                contrast_results.append({"gate": name, "fg": fg, "bg": bg,
+                                         "min": minimum, "ratio": round(ratio, 2), "pass": ok})
+
+        ratio_keep = (len(comp_rects) / len(std_rects)) if std_rects else 0.0
+        row = {
+            "id": pid,
+            "name": preset["name"],
+            "fitting": preset["fitting"],
+            "standard_rects": len(std_rects),
+            "compact_rects": len(comp_rects),
+            "compact_keep_ratio": round(ratio_keep, 3),
+            "compact_layers": layers,
+            "contrast": {
+                "reference_accent": PRESET_REFERENCE_ACCENT,
+                "shell_light": ref_palette.get("light", {}).get("shell"),
+                "shell_dark": ref_palette.get("dark", {}).get("shell"),
+                "min_ratio": round(min((c["ratio"] for c in contrast_results), default=0.0), 2),
+                "gates": contrast_results,
+            },
+            "violations": violations,
+            "pass": not violations,
+        }
+        errors.extend(f"[preset] {pid}: {v}" for v in violations)
+        preset_rows.append(row)
+
+    # ---- 9b. preview page renders the library ---------------------------- #
+    checks_total += 1
+    preset_checks += 1
+    if 'data-preset-library="12"' not in html:
+        errors.append('[page] index.html has no preset library section (data-preset-library="12")')
+    checks_total += 1
+    preset_checks += 1
+    if not all(accent in html for accent in PRESET_PREVIEW_ACCENTS):
+        errors.append(f"[page] index.html must render the preset library under all three accents "
+                      f"{list(PRESET_PREVIEW_ACCENTS)}")
+    checks_total += 1
+    preset_checks += 1
+    if "presetPalette(" not in html:
+        errors.append("[page] index.html must colour presets via SpriteData.presetPalette(accent) "
+                      "(no second colour set)")
+
     # ---- report ----------------------------------------------------------- #
     summary_pass = not errors
     report = {
@@ -952,6 +1262,15 @@ def main() -> int:
             "required_roles": list(COMPACT_REQUIRED),
             "bodies": compact_rows,
             "decor_vs_canvas_info": compact_info,
+        },
+        "preset_sprites": {
+            "spec": "docs/design/07_role_catalog.md §4",
+            "count": len(preset_rows),
+            "reference_accent": PRESET_REFERENCE_ACCENT,
+            "preview_accents": list(PRESET_PREVIEW_ACCENTS),
+            "palette_steps": preset_steps,
+            "checks": preset_checks,
+            "presets": preset_rows,
         },
         "preview_page": page,
         "css_parity": css_match,
@@ -1036,6 +1355,18 @@ def main() -> int:
         print(f"{row['role']:11}{row['standard_rects']:5}{row['rects']:9}{keep:>8}"
               f"{len(row['layers']):8}{bbox.get('w', 0):5}x{bbox.get('h', 0):<5}"
               f"{row['signature_area_ratio'] * 100:7.1f}  {status}")
+    print("-" * w)
+    print(f"预设精灵库 · {len(preset_rows)} 枚 · 参考 accent {PRESET_REFERENCE_ACCENT} 推导双主题 shell")
+    print(f"{'id':12}{'name':>6}{'std':>5}{'24px':>6}{'keep':>6}{'shellL':>9}{'shellD':>9}{'min':>7}  status")
+    for row in preset_rows:
+        c = row["contrast"]
+        status = "PASS" if row["pass"] else "FAIL"
+        print(f"{row['id']:12}{row['name']:>6}{row['standard_rects']:5}{row['compact_rects']:6}"
+              f"{row['compact_keep_ratio']:6.0%}{c['shell_light'] or '-':>9}{c['shell_dark'] or '-':>9}"
+              f"{c['min_ratio']:7.2f}  {status}")
+    hex_rows = sum(1 for r in preset_rows if any("hex literal" in v for v in r["violations"]))
+    print(f"presets: {len(preset_rows)}/{PRESET_EXPECTED_COUNT}  preset checks: {preset_checks}  "
+          f"bodies with hex literals: {hex_rows}")
     print("-" * w)
     kf_ok = sum(1 for a in activity_rows if a["keyframes_present"])
     rm_ok = sum(1 for a in activity_rows if a["reduced_present"])
