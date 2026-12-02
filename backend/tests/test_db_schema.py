@@ -52,6 +52,7 @@ EXPECTED_TABLES = {
     "evolution_proposals",
     "evolution_snapshots",
     "role_profiles",
+    "llm_requests",
 }
 
 REQUIRED_INDEXES = {
@@ -80,6 +81,7 @@ REQUIRED_INDEXES = {
     "idx_proposals_project_status",
     "idx_snapshots_proposal",
     "idx_role_profiles_archived",
+    "idx_llm_requests_session",
 }
 
 
@@ -112,7 +114,7 @@ def _seed(db: SwarmDB) -> tuple[dict, dict, dict]:
 # ---------------------------------------------------------------------------
 
 
-def test_cold_start_has_21_tables_and_required_indexes(db: SwarmDB) -> None:
+def test_cold_start_has_all_tables_and_required_indexes(db: SwarmDB) -> None:
     conn = db.connection
     tables = {
         row["name"]
@@ -121,7 +123,7 @@ def test_cold_start_has_21_tables_and_required_indexes(db: SwarmDB) -> None:
         ).fetchall()
     }
     assert tables == EXPECTED_TABLES
-    assert len(tables) == 21
+    assert len(tables) == len(EXPECTED_TABLES)
 
     indexes = {
         row["name"]
