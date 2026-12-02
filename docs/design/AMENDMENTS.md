@@ -82,6 +82,12 @@
 
 **`batch` 延后的代价控制**：`P2-01` 的 `runs.mode` 保持 `TEXT`；`P3-04` 编排层禁止 `if mode == "collab"` 硬编码，改读 `MODE_POLICY` 表——后续加 `batch` 只是新增一条 policy，不返工。
 
+**交付状态（2026-12-02 当日）**：
+- 12 枚预设精灵已产出（`PRESET_SPRITES`，几何不含颜色，每枚含 24px compact 版），门禁从 780 项扩到 **1463 项**（新增 683 项预设检查：双画布对比度、compact 每块 ≥2 单位、rect ≤60%、body 禁止 `#hex` 字面量）。
+- 负向测试：把 gear 的 compact 主壳从 18 宽改成 1 → `[preset] gear: compact rect 1x18 at 7,7 below 2x2 units`，exit 1。
+- 预览页新增「预设精灵库（12）」区块：每枚演示 3 种 accent（青/琥珀/紫）× 24/32/48 三尺寸。
+- `batch` 已由 A-006 提前纳入范围（枚举 + `MODE_POLICY` + 防硬编码门禁已落地）。
+
 ---
 
 ## A-006 2026-12-02 · `07` §7 / A-005 · `batch` 模式纳入本轮范围
