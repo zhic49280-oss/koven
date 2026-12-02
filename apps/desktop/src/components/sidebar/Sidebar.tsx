@@ -1,0 +1,121 @@
+/**
+ * 左栏（P4-04）：项目切换器 + 同项目多会话列表 + 新建/Fork + 底部设置入口。
+ *
+ * 本组件不直接发请求：所有写操作由 App 注入的回调执行，错误统一回落到
+ * App 顶部错误条（03 §2.2）；左栏只负责结构与局部弹层状态。
+ */
+
+import { useState } from 'react'
+import type { JSX } from 'react'
+import { useT } from '@/i18n'
+import type { Project, ProjectGitStatus, SwarmSession } from '@/types/swarm'
+import NewSessionDialog from './NewSessionDialog'
+import ProjectSwitcher from './ProjectSwitcher'
+import SessionList from './SessionList'
+
+export interface SidebarProps {
+  projects: Project[]
+  activeProjectId: string | null
+  gitStatus: ProjectGitStatus | null
+  sessions: SwarmSession[]
+  archivedSessions: SwarmSession[]
+  activeSessionId: string | null
+  loadingProjects: boolean
+  loadingSessions: boolean
+  addingProject: boolean
+  engineLabel: string
+  engineState: 'connected' | 'connecting' | 'offline'
+  onSelectProject: (projectId: string) => void
+  onAddProject: () => void
+  onSelectSession: (sessionId: string) => void
+  onForkSession: (sessionId: string) => void
+  onSessionCreated: (session: SwarmSession) => void
+  onOpenSettings: () => void
+  onError: (message: string) => void
+}
+
+export default function Sidebar({
+  projects,
+  activeProjectId,
+  gitStatus,
+  sessions,
+  archivedSessions,
+  activeSessionId,
+  loadingProjects,
+  loadingSessions,
+  addingProject,
+  engineLabel,
+  engineState,
+  onSelectProject,
+  onAddProject,
+  onSelectSession,
+  onForkSession,
+  onSessionCreated,
+  onOpenSettings,
+  onError,
+}: SidebarProps): JSX.Element {
+  const t = useT()
+  const [newOpen, setNewOpen] = useState(false)
+  const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
+
+  return (
+    <aside className="ds-pane ds-pane-left" aria-label={t('nav.workspace')} data-testid="sidebar">
+      <ProjectSwitcher
+        projects={projects}
+        activeProjectId={activeProjectId}
+        gitStatus={gitStatus}
+        adding={addingProject || loadingProjects}
+        onSelect={onSelectProject}
+        onAddProject={onAddProject}
+      />
+
+      <NewSessionDialog
+        key={activeProject?.id ?? 'no-project'}
+        open={newOpen && activeProject !== null}
+        project={activeProject}
+        onClose={() => {
+          setNewOpen(false)
+        }}
+        onCreated={(session) => {
+          setNewOpen(false)
+          onSessionCreated(session)
+        }}
+        onError={onError}
+      />
+
+      <SessionList
+        sessions={sessions}
+        archivedSessions={archivedSessions}
+        activeSessionId={activeSessionId}
+        loading={loadingSessions}
+        onSelect={onSelectSession}
+        onFork={onForkSession}
+        onNewSession={() => {
+          setNewOpen(true)
+        }}
+      />
+
+      <div className="ds-left-footer">
+        <button type="button" className="ds-settings-entry" onClick={onOpenSettings} data-testid="settings-entry">
+          <span className="ds-settings-glyph" aria-hidden="true">
+            ⚙
+          </span>
+          <span className="ds-settings-body">
+            <span className="ds-settings-title">{t('sidebar.settings')}</span>
+            <span className="ds-settings-sub">{t('sidebar.settingsHint')}</span>
+          </span>
+          <span className="ds-settings-arrow" aria-hidden="true">
+            ›
+          </span>
+        </button>
+
+        <div className="ds-sysbar">
+          <span className={`ds-engine ds-engine--${engineState}`}>
+            <span className="ds-engine-dot" aria-hidden="true" />
+            {engineLabel}
+          </span>
+        </div>
+      </div>
+    </aside>
+  )
+}

@@ -62,18 +62,6 @@ const ROLE_KEY: Record<string, MessageKey> = {
   all: 'roles.all',
 }
 
-/** @deprecated 仅供旧快照/调试；界面请用 i18n 的 `activity.*`。 */
-export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
-  reading: '扫读',
-  writing: '写入',
-  running_cmd: '执行命令',
-  searching: '检索',
-  thinking: '思考',
-  blocked: '阻塞',
-  idle: '待命',
-  done: '完成',
-}
-
 function systemTheme(): 'light' | 'dark' {
   if (
     typeof window === 'undefined' ||
@@ -197,7 +185,11 @@ export default function RoleAvatar({
       data-compact={compact ? 'true' : 'false'}
       role="img"
       aria-label={label}
-      title={sprite === undefined ? undefined : `${sprite.title} — ${ACTIVITY_LABELS[activity]}`}
+      title={
+        sprite === undefined
+          ? undefined
+          : `${t(ROLE_KEY[role] ?? 'roles.unknown')} — ${t(ACTIVITY_KEY[activity])}`
+      }
     >
       <svg
         viewBox="0 0 32 32"

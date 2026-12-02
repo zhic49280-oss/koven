@@ -123,7 +123,7 @@ export default function TitleBar({
         </button>
       </div>
 
-      {/* 原生 - □ × 的保留区：固定 138px，永远保持空白且不可交互。 */}
+      {/* Reserved for native window controls. */}
       <div
         className={`ds-tb-reserved${debugReserved ? ' is-debug' : ''}`}
         data-ds-titlebar-reserved

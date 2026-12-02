@@ -1,22 +1,38 @@
 /**
- * 应用外壳（P4-03）：36px TitleBar + 三栏工作台骨架接入真实 store/API。
+ * 应用外壳（P4-04）：36px TitleBar + 三栏工作台（左栏 / 中栏 / 右栏占位）。
  *
- * 本阶段交付的接线：
- * - 左栏项目 / 会话列表读 `workspaceStore`（不造假数据；0 项目/0 会话走空态）；
- * - 选中会话 → `setActiveSession` 原子复位 + 拉 `snapshot` 校准 store；
- * - 活跃会话自动挂 `WsClient`（ticket + since_seq 补推 + snapshot_required 重拉），
- *   卸载/切换会话时 dispose 清定时器；
- * - 中栏对话流消费 `messages`，右栏先占位并渲染 8 枚角色精灵（P4-05 接手）。
- *
- * 任何网络/运行时故障都只落到 `lastError` 与离线灯，不抛白屏。
+ * 本阶段接线：
+ * - 左栏 `components/sidebar/*`：项目切换 / 多会话 / 新建 / Fork / 设置入口；
+ * - 中栏 `components/chat/*`：健康条 / 陈旧横幅 / 记忆抽屉 / 对话流 / 贴图输入；
+ * - `projects.length === 0 || providers.length === 0` → `EmptyOnboarding`（OD-06）；
+ * - 所有网络失败只写 `workspaceStore.lastError`（顶部错误条），不抛白屏；
+ * - 右栏仍为 P4-03 占位（P4-05 接手 `components/team/**`，本卡不触碰）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import TitleBar from './components/shell/TitleBar'
 import type { EngineConnectivity } from './components/shell/TitleBar'
+import { useT } from './i18n'
+import type { MessageKey } from './i18n/types'
 import RoleAvatar from './components/sprites/RoleAvatar'
 import { SPRITE_ROLE_ORDER } from './components/sprites/spriteData'
+import Composer from './components/chat/Composer'
+import ContextHealthBar from './components/chat/ContextHealthBar'
+import MemoryInspectorDrawer from './components/chat/MemoryInspectorDrawer'
+import StaleContextBanner from './components/chat/StaleContextBanner'
+import TranscriptFeed from './components/chat/TranscriptFeed'
+import { deriveContextHealth } from './components/chat/contextHealth'
+import { roleKey } from './components/chat/roles'
+import { extractWaveCards } from './components/chat/waves'
+import type { WaveCardData } from './components/chat/waves'
+import { patchMemory, regroundSession } from './components/chat/chatApi'
+import EmptyOnboarding from './components/onboarding/EmptyOnboarding'
+import { listProviders } from './components/onboarding/onboardingApi'
+import type { ProviderSummary } from './components/onboarding/onboardingApi'
+import Sidebar from './components/sidebar/Sidebar'
+import { fetchProjectGitStatus, forkSwarmSession, pickAndAddProject } from './components/sidebar/sidebarApi'
+import type { ForkOptions } from './components/sidebar/sidebarApi'
 import { ApiError, fetchSessionSnapshot, listProjects, listSessions } from './api/client'
 import { WsClient } from './api/wsClient'
 import type { WsConnectionState } from './api/wsClient'
@@ -24,22 +40,29 @@ import {
   selectActiveProjectId,
   selectActiveSession,
   selectActiveSessionId,
+  selectAnchors,
+  selectArchivedSessions,
   selectLastError,
   selectLoading,
+  selectMemory,
   selectMessages,
   selectProjects,
+  selectRuns,
   selectVisibleSessions,
   useWorkspace,
   workspaceStore,
 } from './stores/workspaceStore'
-import type { ChatTurn, SwarmSession } from './types/swarm'
+import type { MemoryItem } from './stores/workspaceStore'
+import type { ProjectGitStatus, SwarmSession } from './types/swarm'
 
 type BootState = 'connecting' | 'ready' | 'offline'
 
-function describeError(error: unknown): string {
+function describeError(error: unknown, t: (key: MessageKey, vars?: Record<string, string | number>) => string): string {
   if (error instanceof ApiError) {
-    const hint = error.hint.length > 0 ? `（${error.hint}）` : ''
-    return `${error.code}：${error.message}${hint}`
+    if (error.status === 0) {
+      return t('app.connectFailed')
+    }
+    return error.message
   }
   if (error instanceof Error) {
     return error.message
@@ -58,91 +81,55 @@ function connectivityOf(boot: BootState): EngineConnectivity {
   return boot === 'ready' ? 'connected' : 'offline'
 }
 
-function formatRelative(timestamp: number): string {
-  const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000))
-  if (seconds < 60) {
-    return `${String(seconds)}s ago`
+function engineLabelOf(
+  boot: BootState,
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string
+): string {
+  if (boot === 'ready') {
+    return t('titlebar.connected')
   }
-  const minutes = Math.round(seconds / 60)
-  if (minutes < 60) {
-    return `${String(minutes)}m ago`
-  }
-  return `${String(Math.round(minutes / 60))}h ago`
+  return boot === 'connecting' ? t('titlebar.connecting') : t('titlebar.offline')
 }
 
-function sessionBranchChip(session: SwarmSession | null): string {
-  if (session === null) {
-    return '—'
-  }
-  if (session.workspace_mode === 'readonly_head') {
-    return `ro: ${session.base_branch ?? 'HEAD'}`
-  }
-  if (session.session_branch !== undefined && session.session_branch.length > 0) {
-    return `wt: ${session.session_branch}`
-  }
-  return session.workspace_mode === 'direct_workspace' ? 'dir' : '—'
-}
-
-function SessionRow({
-  session,
-  active,
-  onSelect,
-}: {
-  session: SwarmSession
-  active: boolean
-  onSelect: (id: string) => void
-}): JSX.Element {
-  const status = session.status ?? 'idle'
+function EmptyFeed({ title, text }: { title: string; text: string }): JSX.Element {
   return (
-    <button
-      type="button"
-      className={`ds-session-item${active ? ' is-active' : ''}`}
-      onClick={() => {
-        onSelect(session.id)
-      }}
-      aria-current={active ? 'true' : undefined}
-    >
-      <span className="ds-session-title" title={session.title}>
-        {session.title.length > 0 ? session.title : '未命名对话'}
-      </span>
-      <span className="ds-session-meta">
-        <span className={`ds-status-dot ds-status-${status}`} aria-hidden="true" />
-        <span>{status}</span>
-        <span className="ds-chip">{sessionBranchChip(session)}</span>
-        <span className="ds-session-time">{formatRelative(session.updated_at)}</span>
-      </span>
-    </button>
-  )
-}
-
-function MessageRow({ turn }: { turn: ChatTurn }): JSX.Element {
-  const mine = turn.role === 'user'
-  return (
-    <article className={`ds-msg${mine ? ' is-user' : ''}`}>
-      {mine ? null : <RoleAvatar role="architect" size={24} activity="idle" />}
-      <div className="ds-msg-body">
-        <div className="ds-msg-role">{mine ? '你' : turn.role}</div>
-        <div className="ds-msg-text">{turn.content}</div>
-      </div>
-    </article>
+    <div className="ds-empty ds-empty-lg">
+      <RoleAvatar role="architect" size={48} activity="idle" />
+      <span className="ds-empty-title">{title}</span>
+      <span className="ds-empty-text">{text}</span>
+    </div>
   )
 }
 
 export default function App(): JSX.Element {
+  const t = useT()
   const projects = useWorkspace(selectProjects)
   const activeProjectId = useWorkspace(selectActiveProjectId)
   const visibleSessions = useWorkspace(selectVisibleSessions)
+  const archivedSessions = useWorkspace(selectArchivedSessions)
   const activeSessionId = useWorkspace(selectActiveSessionId)
   const activeSession = useWorkspace(selectActiveSession)
   const messages = useWorkspace(selectMessages)
+  const anchors = useWorkspace(selectAnchors)
+  const runs = useWorkspace(selectRuns)
+  const memory = useWorkspace(selectMemory)
   const loading = useWorkspace(selectLoading)
   const lastError = useWorkspace(selectLastError)
 
   const [boot, setBoot] = useState<BootState>('connecting')
+  const [providers, setProviders] = useState<ProviderSummary[] | null>(null)
   const [wsState, setWsState] = useState<WsConnectionState>('idle')
+  const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null)
+  const [addingProject, setAddingProject] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
+  const [regrounding, setRegrounding] = useState(false)
+  const [memoryBusyId, setMemoryBusyId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const snapshotAbort = useRef<AbortController | null>(null)
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
+  const health = deriveContextHealth(anchors)
+  const waves = extractWaveCards(runs)
 
   const loadSnapshot = useCallback(async (sessionId: string): Promise<void> => {
     snapshotAbort.current?.abort()
@@ -158,31 +145,33 @@ export default function App(): JSX.Element {
       if (controller.signal.aborted) {
         return
       }
-      workspaceStore.setError(describeError(error))
+      workspaceStore.setError(describeError(error, t))
       workspaceStore.setLoading({ snapshot: false })
     }
   }, [])
 
-  // 首次启动：项目列表是唯一入口；失败 → 空态 + 离线灯。
-  // 不设 "已启动" ref：StrictMode 的 mount→cleanup→mount 会 abort 第一次请求，
-  // 复用 ref 反而会永久停在 connecting。
+  // 首次启动：项目 + Provider 列表是空态判定与 OD-06 引导的唯一依据。
   useEffect(() => {
     const controller = new AbortController()
     workspaceStore.setLoading({ projects: true })
     void (async () => {
       try {
-        const list = await listProjects(controller.signal)
+        const [list, providerList] = await Promise.all([
+          listProjects(controller.signal),
+          listProviders(undefined, controller.signal).catch(() => null),
+        ])
         if (controller.signal.aborted) {
           return
         }
         workspaceStore.setProjects(list)
         workspaceStore.setLoading({ projects: false })
+        setProviders(providerList)
         setBoot('ready')
       } catch (error) {
         if (controller.signal.aborted) {
           return
         }
-        workspaceStore.setError(describeError(error))
+        workspaceStore.setError(describeError(error, t))
         workspaceStore.setLoading({ projects: false })
         setBoot('offline')
       }
@@ -201,7 +190,7 @@ export default function App(): JSX.Element {
     workspaceStore.setLoading({ sessions: true })
     void (async () => {
       try {
-        const list = await listSessions(activeProjectId, { signal: controller.signal })
+        const list = await listSessions(activeProjectId, { includeArchived: true, signal: controller.signal })
         if (controller.signal.aborted) {
           return
         }
@@ -217,7 +206,7 @@ export default function App(): JSX.Element {
         if (controller.signal.aborted) {
           return
         }
-        workspaceStore.setError(describeError(error))
+        workspaceStore.setError(describeError(error, t))
         workspaceStore.setLoading({ sessions: false })
       }
     })()
@@ -226,7 +215,29 @@ export default function App(): JSX.Element {
     }
   }, [activeProjectId, loadSnapshot])
 
-  // 活跃会话 → 事件流；依赖 activeSessionId，切换即重连、离开即清定时器。
+  // 当前项目的实时 Git 分支 / 脏点（只探测激活项目，其余显示注册默认分支）。
+  useEffect(() => {
+    setGitStatus(null)
+    if (activeProjectId === null) {
+      return
+    }
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const status = await fetchProjectGitStatus(activeProjectId, undefined, controller.signal)
+        if (!controller.signal.aborted) {
+          setGitStatus(status)
+        }
+      } catch {
+        // Git 状态是增强信息：失败不打断主流程（项目卡仍显示默认分支）。
+      }
+    })()
+    return () => {
+      controller.abort()
+    }
+  }, [activeProjectId])
+
+  // 活跃会话 → 事件流；切换即重连、离开即清定时器。
   useEffect(() => {
     if (activeSessionId === null) {
       setWsState('idle')
@@ -236,8 +247,7 @@ export default function App(): JSX.Element {
       sessionId: activeSessionId,
       sinceSeq: workspaceStore.getState().snapshotSeq,
       onEvent: () => {
-        // P4-05：tool/board/card 事件在此写入环形缓冲并驱动右栏；
-        // P4-03 只用 WS 保证 seq 连续 + snapshot 兜底，不伪造 UI 状态。
+        // P4-05：tool/board/card 事件在此写入环形缓冲并驱动右栏。
       },
       onSnapshotRequired: () => loadSnapshot(activeSessionId),
       onStateChange: (state) => {
@@ -256,17 +266,121 @@ export default function App(): JSX.Element {
     }
   }, [])
 
+  const reportError = useCallback((message: string): void => {
+    workspaceStore.setError(message)
+  }, [])
+
   const openSession = (sessionId: string): void => {
     if (sessionId === activeSessionId) {
       return
     }
     workspaceStore.setActiveSession(sessionId)
+    setMemoryOpen(false)
+    setNotice(null)
     void loadSnapshot(sessionId)
   }
 
-  const titleBarProject = activeProject?.name ?? '未添加项目'
-  const titleBarBranch = activeProject === null ? null : (activeProject.default_base_branch ?? 'main')
-  const titleBarSession = activeSession?.title ?? '新会话 · 尚未开始'
+  const adoptSession = (session: SwarmSession): void => {
+    const current = workspaceStore.getState()
+    const without = current.sessions.filter((item) => item.id !== session.id)
+    workspaceStore.setSessions([session, ...without])
+    workspaceStore.setActiveSession(session.id)
+    setMemoryOpen(false)
+    void loadSnapshot(session.id)
+  }
+
+  const handleAddProject = (): void => {
+    setAddingProject(true)
+    void (async () => {
+      try {
+        const project = await pickAndAddProject()
+        if (project === null) {
+          return
+        }
+        const current = workspaceStore.getState().projects
+        workspaceStore.setProjects([project, ...current.filter((item) => item.id !== project.id)])
+        workspaceStore.setActiveProject(project.id)
+        setNotice(t('app.projectAdded', { name: project.name }))
+      } catch (error) {
+        reportError(describeError(error, t))
+      } finally {
+        setAddingProject(false)
+      }
+    })()
+  }
+
+  const handleFork = (sessionId: string, options: ForkOptions = {}): void => {
+    void (async () => {
+      try {
+        const created = await forkSwarmSession(sessionId, options)
+        adoptSession(created)
+      } catch (error) {
+        reportError(describeError(error, t))
+      }
+    })()
+  }
+
+  const handleReground = (): void => {
+    if (activeSessionId === null) {
+      return
+    }
+    setRegrounding(true)
+    void (async () => {
+      try {
+        await regroundSession(activeSessionId)
+        await loadSnapshot(activeSessionId)
+      } catch (error) {
+        reportError(describeError(error, t))
+      } finally {
+        setRegrounding(false)
+      }
+    })()
+  }
+
+  const handleMemoryPatch = (item: MemoryItem, patch: { status?: 'active' | 'superseded'; pinned_by_user?: boolean }): void => {
+    if (activeSessionId === null) {
+      return
+    }
+    setMemoryBusyId(item.id)
+    void (async () => {
+      try {
+        await patchMemory(activeSessionId, item.id, patch)
+        await loadSnapshot(activeSessionId)
+      } catch (error) {
+        reportError(describeError(error, t))
+      } finally {
+        setMemoryBusyId(null)
+      }
+    })()
+  }
+
+  const handleWaveFork = (wave: WaveCardData): void => {
+    if (activeSessionId === null) {
+      return
+    }
+    handleFork(activeSessionId, {
+      fromWave: wave.wave,
+      title: t('chat.stage', { n: wave.wave }),
+    })
+  }
+
+  const showOnboarding =
+    boot === 'ready' && (projects.length === 0 || (providers !== null && providers.length === 0))
+
+  const titleBarProject = activeProject?.name ?? t('app.noProject')
+  const titleBarSession = activeSession?.title ?? t('chat.untitled')
+
+  const feedEmpty =
+    activeSession === null ? (
+      <EmptyFeed title={t('empty.noMessages')} text={t('empty.noMessagesHint')} />
+    ) : messages.length === 0 ? (
+      <EmptyFeed title={t('empty.noMessages')} text={t('empty.noMessagesHint')} />
+    ) : undefined
+
+  const titleBarBranch =
+    activeProject === null || activeProject.vcs_type !== 'git'
+      ? t('titlebar.folder')
+      : (activeProject.default_base_branch ?? 'main')
 
   return (
     <div className="ds-app-shell">
@@ -280,159 +394,180 @@ export default function App(): JSX.Element {
         debugReserved={isTitlebarDebug()}
       />
 
-      <div className="ds-workbench">
-        <aside className="ds-pane ds-pane-left" aria-label="工作区导航">
-          <div className="ds-left-section">
-            <div className="ds-sec-label">
-              项目 <b>{projects.length}</b>
-            </div>
-            {loading.projects ? <p className="ds-muted">正在读取本地项目…</p> : null}
-            {!loading.projects && projects.length === 0 ? (
-              <p className="ds-muted">尚未添加本地项目（P4-04 接入引导）。</p>
-            ) : null}
-            <div className="ds-project-list">
-              {projects.map((project) => (
+      {showOnboarding ? (
+        <EmptyOnboarding
+          projectCount={projects.length}
+          providerCount={providers?.length ?? 0}
+          addingProject={addingProject}
+          onAddProject={handleAddProject}
+          onOpenSettings={() => {
+            setNotice(t('app.settingsSoon'))
+          }}
+        />
+      ) : (
+        <div className="ds-workbench">
+          <Sidebar
+            projects={projects}
+            activeProjectId={activeProjectId}
+            gitStatus={gitStatus}
+            sessions={visibleSessions}
+            archivedSessions={archivedSessions}
+            activeSessionId={activeSessionId}
+            loadingProjects={loading.projects}
+            loadingSessions={loading.sessions}
+            addingProject={addingProject}
+            engineLabel={engineLabelOf(boot, t)}
+            engineState={connectivityOf(boot) === 'connected' ? 'connected' : boot === 'connecting' ? 'connecting' : 'offline'}
+            onSelectProject={(projectId) => {
+              workspaceStore.setActiveProject(projectId)
+              setMemoryOpen(false)
+            }}
+            onAddProject={handleAddProject}
+            onSelectSession={openSession}
+            onForkSession={(sessionId) => {
+              handleFork(sessionId)
+            }}
+            onSessionCreated={adoptSession}
+            onOpenSettings={() => {
+              setNotice(t('app.settingsSoon'))
+            }}
+            onError={reportError}
+          />
+
+          <section className="ds-pane ds-pane-center" aria-label={t('nav.chats')}>
+            <ContextHealthBar
+              session={activeSession}
+              health={health}
+              messageCount={messages.length}
+              syncing={loading.snapshot}
+              regrounding={regrounding}
+              onOpenMemory={() => {
+                setMemoryOpen((open) => !open)
+              }}
+              onReground={handleReground}
+              onFork={() => {
+                if (activeSessionId !== null) {
+                  handleFork(activeSessionId)
+                }
+              }}
+            />
+
+            <StaleContextBanner
+              anchors={anchors}
+              regrounding={regrounding}
+              onReground={handleReground}
+              onFork={() => {
+                if (activeSessionId !== null) {
+                  handleFork(activeSessionId)
+                }
+              }}
+            />
+
+            {lastError !== null ? (
+              <div className="ds-banner" role="status">
+                <span className="ds-banner-icon" aria-hidden="true">
+                  !
+                </span>
+                <span className="ds-banner-text">{lastError}</span>
                 <button
-                  key={project.id}
                   type="button"
-                  className={`ds-project${project.id === activeProjectId ? ' is-active' : ''}`}
-                  title={project.root_path}
+                  className="ds-icon-btn"
                   onClick={() => {
-                    workspaceStore.setActiveProject(project.id)
+                    workspaceStore.setError(null)
                   }}
+                  aria-label={t('app.closeError')}
                 >
-                  <span className="ds-project-icon" aria-hidden="true">
-                    {project.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <span className="ds-project-body">
-                    <span className="ds-project-name">{project.name}</span>
-                    <span className="ds-project-meta">
-                      {project.vcs_type === 'git' || project.vcs_type === undefined
-                        ? (project.default_base_branch ?? 'git')
-                        : 'Plain Dir'}
-                    </span>
-                  </span>
+                  ×
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="ds-left-section ds-left-grow">
-            <div className="ds-sec-label">
-              Swarm 对话 <b>{visibleSessions.length}</b>
-            </div>
-            {loading.sessions ? <p className="ds-muted">正在读取会话…</p> : null}
-            {!loading.sessions && visibleSessions.length === 0 ? (
-              <div className="ds-empty">
-                <span className="ds-empty-title">还没有 Swarm 对话</span>
-                <span className="ds-empty-text">新建对话后，会话列表会读取真实后端数据。</span>
               </div>
             ) : null}
-            <div className="ds-session-list" role="list">
-              {visibleSessions.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  active={session.id === activeSessionId}
-                  onSelect={openSession}
-                />
-              ))}
-            </div>
-          </div>
 
-          <div className="ds-left-footer">
-            <div className="ds-sysbar">
-              <span className={`ds-engine ds-engine--${connectivityOf(boot)}`}>
-                <span className="ds-engine-dot" aria-hidden="true" />
-                {boot === 'ready' ? '引擎已连接' : boot === 'connecting' ? '连接中' : '引擎离线'}
-              </span>
-              <span>ws:{wsState}</span>
-            </div>
-          </div>
-        </aside>
-
-        <section className="ds-pane ds-pane-center" aria-label="Architect 会话">
-          <div className="ds-healthbar">
-            <span className="ds-health-title">{activeSession?.title ?? 'Architect'}</span>
-            <span className="ds-pill">{sessionBranchChip(activeSession)}</span>
-            <span className="ds-pill">
-              锚点 {activeSession === null ? '—' : `${String(activeSession.stale_anchor_count ?? 0)} stale`}
-            </span>
-            <span className="ds-muted ds-health-spacer">
-              {loading.snapshot ? '同步中…' : `${String(messages.length)} 条消息`}
-            </span>
-          </div>
-
-          {lastError !== null ? (
-            <div className="ds-banner" role="status">
-              <span className="ds-banner-icon" aria-hidden="true">
-                !
-              </span>
-              <span className="ds-banner-text">{lastError}</span>
-            </div>
-          ) : null}
-
-          <div className="ds-feed">
-            {activeSession === null ? (
-              <div className="ds-empty ds-empty-lg">
-                <RoleAvatar role="architect" size={48} activity="idle" />
-                <span className="ds-empty-title">从一个目标开始</span>
-                <span className="ds-empty-text">
-                  选择左侧会话，或用「新建对话」把你的需求交给总控 Architect。
+            {notice !== null ? (
+              <div className="ds-banner ds-banner-info" role="status">
+                <span className="ds-banner-icon" aria-hidden="true">
+                  i
                 </span>
+                <span className="ds-banner-text">{notice}</span>
+                <button
+                  type="button"
+                  className="ds-icon-btn"
+                  onClick={() => {
+                    setNotice(null)
+                  }}
+                  aria-label={t('app.closeNotice')}
+                >
+                  ×
+                </button>
               </div>
-            ) : messages.length === 0 ? (
-              <div className="ds-empty ds-empty-lg">
-                <RoleAvatar role="architect" size={48} activity="thinking" />
-                <span className="ds-empty-title">会话已就绪，尚无消息</span>
-                <span className="ds-empty-text">对话流直接消费 snapshot.messages，不做假数据填充。</span>
-              </div>
-            ) : (
-              messages.map((turn) => <MessageRow key={turn.id} turn={turn} />)
-            )}
-          </div>
+            ) : null}
 
-          <div className="ds-composer">
-            <div className="ds-input">
-              <span className="ds-ph">给团队下达目标…（P4-04 接入多模态输入）</span>
-              <div className="ds-input-foot">
-                <span className="ds-hint">Enter 发送 · Shift+Enter 换行</span>
-                <span className="ds-send" aria-hidden="true">
-                  ➤
-                </span>
+            <TranscriptFeed
+              messages={messages}
+              waves={waves}
+              empty={feedEmpty}
+              onForkTurn={(turnId) => {
+                if (activeSessionId !== null) {
+                  handleFork(activeSessionId, { fromTurnId: turnId })
+                }
+              }}
+              onForkWave={handleWaveFork}
+            />
+
+            <Composer
+              projectId={activeProjectId}
+              sessionId={activeSessionId}
+              onSent={() => {
+                if (activeSessionId !== null) {
+                  void loadSnapshot(activeSessionId)
+                }
+              }}
+              onError={reportError}
+            />
+
+            <MemoryInspectorDrawer
+              open={memoryOpen}
+              session={activeSession}
+              memory={memory}
+              busyId={memoryBusyId}
+              onClose={() => {
+                setMemoryOpen(false)
+              }}
+              onSupersede={(item) => {
+                handleMemoryPatch(item, { status: 'superseded' })
+              }}
+              onPin={(item) => {
+                handleMemoryPatch(item, { pinned_by_user: true })
+              }}
+            />
+          </section>
+
+          <aside className="ds-pane ds-pane-right" aria-label={t('nav.team')}>
+            <div className="ds-right-head">
+              <span className="ds-badge">{t('nav.team')}</span>
+              <span className="ds-muted">{t('team.roles', { count: SPRITE_ROLE_ORDER.length - 1 })}</span>
+            </div>
+            <div className="ds-section">
+              <div className="ds-sec-label">
+                {t('team.headcount')} <b>{SPRITE_ROLE_ORDER.length - 1}</b>
+              </div>
+              <div className="ds-roster">
+                {SPRITE_ROLE_ORDER.map((role) => (
+                  <div className="ds-roster-tile" key={role}>
+                    <RoleAvatar role={role} size={32} activity="idle" />
+                    <span className="ds-roster-name">{t(roleKey(role))}</span>
+                  </div>
+                ))}
               </div>
             </div>
-          </div>
-        </section>
-
-        <aside className="ds-pane ds-pane-right" aria-label="团队协作">
-          <div className="ds-right-head">
-            <span className="ds-badge">Team</span>
-            <span className="ds-muted">Overview / Board / Members（P4-05）</span>
-          </div>
-          <div className="ds-section">
-            <div className="ds-sec-label">
-              团队编制 <b>7</b>
+            <div className="ds-section ds-right-fill">
+              <div className="ds-sec-label">{t('team.liveActivity')}</div>
+              <p className="ds-muted">
+                {wsState === 'open' ? t('team.ready') : t('team.idle')}
+              </p>
             </div>
-            <div className="ds-roster">
-              {SPRITE_ROLE_ORDER.map((role) => (
-                <div className="ds-roster-tile" key={role}>
-                  <RoleAvatar role={role} size={32} activity="idle" />
-                  <span className="ds-roster-name">{role}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="ds-section ds-right-fill">
-            <div className="ds-sec-label">Live Activity</div>
-            <p className="ds-muted">
-              {wsState === 'open'
-                ? '事件流已连接，等待 tool.started / tool.completed。'
-                : '暂无实时动作：右栏原子动作流在 P4-05 接入。'}
-            </p>
-          </div>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      )}
     </div>
   )
 }
