@@ -18,7 +18,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
-__all__ = ["ShellSpec", "resolve_shell", "build_argv", "SHELL_CHOICES"]
+__all__ = ["ShellSpec", "resolve_shell", "build_argv", "shell_hint", "SHELL_CHOICES"]
 
 SHELL_CHOICES = ("auto", "pwsh", "powershell", "cmd")
 
@@ -115,3 +115,26 @@ def build_argv(command: str, shell: ShellSpec) -> tuple[list[str], str | None]:
         return [shell.path, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], note
 
     return [shell.path, "/d", "/s", "/c", text], note
+
+
+def shell_hint(spec: "ShellSpec | None" = None) -> str:
+    """给模型的一行环境说明：让它写命令时知道自己在哪个 shell 里。
+
+    为什么不内置 PowerShell 7：自包含包约 180 MB，只为 ``&&`` 与少数 PS7 语法不值；
+    PS 5.1 已能跑绝大多数命令，``&&`` 会被自动降级到 cmd。代价是模型必须知道
+    版本差异——所以把这一行注入 system prompt，比让它在运行时撞墙便宜得多。
+    """
+    spec = spec or resolve_shell()
+    if spec.kind == "cmd":
+        return "运行环境：Windows cmd.exe。命令请用 cmd 语法（%VAR%、&&、dir /b）。"
+    version = spec.version or "?"
+    if spec.kind == "pwsh":
+        return (
+            f"运行环境：Windows / PowerShell {version}。命令请用 PowerShell 语法；"
+            "支持 &&、??、三元运算符；引号路径用 & 调用。"
+        )
+    return (
+        f"运行环境：Windows / PowerShell {version}（5.1）。命令请用 PowerShell 语法，"
+        "但**不支持** &&、||、??、三元运算符与 -Parallel；需要链式执行请用 `;` 或 `cmd /c`。"
+        "引号路径要用 & 调用。"
+    )

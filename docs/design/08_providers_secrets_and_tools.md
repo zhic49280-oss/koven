@@ -162,3 +162,20 @@ api/oauth.py                 POST /api/v1/oauth/{provider}/start|status|logout
 | `anthropic` | — | ❌ 不做 | Hermes 也是「先在终端登录一次」，走 `B-D3` CLI 复用 |
 
 统一规则：`device_code` 永不下发前端；轮询有界（`slow_down` 退避、`expired_token`/`access_denied` 明确码）；登录成功写 DPAPI vault + 自动建一条 `openai_compatible` Provider。
+
+
+## 8. 关于 PowerShell 7：不内置，改为“检测 + 告知 + 降级”
+
+PowerShell 7 的自包含包约 180 MB。我们已经有 42.5 MB 的 sidecar，为了 `&&` 和少数
+PS7 语法再翻四倍体积不值，且要背安全更新。因此选择三条组合拳：
+
+1. **解析顺序**：`pwsh`(7) → `powershell`(5.1) → `cmd`，可用 `DEVSWARM_SHELL` 覆盖；
+2. **自动降级**：PS 5.1 遇到 `&&` / `||` 自动改用 cmd 执行，并在 `meta.shell_note` 说明，
+   不把语法错误丢给用户；
+3. **告知模型**：`storage/shell_env.shell_hint()` 把「当前是 pwsh 7 还是 5.1、支持哪些
+   符号」注入架构师与成员的 system prompt——让模型写命令时就避开 5.1 不支持的语法，
+   比运行时报错便宜得多。
+
+用户侧提示（`devswarm doctor` 与首次启动的一次性提示）：
+「检测到 PowerShell 5.1，建议升级到 7：`winget install --id Microsoft.PowerShell -e`」。
+升级是可选的：5.1 下绝大多数命令可用，链式命令会被自动降级。

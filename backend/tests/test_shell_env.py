@@ -15,7 +15,7 @@ import pytest
 
 from dev_swarm.tools.base import ToolContext
 from dev_swarm.tools.builtin_tools import _run_command
-from dev_swarm.tools.shell_env import ShellSpec, build_argv, resolve_shell
+from dev_swarm.storage.shell_env import ShellSpec, build_argv, resolve_shell
 
 WINDOWS = os.name == "nt"
 pytestmark = pytest.mark.skipif(not WINDOWS, reason="Windows 终端语义")
@@ -111,3 +111,24 @@ def test_timeout_kills_process_tree(monkeypatch, tmp_path):
     result = _run_command(_ctx(tmp_path), {"command": "ping -n 20 127.0.0.1", "timeout_sec": 1})
     assert not result.ok
     assert result.error_code == "COMMAND_TIMEOUT"
+
+
+def test_shell_hint_mentions_version_and_limits():
+    from dev_swarm.storage.shell_env import shell_hint
+
+    spec = resolve_shell()
+    hint = shell_hint(spec)
+    assert "运行环境：Windows" in hint
+    if spec.kind == "pwsh":
+        assert "支持 &&" in hint
+    elif spec.kind == "powershell":
+        assert "不支持" in hint and "&&" in hint
+    else:
+        assert "cmd.exe" in hint
+
+
+def test_shell_hint_for_ps51_explicit():
+    from dev_swarm.storage.shell_env import shell_hint
+
+    hint = shell_hint(ShellSpec("powershell", "powershell.exe", "5"))
+    assert "5" in hint and "不支持" in hint

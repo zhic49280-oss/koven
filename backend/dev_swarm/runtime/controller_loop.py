@@ -335,8 +335,13 @@ class ControllerLoop:
             "派发 wave、按证据验收。禁止直接改代码或跑终端命令；所有执行都派给子成员。"
             "最终回复前必须确保引用的 ev-* 与文件路径都来自本会话真实证据。"
         )
+        from dev_swarm.storage.shell_env import shell_hint
+
         extra = str(injected.get("context") or "").strip()
-        return f"{base}\n\n{extra}" if extra else base
+        parts = [base, shell_hint()]
+        if extra:
+            parts.append(extra)
+        return "\n\n".join(parts)
 
     async def _race_round(
         self,

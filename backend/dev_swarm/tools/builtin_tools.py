@@ -41,7 +41,7 @@ from typing import Any
 
 from dev_swarm.runtime.interfaces import ToolExecutionResult
 from dev_swarm.tools.base import TOOL_ACTIVITY, ToolContext, ToolError, ToolSpec
-from dev_swarm.tools.shell_env import build_argv, resolve_shell
+from dev_swarm.storage.shell_env import build_argv, resolve_shell
 
 __all__ = ["SPECS", "execute"]
 
