@@ -104,6 +104,12 @@ class ProviderStore:
         models = payload.get("models") or []
         if isinstance(models, str):
             models = [item.strip() for item in models.split(",") if item.strip()]
+        headers_raw = payload.get("extra_headers") or {}
+        extra_headers = (
+            {str(key): str(value) for key, value in headers_raw.items()}
+            if isinstance(headers_raw, Mapping)
+            else {}
+        )
         record: dict[str, Any] = {
             "id": provider_id,
             "name": str(payload.get("name") or provider_id),
@@ -115,6 +121,7 @@ class ProviderStore:
             "fallback_provider_id": str(payload.get("fallback_provider_id") or ""),
             "fallback_model": str(payload.get("fallback_model") or ""),
             "timeout_s": float(payload.get("timeout_s") or 120.0),
+            "extra_headers": extra_headers,
             "credential_kind": normalize_credential_kind(credential_kind),
             "credential_ref": credential_ref,
         }

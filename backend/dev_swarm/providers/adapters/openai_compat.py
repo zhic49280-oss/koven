@@ -33,7 +33,11 @@ def _headers(model_cfg: Mapping[str, Any]) -> dict[str, str]:
     }
     extra = model_cfg.get("extra_headers") or {}
     if isinstance(extra, Mapping):
-        headers.update({str(k): str(v) for k, v in extra.items()})
+        api_key = str(model_cfg.get("api_key") or "")
+        for key, value in extra.items():
+            text = str(value)
+            # 占位符只在这里替换：明文 Key 永远不写进 providers.json。
+            headers[str(key)] = text.replace("{api_key}", api_key) if "{api_key}" in text else text
     return headers
 
 

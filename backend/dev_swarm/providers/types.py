@@ -252,6 +252,7 @@ class ProviderConfig:
             "fallback_provider_id": self.fallback_provider_id,
             "fallback_model": self.fallback_model,
             "timeout_s": self.timeout_s,
+            "extra_headers": dict(self.extra_headers),
             "credential_kind": self.credential_kind,
             "credential_ref": self.credential_ref,
         }

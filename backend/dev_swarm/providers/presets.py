@@ -1,0 +1,212 @@
+"""模型提供方预设（``config/provider_presets.json``）的只读加载与校验。
+
+预设只解决一件事：用户不必手填协议 / base_url / 模型名。它**永远不含密钥本体**
+（``api_key_prefix`` 只用于提示格式），Key 仍旧只写进 DPAPI 保险库。
+
+设计约束：
+
+- 文件是静态元数据，``id`` 全局唯一；``group`` / ``protocol`` 必须命中白名单，
+  否则加载即报错，避免前端拿到半截数据；
+- ``base_url`` 必须是 http(s) 地址（本地预设允许 http://127.0.0.1）；
+- ``local`` 预设不要求 Key（Ollama / LM Studio / vLLM），保存时不得写空密文；
+- 不编造端点：不确定的地址在 ``notes`` 里标「需确认」，界面不会把未测通过的
+  状态显示成可用。
+
+分层：本模块只依赖标准库与同包 ``vault``，不 import ``api`` / ``core``。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Final, Mapping
+
+__all__ = [
+    "PRESET_ENV_VAR",
+    "PRESET_FILENAME",
+    "PRESET_GROUPS",
+    "PRESET_PROTOCOLS",
+    "PresetError",
+    "ProviderPreset",
+    "get_preset",
+    "load_presets",
+    "presets_path",
+]
+
+#: 覆盖预设文件位置的环境变量（测试与便携版用）。
+PRESET_ENV_VAR: Final[str] = "DEV_SWARM_PROVIDER_PRESETS"
+#: 预设文件名；仓库根 ``config/provider_presets.json``。
+PRESET_FILENAME: Final[str] = "provider_presets.json"
+#: 分组顺序即界面 tab 顺序。
+PRESET_GROUPS: Final[tuple[str, ...]] = ("cn", "global", "gateway", "local")
+#: 与 ``ProviderStore`` 的 type 一一对应，不引入第四种协议。
+PRESET_PROTOCOLS: Final[tuple[str, ...]] = ("openai_compatible", "anthropic", "gemini")
+
+_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_HEADER_PATTERN = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
+
+
+class PresetError(RuntimeError):
+    """预设文件缺失 / 不是合法 JSON / 字段非法（消息里不含任何密钥）。"""
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderPreset:
+    """一条预设：只描述「怎么连」，不描述「用谁的密钥」。"""
+
+    id: str
+    name: str
+    group: str
+    protocol: str
+    base_url: str
+    models: tuple[str, ...]
+    api_key_prefix: str = ""
+    docs_url: str = ""
+    key_label: str = ""
+    local: bool = False
+    notes: str = ""
+    #: 某些厂商（小米 MiMo）要求把密钥放进自定义头而不是 ``Authorization``。
+    #: 非空时由 from-preset 生成 ``extra_headers={<header>: "{api_key}"}``，
+    #: 适配器在发请求那一刻用保险库里的密钥替换占位符（明文不落 ``providers.json``）。
+    key_header: str = ""
+
+    @property
+    def default_model(self) -> str:
+        return self.models[0] if self.models else ""
+
+    def to_dict(self) -> dict[str, Any]:
+        """供 REST / 前端使用；字段名与 JSON 保持一致。"""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "group": self.group,
+            "protocol": self.protocol,
+            "base_url": self.base_url,
+            "models": list(self.models),
+            "api_key_prefix": self.api_key_prefix,
+            "docs_url": self.docs_url,
+            "key_label": self.key_label,
+            "local": self.local,
+            "notes": self.notes,
+            "key_header": self.key_header,
+        }
+
+    @classmethod
+    def from_mapping(cls, raw: Mapping[str, Any]) -> "ProviderPreset":
+        entry_id = str(raw.get("id") or "").strip()
+        if not _ID_PATTERN.match(entry_id):
+            raise PresetError(f"预设 id 非法：{entry_id!r}")
+        group = str(raw.get("group") or "").strip()
+        if group not in PRESET_GROUPS:
+            raise PresetError(f"预设 {entry_id} 的 group 必须是 {PRESET_GROUPS}")
+        protocol = str(raw.get("protocol") or "").strip()
+        if protocol not in PRESET_PROTOCOLS:
+            raise PresetError(f"预设 {entry_id} 的 protocol 必须是 {PRESET_PROTOCOLS}")
+        base_url = str(raw.get("base_url") or "").strip()
+        if not base_url.startswith(("http://", "https://")):
+            raise PresetError(f"预设 {entry_id} 的 base_url 必须是 http(s) 地址")
+        models_raw = raw.get("models") or []
+        if isinstance(models_raw, str):
+            models_raw = [item.strip() for item in models_raw.split(",") if item.strip()]
+        models = tuple(str(item).strip() for item in models_raw if str(item).strip())
+        if not models:
+            raise PresetError(f"预设 {entry_id} 至少要有一个模型，否则加进来也用不了")
+        local = bool(raw.get("local", False))
+        key_header = str(raw.get("key_header") or "").strip()
+        if key_header and not _HEADER_PATTERN.match(key_header):
+            raise PresetError(f"预设 {entry_id} 的 key_header 不是合法 HTTP 头名")
+        return cls(
+            id=entry_id,
+            name=str(raw.get("name") or entry_id).strip() or entry_id,
+            group=group,
+            protocol=protocol,
+            base_url=base_url.rstrip("/"),
+            models=models,
+            api_key_prefix=str(raw.get("api_key_prefix") or ""),
+            docs_url=str(raw.get("docs_url") or ""),
+            key_label=str(raw.get("key_label") or f"粘贴 {raw.get('name') or entry_id} 密钥"),
+            local=local,
+            notes=str(raw.get("notes") or ""),
+            key_header=key_header,
+        )
+
+
+def presets_path() -> Path:
+    """定位预设文件：环境变量 → 仓库根 ``config/`` → 包内兜底路径。"""
+
+    override = os.environ.get(PRESET_ENV_VAR, "").strip()
+    if override:
+        return Path(override).expanduser()
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        candidate = parent / "config" / PRESET_FILENAME
+        if candidate.is_file():
+            return candidate
+    return here.parents[2] / "config" / PRESET_FILENAME
+
+
+@dataclass(frozen=True, slots=True)
+class PresetCatalog:
+    """一次加载结果：预设有序列表 + 分组元数据（保持文件里的顺序）。"""
+
+    presets: tuple[ProviderPreset, ...]
+    groups: tuple[dict[str, str], ...] = field(default_factory=tuple)
+
+
+def load_presets(path: str | os.PathLike[str] | None = None) -> PresetCatalog:
+    """读取并校验预设；重复 id / 非法字段直接报错（不静默丢项）。"""
+
+    target = Path(path).expanduser() if path is not None else presets_path()
+    try:
+        raw_text = target.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise PresetError(f"无法读取提供方预设 {target}：{exc.strerror or exc}") from exc
+    try:
+        document = json.loads(raw_text)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise PresetError(f"提供方预设不是合法 JSON：{target}") from exc
+    if not isinstance(document, Mapping):
+        raise PresetError(f"提供方预设根节点必须是对象：{target}")
+    items = document.get("presets")
+    if not isinstance(items, list) or not items:
+        raise PresetError(f"提供方预设缺少非空 presets 数组：{target}")
+
+    presets: list[ProviderPreset] = []
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, Mapping):
+            raise PresetError("提供方预设的 presets 元素必须是对象")
+        preset = ProviderPreset.from_mapping(item)
+        if preset.id in seen:
+            raise PresetError(f"提供方预设 id 重复：{preset.id}")
+        seen.add(preset.id)
+        presets.append(preset)
+
+    groups_raw = document.get("groups")
+    groups: list[dict[str, str]] = []
+    if isinstance(groups_raw, list):
+        for item in groups_raw:
+            if not isinstance(item, Mapping):
+                continue
+            group_id = str(item.get("id") or "").strip()
+            if group_id in PRESET_GROUPS:
+                groups.append({"id": group_id, "label": str(item.get("label") or group_id)})
+    if not groups:
+        groups = [{"id": group, "label": group} for group in PRESET_GROUPS]
+
+    return PresetCatalog(presets=tuple(presets), groups=tuple(groups))
+
+
+def get_preset(
+    preset_id: str, catalog: PresetCatalog | None = None
+) -> ProviderPreset:
+    """按 id 取一条；未知 id 抛 :class:`PresetError`（API 层映射成 404）。"""
+
+    loaded = catalog or load_presets()
+    for preset in loaded.presets:
+        if preset.id == preset_id:
+            return preset
+    raise PresetError(f"未知提供方预设：{preset_id}")
