@@ -184,3 +184,30 @@ src/theme/ + src/types/
 | `scripts/check_schema_sync.py` | Pydantic ↔ TS 契约 | `P0-06` 起，每次改 schema |
 
 **提交前最小集合**：`check_import_layers.py` + 相关 pytest；改契约再加 `check_schema_sync.py`。
+
+---
+
+## 8. 老仓迁移白名单（唯一的合法迁移来源）
+
+老仓 `E:\vscode\hermes-dev-swarm` **只有下列内容允许迁入**，其余一律重写，禁止"顺手拿过来"：
+
+| 迁移项 | 行数 | 为什么可以迁 | 迁移后必须证明 |
+|---|---|---|---|
+| `core/guards.py` | 92 | 6 条危险命令正则 + 判定函数，是**领域知识**，与宿主架构无关 | 正则与源仓逐字符 diff 相同；6 命中 / 9 零误报 |
+| `core/merge_queue.py` | 133 | git 命令序列与失败回滚，属于"怎么操作 git"的知识 | 在真实临时仓库跑 clean/conflict/abort 三态 |
+| `core/skill_loader.py` | 182 | 7 角色 × 阶段路由 + 技能预算装配规则 | 350 组路由全等、`build_worker_context` 逐字节相同 |
+| `roles/registry.py` | 266 | 角色边界、读写锁、工具组等**产品定义** | 7 角色齐全、只读角色写工具硬禁 |
+| `roles/role_skills/**` + `skills/**/SKILL.md` | 12 文件 / 1941 行 | 纯 Markdown 提示词内容，是本产品的核心资产 | 与源仓 `diff -r --strip-trailing-cr` 一致 |
+| `tests/test_dev_swarm.py` 的用例清单 | 35 例 | 旧实现沉淀的**行为语义规格**（不是代码） | 提炼为矩阵，`P3-04` 逐条重写为真测试 |
+
+**明确不迁（全部重写）**：
+
+| 文件 | 行数 | 不迁理由 |
+|---|---|---|
+| `core/orchestrator.py` | 1539 | 深度绑定 Hermes `ctx` / 插件钩子 / 单会话模型，正是"效果不好"的根源 |
+| `core/db.py` | 968 | 单会话、无 `workspace_key`、无 20 表模型，schema 已重新设计 |
+| `desktop/plugin.js` | 4154 | 宿主面板单文件实现，已由 React + OpenDesign 设计稿取代 |
+| `dashboard/plugin_api.py` | 620 | 宿主 dashboard 适配层，无对应物 |
+
+> 判据：**能脱离宿主单独讲清楚的"知识"才迁；需要宿主上下文才能成立的"实现"一律重写。**
+> 每迁一个文件，必须在 `docs/PROGRESS.md` 留下平价证明（diff / 等价测试），否则不予打勾。
