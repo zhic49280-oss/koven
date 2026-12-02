@@ -563,6 +563,14 @@ async def test_composed_executor_routes_both_modules(db: SwarmDB, session: str) 
         "web_fetch",
         "devswarm_pin_memory",
         "devswarm_submit_card_result",
+        # P3-06c：7 个总控编排工具
+        "devswarm_init_run",
+        "devswarm_lock_contract",
+        "devswarm_dispatch_wave",
+        "devswarm_advance",
+        "devswarm_card_update",
+        "devswarm_post_message",
+        "devswarm_status",
     ]
     assert all(spec.roles == () for spec in executor.specs)
     assert {spec.activity_kind for spec in executor.specs} == {"searching", "thinking"}
