@@ -1,4 +1,4 @@
-"""六个 JSON 配置文件的原子读写与并发保护。
+"""配置文件的原子读写与并发保护。
 
 - 原子写入：同目录 ``tempfile.mkstemp`` + ``fsync`` + ``os.replace``，进程内任何时刻
   读者看到的要么是旧完整文件、要么是新完整文件，绝不出现半截 JSON；
@@ -28,7 +28,7 @@ __all__ = [
     "DEFAULT_CONFIGS",
 ]
 
-#: ConfigStore 唯一允许管理的 6 个文件（白名单，禁止任意文件名/路径注入）。
+#: ConfigStore 唯一允许管理的配置文件（白名单，禁止任意文件名/路径注入）。
 CONFIG_FILENAMES: Final[tuple[str, ...]] = (
     "settings.json",
     "providers.json",
@@ -36,7 +36,10 @@ CONFIG_FILENAMES: Final[tuple[str, ...]] = (
     "search.json",
     "mcp_servers.json",
     "team_presets.json",
+    # P4-02：Swarm 专属 Skills 的启用/禁用状态（skills_manager 原子读写）。
+    "skills.json",
 )
+
 
 #: 文件缺失时的默认值；返回前一律深拷贝，调用方修改不会污染默认值。
 DEFAULT_CONFIGS: Final[dict[str, dict[str, Any]]] = {name: {} for name in CONFIG_FILENAMES}
@@ -151,7 +154,7 @@ class ConfigStore:
             return copy.deepcopy(result)
 
     def ensure_all(self) -> list[Path]:
-        """确保 6 个配置文件都存在（缺失时写默认 ``{}``），返回路径列表。"""
+        """确保全部配置文件都存在（缺失时写默认 ``{}``），返回路径列表。"""
         paths: list[Path] = []
         for name in CONFIG_FILENAMES:
             with self._lock_for(name):
