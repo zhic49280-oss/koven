@@ -13,6 +13,8 @@
 
 import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
+import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import type { ActivityKind } from '@/types/swarm'
 import {
   ROLE_SPRITES,
@@ -37,16 +39,27 @@ export interface RoleAvatarProps {
   className?: string
 }
 
-/** 供 screen reader / tooltip 使用的动作中文名。 */
-export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
-  reading: '扫读',
-  writing: '写入',
-  running_cmd: '执行命令',
-  searching: '检索',
-  thinking: '思考',
-  blocked: '阻塞',
-  idle: '待命',
-  done: '完成',
+/** 动作 → 文案 key（界面文案一律走 i18n；下面的中文表仅保留给旧测试/调试）。 */
+const ACTIVITY_KEY: Record<ActivityKind, MessageKey> = {
+  reading: 'activity.reading',
+  writing: 'activity.writing',
+  running_cmd: 'activity.running_cmd',
+  searching: 'activity.searching',
+  thinking: 'activity.thinking',
+  blocked: 'activity.blocked',
+  idle: 'activity.idle',
+  done: 'activity.done',
+}
+
+const ROLE_KEY: Record<string, MessageKey> = {
+  architect: 'roles.architect',
+  researcher: 'roles.researcher',
+  frontend: 'roles.frontend',
+  backend: 'roles.backend',
+  security: 'roles.security',
+  docs: 'roles.docs',
+  verifier: 'roles.verifier',
+  all: 'roles.all',
 }
 
 function systemTheme(): 'light' | 'dark' {
@@ -142,6 +155,7 @@ export default function RoleAvatar({
   theme = 'system',
   className,
 }: RoleAvatarProps): JSX.Element {
+  const t = useT()
   const resolvedTheme = useResolvedTheme(theme)
   const sprite = ROLE_SPRITES[role]
   // 24px 是唯一使用 compact body 的档位；All 没有 compact 时自动退回标准体。
@@ -157,7 +171,10 @@ export default function RoleAvatar({
     .filter((value) => value.length > 0)
     .join(' ')
 
-  const label = sprite === undefined ? '未知角色' : `${sprite.name} · ${ACTIVITY_LABELS[activity]}`
+  const label =
+    sprite === undefined
+      ? t('roles.unknown')
+      : `${t(ROLE_KEY[role] ?? 'roles.unknown')} · ${t(ACTIVITY_KEY[activity])}`
 
   return (
     <span
@@ -168,7 +185,11 @@ export default function RoleAvatar({
       data-compact={compact ? 'true' : 'false'}
       role="img"
       aria-label={label}
-      title={sprite === undefined ? undefined : `${sprite.title} — ${ACTIVITY_LABELS[activity]}`}
+      title={
+        sprite === undefined
+          ? undefined
+          : `${t(ROLE_KEY[role] ?? 'roles.unknown')} — ${t(ACTIVITY_KEY[activity])}`
+      }
     >
       <svg
         viewBox="0 0 32 32"

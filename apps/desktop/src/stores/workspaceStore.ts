@@ -13,7 +13,26 @@
 
 import { useRef, useSyncExternalStore } from 'react'
 import type { ChatTurn, Project, SwarmSession } from '@/types/swarm'
-import type { SessionSnapshot, SnapshotAnchorOverview, SnapshotTurnSummary } from '@/api/client'
+import type {
+  SessionSnapshot,
+  SnapshotAnchorOverview,
+  SnapshotRun,
+  SnapshotTurnSummary,
+} from '@/api/client'
+
+/** 记忆分区单条（`snapshot.memory` 的行，P2-07 后端已只回白名单字段）。 */
+export interface MemoryItem {
+  id: string
+  title: string
+  content: string
+  status: string
+  pinned_by_user: boolean
+  source_role: string
+  created_at: number
+}
+
+/** 四分区记忆：`pinned_fact` / `decision` / `open_question` / `evidence_ledger`。 */
+export type SessionMemory = Record<string, MemoryItem[]>
 
 export interface WorkspaceCost {
   /** 当前会话全部 Run 的 `estimated_cost_usd` 之和。 */
@@ -39,6 +58,10 @@ export interface WorkspaceState {
   /** `snapshot.turns`（≤120 字摘要，防幻觉口径）。 */
   turns: SnapshotTurnSummary[]
   anchors: SnapshotAnchorOverview | null
+  /** `snapshot.runs`（带 waves/cards）；TranscriptFeed 的 Wave 结算卡用它。 */
+  runs: SnapshotRun[]
+  /** `snapshot.memory` 归一化后的四分区（P4-04 MemoryInspectorDrawer）。 */
+  memory: SessionMemory
   cost: WorkspaceCost
   snapshotSeq: number
   loading: WorkspaceLoading
@@ -57,6 +80,8 @@ const INITIAL_STATE: WorkspaceState = {
   messages: [],
   turns: [],
   anchors: null,
+  runs: [],
+  memory: {},
   cost: EMPTY_COST,
   snapshotSeq: 0,
   loading: { projects: false, sessions: false, snapshot: false },
@@ -84,16 +109,49 @@ function deriveCost(snapshot: SessionSnapshot): WorkspaceCost {
 /** 会话级切片：切换会话时必须整体复位。 */
 function sessionSliceReset(): Pick<
   WorkspaceState,
-  'messages' | 'turns' | 'anchors' | 'cost' | 'snapshotSeq' | 'lastError'
+  'messages' | 'turns' | 'anchors' | 'runs' | 'memory' | 'cost' | 'snapshotSeq' | 'lastError'
 > {
   return {
     messages: [],
     turns: [],
     anchors: null,
+    runs: [],
+    memory: {},
     cost: EMPTY_COST,
     snapshotSeq: 0,
     lastError: null,
   }
+}
+
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/**
+ * `snapshot.memory` 是 `Record<string, Array<Record<string, unknown>>>`；
+ * 这里只做字段收窄（不加假数据）：缺字段回落空串/0，未知分区原样保留。
+ */
+export function normalizeMemory(raw: Record<string, Array<Record<string, unknown>>>): SessionMemory {
+  const memory: SessionMemory = {}
+  for (const [partition, rows] of Object.entries(raw)) {
+    if (!Array.isArray(rows)) {
+      continue
+    }
+    memory[partition] = rows.map((row) => ({
+      id: asString(row.id),
+      title: asString(row.title),
+      content: asString(row.content),
+      status: asString(row.status, 'active'),
+      pinned_by_user: row.pinned_by_user === true,
+      source_role: asString(row.source_role),
+      created_at: asNumber(row.created_at),
+    }))
+  }
+  return memory
 }
 
 export class WorkspaceStore {
@@ -212,6 +270,8 @@ export class WorkspaceStore {
       messages: snapshot.messages,
       turns: snapshot.turns,
       anchors: snapshot.anchors,
+      runs: snapshot.runs,
+      memory: normalizeMemory(snapshot.memory ?? {}),
       cost: deriveCost(snapshot),
       snapshotSeq: snapshot.snapshot_seq,
       loading: { ...this.state.loading, snapshot: false },
@@ -249,6 +309,8 @@ export const selectMessages = (state: WorkspaceState): ChatTurn[] => state.messa
 export const selectTurns = (state: WorkspaceState): SnapshotTurnSummary[] => state.turns
 export const selectAnchors = (state: WorkspaceState): SnapshotAnchorOverview | null =>
   state.anchors
+export const selectRuns = (state: WorkspaceState): SnapshotRun[] => state.runs
+export const selectMemory = (state: WorkspaceState): SessionMemory => state.memory
 export const selectCost = (state: WorkspaceState): WorkspaceCost => state.cost
 export const selectSnapshotSeq = (state: WorkspaceState): number => state.snapshotSeq
 export const selectLoading = (state: WorkspaceState): WorkspaceLoading => state.loading
@@ -257,6 +319,13 @@ export const selectLastError = (state: WorkspaceState): string | null => state.l
 /** 当前项目下未归档会话（纯函数；组件里配合 useMemo 使用）。 */
 export function selectVisibleSessions(state: WorkspaceState): SwarmSession[] {
   return state.sessions.filter((session) => session.archived_at === null || session.archived_at === undefined)
+}
+
+/** 当前项目下已归档会话（左栏底部折叠区）。 */
+export function selectArchivedSessions(state: WorkspaceState): SwarmSession[] {
+  return state.sessions.filter(
+    (session) => session.archived_at !== null && session.archived_at !== undefined
+  )
 }
 
 /**

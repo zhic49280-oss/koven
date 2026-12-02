@@ -1,0 +1,122 @@
+/**
+ * P4-04 左栏会话列表：状态徽章 + wt:/ro: 标签 + 归档折叠。
+ */
+
+import { describe, expect, it } from 'vitest'
+import { renderMarkup } from '@/test/render'
+import type { SwarmSession } from '@/types/swarm'
+import SessionList from './SessionList'
+import { formatRelative, sessionBranchChip, sessionStatus } from './format'
+
+function session(overrides: Partial<SwarmSession>): SwarmSession {
+  return {
+    id: 's1',
+    project_id: 'p1',
+    title: '会话',
+    status: 'idle',
+    created_at: 1,
+    updated_at: Date.now() - 120_000,
+    ...overrides,
+  }
+}
+
+const WT = session({
+  id: 's-wt',
+  title: '写任务',
+  status: 'live',
+  workspace_mode: 'isolated_worktree',
+  session_branch: 'swarm/s-wt',
+  stale_anchor_count: 2,
+})
+const RO = session({
+  id: 's-ro',
+  title: '只读调研',
+  status: 'blocked',
+  workspace_mode: 'readonly_head',
+  base_branch: 'main',
+})
+const ARCHIVED = session({ id: 's-old', title: '旧会话', status: 'done', archived_at: 1 })
+
+function render(archived: SwarmSession[] = [ARCHIVED]): string {
+  return renderMarkup(
+    <SessionList
+      sessions={[WT, RO]}
+      archivedSessions={archived}
+      activeSessionId="s-wt"
+      loading={false}
+      onSelect={() => undefined}
+      onFork={() => undefined}
+      onNewSession={() => undefined}
+    />
+  )
+}
+
+describe('SessionList', () => {
+  it('渲染真实状态徽章、分支/只读标签与需重读提示', () => {
+    const html = render()
+    expect(html).toContain('工作中')
+    expect(html).toContain('受阻')
+    expect(html).toContain('分支 · swarm/s-wt')
+    expect(html).toContain('只读 · main')
+    expect(html).toContain('2 个文件有改动，需要重读')
+    expect(html).toContain('data-status="live"')
+    expect(html).toContain('data-status="blocked"')
+  })
+
+  it('归档区默认折叠，只显示计数', () => {
+    const html = render()
+    expect(html).toContain('已归档 (1)')
+    expect(html).not.toContain('data-testid="archived-list"')
+    expect(html).not.toContain('旧会话')
+  })
+
+  it('无归档时不渲染折叠入口', () => {
+    expect(render([])).not.toContain('已归档')
+  })
+
+  it('每个会话行都有 Fork 入口', () => {
+    const html = render()
+    const forks = html.match(/data-testid="fork-session"/g) ?? []
+    expect(forks).toHaveLength(2)
+  })
+
+  it('无会话时显示空态而不是假数据', () => {
+    const html = renderMarkup(
+      <SessionList
+        sessions={[]}
+        archivedSessions={[]}
+        activeSessionId={null}
+        loading={false}
+        onSelect={() => undefined}
+        onFork={() => undefined}
+        onNewSession={() => undefined}
+      />
+    )
+    expect(html).toContain('还没有对话')
+    expect(html).toContain('新建对话')
+  })
+})
+
+describe('format helpers', () => {
+  it('sessionBranchChip 覆盖分支 / 只读 / 当前目录 / 空', () => {
+    expect(sessionBranchChip(WT)).toEqual({ key: 'branch.worktree', vars: { branch: 'swarm/s-wt' } })
+    expect(sessionBranchChip(RO)).toEqual({ key: 'branch.readonly', vars: { branch: 'main' } })
+    expect(sessionBranchChip(session({ workspace_mode: 'direct_workspace' }))).toEqual({
+      key: 'branch.direct',
+    })
+    expect(sessionBranchChip(null)).toEqual({ key: 'branch.none' })
+  })
+
+  it('sessionStatus 未知状态回落到待命，缺省 idle', () => {
+    expect(sessionStatus(undefined)).toEqual({ tone: 'idle', key: 'status.idle' })
+    expect(sessionStatus('live')).toEqual({ tone: 'live', key: 'status.working' })
+    expect(sessionStatus('mystery')).toEqual({ tone: 'idle', key: 'status.idle' })
+  })
+
+  it('formatRelative 兼容后端 Unix 秒与毫秒时间戳', () => {
+    const now = 1_700_000_060_000
+    expect(formatRelative(1_700_000_000, now)).toBe('1m ago')
+    expect(formatRelative(1_699_999_940_000, now)).toBe('2m ago')
+    expect(formatRelative(now - 5_000, now)).toBe('5s ago')
+  })
+})

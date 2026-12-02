@@ -1,0 +1,248 @@
+/**
+ * 中栏对话流（03 §2.3-3）：
+ * - Markdown 安全渲染（`markdown.ts` 先转义再白名单还原）；
+ * - 工具调用折叠卡（`<details>`，绝不渲染 `[object Object]`）；
+ * - 每条历史 turn 内联「从此检查点 Fork」（from_turn_id）；
+ * - Wave 结算卡（来自 snapshot.runs[].waves，带 from_wave Fork）。
+ */
+
+import type { JSX, ReactNode } from 'react'
+import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
+import type { ChatTurn } from '@/types/swarm'
+import RoleAvatar from '@/components/sprites/RoleAvatar'
+import { formatRelative } from '@/components/sidebar/format'
+import { renderMarkdown } from './markdown'
+import { roleKey } from './roles'
+import type { WaveCardData } from './waves'
+
+export interface ToolCallView {
+  key: string
+  name: string
+  status: string
+  payload: Record<string, unknown>
+}
+
+function pickString(row: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = row[key]
+    if (typeof value === 'string' && value.length > 0) {
+      return value
+    }
+  }
+  return ''
+}
+
+/** 收窄 `tool_calls_json`（后端字段未定型），名称/状态缺省用中性占位。 */
+export function summarizeToolCalls(raw: Array<Record<string, unknown>> | undefined): ToolCallView[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return raw.map((row, index) => {
+    const id = pickString(row, ['id', 'tool_call_id', 'call_id'])
+    return {
+      key: id.length > 0 ? id : `tool-${String(index)}`,
+      name: pickString(row, ['name', 'tool_name', 'tool']) || 'tool',
+      status: pickString(row, ['status', 'state']) || 'done',
+      payload: row,
+    }
+  })
+}
+
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+function attachmentLabel(row: Record<string, unknown>, index: number, t: Translate): string {
+  const id = typeof row.id === 'string' ? row.id : `#${String(index)}`
+  const mime = typeof row.mime === 'string' ? row.mime : ''
+  return `${mime.startsWith('image/') ? t('chat.image') : t('chat.file')} · ${id}`
+}
+
+const TOOL_STATUS_KEYS: Record<string, MessageKey> = {
+  done: 'tool.done',
+  completed: 'tool.done',
+  success: 'tool.done',
+  running: 'tool.running',
+  started: 'tool.running',
+  blocked: 'tool.blocked',
+  error: 'tool.error',
+  failed: 'tool.error',
+}
+
+const TOOL_NAME_KEYS: Record<string, MessageKey> = {
+  read_file: 'tools.read_file',
+  list_dir: 'tools.list_dir',
+  git_inspect: 'tools.git_inspect',
+  write_file: 'tools.write_file',
+  edit_file: 'tools.edit_file',
+  delete_file: 'tools.delete_file',
+  run_command: 'tools.run_command',
+  search_code: 'tools.search_code',
+  web_search: 'tools.web_search',
+  web_fetch: 'tools.web_fetch',
+}
+
+function toolNameLabel(name: string, t: Translate): string {
+  return t(TOOL_NAME_KEYS[name] ?? 'tools.other')
+}
+
+function toolStatusLabel(status: string, t: Translate): string {
+  return t(TOOL_STATUS_KEYS[status] ?? 'tool.done')
+}
+
+const WAVE_STATUS_KEYS: Record<string, MessageKey> = {
+  done: 'task.done',
+  completed: 'task.done',
+  running: 'task.doing',
+  active: 'task.doing',
+  pending: 'task.todo',
+  blocked: 'task.blocked',
+}
+
+function waveStatusLabel(status: string, t: Translate): string {
+  return t(WAVE_STATUS_KEYS[status] ?? 'task.recorded')
+}
+
+function roleText(role: string, t: Translate): string {
+  return role === 'user' ? t('roles.you') : t(roleKey(role))
+}
+
+function MessageRow({
+  turn,
+  onForkTurn,
+}: {
+  turn: ChatTurn
+  onForkTurn?: (turnId: string) => void
+}): JSX.Element {
+  const t = useT()
+  const mine = turn.role === 'user'
+  const tools = summarizeToolCalls(turn.tool_calls_json)
+  const attachments = Array.isArray(turn.attachments_json) ? turn.attachments_json : []
+  return (
+    <article className={`ds-msg${mine ? ' is-user' : ''}`} data-testid="message-row">
+      {mine ? null : <RoleAvatar role="architect" size={24} activity="idle" />}
+      <div className="ds-msg-body">
+        <div className="ds-msg-role">
+          <span>{roleText(turn.role, t)}</span>
+          <span className="ds-msg-seq">#{String(turn.seq)}</span>
+          <span className="ds-msg-time">{formatRelative(turn.created_at)}</span>
+        </div>
+
+        <div
+          className="ds-msg-markdown"
+          // 安全前提：renderMarkdown 先全量转义 HTML，再仅还原白名单标签。
+          dangerouslySetInnerHTML={{ __html: renderMarkdown(turn.content) }}
+        />
+
+        {attachments.length > 0 ? (
+          <div className="ds-msg-attachments">
+            {attachments.map((row, index) => (
+              <span key={attachmentLabel(row, index, t)} className="ds-attachment-chip">
+                {attachmentLabel(row, index, t)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {tools.length > 0 ? (
+          <div className="ds-tool-calls">
+            {tools.map((tool) => (
+              <details key={tool.key} className="ds-tool-card">
+                <summary className="ds-tool-summary">
+                  <span className="ds-tool-name">{toolNameLabel(tool.name, t)}</span>
+                  <span className={`ds-tool-status is-${tool.status}`}>
+                    {toolStatusLabel(tool.status, t)}
+                  </span>
+                </summary>
+                <pre className="ds-tool-json">{JSON.stringify(tool.payload, null, 2)}</pre>
+              </details>
+            ))}
+          </div>
+        ) : null}
+
+        {onForkTurn !== undefined ? (
+          <div className="ds-msg-actions">
+            <button
+              type="button"
+              className="ds-btn-quiet ds-btn-sm"
+              onClick={() => {
+                onForkTurn(turn.id)
+              }}
+              data-testid="fork-from-turn"
+            >
+              {t('chat.newChatFromTurn')}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+function WaveCard({
+  wave,
+  onForkWave,
+}: {
+  wave: WaveCardData
+  onForkWave?: (wave: WaveCardData) => void
+}): JSX.Element {
+  const t = useT()
+  return (
+    <article className="ds-wave-card" data-testid="wave-card">
+      <div className="ds-wave-head">
+        <span className="ds-wave-badge">{t('chat.stage', { n: wave.wave })}</span>
+        <span className="ds-wave-title">{wave.runTitle}</span>
+        <span className={`ds-wave-status is-${wave.status}`}>{waveStatusLabel(wave.status, t)}</span>
+      </div>
+      <div className="ds-wave-meta">
+        <span>{t('chat.tasksDone', { done: wave.doneCards, total: wave.totalCards })}</span>
+        {onForkWave !== undefined ? (
+          <button
+            type="button"
+            className="ds-btn-quiet ds-btn-sm"
+            onClick={() => {
+              onForkWave(wave)
+            }}
+            data-testid="fork-from-wave"
+          >
+            {t('chat.newChatFromStage')}
+          </button>
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+export interface TranscriptFeedProps {
+  messages: ChatTurn[]
+  waves: WaveCardData[]
+  empty?: ReactNode
+  onForkTurn?: (turnId: string) => void
+  onForkWave?: (wave: WaveCardData) => void
+}
+
+export default function TranscriptFeed({
+  messages,
+  waves,
+  empty,
+  onForkTurn,
+  onForkWave,
+}: TranscriptFeedProps): JSX.Element {
+  const t = useT()
+  return (
+    <div className="ds-feed" data-testid="transcript-feed">
+      {messages.length === 0 && waves.length === 0 ? empty : null}
+
+      {messages.map((turn) => (
+        <MessageRow key={turn.id} turn={turn} onForkTurn={onForkTurn} />
+      ))}
+
+      {waves.length > 0 ? (
+        <div className="ds-wave-list" aria-label={t('chat.stageSummary')}>
+          {waves.map((wave) => (
+            <WaveCard key={wave.key} wave={wave} onForkWave={onForkWave} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
