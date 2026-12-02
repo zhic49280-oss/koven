@@ -52,6 +52,14 @@
 | `B-D8b` | 没有「CLI 作为卡片执行器」（worker 兜底） | 订阅模型无法参与真正的编码任务 | 卡片 → 独立 worktree → CLI 执行 → **我们跑 DoD + 证据门禁验收**，CLI 自述不参与判定 |
 | `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=dev-swarm-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8b`（把卡片交给已登录的 `hermes` CLI 执行，我们用证据门禁验收）而不是冒用 `hermes-cli` |
 
+## E. 已交付（保留记录，便于回溯）
+
+| ID | 内容 | 交付证据 |
+|---|---|---|
+| `B-D1` | `openai_compatible` 类型 + 18 项密钥目录 + DPAPI 掩码 + 真连通测试 + 8 源 CLI 登录态只读导入 + 搜索源注册表与回退 | `pytest test_secrets.py(27) + test_search_registry.py(9)`；`GET /secrets` 无明文；github 测试真实 401；搜索 500 → 回退 `used_source=brave` |
+| `B-D8` 前置 | 终端环境：pwsh → powershell → cmd 解析、PS5.1 `&&` 降级、引号路径 `&` 规范化 | `tests/test_shell_env.py` 12 例；`meta.shell` 有记录 |
+| `B-D9` 前置 | 自带运行时隔离：清 `PYTHONHOME/PYTHONPATH`、随包 runtime 前插 PATH、冻结后 `--mcp` 子命令 | `tests/test_toolchain.py` 8 例；`check_import_layers` PASS |
+
 ## 排期建议
 
 1. **P5 收口后第一轮**：`B-A1`、`B-A2`、`B-A3`、`B-A7`（都是小改动、用户每天都在看）。

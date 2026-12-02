@@ -1,0 +1,81 @@
+# HANDOFF — 下次开工从这里读
+
+> 生成于 2026-12-03 00:26。目的：换一个会话/换一个人也能在 10 分钟内接上。
+
+## 1. 现在在哪
+
+- 仓库：`E:\vscode\dev-swarm-desktop`，分支 `main`
+- 42 步计划：**40 / 42**（`docs/PROGRESS.md` 是唯一权威，只认 `[x]` + 实测证据）
+- 已完成：Phase 0–4 全部、`P5-01` 故障注入、`P5-03` 运行时裁剪
+- 未完成：`P5-02`（真实 LLM 闭环）、`P5-04`（安装包）、`P5-05`（干净机器实测）
+
+## 2. 下次第一条命令
+
+```bash
+cd E:/vscode/dev-swarm-desktop
+git status --short          # 应为空
+git log --oneline -5
+```
+
+然后跑一遍门禁（**同一时间只允许一个 pytest**，两个并发会串 `.tmp/pytest`）：
+
+```bash
+npm --prefix apps/desktop run typecheck && npm --prefix apps/desktop run test && npm --prefix apps/desktop run build
+backend/.venv/Scripts/python.exe scripts/check_i18n.py --strict
+backend/.venv/Scripts/python.exe scripts/check_ui_copy.py
+backend/.venv/Scripts/python.exe scripts/check_ui_density.py
+backend/.venv/Scripts/python.exe scripts/check_role_palette.py
+backend/.venv/Scripts/python.exe scripts/check_schema_sync.py
+python scripts/check_import_layers.py
+cd backend && .venv/Scripts/python.exe -m pytest -q
+```
+
+基线（2026-12-03）：后端 **629 passed**、前端 **163 passed**、分层 **105 模块 / 12 层**。
+低于这些数字 = 删了断言，不允许签收。
+
+## 3. 收工时仍在跑的任务（回来先收这些）
+
+| 任务 | 交付物 | 验收要点 |
+|---|---|---|
+| `P5-02` 真实 LLM 闭环 | `scripts/e2e_real_llm.py`、`p5-02-e2e.png` | 真实请求 **≤12 次**；`git diff` 非空；证据记录存在；失败要贴真实错误码 |
+| `P5-04` 安装包 | `.tmp/release/*.exe`、`docs/packaging.md` | 静默装/启/卸；`resources/sidecar/sidecar.exe` + `bin/rg.exe` 存在；`devswarm --version/doctor` 可用；**PATH 前后 diff 只增删我们自己那段** |
+| OAuth 统一引擎 | `providers/oauth/*`、`api/oauth.py` | 6 家（nous/codex/qwen/xai/minimax/openrouter）；device_code 不下发前端；轮询有界；`slow_down`/`expired` 有测 |
+| `B-D1b` 预设提供方 | `config/provider_presets.json`、模型页列表 | 22+ 预设、分组 chips、就地展开、**base_url/模型可改**、`custom` 自定义项、真测试不乐观置绿 |
+
+**合并纪律**：多张卡都改 `i18n/locales/*.ts`，两边都往末尾追加会冲突；解法是保留两侧区块再拼（不要丢任何一边）。合并后必须重跑 i18n 门禁。
+
+## 4. 凭据与合规
+
+- 小米 MiMo Key 在 **`.tmp/secrets/xiaomi.env`**（`.gitignore` 已覆盖，**永不提交、永不打印全文**，日志只许 `sk-…j9kr` 掩码）。
+- 可用模型：`mimo-v2.6-flash`（便宜，E2E 用）、`mimo-v2.6-pro`。
+- Nous 登录：`client_id` 默认 `hermes-cli`，**可配置**（`config/providers.json` 的 `nous_oauth.client_id`）。已实测：自造 ID → 400，`hermes-cli` → 200。用户已知悉封号风险并使用专用账号。
+- 订阅复用一律默认关闭 + `risk_note` + 显式确认。
+
+## 5. 五个已经踩过的坑（别再踩）
+
+1. **PowerShell 引号路径**：`"C:\...\python.exe" -c "..."` 必须加调用运算符 → `& "..."`。`shell_env.py` 已做规范化；DoD 命令大量是这种形态。
+2. **`run_command` 的 shell**：默认 `auto` = pwsh(7) → powershell(5.1) → cmd；PS5.1 遇 `&&` 自动降级 cmd 并在 meta 里写 `shell_note`。
+3. **冻结后不能 `-m module`**：内置 MCP 走 `sidecar.exe --mcp <id>`；`python` 占位在开发环境用 `sys.executable`，冻结时用自身 exe。
+4. **子进程环境必须隔离**：清 `PYTHONHOME/PYTHONPATH/PYTHONSTARTUP`、`PYTHONNOUSERSITE=1`、随包 runtime 前插 PATH、npm/uv/pip 缓存指向应用数据目录（`storage/toolchain.py`）。
+5. **`.ds-feed` 不要用 `justify-content:flex-end`**：会吃掉顶部滚动；贴底交给内层 `min-height:100%`。
+
+## 6. 下一步优先级（BACKLOG 已在仓库里）
+
+1. 收掉上表四张卡 → 打勾 `P5-02` / `P5-04`。
+2. `P5-05`：**不需要 Windows Sandbox**。三条路任选：
+   - 本机新建一个本地 Windows 账户（5 分钟，验证 PATH/权限/数据目录/卸载残留）；
+   - 另一台电脑（最真）；
+   - GitHub Actions `windows-latest`（真干净 VM，需把安装包传到仓库 artifact）。
+   脚本已就绪：`scripts/verify_clean_install.ps1 -Installer <path>`，一键装→启→查→卸→出 JSON 报告。
+3. `docs/BACKLOG.md` 的 A 组（用户每天看得见的欠账），再 B 组（评测集、真实 LLM 成本策略）。
+
+## 7. 文档地图
+
+| 文件 | 作用 |
+|---|---|
+| `docs/design/0*.md` | 定稿设计（**只读**，偏离登记 `AMENDMENTS.md`） |
+| `docs/PROGRESS.md` | 42 步进度 + 每步实测证据 |
+| `docs/BACKLOG.md` | 计划外欠账（A 用户可感知 / B 工程债 / C 不做 / D 平台接入） |
+| `docs/design/08_providers_secrets_and_tools.md` | 模型接入、密钥、OAuth、CLI 复用的现状与施工依据 |
+| `docs/design/UI_SPEC.md` | 字号/间距/卡片/状态色令牌 + 7 张界面的验收总账 |
+| `docs/packaging.md` | 运行时裁剪、安装包、已知限制 |
