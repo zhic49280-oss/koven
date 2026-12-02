@@ -1,0 +1,52 @@
+/**
+ * 密度与层级令牌（UI_SPEC §1–§4）。
+ *
+ * 为什么单独一层：之前只有颜色令牌，字号/间距/卡片规范散落在各组件里，
+ * 结果同一界面出现 12/13/14px 三种正文和 12/20px 两种卡片内边距——"看起来不专业"
+ * 往往就是这种不一致累积出来的。这里把它们收敛成**唯一阶梯**。
+ *
+ * 规则：组件里禁止写裸 font-size / 大内边距，必须用 var(--fs-*) / var(--sp-*)。
+ */
+
+:root {
+  /* 字号阶梯 */
+  --fs-eyebrow: 10px;
+  --fs-meta: 11px;
+  --fs-body: 12.5px;
+  --fs-title: 14px;
+  --fs-display: 18px;
+  --lh-meta: 1.45;
+  --lh-body: 1.6;
+  --lh-title: 1.3;
+
+  /* 间距阶梯 */
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 10px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 20px;
+  --row-h: 30px;
+
+  /* 卡片 */
+  --card-r: 10px;
+  --card-pad: var(--sp-4) var(--sp-5);
+  --card-border: 1px solid var(--ds-border);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --r-pill: 999px;
+
+  /* 状态语义（区别于品牌色：这里只表达状态） */
+  --st-live: #16a34a;
+  --st-idle: #94a3b8;
+  --st-blocked: #d97706;
+  --st-error: #dc2626;
+  --st-review: #2563eb;
+  --st-live-soft: rgb(22 163 74 / 0.1);
+  --st-blocked-soft: rgb(217 119 6 / 0.12);
+  --st-error-soft: rgb(220 38 38 / 0.1);
+  --st-review-soft: rgb(37 99 235 / 0.1);
+
+  /* 语义类可直接用的组合 */
+  --dot-size: 6px;
+}

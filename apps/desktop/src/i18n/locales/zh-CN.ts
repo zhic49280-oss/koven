@@ -227,7 +227,7 @@ export const zhCN = {
   'onboarding.step1Desc': '团队会在副本上改代码，不会动你的原文件。',
   'onboarding.step2': '连接一个模型服务',
   'onboarding.step2Desc': '填入你自己的模型账号，密钥只保存在这台电脑。',
-  'onboarding.pending': '下一步',
+  'onboarding.pending': '待完成',
   'onboarding.added': '已添加 {count} 个',
   'onboarding.connected': '已连接 {count} 个',
   'onboarding.firstAdd': '先添加文件夹',

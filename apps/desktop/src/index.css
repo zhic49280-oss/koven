@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./theme/tokens.css";
+@import "./theme/scale.css";
 
 /* =============================================================================
    Dev Swarm Desktop 布局样式（P1-03 / P4-03）
