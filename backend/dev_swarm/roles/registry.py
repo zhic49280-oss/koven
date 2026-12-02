@@ -148,6 +148,13 @@ AUXILIARY_TASK_SPECS: tuple[dict[str, object], ...] = tuple(
     for role in BUILT_IN_ROLES.values()
 )
 
+# 静态安全红线（不可被用户 RoleProfile 覆写）：这三个角色物理上不得持有写/删/执行类工具。
+# P3-06 的 ToolSandbox 与 P2 的 RoleProfile 合并器必须读取本常量做硬裁切；
+# 注册表层同时保证它们不获得 terminal / browser 能力组。
+WRITE_FORBIDDEN_ROLE_IDS: tuple[str, ...] = ("architect", "researcher", "security")
+# 写/删/执行能力所在的运行时能力组；只读角色永远拿不到。
+_EXEC_TOOLSETS = frozenset({"terminal", "browser"})
+
 
 def get_role(role_id: str) -> RoleSpec:
     key = str(role_id or "").strip().lower()
@@ -165,12 +172,17 @@ def role_toolsets(
     - 排序与取值完全来自 :attr:`RoleSpec.desired_toolsets`，本函数不做任何宿主
       词典展开，也不做「父会话权限」推断；能力组枚举由 *provider*
       （``runtime/tool_sandbox.py``）作为入参提供。
+    - :data:`WRITE_FORBIDDEN_ROLE_IDS` 中的角色（architect / researcher / security）
+      在此处硬删除 ``terminal`` / ``browser`` 执行能力组：即使 RoleSpec 或用户配置
+      误加了它们，也不会下发给模型。
     - *provider* 为 ``None`` 时返回角色声明的完整能力组；提供了 provider 但返回
       空集合时返回 ``()``（显式降级，绝不静默放宽权限）。
     - 永不包含 ``"skills"``：worker 一律不继承全局技能，只用阶段路由的私有技能。
     """
     spec = get_role(role_id)
     desired = tuple(t for t in spec.desired_toolsets if t != "skills")
+    if spec.id in WRITE_FORBIDDEN_ROLE_IDS:
+        desired = tuple(t for t in desired if t not in _EXEC_TOOLSETS)
     if provider is None:
         return desired
 

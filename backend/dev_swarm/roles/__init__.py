@@ -6,6 +6,7 @@
 from .registry import (
     AUXILIARY_TASK_SPECS,
     BUILT_IN_ROLES,
+    WRITE_FORBIDDEN_ROLE_IDS,
     RoleSpec,
     get_role,
     list_roles_payload,
@@ -15,6 +16,7 @@ from .registry import (
 __all__ = [
     "AUXILIARY_TASK_SPECS",
     "BUILT_IN_ROLES",
+    "WRITE_FORBIDDEN_ROLE_IDS",
     "RoleSpec",
     "get_role",
     "list_roles_payload",
