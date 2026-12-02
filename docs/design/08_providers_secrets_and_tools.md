@@ -139,3 +139,26 @@ Open Design 的「本机 CLI」列表很诱人，但它能用，是因为**它�
 - 不冒用 `hermes-cli`（用它自己的合法登录）；
 - 不复制 token；
 - 不破坏我们的编排（编排归我们，执行归它）。
+
+
+## 7. 统一 OAuth 引擎（取代「一家一家写」）
+
+结构：
+
+```
+providers/oauth/flows.py     通用协议：device_code_flow / loopback_pkce_flow / refresh
+providers/oauth/registry.py  每家差异：client_id / scope / 端点 / 推理 base_url / 刷新提前量
+api/oauth.py                 POST /api/v1/oauth/{provider}/start|status|logout
+```
+
+| provider | 流程 | 是否可做 | 备注 |
+|---|---|---|---|
+| `nous` | device_code | ✅ | client_id 默认 `hermes-cli`（可配置），实测 200；自造 ID 会被 400 拒 |
+| `codex` | device_code | ✅ | `app_EMoamEEZ73f0CkXaXp7hrann`，token `auth.openai.com/oauth/token` |
+| `qwen` | device_code | ✅ | `f0304373b74a44d2b584a3fb70ca9e56`，token `chat.qwen.ai/api/v1/oauth2/token` |
+| `xai` | device_code + OIDC discovery | ✅ | token 仅约 6 小时，提前 1 小时刷新 |
+| `minimax` | device_code（grant_type 特殊） | ✅ | `urn:ietf:params:oauth:grant-type:user_code`，国内/国际双域名 |
+| `openrouter` | **loopback PKCE**（无 client_id） | ✅ | 换回的是普通 API Key，无 refresh |
+| `anthropic` | — | ❌ 不做 | Hermes 也是「先在终端登录一次」，走 `B-D3` CLI 复用 |
+
+统一规则：`device_code` 永不下发前端；轮询有界（`slow_down` 退避、`expired_token`/`access_denied` 明确码）；登录成功写 DPAPI vault + 自动建一条 `openai_compatible` Provider。
