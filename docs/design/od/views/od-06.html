@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev Swarm Desktop · OD-06 首次启动引导</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ==========================================================================
+   OD-06 view layer — 首次启动 · 空工作区引导
+   只做页面装配与背景氛围；tokens.css / sprites.js / ui.js 只读不改。
+   ========================================================================== */
+
+html, body { height: 100%; }
+body { background: var(--ds-surface-3); overflow: auto; }
+
+.od-page {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.ds-window { background: var(--ds-bg-canvas); flex: none; }
+
+:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; }
+
+/* --- sprite host (与 od-01 同源最小集) ---------------------------------- */
+.ds-sprite {
+  position: relative;
+  display: inline-flex;
+  width: var(--sprite-size, 32px);
+  height: var(--sprite-size, 32px);
+  flex: none;
+}
+.ds-sprite svg { display: block; width: 100%; height: 100%; }
+.spr { display: inline-flex; flex: none; }
+.sp-zzz {
+  position: absolute; right: -14%; top: -16%; width: 24px; height: 22px;
+  opacity: 0; font-family: var(--font-mono); font-weight: 700; color: var(--ds-idle);
+  pointer-events: none;
+}
+.sp-zzz i { position: absolute; font-style: normal; opacity: 0; line-height: 1; }
+.sp-zzz i:first-child { right: 8px; top: 9px; font-size: 9px; }
+.sp-zzz i:last-child  { right: 0;   top: 0;   font-size: 12px; }
+.brandmark .sp-zzz, .ds-logo-slot .sp-zzz { display: none; }
+
+/* --- titlebar ----------------------------------------------------------- */
+.ds-titlebar { background: var(--ds-surface-1); }
+.ds-logo-slot { display: inline-flex; width: 18px; height: 18px; }
+.ds-tb-crumb {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-muted);
+  background: var(--ds-surface-2); border: 1px solid var(--ds-border);
+  border-radius: 999px; padding: 1px 8px; margin-left: 4px;
+}
+.ds-tb-hint {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted);
+}
+.ds-tb-hint .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
+
+/* --- body / atmosphere -------------------------------------------------- */
+.ds-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bg { position: absolute; inset: 0; pointer-events: none; }
+
+.bg-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--ds-border) 78%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--ds-border) 78%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+  opacity: .6;
+  -webkit-mask-image: radial-gradient(120% 90% at 50% 42%, var(--ds-text) 30%, transparent 82%);
+  mask-image: radial-gradient(120% 90% at 50% 42%, var(--ds-text) 30%, transparent 82%);
+}
+.bg-glow-a {
+  position: absolute; width: 660px; height: 660px; left: -180px; top: -230px;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--ds-accent) 16%, transparent), transparent 100%);
+}
+.bg-glow-b {
+  position: absolute; width: 560px; height: 560px; right: -150px; bottom: -260px;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--ds-info) 12%, transparent), transparent 100%);
+}
+.bg-vignette {
+  position: absolute; inset: 0;
+  background: radial-gradient(75% 70% at 50% 46%, transparent 55%, color-mix(in oklab, var(--ds-surface-3) 85%, transparent) 100%);
+}
+
+/* --- onboarding column -------------------------------------------------- */
+.onb {
+  position: relative;
+  z-index: 1;
+  width: 620px;
+  transform: translateY(-10px);
+}
+
+.eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 12px 2px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 1.1px;
+  color: var(--ds-text-muted);
+}
+.eyebrow i { width: 18px; height: 2px; border-radius: 2px; background: var(--ds-accent); flex: none; }
+
+/* card ------------------------------------------------------------------- */
+.onb-card {
+  background: var(--ds-surface-0);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-2);
+  padding: 26px 28px 24px;
+  position: relative;
+  overflow: hidden;
+}
+.onb-card::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  background: linear-gradient(90deg, var(--ds-accent), color-mix(in oklab, var(--ds-accent) 10%, transparent) 58%, transparent);
+  opacity: .85;
+}
+
+.onb-head { display: flex; align-items: center; gap: 15px; }
+.brandmark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 58px; height: 58px; flex: none;
+  border-radius: 14px;
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 8%, transparent), var(--ds-shadow-1);
+}
+.onb-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -.2px;
+  color: var(--ds-text);
+}
+.tagline {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  color: var(--ds-text-secondary);
+  letter-spacing: .1px;
+}
+
+.onb-rule {
+  height: 1px; margin: 20px 0 18px;
+  background: linear-gradient(90deg, var(--ds-border-strong), var(--ds-border) 55%, transparent);
+}
+
+/* steps ------------------------------------------------------------------ */
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+
+.step { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 13px; position: relative; }
+.step + .step::before {
+  content: ""; position: absolute; left: 14px; top: -17px; height: 16px;
+  border-left: 1px dashed var(--ds-border-strong);
+}
+.num {
+  width: 30px; height: 30px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px;
+  font-family: var(--font-mono); font-size: 12.5px; font-weight: 700;
+  background: var(--ds-accent); color: var(--ds-accent-fg);
+  border: 1px solid var(--ds-accent);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--ds-accent-hover) 55%, transparent);
+}
+.is-locked .num {
+  background: var(--ds-surface-2); color: var(--ds-text-muted);
+  border: 1px solid var(--ds-border); box-shadow: none;
+}
+
+.step-main { min-width: 0; padding-top: 4px; }
+.step-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.step-head h2 {
+  margin: 0;
+  font-size: 15px; font-weight: 700; line-height: 1.35;
+  color: var(--ds-text); letter-spacing: .1px;
+}
+.is-locked .step-head h2 { color: var(--ds-text-secondary); }
+
+.state {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .3px;
+  border-radius: 999px; padding: 1px 7px;
+}
+.state.ready { color: var(--ds-accent); background: var(--ds-accent-soft); }
+.state.ready::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.state.locked { color: var(--ds-blocked); background: var(--ds-blocked-soft); }
+.state.locked::before { content: ""; width: 5px; height: 5px; border-radius: 1px; background: currentColor; }
+
+.desc {
+  margin: 6px 0 0;
+  font-size: 12.5px; line-height: 1.6;
+  color: var(--ds-text-muted);
+  max-width: 470px;
+}
+.desc code {
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--ds-text-secondary);
+  background: var(--ds-surface-1); border: 1px solid var(--ds-border);
+  border-radius: 4px; padding: 0 4px;
+}
+
+.step-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
+
+.pick {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 15px 0 14px;
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: 700;
+  color: var(--ds-accent-fg); background: var(--ds-accent);
+  border: 1px solid var(--ds-accent); border-radius: 8px;
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--ds-accent) 30%, transparent);
+  transition: background-color .16s ease, box-shadow .16s ease, transform .12s ease;
+}
+.pick:hover { background: var(--ds-accent-hover); border-color: var(--ds-accent-hover); }
+.pick:active { transform: translateY(1px); }
+.pick .arr { font-family: var(--font-mono); font-size: 12px; opacity: .85; }
+
+.quiet {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 10px;
+  font-family: var(--font-sans); font-size: 11.5px; font-weight: 600;
+  color: var(--ds-text-muted); background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border); border-radius: 7px;
+}
+.quiet:disabled { cursor: not-allowed; }
+.is-locked .step-actions { opacity: .86; }
+
+/* tip bar ---------------------------------------------------------------- */
+.tipbar {
+  margin-top: 14px;
+  display: flex; align-items: center; gap: 9px;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius);
+  background: var(--ds-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 20%, transparent);
+  font-size: 12px; line-height: 1.5;
+  color: color-mix(in oklab, var(--ds-accent) 46%, var(--ds-text));
+}
+.tipbar b { font-weight: 700; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .1px; }
+.tip-i {
+  width: 16px; height: 16px; flex: none; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--ds-accent); color: var(--ds-accent-fg);
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; font-style: normal;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 12%, transparent);
+}
+
+/* bottom corners --------------------------------------------------------- */
+.privacy {
+  position: absolute; left: 26px; bottom: 22px;
+  display: flex; align-items: center; gap: 6px;
+  margin: 0;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .2px;
+  color: var(--ds-text-muted);
+}
+.privacy .pt-dot { width: 4px; height: 4px; border-radius: 50%; background: color-mix(in oklab, var(--ds-accent) 70%, var(--ds-border-strong)); }
+
+.status {
+  position: absolute; right: 26px; bottom: 20px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
+  font-family: var(--font-mono); font-size: 10px; line-height: 1.5;
+  color: var(--ds-text-muted);
+  text-align: right;
+}
+.status .st-line { display: inline-flex; align-items: center; gap: 5px; justify-content: flex-end; }
+.status b { font-weight: 600; color: var(--ds-text-secondary); }
+.status .chg { color: var(--ds-accent); }
+.status .conn { color: var(--ds-working); font-weight: 600; }
+.status .ds-dot { width: 5px; height: 5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pick { transition: none; }
+  .bg, .bg * { animation: none !important; }
+}
+</style>
+</head>
+<body data-theme="light">
+<main class="od-page">
+  <div class="ds-window" role="application" aria-label="Dev Swarm Desktop 首次启动引导">
+
+    <!-- ================= titlebar ================= -->
+    <header class="ds-titlebar">
+      <div class="ds-brand">
+        <span class="ds-logo-slot" data-sprite="all" data-size="18" data-activity="idle" aria-hidden="true"></span>
+        <span>Dev Swarm Desktop</span>
+      </div>
+      <span class="ds-tb-crumb">工作区未初始化</span>
+      <span class="ds-spacer"></span>
+      <span class="ds-tb-hint"><span class="ds-dot" aria-hidden="true"></span>本地运行</span>
+      <div class="ds-winbtns" aria-hidden="true"><i>─</i><i>□</i><i class="close">✕</i></div>
+    </header>
+
+    <div class="ds-body">
+
+      <!-- ================= atmosphere ================= -->
+      <div class="bg" aria-hidden="true">
+        <div class="bg-glow-a"></div>
+        <div class="bg-grid"></div>
+        <div class="bg-glow-b"></div>
+        <div class="bg-vignette"></div>
+      </div>
+
+      <!-- ================= onboarding ================= -->
+      <section class="onb" aria-label="首次启动引导">
+        <p class="eyebrow"><i aria-hidden="true"></i>首次启动 · 完成 2 步即可开始</p>
+
+        <div class="onb-card">
+          <div class="onb-head">
+            <span class="brandmark" data-sprite="all" data-size="48" data-activity="idle" aria-hidden="true"></span>
+            <div>
+              <h1>Dev Swarm Desktop</h1>
+              <p class="tagline">本地 AI 开发团队工作台 · 全部数据留在本机</p>
+            </div>
+          </div>
+
+          <div class="onb-rule" aria-hidden="true"></div>
+
+          <ol class="steps">
+            <li class="step is-ready">
+              <span class="num" aria-hidden="true">1</span>
+              <div class="step-main">
+                <div class="step-head">
+                  <h2>添加本地项目文件夹</h2>
+                  <span class="state ready">当前可用</span>
+                </div>
+                <p class="desc">自动识别 Git 仓库或普通目录；写任务默认使用独立 <code>Worktree</code> 隔离</p>
+                <div class="step-actions">
+                  <button class="pick" type="button">
+                    选择文件夹
+                    <span class="arr" aria-hidden="true">→</span>
+                  </button>
+                </div>
+              </div>
+            </li>
+
+            <li class="step is-locked" aria-disabled="true">
+              <span class="num" aria-hidden="true">2</span>
+              <div class="step-main">
+                <div class="step-head">
+                  <h2>配置或导入首个模型 Provider</h2>
+                  <span class="state locked">先完成步骤 1</span>
+                </div>
+                <p class="desc">选择模型来源，凭据只保存在本机</p>
+                <div class="step-actions">
+                  <button class="quiet" type="button" disabled>手动添加</button>
+                  <button class="quiet" type="button" disabled>从本机 Hermes 导入</button>
+                  <button class="quiet" type="button" disabled>从 Claude 导入</button>
+                </div>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="tipbar">
+          <i class="tip-i" aria-hidden="true">i</i>
+          <span>添加项目后，左侧会出现<b>「+ 新建 Swarm 对话」</b></span>
+        </div>
+      </section>
+
+      <!-- ================= corners ================= -->
+      <p class="privacy"><span class="pt-dot" aria-hidden="true"></span>所有数据仅存本机，不上传云端。</p>
+
+      <div class="status" aria-label="本机运行状态">
+        <div class="st-line">数据目录&nbsp;<b>E:\dev-swarm-data</b>&nbsp;·&nbsp;<span class="chg">可更改</span></div>
+        <div class="st-line">引擎 v0.1.0-dev · 本地</div>
+        <div class="st-line conn"><span class="ds-dot" aria-hidden="true"></span>已连接</div>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<script src="sprites.js"></script>
+<script src="ui.js"></script>
+<script>
+/* 所有精灵均由 UI.sprite() 生成，此处只负责挂载。 */
+(function () {
+  "use strict";
+  var theme = document.body.getAttribute("data-theme") || "light";
+  var slots = document.querySelectorAll("[data-sprite]");
+  for (var i = 0; i < slots.length; i++) {
+    var el = slots[i];
+    el.innerHTML = UI.sprite(el.getAttribute("data-sprite"), {
+      size: parseInt(el.getAttribute("data-size") || "32", 10),
+      activity: el.getAttribute("data-activity") || "idle",
+      theme: theme
+    });
+  }
+})();
+</script>
+</body>
+</html>

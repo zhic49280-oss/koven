@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev Swarm Desktop · OD-04 配置中心 · 模型供应商与 7 角色档案</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ==========================================================================
+   OD-04 view layer — 独立配置中心（覆盖式视图）
+   复用 tokens.css 的 .ds-settings / .ds-provider-card / .ds-seg / .ds-field
+   / .ds-badge 骨架；本文件只写布局与 od-04 特有样式。
+   tokens.css / sprites.js / ui.js 只读不改，颜色一律走 var(--ds-*)/var(--role-*)
+   ========================================================================== */
+
+html, body { height: 100%; }
+body { background: var(--ds-surface-3); }
+
+.od-page {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.ds-window { background: var(--ds-bg-canvas); flex: none; }
+
+:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* --- sprite host --------------------------------------------------------- */
+.ds-sprite {
+  position: relative;
+  display: inline-flex;
+  width: var(--sprite-size, 32px);
+  height: var(--sprite-size, 32px);
+  flex: none;
+}
+.ds-sprite svg { display: block; width: 100%; height: 100%; }
+.ds-sprite > .sp-zzz { position: absolute; pointer-events: none; }
+.rc-ava .sp-zzz { display: none; }
+
+/* --- titlebar ----------------------------------------------------------- */
+.ds-logo-slot { display: inline-flex; width: 18px; height: 18px; }
+.ds-tb-crumb {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary);
+  background: var(--ds-surface-2); border: 1px solid var(--ds-border);
+  border-radius: 999px; padding: 1px 9px; margin-left: 4px;
+}
+.ds-tb-hint {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted);
+}
+.ds-tb-hint .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
+
+/* --- settings nav ------------------------------------------------------- */
+.ds-settings-nav { gap: 2px; padding: 12px 10px 10px; }
+.nav-label {
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 700;
+  letter-spacing: .9px; text-transform: uppercase; color: var(--ds-text-muted);
+  padding: 0 9px; margin: 2px 0 8px;
+}
+.ds-settings-nav a { gap: 9px; padding: 7px 9px; transition: background .16s ease, color .16s ease; }
+.ds-settings-nav a svg { flex: none; color: var(--ds-text-muted); }
+.ds-settings-nav a:hover { background: var(--ds-surface-2); color: var(--ds-text); }
+.ds-settings-nav a:hover svg { color: var(--ds-text-secondary); }
+.ds-settings-nav a.on { box-shadow: var(--ds-shadow-1), inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 16%, transparent); }
+.ds-settings-nav a.on svg { color: var(--ds-accent); }
+.ds-settings-nav a.on:hover { background: var(--ds-surface-0); }
+.nav-foot {
+  margin-top: auto; padding: 9px 9px 2px; border-top: 1px solid var(--ds-border);
+  font-family: var(--font-mono); font-size: 9.5px; line-height: 1.65;
+  color: var(--ds-text-muted); word-break: break-all;
+}
+.nav-foot b {
+  display: block; font-family: var(--font-sans); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .5px; text-transform: uppercase; color: var(--ds-text-secondary);
+  margin-bottom: 3px; word-break: normal;
+}
+.nav-foot .eng { display: block; margin-top: 7px; word-break: normal; }
+
+/* --- content shell ------------------------------------------------------ */
+.ds-settings-main.od-main { padding: 0; display: flex; flex-direction: column; min-width: 0; }
+
+.ov-head {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 10px 20px; border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-0);
+}
+.back-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12.5px; font-weight: 600; color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 28%, transparent);
+  border-radius: 8px; padding: 6px 11px 6px 9px;
+  box-shadow: var(--ds-shadow-1);
+  transition: background .16s ease, box-shadow .16s ease;
+}
+.back-btn:hover { background: color-mix(in oklab, var(--ds-accent) 18%, var(--ds-surface-0)); box-shadow: var(--ds-shadow-2); }
+.back-btn .arr { font-size: 13px; line-height: 1; margin-top: -1px; }
+.back-btn kbd {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: var(--ds-text-secondary);
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-left: 2px;
+}
+.ov-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; text-align: left; }
+.ov-titles h1 {
+  margin: 0; flex: none; font-family: var(--font-display); font-size: 18px; font-weight: 700;
+  letter-spacing: .1px; line-height: 1.3;
+}
+.ov-titles p {
+  margin: 0; min-width: 0; font-size: 11.5px; color: var(--ds-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ov-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: nowrap; }
+
+.ov-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 12px 20px 6px;
+  display: flex; flex-direction: column; gap: 12px;
+  scrollbar-width: thin; scrollbar-color: var(--ds-border-strong) transparent;
+}
+.ov-scroll::-webkit-scrollbar { width: 11px; }
+.ov-scroll::-webkit-scrollbar-thumb {
+  background: var(--ds-border-strong); border-radius: 999px;
+  border: 3px solid var(--ds-surface-0);
+}
+/* 滚动容器内的区块必须按内容高度占据，禁止 flex 收缩压扁 */
+.ov-scroll > * { flex: 0 0 auto; }
+
+/* --- top toolbar -------------------------------------------------------- */
+.tb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tb .ds-btn { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+.tb .ds-btn.primary { box-shadow: 0 6px 16px -10px color-mix(in oklab, var(--ds-accent) 70%, transparent); }
+.tb-import { color: var(--ds-text); background: var(--ds-surface-1); }
+.tb-note {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10.5px; color: var(--ds-text-muted);
+  padding: 2px 8px 2px 7px; border-left: 1px solid var(--ds-border);
+  margin-left: 1px;
+}
+.tb-note i { font-style: normal; color: var(--ds-blocked); font-size: 10px; }
+.tb-badges { display: flex; gap: 5px; }
+.tb-badges b {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: .3px;
+  color: var(--ds-text-secondary); background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border); border-radius: 999px; padding: 1.5px 7px;
+}
+
+/* --- section head ------------------------------------------------------- */
+.sec { display: flex; flex-direction: column; gap: 9px; }
+.sec-head { display: flex; align-items: center; gap: 8px; padding-bottom: 7px; border-bottom: 1px solid var(--ds-border); }
+.sec-head h2 {
+  margin: 0; font-family: var(--font-display); font-size: 13px; font-weight: 700;
+  letter-spacing: .6px; color: var(--ds-text);
+}
+.sec-count {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  color: var(--ds-text-secondary); background: var(--ds-surface-2);
+  border-radius: 999px; padding: 1px 7px; line-height: 1.5;
+}
+.sec-hint { margin-left: auto; font-size: 10.5px; color: var(--ds-text-muted); }
+
+/* --- provider cards ----------------------------------------------------- */
+.pv-list { display: flex; flex-direction: column; gap: 8px; }
+.ds-provider-card.pv {
+  display: grid; grid-template-columns: 252px minmax(0, 1fr) 224px;
+  gap: 14px; align-items: center;
+  padding: 7px 12px; margin-bottom: 0;
+}
+.pv .pv-id { display: flex; flex-direction: row; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
+.pv .ds-p-name { font-size: 12.5px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pv .pv-proto {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: .2px;
+  color: var(--ds-text-secondary); background: var(--ds-surface-2);
+  border-radius: 4px; padding: 0 5px; align-self: center; white-space: nowrap;
+}
+.st {
+  display: inline-flex; align-items: center; gap: 5px; align-self: center;
+  font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px 1px 6px;
+}
+.st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.st.ok { color: var(--ds-working); background: var(--ds-working-soft); }
+.st.ok::before { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 18%, transparent); }
+.st.wait { color: var(--ds-idle); background: var(--ds-idle-soft); }
+.st.warn { color: var(--ds-blocked); background: var(--ds-blocked-soft); }
+
+.pv-fields { display: grid; grid-template-columns: minmax(0, 1.6fr) 46px minmax(0, 1.3fr); gap: 12px; align-items: center; }
+.pv-fields .k {
+  display: block; font-size: 9px; font-weight: 700; letter-spacing: .5px;
+  text-transform: uppercase; color: var(--ds-text-muted); margin-bottom: 1px;
+}
+.pv-fields .v {
+  font-family: var(--font-mono); font-size: 11px; color: var(--ds-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pv-fields .v.dim { color: var(--ds-text-secondary); }
+.keyline { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.keymask {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .4px;
+  color: var(--ds-text-secondary); white-space: nowrap;
+}
+.ds-badge.dpapi {
+  flex: none; font-size: 8.5px; letter-spacing: .25px; text-transform: none;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  padding: 1.5px 6px 1.5px 5px; gap: 3px;
+}
+.ds-badge.dpapi::before { display: none; }
+.ds-badge.dpapi svg { display: block; }
+
+.pv-acts { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: nowrap; }
+.pv-acts .ds-btn { padding: 3px 8px; font-size: 10.5px; white-space: nowrap; }
+.pv-acts .ds-btn.prime { border-color: color-mix(in oklab, var(--ds-accent) 35%, var(--ds-border)); color: var(--ds-accent); }
+
+/* --- connection test ---------------------------------------------------- */
+.diag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.diag {
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface-1); overflow: hidden;
+  display: flex; flex-direction: column; min-width: 0;
+}
+.diag.ok { border-color: color-mix(in oklab, var(--ds-working) 40%, var(--ds-border)); }
+.diag.bad { border-color: color-mix(in oklab, var(--ds-danger) 40%, var(--ds-border)); }
+.diag-head { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-bottom: 1px solid var(--ds-border); }
+.diag.ok .diag-head { background: var(--ds-working-soft); border-bottom-color: color-mix(in oklab, var(--ds-working) 30%, var(--ds-border)); }
+.diag.bad .diag-head { background: var(--ds-danger-soft); border-bottom-color: color-mix(in oklab, var(--ds-danger) 30%, var(--ds-border)); }
+.diag-ico {
+  width: 18px; height: 18px; flex: none; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: var(--ds-surface-0);
+}
+.diag.ok .diag-ico { background: var(--ds-working); }
+.diag.bad .diag-ico { background: var(--ds-danger); }
+.diag-head .t { min-width: 0; }
+.diag-head b {
+  display: block; font-size: 12px; font-weight: 700; line-height: 1.3;
+  font-family: var(--font-mono); letter-spacing: .1px;
+}
+.diag.ok .diag-head b { color: var(--ds-working); }
+.diag.bad .diag-head b { color: var(--ds-danger); }
+.diag-head .sub { display: block; margin-top: 1px; font-size: 10px; color: var(--ds-text-secondary); }
+.diag-time {
+  margin-left: auto; flex: none; font-family: var(--font-mono);
+  font-size: 9.5px; color: var(--ds-text-muted); padding-top: 1px;
+}
+.diag-body { padding: 7px 11px 5px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.diag-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.diag-row .k { flex: none; width: 48px; font-size: 10px; color: var(--ds-text-muted); }
+.diag-row .v { font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary); }
+.diag-row .v.strong { color: var(--ds-text); font-weight: 600; font-size: 11px; }
+.diag-row .v.wrap { white-space: normal; line-height: 1.5; }
+.codeblock {
+  font-family: var(--font-mono); font-size: 10px; padding: 2px 7px;
+  border-radius: 6px; align-self: flex-start; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.diag.bad .codeblock {
+  color: var(--ds-danger); background: var(--ds-danger-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-danger) 30%, transparent);
+}
+.diag-foot { display: flex; align-items: center; gap: 8px; padding: 6px 11px 8px; }
+.diag-foot .ds-btn { padding: 3px 8px; font-size: 10.5px; }
+.diag-foot .meta { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
+.chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.chips .lbl { font-size: 9.5px; letter-spacing: .4px; text-transform: uppercase; color: var(--ds-text-muted); margin-right: 2px; }
+.chip {
+  font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-secondary);
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border);
+  border-radius: 4px; padding: 1px 6px; white-space: nowrap;
+}
+
+/* --- roles: global bar -------------------------------------------------- */
+.gbar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: nowrap;
+  padding: 6px 12px; border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius); background: var(--ds-surface-1);
+  box-shadow: var(--ds-shadow-1);
+}
+.gbar .ds-field { flex-direction: row; align-items: center; gap: 8px; }
+.gbar .ds-field label { letter-spacing: .45px; white-space: nowrap; }
+.ds-field label em {
+  font-style: normal; font-family: var(--font-mono); font-size: 9px;
+  letter-spacing: .3px; text-transform: none; color: var(--ds-text-muted);
+  margin-left: 5px; opacity: .85;
+}
+.sel { position: relative; display: flex; align-items: center; min-width: 0; }
+.sel select {
+  appearance: none; -webkit-appearance: none; width: 100%;
+  font-family: var(--font-sans); font-size: 11.5px; font-weight: 600;
+  color: var(--ds-text); background: var(--ds-surface-0);
+  border: 1px solid var(--ds-border-strong); border-radius: 7px;
+  padding: 5px 27px 5px 9px; line-height: 1.5;
+}
+.sel select:hover:not(:disabled) { border-color: color-mix(in oklab, var(--ds-accent) 45%, var(--ds-border-strong)); }
+.sel select:disabled {
+  color: var(--ds-text-muted); background: var(--ds-surface-2);
+  border-color: var(--ds-border); cursor: not-allowed;
+}
+.sel .arw {
+  position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; color: var(--ds-text-muted); pointer-events: none;
+}
+.sel.is-locked .arw { color: var(--ds-text-muted); opacity: .85; }
+.gbar .sel { width: 250px; }
+.gbar .sel select { padding: 3px 26px 3px 8px; font-size: 11px; }
+.gbar-hint {
+  margin-left: auto; max-width: none; text-align: left; white-space: nowrap;
+  font-size: 10.5px; line-height: 1.55; color: var(--ds-text-muted);
+}
+
+.ds-seg { padding: 2px; }
+.ds-seg span { font-size: 10px; padding: 2px 8px; cursor: default; }
+
+/* --- roles: cards (compact 2 × 4) --------------------------------------- */
+.rc-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.rc {
+  display: grid;
+  grid-template-columns: 32px minmax(84px, 1fr) auto auto minmax(126px, 148px) auto;
+  align-items: center; gap: 7px;
+  padding: 6px 10px; min-width: 0;
+  border: 1px solid var(--ds-border); border-radius: 9px;
+  background: var(--ds-surface-0);
+}
+.rc.rc-top { border-color: var(--ds-border-strong); box-shadow: var(--ds-shadow-1); }
+.rc-ava {
+  width: 32px; height: 32px; flex: none; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in oklab, var(--rc-tint, var(--ds-accent)) 11%, var(--ds-surface-0));
+  border: 1px solid color-mix(in oklab, var(--rc-tint, var(--ds-accent)) 26%, var(--ds-border));
+}
+.rc-id { min-width: 0; display: flex; flex-direction: column; }
+.rc-name {
+  font-size: 12.5px; font-weight: 700; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rc-at {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 500; line-height: 1.35;
+  color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rc-tag {
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  font-size: 9px; font-weight: 700; letter-spacing: .2px;
+  border-radius: 999px; padding: 1px 6px; white-space: nowrap;
+}
+.rc-tag.locked { color: var(--ds-blocked); background: var(--ds-blocked-soft); }
+.rc-tag.rw { color: var(--ds-working); background: var(--ds-working-soft); }
+.rc-tag.top {
+  color: var(--ds-accent-fg); background: var(--ds-accent);
+  font-family: var(--font-mono); letter-spacing: .4px;
+}
+.rc .sel { min-width: 0; }
+.rc .sel select { font-size: 10.5px; font-weight: 600; padding: 3px 21px 3px 7px; }
+.rc .sel .arw { right: 6px; }
+.rc .ds-seg { padding: 2px; gap: 0; }
+.rc .ds-seg span { font-size: 9.5px; padding: 2px 5px; }
+.role-note {
+  display: flex; align-items: center; gap: 8px;
+  padding: 3px 9px; border: 1px dashed var(--ds-border); border-radius: 7px;
+  background: var(--ds-surface-1); font-size: 10px; color: var(--ds-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.role-note::before {
+  content: ""; width: 3px; height: 11px; flex: none; border-radius: 2px;
+  background: var(--ds-border-strong);
+}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="od-page">
+  <div class="ds-window">
+
+    <!-- ================= titlebar ================= -->
+    <header class="ds-titlebar">
+      <div class="ds-brand">
+        <span class="ds-logo-slot" data-sprite="all" data-size="18" data-activity="idle" aria-hidden="true"></span>
+        <span>Dev Swarm Desktop</span>
+      </div>
+      <span class="ds-tb-crumb">配置中心 / 模型与供应商</span>
+      <span class="ds-spacer"></span>
+      <span class="ds-tb-hint"><span class="ds-dot" aria-hidden="true"></span>本地运行</span>
+      <div class="ds-winbtns" aria-hidden="true"><i>─</i><i>□</i><i class="close">✕</i></div>
+    </header>
+
+    <!-- ================= settings overlay ================= -->
+    <div class="ds-settings">
+
+      <nav class="ds-settings-nav" aria-label="配置中心导航">
+        <div class="nav-label">配置中心</div>
+
+        <a href="#providers" class="on" aria-current="page">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 4.6h11.2M2.4 11.4h11.2"/><circle cx="6.2" cy="4.6" r="1.6"/><circle cx="10.4" cy="11.4" r="1.6"/></svg>
+          <span>模型与供应商</span>
+        </a>
+
+        <a href="#roles">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.4" r="2.2"/><path d="M2.2 13c0-2.1 1.7-3.4 3.8-3.4S9.8 10.9 9.8 13"/><path d="M10.4 4.1a2 2 0 0 1 0 2.9"/><path d="M11.9 12.9c0-1.5-.4-2.5-1.2-3.1"/></svg>
+          <span>7 角色档案</span>
+        </a>
+
+        <a href="#search">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.1" cy="7.1" r="3.9"/><path d="M10 10l3.4 3.4"/></svg>
+          <span>搜索与权限</span>
+        </a>
+
+        <a href="#skills">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="2.4" y="8.9" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="8.9" width="4.7" height="4.7" rx="1.1"/></svg>
+          <span>Skills 与 MCP</span>
+        </a>
+
+        <a href="#workspace">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.3"/><path d="M8 1.9v2M8 12.1v2M1.9 8h2M12.1 8h2M3.7 3.7l1.4 1.4M10.9 10.9l1.4 1.4M12.3 3.7l-1.4 1.4M5.1 10.9l-1.4 1.4"/></svg>
+          <span>工作台设置</span>
+        </a>
+
+        <div class="nav-foot">
+          <b>配置与凭据</b>
+          %LOCALAPPDATA%\DevSwarmDesktop\
+          <span class="eng">引擎 v0.1.0-dev · 本地运行</span>
+        </div>
+      </nav>
+
+      <section class="ds-settings-main od-main" aria-label="模型与供应商">
+
+        <!-- pinned header -->
+        <div class="ov-head">
+          <button class="back-btn" type="button">
+            <span class="arr" aria-hidden="true">←</span>
+            <span>返回工作台</span>
+            <kbd>Esc</kbd>
+          </button>
+          <div class="ov-titles">
+            <h1>模型与供应商</h1>
+            <p>凭据只存本机 · DPAPI 加密 · 任意时刻可切换</p>
+          </div>
+          <div class="ov-acts tb">
+            <button class="ds-btn primary" type="button">+ 添加供应商</button>
+            <button class="ds-btn tb-import" type="button">从本机 Hermes / Claude / Cursor 只读导入</button>
+            <span class="tb-note"><i aria-hidden="true">∗</i>只读探测，绝不修改源文件</span>
+          </div>
+        </div>
+
+        <div class="ov-scroll">
+
+          <!-- ================= providers ================= -->
+          <section class="sec" id="providers">
+            <div class="sec-head">
+              <h2>Providers</h2>
+              <span class="sec-count">3</span>
+              <span class="sec-hint">状态来自最近一次连接测试，未测过的保留灰色</span>
+            </div>
+
+            <div class="pv-list">
+
+              <!-- DeepSeek -->
+              <article class="ds-provider-card on pv">
+                <div class="pv-id">
+                  <span class="ds-p-name">DeepSeek 中转</span>
+                  <span class="pv-proto">OpenAI Compatible</span>
+                  <span class="st ok">已验证 · 342ms</span>
+                </div>
+                <div class="pv-fields">
+                  <div>
+                    <span class="k">Base URL</span>
+                    <div class="v" title="https://api.deepseek.com/v1">https://api.deepseek.com/v1</div>
+                  </div>
+                  <div>
+                    <span class="k">模型</span>
+                    <div class="v">12</div>
+                  </div>
+                  <div>
+                    <span class="k">API Key</span>
+                    <div class="keyline">
+                      <span class="keymask">sk-••••••••3f9a</span>
+                      <span class="ds-badge dpapi">
+                        <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                        DPAPI Encrypted
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pv-acts">
+                  <button class="ds-btn" type="button">测试连接</button>
+                  <button class="ds-btn" type="button">编辑</button>
+                  <button class="ds-btn prime" type="button">设为默认</button>
+                </div>
+              </article>
+
+              <!-- Anthropic -->
+              <article class="ds-provider-card pv">
+                <div class="pv-id">
+                  <span class="ds-p-name">Anthropic 官方</span>
+                  <span class="pv-proto">Anthropic</span>
+                  <span class="st wait">未测试</span>
+                </div>
+                <div class="pv-fields">
+                  <div>
+                    <span class="k">Base URL</span>
+                    <div class="v" title="https://api.anthropic.com">https://api.anthropic.com</div>
+                  </div>
+                  <div>
+                    <span class="k">模型</span>
+                    <div class="v">4</div>
+                  </div>
+                  <div>
+                    <span class="k">API Key</span>
+                    <div class="keyline">
+                      <span class="keymask">sk-ant-••••••••Q7md</span>
+                      <span class="ds-badge dpapi">
+                        <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                        DPAPI Encrypted
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pv-acts">
+                  <button class="ds-btn" type="button">测试连接</button>
+                  <button class="ds-btn" type="button">编辑</button>
+                  <button class="ds-btn prime" type="button">设为默认</button>
+                </div>
+              </article>
+
+              <!-- Gemini -->
+              <article class="ds-provider-card pv">
+                <div class="pv-id">
+                  <span class="ds-p-name">Gemini</span>
+                  <span class="pv-proto">Google Gemini</span>
+                  <span class="st warn">配额告警 · 429</span>
+                </div>
+                <div class="pv-fields">
+                  <div>
+                    <span class="k">Base URL</span>
+                    <div class="v" title="generativelanguage.googleapis.com">generativelanguage.googleapis.com</div>
+                  </div>
+                  <div>
+                    <span class="k">模型</span>
+                    <div class="v">6</div>
+                  </div>
+                  <div>
+                    <span class="k">API Key</span>
+                    <div class="keyline">
+                      <span class="keymask">AIza••••••••4Kp1</span>
+                      <span class="ds-badge dpapi">
+                        <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                        DPAPI Encrypted
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="pv-acts">
+                  <button class="ds-btn" type="button">测试连接</button>
+                  <button class="ds-btn" type="button">查看配额</button>
+                </div>
+              </article>
+
+            </div>
+          </section>
+
+          <!-- ================= connection test ================= -->
+          <section class="sec" id="diag">
+            <div class="sec-head">
+              <h2>连接测试</h2>
+              <span class="sec-hint">按 Provider 分别记录最近一次探测结果 · 只发送 1 次最小补全请求，不写入配置</span>
+            </div>
+
+            <div class="diag-grid">
+
+              <!-- success -->
+              <article class="diag ok">
+                <header class="diag-head">
+                  <span class="diag-ico" aria-hidden="true">✓</span>
+                  <div class="t">
+                    <b>连接成功 (342ms)</b>
+                    <span class="sub">DeepSeek 中转 · api.deepseek.com/v1</span>
+                  </div>
+                  <span class="diag-time">今天 14:32</span>
+                </header>
+                <div class="diag-body">
+                  <div class="diag-row">
+                    <span class="k">可用</span>
+                    <span class="v strong">12 个模型可用</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">探测</span>
+                    <span class="v">deepseek-chat / deepseek-reasoner</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">协议</span>
+                    <span class="v">OpenAI Compatible · 最小补全</span>
+                  </div>
+                </div>
+                <div class="diag-foot">
+                  <button class="ds-btn" type="button">重新测试</button>
+                  <span class="meta">1 次请求 · 0 次重试</span>
+                </div>
+              </article>
+
+              <!-- failure -->
+              <article class="diag bad">
+                <header class="diag-head">
+                  <span class="diag-ico" aria-hidden="true">✕</span>
+                  <div class="t">
+                    <b>401 Invalid Key</b>
+                    <span class="sub">Anthropic 官方 · api.anthropic.com</span>
+                  </div>
+                  <span class="diag-time">今天 13:58</span>
+                </header>
+                <div class="diag-body">
+                  <div class="diag-row">
+                    <span class="k">响应</span>
+                    <span class="codeblock">HTTP 401 · invalid_api_key</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">判断</span>
+                    <span class="v wrap">密钥被拒绝，请求未进入模型推理</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">建议</span>
+                    <span class="v wrap">检查密钥是否过期，或从本机只读导入</span>
+                  </div>
+                </div>
+                <div class="diag-foot">
+                  <button class="ds-btn" type="button">重新测试</button>
+                  <button class="ds-btn" type="button">编辑密钥</button>
+                  <span class="meta">未重试</span>
+                </div>
+              </article>
+
+            </div>
+          </section>
+
+          <!-- ================= role profiles ================= -->
+          <section class="sec" id="roles">
+            <div class="sec-head">
+              <h2>7 角色档案</h2>
+              <span class="sec-count">7</span>
+              <span class="sec-hint">architect 固定 #1 总控 · 只读角色不可改模型</span>
+            </div>
+
+            <div class="gbar">
+              <div class="ds-field">
+                <label for="globalModel">Default Primary Model</label>
+                <div class="sel">
+                  <select id="globalModel">
+                    <option selected>deepseek-v4.1 · DeepSeek 中转</option>
+                    <option>claude-sonnet · Anthropic 官方</option>
+                    <option>gemini-2.5-pro · Gemini</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+                  </span>
+                </div>
+              </div>
+
+              <div class="ds-field">
+                <label>默认推理强度 <em>Reasoning</em></label>
+                <div class="ds-seg" role="group" aria-label="默认推理强度">
+                  <span>Low</span><span>Med</span><span class="on">High</span>
+                </div>
+              </div>
+
+              <p class="gbar-hint">未单独覆盖的角色跟随此配置</p>
+            </div>
+
+            <div class="rc-list">
+
+              <article class="rc rc-top" style="--rc-tint: var(--role-architect)">
+                <span class="rc-ava" data-sprite="architect" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">总控</div>
+                  <span class="rc-at">@architect</span>
+                </div>
+                <span class="rc-tag top">#1 总控</span>
+                <span class="rc-tag locked">🔒 只读锁死</span>
+                <div class="sel is-locked" title="内置边界，只读角色不可指定模型">
+                  <select disabled aria-label="architect 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="architect 推理强度">
+                  <span>Low</span><span>Med</span><span class="on">High</span>
+                </div>
+              </article>
+
+              <article class="rc" style="--rc-tint: var(--role-researcher)">
+                <span class="rc-ava" data-sprite="researcher" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">侦察</div>
+                  <span class="rc-at">@researcher</span>
+                </div>
+                <span class="rc-tag locked">🔒 只读锁死</span>
+                <div class="sel is-locked" title="内置边界，只读角色不可指定模型">
+                  <select disabled aria-label="researcher 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="researcher 推理强度">
+                  <span>Low</span><span class="on">Med</span><span>High</span>
+                </div>
+              </article>
+
+              <article class="rc" style="--rc-tint: var(--role-frontend)">
+                <span class="rc-ava" data-sprite="frontend" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">前端</div>
+                  <span class="rc-at">@frontend</span>
+                </div>
+                <span class="rc-tag rw">读写</span>
+                <div class="sel">
+                  <select aria-label="frontend 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="frontend 推理强度">
+                  <span>Low</span><span>Med</span><span class="on">High</span>
+                </div>
+              </article>
+
+              <article class="rc" style="--rc-tint: var(--role-backend)">
+                <span class="rc-ava" data-sprite="backend" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">后端</div>
+                  <span class="rc-at">@backend</span>
+                </div>
+                <span class="rc-tag rw">读写</span>
+                <div class="sel">
+                  <select aria-label="backend 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="backend 推理强度">
+                  <span>Low</span><span>Med</span><span class="on">High</span>
+                </div>
+              </article>
+
+              <article class="rc" style="--rc-tint: var(--role-security)">
+                <span class="rc-ava" data-sprite="security" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">安全</div>
+                  <span class="rc-at">@security</span>
+                </div>
+                <span class="rc-tag locked">🔒 只读锁死</span>
+                <div class="sel is-locked" title="内置边界，只读角色不可指定模型">
+                  <select disabled aria-label="security 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="security 推理强度">
+                  <span>Low</span><span>Med</span><span class="on">High</span>
+                </div>
+              </article>
+
+              <article class="rc" style="--rc-tint: var(--role-docs)">
+                <span class="rc-ava" data-sprite="docs" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">文档</div>
+                  <span class="rc-at">@docs</span>
+                </div>
+                <span class="rc-tag rw">读写</span>
+                <div class="sel">
+                  <select aria-label="docs 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="docs 推理强度">
+                  <span class="on">Low</span><span>Med</span><span>High</span>
+                </div>
+              </article>
+
+              <article class="rc" style="--rc-tint: var(--role-verifier)">
+                <span class="rc-ava" data-sprite="verifier" data-size="32" data-activity="idle" aria-hidden="true"></span>
+                <div class="rc-id">
+                  <div class="rc-name">验收</div>
+                  <span class="rc-at">@verifier</span>
+                </div>
+                <span class="rc-tag rw">读写</span>
+                <div class="sel">
+                  <select aria-label="verifier 模型">
+                    <option selected>继承全局</option>
+                    <option>deepseek-v4.1</option>
+                    <option>claude-sonnet</option>
+                  </select>
+                  <span class="arw" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+                  </span>
+                </div>
+                <div class="ds-seg" role="group" aria-label="verifier 推理强度">
+                  <span>Low</span><span>Med</span><span class="on">High</span>
+                </div>
+              </article>
+
+            </div>
+
+            <p class="role-note">护栏：并发 2 · 超时 600s · 单 Run 预算 $3.00 · 改动即时写入本机配置，下一次 Wave 生效</p>
+          </section>
+
+        </div><!-- /ov-scroll -->
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="sprites.js"></script>
+<script src="ui.js"></script>
+<script>
+/* 精灵一律由 UI.sprite() 生成，本页只负责挂载占位符。 */
+(function () {
+  "use strict";
+  var theme = document.body.getAttribute("data-theme") || "light";
+  var slots = document.querySelectorAll("[data-sprite]");
+  for (var i = 0; i < slots.length; i++) {
+    var el = slots[i];
+    el.innerHTML = UI.sprite(el.getAttribute("data-sprite"), {
+      size: parseInt(el.getAttribute("data-size") || "32", 10),
+      activity: el.getAttribute("data-activity") || "idle",
+      theme: theme
+    });
+  }
+})();
+</script>
+</body>
+</html>

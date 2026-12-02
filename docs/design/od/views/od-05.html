@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Dev Swarm Desktop · OD-05 配置中心</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ==========================================================================
+   OD-05 view layer — 配置中心 · 搜索源 / 权限矩阵 / Skills / MCP
+   只读依赖 tokens.css → sprites.js → ui.js；本文件不修改任何冻结资产。
+   颜色全部来自 var(--ds-*) / var(--role-*)。
+   ========================================================================== */
+
+html, body { height: 100%; }
+body { background: var(--ds-surface-3); overflow: auto; }
+
+.od-page { min-height: 100%; display: flex; align-items: center; justify-content: center; }
+.ds-window { background: var(--ds-bg-canvas); flex: none; }
+
+:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* --- 精灵宿主 ------------------------------------------------------------ */
+.ds-sprite {
+  position: relative; display: inline-flex;
+  width: var(--sprite-size, 24px); height: var(--sprite-size, 24px); flex: none;
+}
+.ds-sprite svg { display: block; width: 100%; height: 100%; }
+
+/* ===== 标题栏 ============================================================= */
+.cfg-bar { gap: 9px; }
+
+.back-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; font-weight: 600; line-height: 1;
+  color: var(--ds-accent); background: var(--ds-surface-0);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 30%, var(--ds-border));
+  border-radius: 7px; padding: 5px 8px 5px 7px;
+  transition: background .16s ease, border-color .16s ease;
+}
+.back-btn:hover {
+  background: var(--ds-accent-soft);
+  border-color: color-mix(in oklab, var(--ds-accent) 55%, var(--ds-border));
+}
+.back-btn .arw { font-size: 12px; line-height: 1; }
+.back-btn kbd {
+  font-family: var(--font-mono); font-size: 9px; font-weight: 500; letter-spacing: .3px;
+  color: var(--ds-text-muted); background: var(--ds-surface-2);
+  border: 1px solid var(--ds-border); border-radius: 3px; padding: 1px 3px;
+}
+.bar-sep { width: 1px; height: 15px; background: var(--ds-border-strong); flex: none; }
+.bar-title { font-family: var(--font-display); font-size: 12.5px; font-weight: 700; letter-spacing: .2px; }
+.bar-crumb { font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
+.bar-state {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted);
+}
+.bar-state .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
+
+/* ===== 左导航 ============================================================= */
+.ds-settings-nav { gap: 2px; }
+
+.nav-lab {
+  padding: 4px 8px 5px;
+  font-size: 9px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--ds-text-muted);
+}
+.nav-lab.later { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--ds-border); }
+
+.ds-settings-nav .nav-item {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11.5px; font-weight: 600; text-decoration: none;
+  color: var(--ds-text-secondary);
+  padding: 7px 8px; border-radius: 8px; border: 1px solid transparent;
+  transition: background .16s ease, color .16s ease;
+}
+.ds-settings-nav .nav-item:hover { background: var(--ds-surface-2); color: var(--ds-text); }
+.ds-settings-nav .nav-item.on {
+  background: var(--ds-surface-0); color: var(--ds-accent);
+  border-color: var(--ds-border); box-shadow: var(--ds-shadow-1);
+}
+.ds-settings-nav .nav-item.on:hover { background: var(--ds-surface-0); }
+
+.nav-idx {
+  width: 15px; flex: none;
+  font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: var(--ds-text-muted);
+}
+.ds-settings-nav .nav-item.on .nav-idx { color: var(--ds-accent); }
+.nav-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-cnt {
+  flex: none; font-family: var(--font-mono); font-size: 8.5px; line-height: 1.6;
+  color: var(--ds-text-muted); background: var(--ds-surface-2);
+  border-radius: 999px; padding: 0 5px;
+}
+.ds-settings-nav .nav-item.on .nav-cnt { background: var(--ds-accent-soft); color: var(--ds-accent); }
+
+.nav-foot {
+  margin-top: auto; padding: 10px 8px 2px;
+  border-top: 1px solid var(--ds-border);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.nf-lab { font-size: 9px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--ds-text-muted); }
+.nf-path { font-family: var(--font-mono); font-size: 9px; line-height: 1.5; color: var(--ds-text-secondary); word-break: break-all; }
+.nf-row { display: flex; align-items: center; gap: 5px; font-size: 9px; line-height: 1.45; color: var(--ds-text-muted); }
+.nf-chip {
+  font-family: var(--font-mono); font-size: 8px; font-weight: 700;
+  color: var(--ds-working); background: var(--ds-working-soft);
+  border-radius: 3px; padding: 1px 4px;
+}
+
+/* ===== 主内容网格 ========================================================= */
+.ds-settings-main {
+  overflow-y: auto; overflow-x: hidden;
+  padding: 14px 18px 16px;
+  background: var(--ds-bg-canvas);
+}
+.cfg-grid {
+  height: 100%; min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: 1.08fr .92fr;
+  gap: 14px 16px;
+}
+.cfg-sec {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 11px 13px 12px;
+  background: var(--ds-surface-0);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-lg);
+  box-shadow: var(--ds-shadow-1);
+}
+.cfg-head {
+  flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  margin-bottom: 8px;
+}
+.cfg-head .ds-sec-label { padding: 0; margin-bottom: 3px; font-size: 9px; letter-spacing: .9px; }
+.cfg-head .ds-settings-title { font-size: 14.5px; line-height: 1.35; letter-spacing: 0; }
+.cfg-meta {
+  flex: none; padding-top: 2px;
+  font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); white-space: nowrap;
+}
+
+/* ===== 1. 搜索源 ========================================================== */
+.prov-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+.prov-list .ds-provider-card { margin: 0; padding: 7px 9px; gap: 8px; min-height: 0; }
+
+.grip {
+  font-family: var(--font-mono); font-size: 11px; line-height: 1; letter-spacing: -1px;
+  color: var(--ds-border-strong); cursor: grab; user-select: none; flex: none;
+}
+.ds-provider-card.on .grip { color: var(--ds-text-muted); }
+.grip:active { cursor: grabbing; }
+
+.ord {
+  width: 17px; height: 17px; flex: none; display: grid; place-items: center;
+  border-radius: 5px; background: var(--ds-surface-2); color: var(--ds-text-secondary);
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700;
+}
+.ds-provider-card.on .ord { background: var(--ds-accent-soft); color: var(--ds-accent); }
+
+.prov-main { flex: 1; min-width: 0; }
+.prov-name { display: flex; align-items: center; font-size: 12px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.prov-meta {
+  display: flex; align-items: center; gap: 6px; margin-top: 1px;
+  font-family: var(--font-mono); font-size: 9px; line-height: 1.4; color: var(--ds-text-muted);
+  white-space: nowrap;
+}
+.sep { width: 1px; height: 8px; background: var(--ds-border); flex: none; }
+.cred-ok { color: var(--ds-working); }
+.cred-ok.dim { color: var(--ds-text-muted); }
+.cred-off { color: var(--ds-text-muted); }
+
+.prov-ctl { flex: none; display: flex; align-items: center; gap: 7px; }
+.prov-ctl .ds-btn { font-size: 9.5px; padding: 3px 7px; border-radius: 6px; }
+
+.res {
+  font-family: var(--font-mono); font-size: 9px; font-weight: 700; line-height: 1.5;
+  padding: 2px 6px; border-radius: 999px; white-space: nowrap;
+}
+.res.ok { color: var(--ds-working); background: var(--ds-working-soft); }
+.res.idle { color: var(--ds-idle); background: var(--ds-idle-soft); }
+
+.tag-off {
+  margin-left: 5px; font-family: var(--font-mono); font-size: 8px; font-weight: 700;
+  color: var(--ds-idle); background: var(--ds-idle-soft); border-radius: 4px; padding: 1px 5px;
+}
+.tag-free {
+  margin-left: 5px; font-family: var(--font-mono); font-size: 8px; font-weight: 700;
+  color: var(--ds-info); background: var(--ds-info-soft); border-radius: 999px; padding: 1px 6px;
+}
+
+.prov-foot {
+  flex: none; margin-top: 7px; padding-top: 7px;
+  border-top: 1px dashed var(--ds-border);
+  display: flex; align-items: flex-start; gap: 6px;
+  font-size: 9.5px; line-height: 1.5; color: var(--ds-text-muted);
+}
+.prov-foot .fd { width: 5px; height: 5px; margin-top: 5px; border-radius: 50%; background: var(--ds-accent); flex: none; }
+
+/* 开关 */
+.sw { position: relative; display: inline-flex; width: 26px; height: 15px; flex: none; }
+.sw input {
+  -webkit-appearance: none; appearance: none;
+  width: 26px; height: 15px; margin: 0; border-radius: 999px;
+  background: var(--ds-surface-3); border: 1px solid var(--ds-border-strong);
+  cursor: pointer; position: relative;
+  transition: background .18s ease, border-color .18s ease;
+}
+.sw input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--ds-surface-0);
+  box-shadow: 0 1px 1px color-mix(in oklab, var(--ds-text) 20%, transparent);
+  transition: transform .18s ease;
+}
+.sw input:checked { background: var(--ds-accent); border-color: var(--ds-accent); }
+.sw input:checked::after { transform: translateX(11px); }
+.sw input:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ===== 2. 权限矩阵 ======================================================== */
+.mx-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.ds-matrix { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 10.5px; }
+.ds-matrix th, .ds-matrix td {
+  padding: 7px 3px; border-bottom: 1px solid var(--ds-border);
+  text-align: center; vertical-align: middle;
+}
+.ds-matrix thead th {
+  padding: 5px 3px;
+  background: var(--ds-surface-1);
+  border-bottom: 1px solid var(--ds-border-strong);
+  font-family: var(--font-sans); font-size: 9px; font-weight: 700;
+  letter-spacing: .3px; text-transform: none; white-space: nowrap;
+  color: var(--ds-text-muted);
+}
+.ds-matrix th:first-child, .ds-matrix td:first-child { text-align: left; padding-left: 4px; }
+.ds-matrix tbody tr:hover { background: var(--ds-surface-1); }
+.ds-matrix tbody tr:last-child td { border-bottom: 0; }
+
+.mx-role { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.spr-slot { display: inline-flex; width: 24px; height: 24px; flex: none; }
+.mx-role .sp-zzz { display: none; }
+.mx-id { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.mx-id b { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.mx-id em {
+  font-family: var(--font-mono); font-style: normal; font-size: 8.5px;
+  color: var(--ds-text-muted); white-space: nowrap;
+}
+
+.cellwrap { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+.cellwrap input[type="checkbox"] { width: 13px; height: 13px; margin: 0; accent-color: var(--ds-accent); cursor: pointer; }
+.cellwrap input:disabled { cursor: not-allowed; opacity: .5; }
+.dash { color: var(--ds-text-muted); font-size: 11px; }
+
+td.locked {
+  background-color: var(--ds-blocked-soft);
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in oklab, var(--ds-blocked) 16%, transparent) 0 2px,
+    transparent 2px 6px
+  );
+}
+.lock-ico, .gear { font-size: 8.5px; line-height: 1; }
+
+.ro-chip {
+  font-family: var(--font-mono); font-size: 8.5px; font-weight: 700;
+  color: var(--ds-info); background: var(--ds-info-soft);
+  border-radius: 4px; padding: 1px 4px;
+}
+
+.ds-matrix td.mx-guard { text-align: left; padding-left: 5px; font-size: 9px; line-height: 1.4; color: var(--ds-text-muted); }
+.ds-matrix td.mx-guard.warn { color: var(--ds-blocked); font-weight: 600; }
+
+/* 悬停 / 聚焦提示 */
+.tip {
+  position: absolute; left: 50%; bottom: calc(100% + 7px); z-index: 80;
+  width: 196px; padding: 6px 8px; border-radius: 6px;
+  background: var(--ds-text); color: var(--ds-text-inverse);
+  font-size: 10px; font-weight: 500; line-height: 1.5; letter-spacing: 0; text-align: left;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, 3px);
+  transition: opacity .16s ease, transform .16s ease;
+  box-shadow: var(--ds-shadow-2);
+}
+.cellwrap:hover .tip, .cellwrap:focus-within .tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+.mx-legend {
+  flex: none; display: flex; flex-wrap: wrap; gap: 3px 12px;
+  margin-top: 6px; padding-top: 6px;
+  border-top: 1px dashed var(--ds-border);
+  font-size: 9px; line-height: 1.5; color: var(--ds-text-muted);
+}
+.mx-legend span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+
+.mx-note {
+  margin-top: auto; display: flex; align-items: flex-start; gap: 7px;
+  padding: 7px 8px; border-radius: 8px;
+  background: var(--ds-blocked-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-blocked) 30%, transparent);
+}
+.mx-note .nm {
+  width: 14px; height: 14px; flex: none; margin-top: 1px;
+  display: grid; place-items: center; border-radius: 4px;
+  background: var(--ds-blocked); color: var(--ds-text-inverse);
+  font-size: 9px; font-weight: 700;
+}
+.mx-note p { margin: 0; font-size: 9.5px; line-height: 1.5; color: var(--ds-text-secondary); }
+.mx-note b { color: var(--ds-blocked); }
+
+/* ===== 3. Skills ========================================================= */
+.iso-badge {
+  flex: none; display: flex; align-items: flex-start; gap: 7px;
+  margin-bottom: 8px; padding: 6px 9px; border-radius: 8px;
+  background: var(--ds-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 26%, transparent);
+  font-size: 9.5px; line-height: 1.5; color: var(--ds-accent);
+}
+.iso-bar { width: 3px; align-self: stretch; flex: none; border-radius: 2px; background: var(--ds-accent); }
+
+.skills-body {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) 204px; gap: 10px;
+}
+.skill-stack { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.skill-card {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  padding: 8px 9px;
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
+}
+.skill-top { display: flex; align-items: center; gap: 6px; }
+.skill-path {
+  flex: 1; min-width: 0;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--ds-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chip-mode {
+  flex: none; font-family: var(--font-mono); font-size: 8px; font-weight: 700;
+  padding: 1px 5px; border-radius: 4px;
+  background: var(--ds-surface-3); color: var(--ds-text-secondary);
+}
+.chip-mode.ro { background: var(--ds-info-soft); color: var(--ds-info); }
+
+.skill-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.row-lab { flex: none; font-size: 8.5px; font-weight: 700; letter-spacing: .6px; color: var(--ds-text-muted); }
+
+.role-chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--font-mono); font-size: 8px; line-height: 1.6;
+  color: var(--ds-text-secondary); background: var(--ds-surface-0);
+  border: 1px solid var(--ds-border); border-radius: 999px;
+  padding: 0 5px 0 4px; white-space: nowrap;
+}
+.role-chip .rd { width: 4px; height: 4px; border-radius: 50%; flex: none; }
+
+.skill-stages-wrap { display: flex; align-items: flex-start; gap: 6px; }
+.skill-stages { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.chk {
+  display: flex; align-items: center; gap: 4px;
+  font-family: var(--font-mono); font-size: 8px; line-height: 1.6;
+  color: var(--ds-text-secondary); background: var(--ds-surface-0);
+  border: 1px solid var(--ds-border); border-radius: 5px;
+  padding: 1px 5px; cursor: pointer; white-space: nowrap;
+  transition: color .16s ease, background .16s ease, border-color .16s ease;
+}
+.chk input { width: 10px; height: 10px; margin: 0; accent-color: var(--ds-accent); flex: none; }
+.chk:has(input:checked) {
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-color: color-mix(in oklab, var(--ds-accent) 30%, var(--ds-border));
+}
+
+.budget {
+  min-height: 0; display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 9px;
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
+}
+.budget .ds-sec-label { padding: 0; margin-bottom: 0; font-size: 8.5px; }
+.bud-row { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.bud-top { display: flex; align-items: baseline; gap: 5px; }
+.bud-role { flex: 1; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-secondary); }
+.bud-num { font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
+.bud-pct { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ds-accent); }
+.bud-pct.warn { color: var(--ds-blocked); }
+.budget .ds-progress { height: 6px; flex: none; }
+.fill-a { background: var(--ds-accent); border-radius: 999px; }
+.fill-w { background: var(--ds-blocked); border-radius: 999px; }
+.bud-warn {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 8.5px; font-weight: 700; line-height: 1.5; color: var(--ds-blocked);
+}
+.lamp {
+  width: 5px; height: 5px; flex: none; border-radius: 50%;
+  background: var(--ds-blocked);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ds-blocked) 24%, transparent);
+}
+.bud-note {
+  margin-top: auto; padding-top: 6px;
+  border-top: 1px dashed var(--ds-border);
+  font-size: 8px; line-height: 1.5; color: var(--ds-text-muted);
+}
+
+/* ===== 4. MCP ============================================================ */
+.mcp-grid {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px;
+}
+.mcp-card {
+  min-height: 0; display: flex; flex-direction: column; gap: 5px;
+  padding: 8px 9px;
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius);
+}
+.mcp-top { display: flex; align-items: center; gap: 5px; }
+.mcp-name {
+  flex: 1; min-width: 0;
+  font-size: 11.5px; font-weight: 700; line-height: 1.3;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.transport {
+  flex: none; font-family: var(--font-mono); font-size: 8px; line-height: 1.6;
+  color: var(--ds-text-muted); background: var(--ds-surface-2);
+  border: 1px solid var(--ds-border); border-radius: 4px; padding: 0 4px;
+  white-space: nowrap;
+}
+.mcp-status {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 9.5px; line-height: 1.4; color: var(--ds-text-secondary);
+}
+.mcp-status .st-dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
+.mcp-status.ok { color: var(--ds-working); }
+.mcp-status.warn { color: var(--ds-blocked); }
+.mcp-roles { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.mcp-actions { margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.mcp-actions .ds-btn { font-size: 9px; padding: 2px 6px; border-radius: 6px; }
+.mcp-actions .ds-btn[disabled] { opacity: .55; cursor: not-allowed; }
+.mcp-off {
+  margin-right: auto; font-family: var(--font-mono); font-size: 8px; font-weight: 700;
+  color: var(--ds-blocked); background: var(--ds-blocked-soft);
+  border-radius: 4px; padding: 1px 5px;
+}
+.mcp-warn {
+  flex: none; margin-top: 8px; padding: 7px 9px;
+  display: flex; align-items: flex-start; gap: 7px;
+  border-radius: 8px; background: var(--ds-blocked-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-blocked) 32%, transparent);
+}
+.mcp-warn .wm {
+  width: 14px; height: 14px; flex: none; margin-top: 1px;
+  display: grid; place-items: center; border-radius: 4px;
+  background: var(--ds-blocked); color: var(--ds-text-inverse);
+  font-size: 9px; font-weight: 700;
+}
+.mcp-warn p { margin: 0; font-size: 9.5px; line-height: 1.5; color: var(--ds-text-secondary); }
+.mcp-warn b { color: var(--ds-blocked); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: .01ms !important; animation: none !important; }
+}
+</style>
+</head>
+<body data-theme="light">
+<main class="od-page">
+  <div class="ds-window" role="application" aria-label="Dev Swarm Desktop 配置中心">
+
+    <!-- ================= 标题栏 ================= -->
+    <header class="ds-titlebar cfg-bar">
+      <button class="back-btn" type="button"><span class="arw" aria-hidden="true">←</span>返回工作台<kbd>Esc</kbd></button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <span class="bar-title">配置中心</span>
+      <span class="bar-crumb">Dev Swarm Desktop · 本地配置</span>
+      <span class="ds-spacer"></span>
+      <span class="bar-state"><span class="ds-dot" aria-hidden="true"></span>自动保存 · 已同步</span>
+      <div class="ds-winbtns" aria-hidden="true"><i>−</i><i>□</i><i class="close">×</i></div>
+    </header>
+
+    <div class="ds-body">
+      <div class="ds-settings">
+
+        <!-- ================= 左导航 ================= -->
+        <nav class="ds-settings-nav" aria-label="配置中心导航">
+          <div class="nav-lab">配置中心</div>
+
+          <a class="nav-item" href="#">
+            <span class="nav-idx" aria-hidden="true">01</span>
+            <span class="nav-txt">模型与供应商</span>
+          </a>
+          <a class="nav-item" href="#">
+            <span class="nav-idx" aria-hidden="true">02</span>
+            <span class="nav-txt">7 角色档案</span>
+            <span class="nav-cnt">7</span>
+          </a>
+          <a class="nav-item on" href="#" aria-current="page">
+            <span class="nav-idx" aria-hidden="true">03</span>
+            <span class="nav-txt">搜索与权限</span>
+            <span class="nav-cnt">5</span>
+          </a>
+          <a class="nav-item" href="#">
+            <span class="nav-idx" aria-hidden="true">04</span>
+            <span class="nav-txt">Skills 与 MCP</span>
+            <span class="nav-cnt">6</span>
+          </a>
+
+          <div class="nav-lab later">应用</div>
+          <a class="nav-item" href="#">
+            <span class="nav-idx" aria-hidden="true">05</span>
+            <span class="nav-txt">工作台设置</span>
+          </a>
+
+          <div class="nav-foot">
+            <div class="nf-lab">存储位置</div>
+            <div class="nf-path">%LOCALAPPDATA%\DevSwarmDesktop\</div>
+            <div class="nf-row"><span class="nf-chip">DPAPI</span>凭据仅存本机密文</div>
+            <div class="nf-row">配置改动即时写入 · 不影响运行中的 Swarm</div>
+          </div>
+        </nav>
+
+        <!-- ================= 主内容 ================= -->
+        <div class="ds-settings-main">
+          <div class="cfg-grid">
+
+            <!-- ---------- 1. 搜索源 ---------- -->
+            <section class="cfg-sec" aria-labelledby="sec-search">
+              <div class="cfg-head">
+                <div>
+                  <div class="ds-sec-label"><span>模块 01 · 联网回退</span></div>
+                  <h2 class="ds-settings-title" id="sec-search">搜索源</h2>
+                </div>
+                <div class="cfg-meta">5 个源 · 拖动排序</div>
+              </div>
+
+              <div class="prov-list">
+                <article class="ds-provider-card on">
+                  <span class="grip" aria-hidden="true" title="拖动调整回退顺序">⋮⋮</span>
+                  <span class="ord" aria-hidden="true">1</span>
+                  <div class="prov-main">
+                    <div class="prov-name">Tavily</div>
+                    <div class="prov-meta"><span>timeout 8s</span><i class="sep" aria-hidden="true"></i><span class="cred-ok">API Key 已配置 · DPAPI</span></div>
+                  </div>
+                  <div class="prov-ctl">
+                    <label class="sw"><input type="checkbox" checked aria-label="启用 Tavily 搜索源"><span class="sr-only">启用</span></label>
+                    <button class="ds-btn sm" type="button">测试搜索</button>
+                    <span class="res ok">12 条 · 480ms</span>
+                  </div>
+                </article>
+
+                <article class="ds-provider-card on">
+                  <span class="grip" aria-hidden="true" title="拖动调整回退顺序">⋮⋮</span>
+                  <span class="ord" aria-hidden="true">2</span>
+                  <div class="prov-main">
+                    <div class="prov-name">Brave Search</div>
+                    <div class="prov-meta"><span>timeout 8s</span><i class="sep" aria-hidden="true"></i><span class="cred-ok">API Key 已配置 · DPAPI</span></div>
+                  </div>
+                  <div class="prov-ctl">
+                    <label class="sw"><input type="checkbox" checked aria-label="启用 Brave Search 搜索源"><span class="sr-only">启用</span></label>
+                    <button class="ds-btn sm" type="button">测试搜索</button>
+                    <span class="res ok">9 条 · 312ms</span>
+                  </div>
+                </article>
+
+                <article class="ds-provider-card on">
+                  <span class="grip" aria-hidden="true" title="拖动调整回退顺序">⋮⋮</span>
+                  <span class="ord" aria-hidden="true">3</span>
+                  <div class="prov-main">
+                    <div class="prov-name">Exa</div>
+                    <div class="prov-meta"><span>timeout 8s</span><i class="sep" aria-hidden="true"></i><span class="cred-ok">API Key 已配置 · DPAPI</span></div>
+                  </div>
+                  <div class="prov-ctl">
+                    <label class="sw"><input type="checkbox" checked aria-label="启用 Exa 搜索源"><span class="sr-only">启用</span></label>
+                    <button class="ds-btn sm" type="button">测试搜索</button>
+                    <span class="res ok">7 条 · 640ms</span>
+                  </div>
+                </article>
+
+                <article class="ds-provider-card">
+                  <span class="grip" aria-hidden="true" title="拖动调整回退顺序">⋮⋮</span>
+                  <span class="ord" aria-hidden="true">4</span>
+                  <div class="prov-main">
+                    <div class="prov-name">Firecrawl<span class="tag-off">已停用</span></div>
+                    <div class="prov-meta"><span>timeout 8s</span><i class="sep" aria-hidden="true"></i><span class="cred-ok dim">API Key 已配置 · DPAPI</span></div>
+                  </div>
+                  <div class="prov-ctl">
+                    <label class="sw"><input type="checkbox" aria-label="启用 Firecrawl 搜索源"><span class="sr-only">启用</span></label>
+                    <button class="ds-btn sm" type="button">测试搜索</button>
+                    <span class="res idle">未测试</span>
+                  </div>
+                </article>
+
+                <article class="ds-provider-card on">
+                  <span class="grip" aria-hidden="true" title="兜底源固定末位">⋮⋮</span>
+                  <span class="ord" aria-hidden="true">5</span>
+                  <div class="prov-main">
+                    <div class="prov-name">内置 DuckDuckGo 兜底<span class="tag-free">免 Key 兜底</span></div>
+                    <div class="prov-meta"><span>timeout 8s</span><i class="sep" aria-hidden="true"></i><span class="cred-off">无需凭据 · 常开</span></div>
+                  </div>
+                  <div class="prov-ctl">
+                    <label class="sw"><input type="checkbox" checked disabled aria-label="内置兜底源常开，不可关闭"><span class="sr-only">启用</span></label>
+                    <button class="ds-btn sm" type="button">测试搜索</button>
+                    <span class="res ok">6 条 · 1.2s</span>
+                  </div>
+                </article>
+              </div>
+
+              <div class="prov-foot">
+                <span class="fd" aria-hidden="true"></span>
+                按优先级自上而下依次回退；全部失败时仍走内置 DuckDuckGo，返回空结果则如实提示「本次未检索到可用结果」。
+              </div>
+            </section>
+
+            <!-- ---------- 2. 权限矩阵 ---------- -->
+            <section class="cfg-sec" aria-labelledby="sec-matrix">
+              <div class="cfg-head">
+                <div>
+                  <div class="ds-sec-label"><span>模块 02 · 最小权限</span></div>
+                  <h2 class="ds-settings-title" id="sec-matrix">权限矩阵</h2>
+                </div>
+                <div class="cfg-meta">7 角色 × 6 能力</div>
+              </div>
+
+              <div class="mx-wrap">
+                <table class="ds-matrix">
+                  <caption class="sr-only">7 个角色 × 6 项工具能力的授权矩阵</caption>
+                  <colgroup>
+                    <col style="width:104px">
+                    <col span="6" style="width:50px">
+                    <col>
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col">角色</th>
+                      <th scope="col">文件读</th>
+                      <th scope="col">文件写</th>
+                      <th scope="col">终端</th>
+                      <th scope="col">浏览器</th>
+                      <th scope="col">联网搜索</th>
+                      <th scope="col">MCP</th>
+                      <th scope="col" class="mx-guard">护栏说明</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <!-- architect -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="architect" data-size="24"></span>
+                          <span class="mx-id"><b>总控</b><em>@architect</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="architect 文件读"></label></td>
+                      <td class="locked">
+                        <span class="cellwrap">
+                          <input type="checkbox" checked disabled aria-disabled="true" aria-label="architect 文件写：架构锁死">
+                          <span class="lock-ico" aria-hidden="true">🔒</span>
+                          <span class="tip" role="tooltip">架构安全红线：该角色禁止写文件（只读锁死），不可在矩阵中开启</span>
+                        </span>
+                      </td>
+                      <td class="locked">
+                        <span class="cellwrap">
+                          <input type="checkbox" checked disabled aria-disabled="true" aria-label="architect 终端：架构锁死">
+                          <span class="lock-ico" aria-hidden="true">🔒</span>
+                          <span class="tip" role="tooltip">架构安全红线：总控不直接执行命令，终端能力在架构层锁死，不可在矩阵中开启</span>
+                        </span>
+                      </td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="architect 联网搜索"></label></td>
+                      <td><span class="ro-chip">只读</span></td>
+                      <td class="mx-guard warn">Architect Guard 锁定</td>
+                    </tr>
+
+                    <!-- researcher -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="researcher" data-size="24"></span>
+                          <span class="mx-id"><b>侦察</b><em>@researcher</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="researcher 文件读"></label></td>
+                      <td class="locked">
+                        <span class="cellwrap">
+                          <input type="checkbox" checked disabled aria-disabled="true" aria-label="researcher 文件写：架构锁死">
+                          <span class="lock-ico" aria-hidden="true">🔒</span>
+                          <span class="tip" role="tooltip">架构安全红线：该角色禁止写文件（只读锁死），不可在矩阵中开启</span>
+                        </span>
+                      </td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="researcher 联网搜索"></label></td>
+                      <td><span class="ro-chip">只读</span></td>
+                      <td class="mx-guard warn">只读锁死</td>
+                    </tr>
+
+                    <!-- frontend -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="frontend" data-size="24"></span>
+                          <span class="mx-id"><b>前端</b><em>@frontend</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="frontend 文件读"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="frontend 文件写（限认领路径）"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="frontend 终端"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="frontend 浏览器验收"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="frontend 联网搜索"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="frontend MCP 扩展"></label></td>
+                      <td class="mx-guard">仅限认领路径</td>
+                    </tr>
+
+                    <!-- backend -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="backend" data-size="24"></span>
+                          <span class="mx-id"><b>后端</b><em>@backend</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="backend 文件读"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="backend 文件写（限认领路径）"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="backend 终端"></label></td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="backend 联网搜索"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="backend MCP 扩展"></label></td>
+                      <td class="mx-guard">仅限认领路径</td>
+                    </tr>
+
+                    <!-- security -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="security" data-size="24"></span>
+                          <span class="mx-id"><b>安全</b><em>@security</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="security 文件读"></label></td>
+                      <td class="locked">
+                        <span class="cellwrap">
+                          <input type="checkbox" checked disabled aria-disabled="true" aria-label="security 文件写：架构锁死">
+                          <span class="lock-ico" aria-hidden="true">🔒</span>
+                          <span class="tip" role="tooltip">架构安全红线：该角色禁止写文件（只读锁死），不可在矩阵中开启</span>
+                        </span>
+                      </td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="security 联网搜索"></label></td>
+                      <td><span class="ro-chip">只读</span></td>
+                      <td class="mx-guard warn">只读锁死</td>
+                    </tr>
+
+                    <!-- docs -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="docs" data-size="24"></span>
+                          <span class="mx-id"><b>文档</b><em>@docs</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="docs 文件读"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked title="仅限 Markdown / Docs 路径" aria-label="docs 文件写（仅文档）"></label></td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><span class="dash" aria-label="不可用">—</span></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="docs 联网搜索"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="docs MCP 扩展"></label></td>
+                      <td class="mx-guard">仅限 Markdown / Docs</td>
+                    </tr>
+
+                    <!-- verifier -->
+                    <tr>
+                      <td>
+                        <div class="mx-role">
+                          <span class="spr-slot" data-sprite="verifier" data-size="24"></span>
+                          <span class="mx-id"><b>验收</b><em>@verifier</em></span>
+                        </div>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="verifier 文件读"></label></td>
+                      <td class="locked">
+                        <span class="cellwrap">
+                          <input type="checkbox" checked disabled aria-disabled="true" aria-label="verifier 文件写：禁止静默改码">
+                          <span class="lock-ico" aria-hidden="true">🔒</span>
+                          <span class="tip" role="tooltip">架构安全红线：验收角色禁止静默改码，写权限锁死，不可在矩阵中开启</span>
+                        </span>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="verifier 终端（跑测试）"></label></td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="verifier 浏览器验收"></label></td>
+                      <td>
+                        <span class="cellwrap">
+                          <input type="checkbox" aria-label="verifier 联网搜索（默认关闭）">
+                          <span class="gear" aria-hidden="true">⚙️</span>
+                          <span class="tip" role="tooltip">按需可配，默认关闭：保证红队本地白纸验收纯粹性</span>
+                        </span>
+                      </td>
+                      <td><label class="cellwrap"><input type="checkbox" checked aria-label="verifier MCP 扩展"></label></td>
+                      <td class="mx-guard">红队独立验收</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div class="mx-legend">
+                  <span>✅ 已授权</span>
+                  <span>🔒 架构锁死</span>
+                  <span>❌ 不可用</span>
+                  <span>⚙️ 默认关闭可显式开启</span>
+                </div>
+
+                <div class="mx-note">
+                  <span class="nm" aria-hidden="true">!</span>
+                  <p><b>架构安全红线</b>由 Architect Guard 在服务端二次校验：矩阵中的锁死项即使被前端绕过，写入与终端调用仍会被拒绝。</p>
+                </div>
+              </div>
+            </section>
+
+            <!-- ---------- 3. Skills ---------- -->
+            <section class="cfg-sec" aria-labelledby="sec-skills">
+              <div class="cfg-head">
+                <div>
+                  <div class="ds-sec-label"><span>模块 03 · 技能装配</span></div>
+                  <h2 class="ds-settings-title" id="sec-skills">Skills</h2>
+                </div>
+                <div class="cfg-meta">2 个内置 · 按角色绑定</div>
+              </div>
+
+              <div class="iso-badge">
+                <span class="iso-bar" aria-hidden="true"></span>
+                <span>隔离存储：以下 Skills 与 MCP 仅在 Dev Swarm Desktop 内部生效，绝不写入外部工具配置</span>
+              </div>
+
+              <div class="skills-body">
+                <div class="skill-stack">
+                  <article class="skill-card">
+                    <div class="skill-top">
+                      <span class="skill-path">security/security-audit.md</span>
+                      <span class="chip-mode ro">只读</span>
+                      <label class="sw"><input type="checkbox" checked aria-label="启用 security-audit 内置技能"><span class="sr-only">启用</span></label>
+                    </div>
+                    <div class="skill-row">
+                      <span class="row-lab">绑定</span>
+                      <span class="role-chip"><i class="rd" style="background:var(--role-security)" aria-hidden="true"></i>security</span>
+                      <span class="role-chip"><i class="rd" style="background:var(--role-verifier)" aria-hidden="true"></i>verifier</span>
+                    </div>
+                    <div class="skill-stages-wrap">
+                      <span class="row-lab">阶段路由</span>
+                      <div class="skill-stages">
+                        <label class="chk"><input type="checkbox">develop</label>
+                        <label class="chk"><input type="checkbox" checked>rejection</label>
+                        <label class="chk"><input type="checkbox">prototype</label>
+                        <label class="chk"><input type="checkbox" checked>ui_or_fullstack</label>
+                      </div>
+                    </div>
+                  </article>
+
+                  <article class="skill-card">
+                    <div class="skill-top">
+                      <span class="skill-path">backend/tdd.md</span>
+                      <span class="chip-mode">可复写</span>
+                      <label class="sw"><input type="checkbox" checked aria-label="启用 tdd 内置技能"><span class="sr-only">启用</span></label>
+                    </div>
+                    <div class="skill-row">
+                      <span class="row-lab">绑定</span>
+                      <span class="role-chip"><i class="rd" style="background:var(--role-backend)" aria-hidden="true"></i>backend</span>
+                      <span class="role-chip"><i class="rd" style="background:var(--role-frontend)" aria-hidden="true"></i>frontend</span>
+                    </div>
+                    <div class="skill-stages-wrap">
+                      <span class="row-lab">阶段路由</span>
+                      <div class="skill-stages">
+                        <label class="chk"><input type="checkbox" checked>develop</label>
+                        <label class="chk"><input type="checkbox" checked>rejection</label>
+                        <label class="chk"><input type="checkbox">prototype</label>
+                        <label class="chk"><input type="checkbox">ui_or_fullstack</label>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+
+                <aside class="budget" aria-label="角色字符预算">
+                  <div class="ds-sec-label"><span>字符预算</span><b>48k</b></div>
+
+                  <div class="bud-row">
+                    <div class="bud-top">
+                      <span class="bud-role">architect</span>
+                      <span class="bud-num">38.2k / 48k</span>
+                      <span class="bud-pct">79%</span>
+                    </div>
+                    <div class="ds-progress"><i class="fill-a" style="width:79%"></i></div>
+                  </div>
+
+                  <div class="bud-row">
+                    <div class="bud-top">
+                      <span class="bud-role">frontend</span>
+                      <span class="bud-num">46.3k / 48k</span>
+                      <span class="bud-pct warn">96%</span>
+                    </div>
+                    <div class="ds-progress"><i class="fill-w" style="width:96%"></i></div>
+                    <div class="bud-warn"><span class="lamp" aria-hidden="true"></span>超 90%，建议精简契约</div>
+                  </div>
+
+                  <div class="bud-row">
+                    <div class="bud-top">
+                      <span class="bud-role">verifier</span>
+                      <span class="bud-num">31.7k / 48k</span>
+                      <span class="bud-pct">66%</span>
+                    </div>
+                    <div class="ds-progress"><i class="fill-a" style="width:66%"></i></div>
+                  </div>
+
+                  <div class="bud-note">含 Skills + 契约 + AGENTS.md 装配量；上限可在「7 角色档案」调整。</div>
+                </aside>
+              </div>
+            </section>
+
+            <!-- ---------- 4. MCP ---------- -->
+            <section class="cfg-sec" aria-labelledby="sec-mcp">
+              <div class="cfg-head">
+                <div>
+                  <div class="ds-sec-label"><span>模块 04 · MCP 目录</span></div>
+                  <h2 class="ds-settings-title" id="sec-mcp">MCP 精选目录</h2>
+                </div>
+                <div class="cfg-meta">4 个 · 2 就绪</div>
+              </div>
+
+              <div class="mcp-grid">
+                <article class="mcp-card">
+                  <div class="mcp-top">
+                    <span class="mcp-name">Playwright</span>
+                    <span class="transport">Stdio · 需 npx</span>
+                    <label class="sw"><input type="checkbox" aria-label="启用 Playwright MCP"><span class="sr-only">启用</span></label>
+                  </div>
+                  <div class="mcp-status warn"><span class="st-dot" aria-hidden="true"></span>缺少 npx · 安装引导</div>
+                  <div class="mcp-roles">
+                    <span class="row-lab">授权</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-frontend)" aria-hidden="true"></i>frontend</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-verifier)" aria-hidden="true"></i>verifier</span>
+                  </div>
+                  <div class="mcp-actions">
+                    <button class="ds-btn sm ghost" type="button">查看引导</button>
+                    <button class="ds-btn sm primary" type="button">一键安装</button>
+                  </div>
+                </article>
+
+                <article class="mcp-card">
+                  <div class="mcp-top">
+                    <span class="mcp-name">windows-uia-mcp</span>
+                    <span class="transport">Stdio · 随包内置</span>
+                    <label class="sw"><input type="checkbox" aria-label="启用 windows-uia-mcp 电脑操控"><span class="sr-only">启用</span></label>
+                  </div>
+                  <div class="mcp-status ok"><span class="st-dot" aria-hidden="true"></span>已就绪</div>
+                  <div class="mcp-roles">
+                    <span class="row-lab">授权</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-frontend)" aria-hidden="true"></i>frontend</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-verifier)" aria-hidden="true"></i>verifier</span>
+                  </div>
+                  <div class="mcp-actions">
+                    <span class="mcp-off">默认关闭</span>
+                    <button class="ds-btn sm" type="button" disabled>已内置</button>
+                  </div>
+                </article>
+
+                <article class="mcp-card">
+                  <div class="mcp-top">
+                    <span class="mcp-name">Context7</span>
+                    <span class="transport">HTTP-SSE</span>
+                    <label class="sw"><input type="checkbox" checked aria-label="启用 Context7 MCP"><span class="sr-only">启用</span></label>
+                  </div>
+                  <div class="mcp-status ok"><span class="st-dot" aria-hidden="true"></span>已就绪</div>
+                  <div class="mcp-roles">
+                    <span class="row-lab">授权</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-researcher)" aria-hidden="true"></i>researcher</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-frontend)" aria-hidden="true"></i>frontend</span>
+                  </div>
+                  <div class="mcp-actions">
+                    <button class="ds-btn sm primary" type="button">一键安装</button>
+                  </div>
+                </article>
+
+                <article class="mcp-card">
+                  <div class="mcp-top">
+                    <span class="mcp-name">GitHub</span>
+                    <span class="transport">Stdio · 需 npx</span>
+                    <label class="sw"><input type="checkbox" aria-label="启用 GitHub MCP"><span class="sr-only">启用</span></label>
+                  </div>
+                  <div class="mcp-status warn"><span class="st-dot" aria-hidden="true"></span>缺少 npx · 安装引导</div>
+                  <div class="mcp-roles">
+                    <span class="row-lab">授权</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-backend)" aria-hidden="true"></i>backend</span>
+                    <span class="role-chip"><i class="rd" style="background:var(--role-security)" aria-hidden="true"></i>security</span>
+                  </div>
+                  <div class="mcp-actions">
+                    <button class="ds-btn sm ghost" type="button">查看引导</button>
+                    <button class="ds-btn sm primary" type="button">一键安装</button>
+                  </div>
+                </article>
+              </div>
+
+              <div class="mcp-warn">
+                <span class="wm" aria-hidden="true">!</span>
+                <p><b>电脑操控安全边界</b>　默认关闭，仅可授权 frontend / verifier，窗口作用域白名单</p>
+              </div>
+            </section>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="sprites.js"></script>
+<script src="ui.js"></script>
+<script>
+  (function () {
+    var slots = document.querySelectorAll("[data-sprite]");
+    for (var i = 0; i < slots.length; i++) {
+      var el = slots[i];
+      el.innerHTML = UI.sprite(el.getAttribute("data-sprite"), {
+        size: Number(el.getAttribute("data-size") || 24),
+        theme: "light"
+      });
+    }
+  })();
+</script>
+</body>
+</html>
