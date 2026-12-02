@@ -54,6 +54,7 @@ EXPECTED_TABLES = {
     "role_profiles",
     "llm_requests",
     "compaction_runs",
+    "anchor_events",
 }
 
 REQUIRED_INDEXES = {
@@ -85,6 +86,8 @@ REQUIRED_INDEXES = {
     "idx_llm_requests_session",
     "idx_compaction_runs_session",
     "idx_compaction_runs_open",
+    "idx_anchor_events_path",
+    "idx_anchor_events_seq",
 }
 
 
@@ -148,6 +151,59 @@ def test_cold_start_has_all_tables_and_required_indexes(db: SwarmDB) -> None:
 
     versions = conn.execute("SELECT version, name FROM schema_migrations ORDER BY version").fetchall()
     assert [row["version"] for row in versions] == [version for version, _sql, _desc in MIGRATIONS]
+
+
+def test_migration_v7_adds_anchor_events_append_only_stream(db: SwarmDB) -> None:
+    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) == 7
+    columns = {
+        row["name"] for row in db.connection.execute("PRAGMA table_info('anchor_events')").fetchall()
+    }
+    assert {
+        "id",
+        "session_id",
+        "workspace_key",
+        "target_path",
+        "anchor_type",
+        "event",
+        "old_sha256",
+        "new_sha256",
+        "reason",
+        "source",
+        "merge_id",
+        "seq",
+        "created_at",
+    } <= columns
+    index_cols = [
+        row["name"]
+        for row in db.connection.execute("PRAGMA index_info('idx_anchor_events_path')").fetchall()
+    ]
+    assert index_cols == ["session_id", "target_path", "created_at"]
+
+
+def test_anchor_events_record_merge_propagation_with_merge_id(db: SwarmDB) -> None:
+    project, session_a, _run = _seed(db)
+    session_b = db.create_session(project_id=str(project["id"]), title="session-b")
+    db.upsert_context_anchor(
+        session_id=session_b["id"],
+        anchor_type="file",
+        target_path="a.py",
+        content_sha256="old-sha",
+        status="fresh",
+    )
+    db.mark_project_anchors_stale(
+        str(project["id"]),
+        ["a.py"],
+        reason="session_to_base merge #7 advanced main",
+        exclude_session_id=str(session_a["id"]),
+        project_root=str(project["root_path"]),
+        source="merge",
+        merge_id="7",
+    )
+    events = db.list_anchor_events(session_b["id"], target_path="a.py")
+    assert [event["event"] for event in events] == ["fresh", "stale"]
+    assert events[-1]["source"] == "merge"
+    assert events[-1]["merge_id"] == "7"
+    assert events[-1]["old_sha256"] == "old-sha"
 
 
 def test_board_message_columns_and_run_mode_text(db: SwarmDB) -> None:

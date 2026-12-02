@@ -1191,6 +1191,8 @@ class MergeQueue:
             reason=f"session_to_base merge #{merge_id} advanced {base_branch}",
             exclude_session_id=source_session_id,
             project_root=str(project.get("root_path") or ""),
+            source="merge",
+            merge_id=str(merge_id),
         )
         by_session: dict[str, list[str]] = {}
         for row in rows:
