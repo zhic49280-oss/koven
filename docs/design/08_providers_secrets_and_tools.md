@@ -58,10 +58,35 @@
 3. **密钥永不进日志/截图**：界面只显示 `fc-5…9d6c` 形式掩码；导出诊断包时剔除。
 4. **测试连接必须真发请求**，禁止 mock 成功。
 
-## 4. 交付拆分
+## 4. 交付拆分（编号统一走 `docs/BACKLOG.md` 的 `B-D*`，不新开 Phase）
 
-| 步骤 | 内容 | 依赖 |
+| 编号 | 内容 | 依赖 |
 |---|---|---|
-| `P6-01` | 后端：`openai_compatible` 类型 + 密钥目录 + DPAPI 写入 + 逐项连通测试 + CLI 登录态只读导入 + 搜索源注册表 + GitHub token | 无（纯后端） |
-| `P6-02` | 前端：设置 → 模型 / 提供方 / 工具与密钥 / 搜索 四个页面（对齐 Hermes 信息密度） | `P6-01`、`P4-06` |
-| `P6-03` | 原生 OAuth 登录（逐家核实后再做，未核实不写） | 官方文档 |
+| `B-D1` | 后端：`openai_compatible` 类型 + 密钥目录 + DPAPI 写入 + 逐项连通测试 + CLI 登录态只读导入 + 搜索源注册表 + GitHub token | 无（纯后端） |
+| `B-D5` | 前端：设置 → 模型 / 提供方 / 工具与密钥 / 搜索 四个页面（对齐 Hermes 信息密度） | `B-D1`、`P4-06` |
+| `B-D6` | 原生 OAuth 登录（逐家核实后再做，未核实不写） | 官方文档 |
+
+## 5. Hermes 的账号模型（本机 0.21.4 源码实测，作为对标依据）
+
+`hermes_cli/auth_*.py` 共 19 个模块，实际是**三种机制并存**，不是一种：
+
+| 机制 | 实现方式 | Hermes 里的厂商 | 我们的取舍 |
+|---|---|---|---|
+| **浏览器授权（authorization code + PKCE + 回环回调）** | 应用起本地 http 服务监听 `127.0.0.1:随机端口`，打开系统浏览器，用户点「允许」后浏览器跳回本地端口带 `code`，应用换 token | Nous Portal、Codex/ChatGPT 订阅（`--browser`）、MiniMax、xAI Grok、OpenRouter、Anthropic | 这是 `B-D6` 要做的「原生 OAuth」 |
+| **设备码（device code）** | 应用向授权服务器要一个短码，让用户去网页输入，应用轮询换 token | Codex 默认流程、部分企业级 provider | `B-D6` 一并实现，适配无回环场景 |
+| **复用外部 CLI 登录态** | 读别的 CLI 已经写好的凭据文件，必要时用它自己的 client_id 刷新 | Qwen Code（`~/.qwen/oauth_creds.json`）、Claude Code、Gemini CLI、gh | `B-D3`（用户明确要多支持） |
+
+关键实测数据（来自 `auth_constants.py`）：
+
+```
+DEFAULT_NOUS_CLIENT_ID   = "hermes-cli"                              ← Hermes 自己注册的，我们不能用
+CODEX_OAUTH_CLIENT_ID    = "app_EMoamEEZ73f0CkXaXp7hrann"            ← Codex CLI 公开值
+QWEN_OAUTH_CLIENT_ID     = "f0304373b74a44d2b584a3fb70ca9e56"        ← Qwen Code 公开值
+MINIMAX_OAUTH_CLIENT_ID  = "78257093-7e40-4613-99e0-527b14b39113"
+XAI_OAUTH_CLIENT_ID      = "b1a00492-073a-47ea-816f-4c329264a828"
+```
+
+结论：**`B-D6` 能做的只有「公开 CLI 已注册的 client_id」那几家**；Nous Portal 的 `hermes-cli` 属于 Hermes 的注册，我们不能冒用——要么用户自己在 portal 注册一个 client，要么走 `B-D3` 复用 `~/.hermes/auth.json`。
+
+> 顺带说明：`B-D6`（原生 OAuth）与 `B-D3`（CLI 复用）是两条独立路径，不是同一件事的两种叫法。
+> 前者不要求用户装任何 CLI；后者要求那条 CLI 已经登录过。
