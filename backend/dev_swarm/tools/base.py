@@ -1,0 +1,202 @@
+"""工具层的公共契约（05 P3-06 / P3-07 的接缝）。
+
+设计目标：让**文件类工具**与**编排/联网类工具**能由两个独立子任务并行实现，
+互不改同一文件，最后由 :class:`ComposedExecutor` 统一装配成
+``runtime.interfaces.ToolExecutor``。
+
+约定（两个实现模块都必须遵守）：
+
+1. 每个模块暴露 ``SPECS: tuple[ToolSpec, ...]`` —— 模型可见的工具清单；
+2. 每个模块暴露 ``async def execute(ctx: ToolContext, name: str, args: Mapping[str, Any])
+   -> ToolExecutionResult`` —— 只处理自己 ``SPECS`` 里的名字；
+3. 失败只抛 :class:`ToolError`（带 ``code``），不得让 ``KeyError``/``OSError``
+   之类漏到循环层；
+4. ``activity_kind`` **只能**从 :data:`TOOL_ACTIVITY` 取，禁止各模块自造字符串
+   （前端精灵动画按它切换，拼错就是动画不动）。
+"""
+
+from __future__ import annotations
+
+import inspect
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Mapping, Protocol, Sequence
+
+from dev_swarm.runtime.interfaces import ToolExecutionResult
+
+__all__ = [
+    "ComposedExecutor",
+    "TOOL_ACTIVITY",
+    "ToolContext",
+    "ToolError",
+    "ToolModule",
+    "ToolSpec",
+    "activity_kind_for",
+]
+
+#: 工具名 → ``activity_kind``（与 ``schemas.ACTIVITY_KIND_BY_TOOL`` 同源语义）。
+#: 新增工具必须在这里登记，否则 :func:`activity_kind_for` 直接报错。
+TOOL_ACTIVITY: dict[str, str] = {
+    "read_file": "reading",
+    "list_dir": "reading",
+    "git_inspect": "reading",
+    "search_code": "searching",
+    "web_search": "searching",
+    "web_fetch": "searching",
+    "write_file": "writing",
+    "edit_file": "writing",
+    "delete_file": "writing",
+    "run_command": "running_cmd",
+    "devswarm_pin_memory": "thinking",
+    "devswarm_submit_card_result": "thinking",
+    "devswarm_init_run": "thinking",
+    "devswarm_lock_contract": "thinking",
+    "devswarm_dispatch_wave": "thinking",
+    "devswarm_advance": "thinking",
+    "devswarm_card_update": "thinking",
+    "devswarm_post_message": "thinking",
+    "devswarm_status": "thinking",
+}
+
+
+def activity_kind_for(name: str) -> str:
+    """取工具的 ``activity_kind``；未登记即抛错（禁止静默回落 ``idle``）。"""
+    try:
+        return TOOL_ACTIVITY[name]
+    except KeyError as exc:  # pragma: no cover - 编程错误
+        raise ToolError(
+            "TOOL_ACTIVITY_UNKNOWN",
+            f"工具 {name!r} 未在 TOOL_ACTIVITY 登记，前端动画会失配",
+            "在 tools/base.py 的 TOOL_ACTIVITY 中补登记后再注册该工具。",
+        ) from exc
+
+
+class ToolError(Exception):
+    """工具层的**可预期**失败（越界、只读、超时等），带稳定 ``code``。"""
+
+    def __init__(self, code: str, message: str, hint: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.hint = hint
+
+    def to_result(self) -> ToolExecutionResult:
+        return ToolExecutionResult(
+            content=f"[{self.code}] {self.message}" + (f"\n提示：{self.hint}" if self.hint else ""),
+            is_error=True,
+            error_code=self.code,
+        )
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    """一个模型可见的工具声明。"""
+
+    name: str
+    description: str
+    parameters: Mapping[str, Any]
+    write: bool = False
+    roles: tuple[str, ...] = ()  # 空 = 全部角色可用
+
+    def __post_init__(self) -> None:
+        if not self.name.strip():
+            raise ValueError("ToolSpec.name 不能为空")
+        activity_kind_for(self.name)  # 登记校验，导入期就暴露拼写错误
+
+    @property
+    def activity_kind(self) -> str:
+        return activity_kind_for(self.name)
+
+    def to_schema(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "parameters": dict(self.parameters),
+        }
+
+
+@dataclass
+class ToolContext:
+    """一次工具调用的运行期上下文（由 ``LocalWorkerLoop`` 构造）。"""
+
+    session_id: str
+    worktree_path: str
+    repo_root: str = ""
+    project_id: str = ""
+    run_id: str = ""
+    card_id: str = ""
+    role: str = ""
+    #: 本卡声明的写入所有权（相对路径）；``write_file``/``edit_file``/``delete_file``
+    #: 在 P3-07 沙箱里必须据此拒绝越权写入。空表示未声明（只读安全默认）。
+    ownership: tuple[str, ...] = ()
+    #: 已有 ``evidence_records`` 写入器（``run_command`` 用它返回 ``ev-*``）。
+    evidence_sink: Any = None
+    #: 取消信号（与 ``LocalWorkerLoop`` 共享，工具应转发给子进程）。
+    cancel_token: Any = None
+    extras: dict[str, Any] = field(default_factory=dict)
+
+
+class ToolModule(Protocol):
+    """一个工具实现模块的形状（``builtin_tools`` / ``swarm_tools`` 都满足）。"""
+
+    SPECS: Sequence[ToolSpec]
+
+    async def execute(
+        self, ctx: ToolContext, name: str, args: Mapping[str, Any]
+    ) -> ToolExecutionResult:  # pragma: no cover - 协议
+        ...
+
+
+class ComposedExecutor:
+    """把多个工具模块合成一个 ``ToolExecutor``（``LocalWorkerLoop`` 只认这个）。"""
+
+    def __init__(self, modules: Iterable[ToolModule]) -> None:
+        self._modules = tuple(modules)
+        self._specs: dict[str, ToolSpec] = {}
+        for module in self._modules:
+            for spec in module.SPECS:
+                if spec.name in self._specs:
+                    raise ValueError(f"工具名重复注册：{spec.name}")
+                self._specs[spec.name] = spec
+
+    @property
+    def specs(self) -> tuple[ToolSpec, ...]:
+        return tuple(self._specs.values())
+
+    def tool_definitions(self) -> Sequence[Mapping[str, Any]]:
+        return tuple(spec.to_schema() for spec in self._specs.values())
+
+    def allowed_for(self, role: str) -> tuple[ToolSpec, ...]:
+        return tuple(
+            spec for spec in self._specs.values() if not spec.roles or role in spec.roles
+        )
+
+    async def execute(
+        self, ctx: ToolContext, name: str, args: Mapping[str, Any]
+    ) -> ToolExecutionResult:
+        spec = self._specs.get(name)
+        if spec is None:
+            return ToolExecutionResult(
+                tool_name=name, ok=False,
+                content=f"[TOOL_NOT_FOUND] 未注册的工具 {name!r}",
+                error_code="TOOL_NOT_FOUND",
+            )
+        if spec.roles and ctx.role and ctx.role not in spec.roles:
+            return ToolExecutionResult(
+                tool_name=name, ok=False,
+                content=f"[TOOL_FORBIDDEN] 角色 {ctx.role} 无权使用 {name}",
+                error_code="TOOL_FORBIDDEN",
+            )
+        for module in self._modules:
+            if any(s.name == name for s in module.SPECS):
+                try:
+                    result = module.execute(ctx, name, args)
+                    if inspect.isawaitable(result):
+                        result = await result
+                    return result
+                except ToolError as exc:
+                    return exc.to_result(name)
+        return ToolExecutionResult(  # pragma: no cover - 结构性不可达
+            tool_name=name, ok=False,
+            content=f"[TOOL_NOT_FOUND] {name} 无实现模块",
+            error_code="TOOL_NOT_FOUND",
+        )
