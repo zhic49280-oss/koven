@@ -1220,26 +1220,38 @@ class SwarmDB:
         return updated
 
     def refresh_session_grounding(self, session_id: str) -> dict[str, int]:
-        """按真实锚点重算 ``stale_anchor_count`` 与 ``grounding_status``。"""
+        """按真实锚点重算 ``stale_anchor_count`` 与 ``grounding_status``。
+
+        ``unknown``（没有基线哈希、无法判断是否新鲜）**绝不能**算 healthy：
+        它表示「锚点无法自证」，必须把会话拖到 ``degraded``。
+        """
         sid = require_session_id(session_id)
         with self.tx() as conn:
             row = conn.execute(
                 """
                 SELECT
                     COUNT(*) AS total,
-                    SUM(CASE WHEN status = 'stale' THEN 1 ELSE 0 END) AS stale
+                    SUM(CASE WHEN status = 'stale' THEN 1 ELSE 0 END) AS stale,
+                    SUM(CASE WHEN status = 'unknown' THEN 1 ELSE 0 END) AS unknown
                 FROM context_anchors WHERE session_id = ?
                 """,
                 (sid,),
             ).fetchone()
             total = int((row["total"] if row else 0) or 0)
             stale = int((row["stale"] if row else 0) or 0)
+            unknown = int((row["unknown"] if row else 0) or 0)
+            if stale:
+                grounding = "stale"
+            elif unknown:
+                grounding = "degraded"
+            else:
+                grounding = "healthy"
             conn.execute(
                 "UPDATE swarm_sessions SET stale_anchor_count = ?, grounding_status = ?, updated_at = ? "
                 "WHERE id = ?",
-                (stale, "stale" if stale else "healthy", _now(), sid),
+                (stale, grounding, _now(), sid),
             )
-        return {"total": total, "stale": stale}
+        return {"total": total, "stale": stale, "unknown": unknown}
 
     # ---- Working memory ----------------------------------------------
 
@@ -1257,6 +1269,7 @@ class SwarmDB:
         evidence_id: str = "",
         source_role: str = "architect",
         source_turn_id: str = "",
+        source_turn_seq: int | None = None,
         pinned_by_user: bool = False,
         item_id: str | None = None,
         created_at: float | None = None,
@@ -1279,13 +1292,23 @@ class SwarmDB:
                 if session is None:
                     raise ValueError(f"会话不存在：{sid}")
                 resolved_project = str(session["project_id"])
+            # 单调水位：与写入同一事务取当前最大 turn 序号（无 turn 时为 0）。
+            # 时间戳在 Windows 上粒度约 15.6ms，不能作为 Fork 检查点判据。
+            if source_turn_seq is None:
+                seq_row = conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) AS seq FROM chat_turns WHERE session_id = ?",
+                    (sid,),
+                ).fetchone()
+                resolved_turn_seq: int | None = int(seq_row["seq"] if seq_row else 0)
+            else:
+                resolved_turn_seq = int(source_turn_seq)
             conn.execute(
                 """
                 INSERT INTO working_memory_items (
                     id, project_id, session_id, run_id, category, title, content, status,
-                    anchor_id, evidence_id, source_role, source_turn_id, pinned_by_user,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    anchor_id, evidence_id, source_role, source_turn_id, source_turn_seq,
+                    pinned_by_user, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mid,
@@ -1300,6 +1323,7 @@ class SwarmDB:
                     evidence_id,
                     source_role,
                     source_turn_id,
+                    resolved_turn_seq,
                     int(bool(pinned_by_user)),
                     created_ts,
                     ts,

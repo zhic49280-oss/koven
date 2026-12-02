@@ -9,7 +9,9 @@
    当前真实 ``HEAD`` 上创建 ``swarm/<new_sess_8>`` 分支与新 Worktree。
    继承的 ``context_anchors`` 立即按**最新文件状态**重算 sha256：
    未变 → ``fresh``，变了 → ``stale`` + ``fork: file changed since checkpoint``，
-   已删除 → ``missing``。绝不把旧快照伪装成新鲜事实。
+   已删除 → ``missing``，源锚点**没有基线哈希** → ``unknown``
+   （``stale_reason='no baseline hash'``，并把 grounding 拖成 ``degraded``）。
+   绝不把旧快照伪装成新鲜事实。
 
 2. **跨会话读取必须显式声明引用**
    :meth:`SessionForker.create_reference` 在 ``session_references`` 落一条
@@ -48,6 +50,7 @@ from dev_swarm.core.worktree import WorktreeError
 __all__ = [
     "FORK_STALE_REASON_CHANGED",
     "FORK_STALE_REASON_MISSING",
+    "FORK_STALE_REASON_NO_BASELINE",
     "INHERITED_MEMORY_CATEGORIES",
     "ReferenceError",
     "SessionForker",
@@ -60,6 +63,8 @@ INHERITED_MEMORY_CATEGORIES: tuple[str, ...] = ("pinned_fact", "decision", "open
 #: Fork 重锚的固定原因串（测试与前端都按此断言，不要改写）。
 FORK_STALE_REASON_CHANGED = "fork: file changed since checkpoint"
 FORK_STALE_REASON_MISSING = "fork: file missing at fork"
+#: 源锚点没有基线 ``content_sha256``：无从判断新鲜度，只能 ``unknown``（拖累 grounding）。
+FORK_STALE_REASON_NO_BASELINE = "no baseline hash"
 
 _REF_TYPE_FILE_SNAPSHOT = "file_snapshot"
 _MAX_REFERENCE_PATHS = 100
@@ -89,6 +94,44 @@ class _Checkpoint:
         except (TypeError, ValueError):
             return False
         return value <= self.cutoff_ts + 1e-9
+
+    def accept_memory(self, item: dict[str, Any]) -> bool:
+        """记忆条目是否「在检查点之前」。
+
+        **主路径**用单调序号（``source_turn_seq`` = 写入时该会话的
+        ``MAX(chat_turns.seq)``）：
+
+        - ``seq < checkpoint.turn_seq`` → 属于更早的 turn 窗口，继承；
+        - ``seq > checkpoint.turn_seq`` → 属于检查点之后的 turn，**拒绝**
+          （Windows 上 ``time.time()`` 粒度约 15.6ms，同一时钟 tick 内这些条目
+          的 ``created_at`` 会与检查点完全相等，旧 ``created_at <= cutoff``
+          会把它们错误继承——这正是本列存在的原因）；
+        - ``seq == checkpoint.turn_seq`` → 同一个 turn 窗口，用时间戳 tie-break
+          （``<= cutoff``）：窗口内晚于检查点写的条目仍按旧规则排除；
+        - ``seq`` 为 NULL 的旧数据 → 回落时间戳，且**严格小于**（相等不算）。
+        """
+        raw_seq = item.get("source_turn_seq")
+        if self.turn_seq is not None and raw_seq is not None:
+            try:
+                seq = int(raw_seq)
+            except (TypeError, ValueError):
+                return False
+            if seq < int(self.turn_seq):
+                return True
+            if seq > int(self.turn_seq):
+                return False
+            # 同一 turn 窗口：时间戳相等视为「不晚于检查点」，可继承。
+            return self.accept_created_at(item.get("created_at"))
+        if self.cutoff_ts is None:
+            return True
+        raw_created = item.get("created_at")
+        if raw_created is None:
+            return False
+        try:
+            value = float(raw_created)
+        except (TypeError, ValueError):
+            return False
+        return value < self.cutoff_ts
 
 
 def _sha256_file(path: Path) -> str:
@@ -356,7 +399,7 @@ class SessionForker:
                 continue
             if str(item.get("status") or "") != "active":
                 continue
-            if not checkpoint.accept_created_at(item.get("created_at")):
+            if not checkpoint.accept_memory(item):
                 continue
             source_turn = str(item.get("source_turn_id") or "")
             if source_turn and source_turn in excluded_turns:
@@ -388,10 +431,14 @@ class SessionForker:
         checkpoint: _Checkpoint,
         source_root: str,
     ) -> dict[str, int]:
-        """复制锚点并按新工作区**最新文件状态**重算 hash（P2-07 强制重锚）。"""
+        """复制锚点并按新工作区**最新文件状态**重算 hash（P2-07 强制重锚）。
+
+        空白基线（源 ``content_sha256 == ''``）不能证明文件未变；把重算值直接
+        当成 fresh 等于给「可能已改」的文件发健康证明，因此显式标 ``unknown``。
+        """
         created = self._db.get_session(new_session_id) or {}
         target_root = self._workspace_root(created, project)
-        stats = {"fresh": 0, "stale": 0, "missing": 0, "total": 0}
+        stats = {"fresh": 0, "stale": 0, "missing": 0, "unknown": 0, "total": 0}
         for anchor in self._db.list_anchors(str(source["id"]), limit=5_000):
             if not checkpoint.accept_created_at(anchor.get("created_at")):
                 continue
@@ -428,12 +475,18 @@ class SessionForker:
 
     @staticmethod
     def _fingerprint(target: Path, anchor: dict[str, Any]) -> tuple[str, str, str, float, int]:
-        """返回 ``(status, stale_reason, sha256, mtime, size)``。"""
+        """返回 ``(status, stale_reason, sha256, mtime, size)``。
+
+        ``fresh`` / ``stale`` / ``missing`` 语义不变；新增 ``unknown``：
+        源锚点没有基线 ``content_sha256`` 时，任何重算结果都「无法比较」，
+        绝不能谎报 ``fresh``（否则改过的文件也会被判为新鲜事实）。
+        """
+        previous = str(anchor.get("content_sha256") or "").strip()
         if not target.is_file():
             return (
                 "missing",
                 FORK_STALE_REASON_MISSING,
-                str(anchor.get("content_sha256") or ""),
+                previous,
                 0.0,
                 0,
             )
@@ -444,12 +497,21 @@ class SessionForker:
             return (
                 "missing",
                 FORK_STALE_REASON_MISSING,
-                str(anchor.get("content_sha256") or ""),
+                previous,
                 0.0,
                 0,
             )
-        previous = str(anchor.get("content_sha256") or "")
-        if previous and digest != previous:
+        if not previous:
+            # 没有基线就没有「新鲜」的证据：记录真实 mtime/size，但不写 sha256，
+            # 避免把本次计算伪装成已验证基线。
+            return (
+                "unknown",
+                FORK_STALE_REASON_NO_BASELINE,
+                "",
+                float(stat.st_mtime),
+                int(stat.st_size),
+            )
+        if digest != previous:
             return "stale", FORK_STALE_REASON_CHANGED, digest, float(stat.st_mtime), int(stat.st_size)
         return "fresh", "", digest, float(stat.st_mtime), int(stat.st_size)
 

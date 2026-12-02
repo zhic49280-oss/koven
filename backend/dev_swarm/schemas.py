@@ -194,7 +194,7 @@ class SwarmSession(BaseModel):
     base_branch: str = "main"
     base_commit_sha: str = ""
     head_commit_sha: str = ""
-    grounding_status: str = "healthy"  # 'healthy' | 'stale' | 'conflict' | 'missing_repo'
+    grounding_status: str = "healthy"  # 'healthy' | 'degraded' | 'stale' | 'conflict' | 'missing_repo'
     stale_anchor_count: int = 0
     parent_session_id: str = ""
     forked_from_turn_id: str = ""
