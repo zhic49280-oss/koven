@@ -7,32 +7,25 @@
 <link rel="stylesheet" href="tokens.css">
 <style>
 /* ==========================================================================
-   OD-03 view layer — 只画右栏（含双抽屉 + Merge Queue 条）与其左侧中栏衬底。
-   颜色全部走 tokens；精灵全部由 UI.sprite() 生成。
+   OD-03 view layer — od-01 的三栏骨架（左 272 / 中自适应 / 右 372）
+   + 右栏内两层抽屉（CardDetail z-30 → ToolLogs z-40）+ 底部 Merge Queue 条。
+   颜色全部走 tokens；精灵全部由 UI.sprite() 生成。抽屉直接叠在右栏内，不做整页压暗。
    ========================================================================== */
 :root {
-  --cd-top: 158px;   /* CardDetailDrawer 顶边：压住 Live Activity 第二行一半 */
-  --mq-h: 106px;     /* MergeQueueStrip 高度（z-50，钉在右栏底部） */
+  --cd-top: 84px;    /* CardDetailDrawer 顶边 = 右栏 panel-head 底边 */
+  --mq-h: 108px;     /* MergeQueueStrip 高度（z-50，钉在右栏底部） */
 }
 
 html, body { height: 100%; }
 body { background: var(--ds-surface-3); }
-/* 单屏交付：窗口 1440×900 铺满视口，页面不再加内边距，否则 scrollWidth 溢出 24px */
-.od-page { min-height: 100%; display: grid; place-items: center; padding: 0; }
+/* 单屏交付：1440×900 画布，页面不留内边距，否则 scrollWidth 溢出 */
+.od-page { height: 100%; display: grid; place-items: center; padding: 0; overflow: hidden; }
 .ds-window { background: var(--ds-bg-canvas); }
 
 :focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 .sep { color: var(--ds-border-strong); }
 .grow { flex: 1; }
-
-.ds-titlebar .ds-engine-chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-family: var(--font-mono); font-size: 10px; color: var(--ds-working);
-  background: var(--ds-working-soft); border-radius: 999px; padding: 2px 8px;
-}
-.ds-titlebar .ds-engine-chip .ds-dot { width: 5px; height: 5px; }
-.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
 
 /* --- sprite host --------------------------------------------------------- */
 .ds-sprite {
@@ -77,7 +70,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   90%  { opacity: .7; }
   100% { transform: translateY(30px); opacity: 0; }
 }
-.sp-breath { inset: -4%; border-radius: 8px; background: var(--ds-accent); filter: blur(5px); opacity: 0; }
+.sp-breath { inset: -4%; border-radius: 8px; background: radial-gradient(circle, var(--ds-accent) 0%, transparent 70%); opacity: 0; }
 .ds-sprite[data-activity="thinking"] .sp-breath { animation: ds-act-breath 2.6s ease-in-out infinite; }
 @keyframes ds-act-breath {
   0%, 100% { transform: scale(.94); opacity: .14; }
@@ -105,59 +98,180 @@ button { font: inherit; color: inherit; cursor: pointer; }
   100% { transform: translateY(-10px); opacity: 0; }
 }
 
-/* ================================ 中栏衬底 ============================== */
-.stage { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--ds-surface-0); }
-
-.ghost {
-  position: absolute; left: 0; top: 0; bottom: 0; right: 300px;
-  padding: 26px 40px 0 30px; display: flex; flex-direction: column; gap: 14px;
+/* --- titlebar extras ----------------------------------------------------- */
+.ds-titlebar .ds-engine-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--ds-working);
+  background: var(--ds-working-soft); border-radius: 999px; padding: 2px 8px;
 }
-.g-msg { max-width: 470px; font-size: 12.5px; line-height: 1.6; }
-.g-msg p { margin: 0; }
-.g-msg.user { align-self: flex-start; background: var(--ds-accent-soft); border-radius: 12px 12px 12px 4px; padding: 9px 12px; }
-.g-msg.arch { align-self: flex-start; margin-left: 120px; color: var(--ds-text); }
-.g-card {
-  align-self: flex-start; margin-left: 120px; display: flex; align-items: center; gap: 8px;
-  max-width: 430px; padding: 8px 11px; border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius); background: var(--ds-surface-1);
-  font-size: 11.5px; color: var(--ds-text-secondary);
-}
-.g-card b { font-size: 12px; color: var(--ds-text); }
-.g-card .g-meta { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); }
-.g-card .g-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ds-working); }
+.ds-titlebar .ds-engine-chip .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
 
-/* 右侧 300px：气泡边缘 + 输入框顶部（左右裁切） */
-.crop { position: absolute; right: 0; top: 0; bottom: 0; width: 300px; overflow: hidden; }
-.chat { position: absolute; left: -210px; top: 0; bottom: 0; width: 510px; display: flex; flex-direction: column; gap: 15px; padding: 16px 0 0 22px; }
-.c-divider { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
-.c-divider i { flex: 1; height: 1px; background: var(--ds-border); }
-.c-msg { font-size: 12.5px; line-height: 1.62; max-width: 430px; }
-.c-msg p { margin: 0; }
-.c-msg.user { background: var(--ds-accent-soft); border-radius: 12px 12px 12px 4px; padding: 9px 12px; color: var(--ds-text); }
-.c-msg.arch { color: var(--ds-text); padding-left: 34px; }
-.c-msg code { font-family: var(--font-mono); font-size: 11px; background: var(--ds-surface-2); border-radius: 3px; padding: 0 4px; }
-.c-composer {
-  position: absolute; left: 0; right: 0; bottom: -58px; height: 120px;
-  background: var(--ds-surface-0); border-top: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius-lg) var(--ds-radius-lg) 0 0; padding: 10px 16px;
-  display: flex; flex-direction: column; gap: 8px;
-}
-.c-comp-top { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.c-mode { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ds-accent); background: var(--ds-accent-soft); border-radius: 5px; padding: 1px 7px; }
-.c-ghostbtn { font-size: 10.5px; color: var(--ds-text-muted); }
-.c-inputbox {
-  border: 1px solid var(--ds-border-strong); border-radius: var(--ds-radius);
-  background: var(--ds-surface-0); padding: 9px 10px; min-height: 74px;
-  display: flex; align-items: flex-end; gap: 8px;
-}
-.c-inputbox span { flex: 1; font-size: 12.5px; color: var(--ds-text-muted); }
-.c-send { width: 26px; height: 26px; border-radius: 7px; background: var(--ds-accent); color: var(--ds-accent-fg); display: flex; align-items: center; justify-content: center; flex: none; }
+/* ================================ 左栏 ================================== */
+.ds-left-scroll { gap: 13px; }
+.ds-project .ds-pj-body { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ds-project .ds-pj-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-project .ds-pj-meta .ds-badge { padding: 0 6px; font-size: 9px; }
+.ds-project .ds-pj-icon { letter-spacing: -.4px; }
 
-/* 遮罩：抽屉是 panel-scoped（只在 .ds-right 内），中栏保持原对比度，不再整体压暗；
-   如需表达“抽屉已打开”，只由右栏自身的 border + shadow 承担。 */
+.ds-sess-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 1px; }
+.ds-newbtn {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  height: 28px; margin-bottom: 7px;
+  font-size: 11.5px; font-weight: 600; color: var(--ds-accent);
+  background: var(--ds-surface-0); border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius-sm);
+}
+.ds-newbtn:hover { background: var(--ds-accent-soft); border-color: var(--ds-accent); }
 
-/* ================================ 右栏骨架 ============================== */
-.ds-right { width: 372px; min-width: 22rem; position: relative; }
+.ds-filters { display: flex; gap: 4px; margin-bottom: 7px; }
+.ds-filters span {
+  font-size: 10px; font-weight: 700; color: var(--ds-text-muted);
+  border-radius: 999px; padding: 1px 7px; border: 1px solid transparent;
+}
+.ds-filters span.on { color: var(--ds-accent); background: var(--ds-accent-soft); }
+
+.ds-session { margin-bottom: 5px; gap: 4px; }
+.ds-session.is-active { border-color: var(--ds-accent-soft); }
+.ds-session .ds-s-title { font-size: 12px; }
+.ds-session .unread { width: 5px; height: 5px; border-radius: 50%; background: var(--ds-blocked); flex: none; }
+.ds-session .ds-s-sub .sep { color: var(--ds-border-strong); }
+
+.ds-archived {
+  display: flex; align-items: center; gap: 6px; margin-top: auto;
+  padding: 7px 8px; border-radius: var(--ds-radius-sm);
+  font-size: 11.5px; color: var(--ds-text-muted);
+  border-top: 1px solid var(--ds-border);
+}
+.ds-archived b { font-family: var(--font-mono); font-size: 10px; font-weight: 600; }
+.ds-archived .caret { font-size: 9px; }
+
+.ds-cfg-btn { font-size: 11px; padding: 6px 7px; line-height: 1.25; }
+.ds-cfg-btn .ic {
+  width: 14px; height: 14px; flex: none; border-radius: 4px;
+  background: var(--ds-surface-2); border: 1px solid var(--ds-border);
+}
+.ds-cfg-btn .ic.i1 { background: var(--ds-accent-soft); border-color: transparent; }
+.ds-cfg-btn .ic.i2 { background: var(--ds-info-soft); border-color: transparent; }
+.ds-cfg-btn .ic.i3 { background: var(--ds-blocked-soft); border-color: transparent; }
+.ds-cfg-btn .ic.i4 { background: var(--ds-done-soft); border-color: transparent; }
+.ds-cfg-btn .warn { margin-left: auto; width: 5px; height: 5px; border-radius: 50%; background: var(--ds-blocked); }
+.ds-sysbar { justify-content: space-between; gap: 6px; }
+.ds-sysbar .cfg-link { font-family: var(--font-mono); font-size: 10px; color: var(--ds-accent); }
+.ds-theme-sw { display: inline-flex; gap: 1px; background: var(--ds-surface-2); border-radius: 999px; padding: 1px; }
+.ds-theme-sw i { font-style: normal; font-size: 9px; font-weight: 700; padding: 0 5px; border-radius: 999px; color: var(--ds-text-muted); }
+.ds-theme-sw i.on { background: var(--ds-surface-0); color: var(--ds-text-secondary); box-shadow: var(--ds-shadow-1); }
+
+/* ================================ 中栏 ================================== */
+.ds-center { min-width: 0; }
+.ds-healthbar { gap: 6px; }
+.ds-healthbar .ds-pill { font-size: 10px; padding: 2px 7px; }
+.ds-healthbar .ds-h-title { max-width: 154px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.ds-healthbar .ds-mode { color: var(--ds-accent); border-color: var(--ds-accent-soft); background: var(--ds-accent-soft); font-weight: 700; }
+.ds-healthbar .ds-hspacer { flex: 1; min-width: 6px; }
+.ds-healthbar .ds-btn { flex: none; }
+
+/* 中栏内容：宽度自适应、自动换行；不靠右裁切，最大宽 ≤ 中栏宽 - 24px */
+.ds-feed {
+  flex: 1; min-height: 0; overflow: hidden;
+  padding: 16px 20px 10px; display: flex; flex-direction: column; gap: 13px;
+  justify-content: flex-end;
+}
+.ds-feed .ds-divider {
+  display: flex; align-items: center; gap: 8px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted);
+}
+.ds-feed .ds-divider i { flex: 1; height: 1px; background: var(--ds-border); }
+
+.ds-msg { min-width: 0; }
+.ds-msg > div { min-width: 0; }
+.ds-msg .ds-avatar { font-size: 11px; }
+.ds-msg .ds-avatar.is-user { background: var(--ds-surface-3); color: var(--ds-text-secondary); }
+.ds-msg .ds-avatar.is-user::after { content: "你"; }
+.ds-bubble { max-width: 660px; }
+.ds-bubble p { margin: 0; }
+.ds-msg.architect .ds-bubble p { margin: 0 0 6px; }
+.ds-msg.architect .ds-bubble p:last-of-type { margin-bottom: 0; }
+.ds-msg .ds-bubble strong { font-weight: 700; }
+.ds-msg.architect .ds-bubble code { font-family: var(--font-mono); font-size: 11px; background: var(--ds-surface-2); border-radius: 3px; padding: 0 4px; }
+.ds-ref {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 4px; padding: 0 5px;
+}
+.ds-filechip {
+  display: inline-flex; align-items: center; gap: 5px; margin-top: 7px;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-accent);
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-radius: 5px; padding: 1px 6px;
+}
+.ds-filechip b { font-weight: 700; }
+.ds-thumbs { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+.ds-thumb {
+  width: 58px; height: 40px; border-radius: 5px; padding: 5px;
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+}
+.ds-thumb i { display: block; height: 2px; border-radius: 1px; background: var(--ds-border-strong); }
+.ds-thumb i:nth-child(1) { width: 52%; background: var(--ds-accent-soft); }
+.ds-thumb i:nth-child(3) { width: 78%; }
+.ds-thumb i:nth-child(4) { width: 40%; }
+.ds-thumb-cap { font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); align-self: flex-end; }
+
+.ds-toolsum {
+  display: flex; align-items: center; gap: 7px;
+  max-width: 660px; margin: 0;
+  padding: 3px 9px; border-radius: 7px;
+  border: 1px dashed var(--ds-border);
+  background: transparent;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-muted);
+}
+.ds-toolsum .ico { font-size: 11px; color: var(--ds-text-secondary); flex: none; }
+.ds-toolsum .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-toolsum .go { margin-left: auto; color: var(--ds-accent); flex: none; }
+.ds-toolsum:hover { border-color: color-mix(in oklab, var(--ds-accent) 45%, var(--ds-border)); color: var(--ds-text-secondary); background: var(--ds-surface-1); }
+.ds-linkbtn {
+  border: 0; background: transparent; padding: 0; margin-top: 6px;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-accent);
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
+}
+
+.ds-wave-card { max-width: 660px; margin: 0; }
+.ds-wave-head .ds-wave-meta { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); }
+.ds-wave-stat .v small { font-size: 10px; font-weight: 500; color: var(--ds-text-muted); margin-left: 2px; }
+.ds-wave-foot .hint { font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); }
+
+.ds-reject {
+  display: flex; align-items: center; gap: 9px; max-width: 660px;
+  border: 1px solid color-mix(in oklab, var(--ds-blocked) 34%, var(--ds-border));
+  background: var(--ds-blocked-soft);
+  border-radius: var(--ds-radius); padding: 8px 10px;
+}
+.ds-reject-main { flex: 1; min-width: 0; }
+.ds-reject-head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.ds-reject-head b { font-weight: 700; }
+.ds-reject-sub { font-size: 11px; color: var(--ds-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-reject .ds-badge { flex: none; }
+
+.ds-decisions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.ds-decisions .pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: var(--font-mono); font-size: 9.5px; border-radius: 4px; padding: 0 5px;
+  border: 1px solid var(--ds-border); color: var(--ds-text-secondary); background: var(--ds-surface-1);
+}
+
+.ds-composer .ds-seg span { font-size: 11px; padding: 3px 10px; }
+.ds-composer-top .ghost { color: var(--ds-text-secondary); }
+.ds-input .ds-ph { font-size: 12.5px; }
+.ds-send { font-size: 15px; font-weight: 700; line-height: 1; }
+
+/* ================================ 右栏 ================================== */
+.ds-right { width: 372px; min-width: 22rem; position: relative; overflow: hidden; }
+/* panel-head 固定 84px，抽屉顶边与之严丝合缝 */
+.ds-panel-head { height: var(--cd-top); display: flex; flex-direction: column; padding: 9px 12px 0; overflow: hidden; }
+.ds-panel-head .ds-tabs { margin-top: auto; }
+.ds-run-sub .sep { color: var(--ds-border-strong); }
 .ds-logcount { font-family: var(--font-mono); font-size: 9px; font-weight: 700; background: var(--ds-surface-3); color: var(--ds-text-secondary); border-radius: 999px; padding: 0 5px; }
 .ds-act-row { gap: 7px; }
 .ds-act-row .ds-act-role { font-family: var(--font-mono); font-size: 10px; font-weight: 700; width: 54px; flex: none; }
@@ -177,7 +291,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--ds-surface-1); border: 1px solid var(--ds-border-strong); border-right: 0;
   border-radius: var(--ds-radius-lg) 0 0 0; box-shadow: var(--ds-shadow-2);
 }
-.cd-head { flex: none; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--ds-border); }
+.cd-head { flex: none; height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--ds-border); background: var(--ds-surface-1); }
 .cd-back {
   display: inline-flex; align-items: center; gap: 3px; flex: none;
   border: 1px solid transparent; background: transparent; border-radius: 6px;
@@ -185,7 +299,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .cd-back:hover { background: var(--ds-surface-2); color: var(--ds-accent); }
 .cd-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.cd-id { display: block; font-family: var(--font-mono); font-size: 9px; letter-spacing: .02em; color: var(--ds-text-muted); }
+.cd-id { display: block; font-family: var(--font-mono); font-size: 9px; letter-spacing: .02em; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cd-name { display: block; font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cd-tlbtn { flex: none; font-size: 9.5px; padding: 2px 6px; gap: 4px; font-family: var(--font-mono); }
 .cd-tlbtn .count { font-size: 9px; font-weight: 700; background: var(--ds-accent-soft); color: var(--ds-accent); border-radius: 999px; padding: 0 5px; }
@@ -203,7 +317,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cd-tab.on b { background: var(--ds-accent-soft); color: var(--ds-accent); }
 .cd-attempt { margin-left: auto; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
 
-.cd-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.cd-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding: 8px 10px; display: flex; flex-direction: column; gap: 10px; }
 .cd-body::-webkit-scrollbar { width: 0; }
 
 .goal { background: var(--ds-surface-0); border: 1px solid var(--ds-border); border-radius: var(--ds-radius); padding: 9px 10px; }
@@ -218,7 +332,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .goal-list b { flex: none; font-family: var(--font-mono); font-weight: 700; color: var(--ds-accent); }
 
 /* 评论时间线 */
-.stream { position: relative; padding-left: 14px; display: flex; flex-direction: column; gap: 12px; }
+.stream { position: relative; padding-left: 14px; display: flex; flex-direction: column; gap: 9px; }
 .stream::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 12px; width: 1px; background: var(--ds-border); }
 .ci { position: relative; }
 .ci::before {
@@ -237,7 +351,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ci-tag.is-receipt { background: var(--ds-working-soft); color: var(--ds-working); }
 .ci-tag.is-reject { background: var(--ds-danger-soft); color: var(--ds-danger); }
 .ci-time { margin-left: auto; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
-.ci-text { margin: 4px 0 0; font-size: 11.5px; line-height: 1.62; color: var(--ds-text); max-width: 33ch; }
+.ci-text { margin: 4px 0 0; font-size: 11.5px; line-height: 1.62; color: var(--ds-text); }
 .ci-text code { font-family: var(--font-mono); font-size: 10.5px; background: var(--ds-surface-2); border-radius: 3px; padding: 0 3px; }
 .ci-chips { display: flex; align-items: center; gap: 5px; margin-top: 5px; flex-wrap: wrap; }
 .pill-mono { font-family: var(--font-mono); font-size: 9.5px; border-radius: 4px; padding: 0 5px; border: 1px solid var(--ds-border); color: var(--ds-text-secondary); background: var(--ds-surface-0); }
@@ -286,13 +400,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ============================ ToolLogsDrawer (z-40) ====================== */
 .tlogs {
-  /* 齐右贴边覆盖 CardDetailDrawer：此前 right:18px 的缝里会露出下层卡片的半截文字，像残影 */
   position: absolute; left: 0; right: 0; top: calc(var(--cd-top) + 44px); bottom: var(--mq-h);
   z-index: 40; display: flex; flex-direction: column; overflow: hidden;
   background: var(--ds-bg-canvas); border: 1px solid var(--ds-border); border-right: 0;
-  border-radius: 12px 0 0 0; box-shadow: var(--ds-shadow-2);
+  border-radius: 0; box-shadow: var(--ds-shadow-2);
+  color: var(--ds-text);
 }
-.tl-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-bottom: 1px solid var(--ds-border); background: var(--ds-surface-1); }
+.tl-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 10px; border-bottom: 1px solid var(--ds-border); background: var(--ds-surface-1); }
 .tl-title { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--ds-text); }
 .tl-count { font-family: var(--font-mono); font-size: 9px; font-weight: 700; background: var(--ds-surface-3); color: var(--ds-text-secondary); border-radius: 999px; padding: 0 5px; }
 .tl-seg { margin-left: auto; display: inline-flex; gap: 1px; background: var(--ds-surface-2); border-radius: 7px; padding: 2px; }
@@ -308,7 +422,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .tl-list { flex: none; }
 .tl-row {
-  display: flex; align-items: center; gap: 6px; padding: 9px 10px;
+  display: flex; align-items: center; gap: 6px; padding: 11px 10px;
   border-bottom: 1px solid var(--ds-border);
   font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary);
 }
@@ -319,6 +433,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tl-role[data-r="researcher"] { color: var(--role-researcher-soft); border-color: color-mix(in oklab, var(--role-researcher-soft) 30%, var(--ds-border)); }
 .tl-role[data-r="backend"] { color: var(--role-backend-soft); border-color: color-mix(in oklab, var(--role-backend-soft) 30%, var(--ds-border)); }
 .tl-role[data-r="verifier"] { color: var(--role-verifier-soft); border-color: color-mix(in oklab, var(--role-verifier-soft) 30%, var(--ds-border)); }
+.tl-role[data-r="security"] { color: var(--role-security-soft); border-color: color-mix(in oklab, var(--role-security-soft) 30%, var(--ds-border)); }
 .tl-arg { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-sep { flex: none; color: var(--ds-text-muted); }
 .tl-time, .tl-exit { flex: none; color: var(--ds-text-muted); font-size: 10px; }
@@ -334,17 +449,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tl-row.is-bad .tl-role { color: var(--ds-danger); border-color: color-mix(in oklab, var(--ds-danger) 42%, var(--ds-border)); background: transparent; }
 .tl-row.is-bad .tl-badge { color: var(--ds-danger); background: color-mix(in oklab, var(--ds-danger) 20%, transparent); border: 1px solid color-mix(in oklab, var(--ds-danger) 48%, transparent); }
 
-.tl-json { padding: 9px 10px 11px 27px; background: var(--ds-surface-1); border-bottom: 1px solid var(--ds-border); }
+.tl-json { padding: 10px 10px 16px 27px; background: var(--ds-surface-1); border-bottom: 1px solid var(--ds-border); }
 .tl-json pre { margin: 0; font-family: var(--font-mono); font-size: 10px; line-height: 1.7; color: var(--ds-text-secondary); white-space: pre; overflow-x: auto; }
 .j-k { color: var(--ds-info); }
 .j-s { color: var(--ds-working); }
 .j-p { color: var(--ds-text-muted); }
 .tl-json .cap { margin-top: 6px; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
 
-.tl-live { margin-top: auto; display: flex; align-items: center; gap: 6px; padding: 10px; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
+/* 42 次调用的角色分布（把滚动区填满，避免深色面板出现大块空洞） */
+.tl-dist { flex: none; padding: 12px 10px 12px; border-bottom: 1px solid var(--ds-border); }
+.tl-dist-top { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
+.tl-dist-top .tail { margin-left: auto; }
+.tl-bar { display: flex; gap: 2px; height: 6px; margin-top: 6px; border-radius: 999px; overflow: hidden; }
+.tl-bar i { display: block; height: 100%; }
+.tl-bar .b-backend { background: var(--role-backend-soft); }
+.tl-bar .b-researcher { background: var(--role-researcher-soft); }
+.tl-bar .b-verifier { background: var(--role-verifier-soft); }
+.tl-bar .b-security { background: var(--role-security-soft); }
+
+.tl-live { margin-top: auto; display: flex; align-items: center; gap: 6px; padding: 12px 10px; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); border-top: 1px dashed var(--ds-border); }
 .tl-cursor { width: 6px; height: 11px; background: var(--ds-accent); animation: tl-blink 1.1s steps(1, end) infinite; }
 @keyframes tl-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .1; } }
-.tl-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: 1px solid var(--ds-border); font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
+.tl-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: 1px solid var(--ds-border); background: var(--ds-surface-1); font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
 .tl-foot .tail { margin-left: auto; }
 
 /* ========================== MergeQueueStrip (z-50) ======================= */
@@ -365,8 +491,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mq-meta .file { color: var(--ds-danger); font-weight: 700; }
 .mq-meta .own b { color: var(--ds-text-secondary); font-weight: 600; }
 .mq-actions { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
-.mq-actions .ds-btn { font-size: 10.5px; padding: 3px 8px; }
-.mq-note { margin-top: 4px; text-align: right; font-size: 9.5px; line-height: 1.4; color: var(--ds-text-muted); }
+.mq-actions .ds-btn { font-size: 10.5px; padding: 3px 8px; white-space: nowrap; }
+.mq-note { margin-top: 4px; text-align: right; font-size: 9.5px; line-height: 1.4; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   .ds-sprite, .ds-sprite * { animation: none !important; }
@@ -383,8 +509,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 </head>
 <body data-theme="light">
 <main class="od-page">
-  <div class="ds-window" role="application" aria-label="Dev Swarm Desktop 右栏：任务卡详情、Tool Logs 与 Merge Queue 冲突">
+  <div class="ds-window" role="application" aria-label="Dev Swarm Desktop 工作台：右栏任务卡详情、Tool Logs 与 Merge Queue 冲突">
 
+    <!-- ============================== titlebar ============================== -->
     <header class="ds-titlebar">
       <div class="ds-brand"><span class="ds-logo" aria-hidden="true"></span><span>Dev Swarm Desktop</span></div>
       <span class="ds-crumb">dev-swarm-desktop · feat/ui</span>
@@ -395,58 +522,223 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
     <div class="ds-body">
 
-      <!-- ============ 中栏衬底（保持原亮度：抽屉打开不压暗中栏） ============ -->
-      <div class="stage" aria-hidden="true">
-        <div class="ghost">
-          <div class="g-msg user">
-            <p>把两级 Merge Queue 的冲突处理补上：冲突时停队列，通知 Architect 在会话 Worktree 里派一张修复卡。</p>
-          </div>
-          <div class="g-msg arch">
-            <p>收到。C-03 收敛会话存储的并发写，C-04 负责 staging Worktree 的 rebase 兜底；冲突一律不自动 rebase。</p>
-          </div>
-          <div class="g-card">
-            <span class="g-dot"></span><b>Wave 3 · 冲突闭环</b>
-            <span style="font-family:var(--font-mono);font-size:10px">5 cards</span>
-            <span class="g-meta">21:58</span>
-          </div>
-          <div class="g-msg user">
-            <p>verifier 打回的那张先别动，等 Tool Logs 里 BLOCKED 那一行查清楚再说。</p>
-          </div>
-        </div>
+      <!-- ================================ 左栏 ============================== -->
+      <aside class="ds-left" aria-label="工作区导航">
+        <div class="ds-left-scroll">
 
-        <div class="crop">
-          <div class="chat">
-            <div class="c-divider"><i></i>更早 12 轮已机械压缩为索引 · Compacted ×1<i></i></div>
-            <div class="c-msg user"><p>先看 C-03 的写路径，别急着改 store 单例。</p></div>
-            <div class="c-msg arch"><p>正在核对 <code>src/api/connect.ts</code> 的写入口，以及 <code>workspace_key</code> 分片键的取值来源。</p></div>
-            <div class="c-composer">
-              <div class="c-comp-top">
-                <span class="c-mode">Collab</span>
-                <span class="c-ghostbtn">+ 贴图</span>
-                <span class="c-ghostbtn">@ 引用文件</span>
+          <div>
+            <div class="ds-sec-label">项目 <b>2</b></div>
+            <div class="ds-project is-active">
+              <span class="ds-pj-icon">DS</span>
+              <div class="ds-pj-body">
+                <div class="ds-pj-name">dev-swarm-desktop</div>
+                <div class="ds-pj-meta"><span class="ds-dot dirty"></span>git · feat/ui · 2 wt</div>
               </div>
-              <div class="c-inputbox">
-                <span>描述目标，总控将自动拆卡派单…</span>
-                <span class="c-send">
-                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 13V3.6M4 7.2 8 3.4l4 3.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </span>
+            </div>
+            <div class="ds-project">
+              <span class="ds-pj-icon" style="background:var(--ds-surface-2);color:var(--ds-text-muted)">HS</span>
+              <div class="ds-pj-body">
+                <div class="ds-pj-name">hermes-dev-swarm</div>
+                <div class="ds-pj-meta"><span class="ds-badge idle">Plain Dir</span>只读参考</div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      <!-- ============================== 右栏 ============================== -->
+          <div class="ds-sess-wrap">
+            <div class="ds-sec-label">Swarm 对话 <b>3</b></div>
+            <button class="ds-newbtn" type="button">+ 新建 Swarm 对话</button>
+            <div class="ds-filters" aria-label="会话筛选">
+              <span class="on">全部 3</span><span>进行中 1</span><span>阻塞 1</span>
+            </div>
+
+            <div class="ds-session is-active">
+              <div class="ds-s-row">
+                <span class="ds-badge live">Live</span>
+                <span class="ds-s-title">重构 Merge Queue 两级串行</span>
+              </div>
+              <div class="ds-s-sub">
+                <span class="ds-chip wt">wt: feat/ui</span>
+                <span>3/7 cards</span><span class="sep">·</span><span>2m ago</span>
+              </div>
+            </div>
+
+            <div class="ds-session">
+              <div class="ds-s-row">
+                <span class="ds-badge blocked">Blocked</span>
+                <span class="ds-s-title">补全 DPAPI 凭据保险库</span>
+                <span class="unread" aria-label="有未读阻塞"></span>
+              </div>
+              <div class="ds-s-sub">
+                <span class="ds-chip wt">wt</span>
+                <span>5/7 cards</span><span class="sep">·</span><span>verifier 打回</span>
+              </div>
+            </div>
+
+            <div class="ds-session">
+              <div class="ds-s-row">
+                <span class="ds-badge done">Done</span>
+                <span class="ds-s-title">Audit：ToolSandbox 越权红队</span>
+              </div>
+              <div class="ds-s-sub">
+                <span class="ds-chip ro">ro: main</span>
+                <span>只读 · 结案 1h ago</span>
+              </div>
+            </div>
+
+            <div class="ds-archived"><span class="caret">▸</span>已归档对话 <b>(4)</b></div>
+          </div>
+
+        </div>
+
+        <div class="ds-left-footer">
+          <div class="ds-cfg-grid">
+            <button class="ds-cfg-btn" type="button"><span class="ic i1"></span>模型与供应商</button>
+            <button class="ds-cfg-btn" type="button"><span class="ic i2"></span>7 角色档案</button>
+            <button class="ds-cfg-btn" type="button"><span class="ic i3"></span>搜索与权限<span class="warn" aria-label="未配置搜索源"></span></button>
+            <button class="ds-cfg-btn" type="button"><span class="ic i4"></span>Skills 与 MCP</button>
+          </div>
+          <div class="ds-sysbar">
+            <span class="cfg-link">打开配置中心</span>
+            <span class="ds-theme-sw" aria-label="主题切换"><i class="on">Light</i><i>Dark</i></span>
+            <span class="ds-engine"><span class="ds-dot" aria-hidden="true"></span>v0.1.0</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ================================ 中栏 ============================== -->
+      <section class="ds-center" aria-label="总控对话">
+        <div class="ds-healthbar">
+          <span class="ds-h-title">两级 Merge Queue 重构</span>
+          <span class="ds-pill ds-mode">Collab</span>
+          <span class="ds-pill" title="Worktree 隔离：…\wt\proj\s9f8e">swarm/s9f8e @ 8f3a1c2</span>
+          <span class="ds-pill health-bad" title="点击打开记忆透视">健康度 86% · 18.4k / 128k</span>
+          <span class="ds-hspacer"></span>
+          <button class="ds-btn sm" type="button">记忆透视</button>
+          <button class="ds-btn sm" type="button">Fork 干净会话</button>
+        </div>
+
+        <div class="ds-feed">
+          <div class="ds-divider"><i></i>更早 12 轮已机械压缩为索引 · Compacted ×1<i></i></div>
+
+          <!-- 用户需求 -->
+          <div class="ds-msg user">
+            <span class="ds-avatar is-user" aria-hidden="true"></span>
+            <div>
+              <div class="ds-bubble">
+                <p>把两级 Merge Queue 的冲突处理补全：冲突时停队列，通知 Architect 在会话 Worktree 里派一张修复卡；C-03 的并发写也一起收口，别再让 write_file 撞 stale 锚点。</p>
+              </div>
+              <span class="ds-filechip"><b>@file</b> src/core/merge_queue.py</span>
+              <div class="ds-thumbs" aria-label="1 张粘贴截图">
+                <span class="ds-thumb" title="粘贴截图 · 合并冲突日志"><i></i><i></i><i></i><i></i></span>
+                <span class="ds-thumb-cap">截图 ×1</span>
+              </div>
+              <div class="ds-meta"><span>21:52</span><span>482 字符</span><span>贴图 1</span></div>
+            </div>
+          </div>
+
+          <!-- Architect 结论（两段） -->
+          <div class="ds-msg architect">
+            <span class="ds-avatar" aria-hidden="true">A</span>
+            <div>
+              <div class="ds-bubble">
+                <p>收到。两级队列改成串行推进：Wave 内按卡合并，Wave 之间走单队列；<strong>冲突一律不自动 rebase</strong>，停队列并把冲突文件清单投给 Architect。</p>
+                <p>写入边界锁定 <code>core/merge_queue.py</code> 与 <code>src/core/session_store.py</code>，C-03 由 <span class="ds-ref">@backend</span> 独占 ownership，verifier 与 backend 共用同一条 DoD 命令 <code>pnpm test tests/session</code>。</p>
+                <button class="ds-linkbtn" type="button">查看任务卡 #C-03 →</button>
+              </div>
+              <div class="ds-meta"><span>Architect</span><span>21:53</span><span>已锁定契约</span></div>
+            </div>
+          </div>
+
+          <!-- 工具调用收敛成一行统计，明细只在右栏 Tool Logs -->
+          <div class="ds-toolsum" data-ds="tool-summary" role="button" tabindex="0"
+               title="点击跳右栏 Tool Logs · 按 run #12 / C-03 预过滤（不在中栏展开）">
+            <span class="ico" aria-hidden="true">⚙</span>
+            <span class="txt">42 次调用 · 读18 写7 跑4 · 6 个文件 · 3m04s</span>
+            <span class="go" aria-hidden="true">›</span>
+          </div>
+
+          <!-- Wave 结算卡 -->
+          <div class="ds-wave-card">
+            <div class="ds-wave-head">
+              <span class="spr" data-sprite="architect" data-activity="thinking" data-size="24" aria-hidden="true"></span>
+              <span class="ds-wave-title">Wave 2 · 会话存储并发写</span>
+              <span class="ds-badge done">Done</span>
+              <span class="ds-wave-meta">verifier 白纸验收 3/4 · 22:06</span>
+            </div>
+            <div class="ds-wave-body">
+              <div class="ds-wave-stat"><div class="k">完成</div><div class="v">3 <small>cards</small></div></div>
+              <div class="ds-wave-stat"><div class="k">打回</div><div class="v">1 <small>次</small></div></div>
+              <div class="ds-wave-stat"><div class="k">耗时</div><div class="v">6m12s</div></div>
+            </div>
+            <div class="ds-wave-foot">
+              <button class="ds-btn sm" type="button">从此 Wave 检查点 Fork</button>
+              <span class="hint">from_wave=2 · 继承 6 条 Pinned Facts</span>
+            </div>
+          </div>
+
+          <!-- verifier 打回卡 -->
+          <div class="ds-reject">
+            <span class="spr" data-sprite="verifier" data-activity="blocked" data-size="24" aria-hidden="true"></span>
+            <div class="ds-reject-main">
+              <div class="ds-reject-head">
+                <b>verifier 打回 #C-03</b>
+                <span class="ds-chip">attempt 2</span>
+                <span class="ds-badge blocked">缺少 DoD 命令实测记录</span>
+              </div>
+              <div class="ds-reject-sub">write_file 命中 stale anchor 被拦截 · 只有 edit_file 回执，无 pnpm test evidence</div>
+            </div>
+            <button class="ds-btn sm" type="button">查看拦截证据</button>
+          </div>
+
+          <!-- Architect 处置结论 -->
+          <div class="ds-msg architect">
+            <span class="ds-avatar" aria-hidden="true">A</span>
+            <div>
+              <div class="ds-bubble">
+                <p>C-03 重新派回 <span class="ds-ref">@backend</span>：先 read_file 重新锚定 <code>connect.ts</code>，再走分片队列写入；DoD 命令必须留下 exit 0 的 evidence。</p>
+                <p>合并侧冲突文件 <code>src/api/auth.ts</code> 归属同一张卡，队列保持停止，等修复卡回执后再重试合并。</p>
+                <div class="ds-decisions">
+                  <span class="pill">decision · conflict → C-03</span>
+                  <span class="pill">ownership · @backend</span>
+                  <span class="pill">queue · paused</span>
+                </div>
+              </div>
+              <div class="ds-meta"><span>Architect</span><span>22:11</span><span>已派修复卡</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds-composer">
+          <div class="ds-composer-top">
+            <div class="ds-seg" role="group" aria-label="协作模式">
+              <span class="on">Collab</span><span>Audit</span><span>Goal</span>
+            </div>
+            <button class="ds-btn ghost sm" type="button">+ 贴图</button>
+            <button class="ds-btn ghost sm" type="button">@ 引用文件</button>
+            <span class="ds-hspacer"></span>
+            <span class="ds-hint" style="flex:none">Enter 发送 · Shift+Enter 换行</span>
+          </div>
+          <div class="ds-input">
+            <div class="ds-ph">描述目标，总控将自动拆卡派单…</div>
+            <div class="ds-input-foot">
+              <span class="ds-hint">写入前先锁定契约 · 工作区 wt\feat-ui\s9f8e</span>
+              <span class="ds-send" aria-label="发送">↑</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================ 右栏 ============================== -->
       <aside class="ds-right" aria-label="团队协作面板">
 
-        <!-- 骨架：抽屉下方仍可见 -->
+        <!-- 面板头：抽屉下方的骨架仍可见 -->
         <div class="ds-panel-head">
           <div class="ds-run-row">
             <span class="ds-run-title">Run #12 · 两级 Merge Queue 重构</span>
             <span class="ds-badge live">Live</span>
           </div>
           <div class="ds-run-sub">
-            <span>2 active</span><span class="sep">·</span><span>3/7 complete</span>
+            <span>2 active</span><span class="sep">·</span><span>3/7 complete</span><span class="sep">·</span><span>$0.42</span>
           </div>
           <div class="ds-tabs" role="tablist" aria-label="团队面板页签">
             <span class="ds-tab on" role="tab" aria-selected="true">Overview</span>
@@ -461,9 +753,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
             <div class="ds-activity">
               <div class="ds-act-row">
                 <span class="ds-act-role act-r" data-r="backend">backend</span>
-                <span class="ds-act-tool">edit_file</span>
+                <span class="ds-act-tool">write_file</span>
                 <span class="ds-act-obj">connect.ts</span>
-                <span class="ds-act-ms">142ms</span>
+                <span class="ds-act-ms">BLOCKED</span>
               </div>
               <div class="ds-act-row">
                 <span class="ds-act-role act-r" data-r="verifier">verifier</span>
@@ -471,25 +763,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
                 <span class="ds-act-obj">pnpm test</span>
                 <span class="ds-act-ms">1.8s</span>
               </div>
-              <div class="ds-act-row">
-                <span class="ds-act-role act-r" data-r="researcher">researcher</span>
-                <span class="ds-act-tool">read_file</span>
-                <span class="ds-act-obj">src/api/session.ts</span>
-                <span class="ds-act-ms">61ms</span>
-              </div>
-              <div class="ds-act-row">
-                <span class="ds-act-role act-r" data-r="security">security</span>
-                <span class="ds-act-tool">search_code</span>
-                <span class="ds-act-obj">"workspace_key"</span>
-                <span class="ds-act-ms">88ms</span>
-              </div>
             </div>
           </div>
         </div>
 
         <!-- ==================== CardDetailDrawer  z-30 ==================== -->
         <section class="cd" aria-label="任务卡 C-03 详情">
-          <header class="cd-head" aria-label="C-03 · @backend 会话存储并发写">
+          <header class="cd-head">
             <button class="cd-back" type="button">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.8 3.4 5 8l4.8 4.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               返回
@@ -557,6 +837,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
                 <div class="ci-chips">
                   <span class="pill-mono">ev-7f3a</span>
                   <span class="pill-mono ok">exit_code=0</span>
+                  <span class="pill-mono">读锚点已过期</span>
                 </div>
               </div>
 
@@ -643,6 +924,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
               <span class="tl-exit">exit 0</span>
             </div>
 
+            <div class="tl-row">
+              <span class="tl-chev"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.6 10.4 8 6 12.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="tl-tool">read_file</span>
+              <span class="tl-role" data-r="verifier">@verifier</span>
+              <span class="tl-arg">src/api/connect.ts</span>
+              <span class="tl-sep">·</span>
+              <span class="tl-time">74ms</span>
+            </div>
+
+            <div class="tl-row">
+              <span class="tl-chev"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.6 10.4 8 6 12.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="tl-tool">search_code</span>
+              <span class="tl-role" data-r="security">@security</span>
+              <span class="tl-arg">"workspace_key"</span>
+              <span class="tl-sep">·</span>
+              <span class="tl-time">88ms</span>
+            </div>
+
             <div class="tl-row is-bad open">
               <span class="tl-chev"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.6 10.4 8 6 12.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
               <span class="tl-tool">write_file</span>
@@ -657,16 +956,31 @@ button { font: inherit; color: inherit; cursor: pointer; }
             <pre><span class="j-p">{</span>
   <span class="j-k">"path"</span><span class="j-p">:</span> <span class="j-s">"src/api/connect.ts"</span><span class="j-p">,</span>
   <span class="j-k">"target"</span><span class="j-p">:</span> <span class="j-s">"src/api/connect.ts"</span><span class="j-p">,</span>
-  <span class="j-k">"workspace_key"</span><span class="j-p">:</span> <span class="j-s">"s9f8e"</span>
+  <span class="j-k">"workspace_key"</span><span class="j-p">:</span> <span class="j-s">"s9f8e"</span><span class="j-p">,</span>
+  <span class="j-k">"anchor"</span><span class="j-p">:</span> <span class="j-s">"session-store.ts:88 · 4f9c1ab"</span><span class="j-p">,</span>
+  <span class="j-k">"expected_sha256"</span><span class="j-p">:</span> <span class="j-s">"9f2c…a41"</span><span class="j-p">,</span>
+  <span class="j-k">"actual_sha256"</span><span class="j-p">:</span> <span class="j-s">"d18b…7c3"</span>
 <span class="j-p">}</span></pre>
             <div class="cap">拦截原因：写入锚点已过期，需先 read_file 重新锚定再写。</div>
+          </div>
+
+          <div class="tl-dist">
+            <div class="tl-dist-top">
+              <span>42 次调用按角色</span>
+              <span class="tail">backend 21 · researcher 12 · verifier 9</span>
+            </div>
+            <div class="tl-bar" aria-hidden="true">
+              <i class="b-backend" style="width:50%"></i>
+              <i class="b-researcher" style="width:28.5%"></i>
+              <i class="b-verifier" style="width:21.5%"></i>
+            </div>
           </div>
 
           <div class="tl-live"><span class="tl-cursor" aria-hidden="true"></span>等待下一条 tool.started…</div>
 
           <footer class="tl-foot">
             <span>按时间倒序 · 展开行展示结构化参数</span>
-            <span class="tail">最近 4 / 42</span>
+            <span class="tail">最近 6 / 42</span>
           </footer>
         </section>
 
