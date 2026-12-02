@@ -59,6 +59,32 @@ const SMOKE_LEVEL = (() => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
 })()
 const SMOKE = SMOKE_LEVEL > 0
+/** 可选：无 GUI 冒烟时把结果写成 JSON（安装包验收用；不设则不落盘）。 */
+const SMOKE_RESULT_PATH = process.env.DEVSWARM_SMOKE_RESULT?.trim() || null
+
+function writeSmokeResult(payload: Record<string, unknown>): void {
+  if (SMOKE_RESULT_PATH === null) {
+    return
+  }
+  try {
+    mkdirSync(dirname(SMOKE_RESULT_PATH), { recursive: true })
+    writeFileSync(
+      SMOKE_RESULT_PATH,
+      `${JSON.stringify(
+        { ...payload, packaged: app.isPackaged, mode: sidecar?.diagnostics().mode ?? null },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    )
+  } catch (error) {
+    console.error(
+      `[smoke] failed to write result ${SMOKE_RESULT_PATH}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    )
+  }
+}
 
 let sidecar: SidecarHandle | null = null
 let mainWindow: BrowserWindow | null = null
@@ -274,14 +300,14 @@ async function runSmoke(): Promise<void> {
     }
 
     // 唯一一行 stdout：机器可读，供 CI / 无 GUI 环境断言。
-    console.log(
-      JSON.stringify({
-        ready: true,
-        health: healthResponse.status,
-        unauthorized: unauthorizedResponse.status,
-        tokenLen: runtime.token.length
-      })
-    )
+    const smokeResult = {
+      ready: true,
+      health: healthResponse.status,
+      unauthorized: unauthorizedResponse.status,
+      tokenLen: runtime.token.length
+    }
+    console.log(JSON.stringify(smokeResult))
+    writeSmokeResult(smokeResult)
 
     await finishSmoke(win, 0)
   } catch (error) {
@@ -598,7 +624,9 @@ async function finishSmoke(win: BrowserWindow | null, code: number): Promise<voi
 }
 
 async function failSmoke(win: BrowserWindow | null, error: unknown): Promise<void> {
-  console.error(`[smoke] FAILED: ${error instanceof Error ? error.message : String(error)}`)
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(`[smoke] FAILED: ${message}`)
+  writeSmokeResult({ ready: false, error: message })
   await finishSmoke(win, 1)
 }
 
@@ -610,7 +638,7 @@ void app.whenReady().then(async () => {
   registeredChannels = registerIpc()
 
   try {
-    sidecar = await startSidecar()
+    sidecar = await startSidecar({ packaged: app.isPackaged })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     console.error(`[sidecar] failed to start: ${message}`)

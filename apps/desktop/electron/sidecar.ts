@@ -47,6 +47,8 @@ export type SidecarState = 'starting' | 'ready' | 'restarting' | 'crashed' | 'st
 
 export interface SidecarDiagnostics {
   state: SidecarState
+  /** 本次进程的启动形态（bundled / development）。 */
+  mode: SidecarLaunchMode
   /** 本次生命周期内已完成的重启次数。 */
   restarts: number
   /** 5 分钟窗口内的崩溃时间戳（ms epoch）。 */
@@ -74,6 +76,21 @@ export interface SidecarHandle {
   diagnostics(): SidecarDiagnostics
 }
 
+/** 运行形态：安装包内（bundled exe）或开发态（源码 + venv Python）。 */
+export type SidecarLaunchMode = 'bundled' | 'development'
+
+/** 解析后的启动计划；`resolveSidecarLaunch()` 可脱离 Electron 单测。 */
+export interface SidecarLaunch {
+  mode: SidecarLaunchMode
+  /** 实际 exec 的路径（开发态是 python.exe，安装态是 sidecar.exe）。 */
+  command: string
+  /** 开发态是 `['-m', 'dev_swarm.server_main']`；安装态为空（冻结 exe 自带入口）。 */
+  args: string[]
+  cwd: string
+  repoRoot: string | null
+  resourcesPath: string | null
+}
+
 export interface SidecarOptions {
   /** 仓库根（含 backend/dev_swarm/server_main.py）；默认从 cwd/__dirname 向上发现。 */
   repoRoot?: string
@@ -81,7 +98,13 @@ export interface SidecarOptions {
   pythonPath?: string
   /** 传给 Python 的参数；默认 ['-m', 'dev_swarm.server_main']（测试注入假脚本时覆盖）。 */
   args?: string[]
-  /** 子进程工作目录；默认 <repoRoot>/backend。 */
+  /** 是否运行在安装后的 Electron 包内；main.ts 传 `app.isPackaged`。 */
+  packaged?: boolean
+  /** Electron resources 根；默认 process.resourcesPath（仅安装态使用）。 */
+  resourcesPath?: string
+  /** 显式 bundled sidecar.exe（测试/运维覆盖，等价 DEVSWARM_SIDECAR_EXE）。 */
+  bundledExe?: string
+  /** 子进程工作目录；默认开发态 <repoRoot>/backend、安装态 <resources>/sidecar。 */
   cwd?: string
   /** 额外环境变量（默认继承 process.env；永不注入 token）。 */
   env?: NodeJS.ProcessEnv
@@ -114,7 +137,8 @@ export class SidecarCrashError extends Error {
 }
 
 interface ResolvedConfig {
-  pythonPath: string
+  mode: SidecarLaunchMode
+  command: string
   args: string[]
   cwd: string
   env: NodeJS.ProcessEnv
@@ -191,7 +215,58 @@ function defaultPythonPath(repoRoot: string): string {
   return join(repoRoot, 'backend', '.venv', 'bin', 'python')
 }
 
-function resolveConfig(options: SidecarOptions): ResolvedConfig {
+function processResourcesPath(): string | null {
+  const value = (process as NodeJS.Process & { resourcesPath?: unknown }).resourcesPath
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+/** Electron 安装态的 sidecar 固定布局：`<resources>/sidecar/sidecar.exe`。 */
+export function bundledSidecarPath(resourcesPath: string, platform: NodeJS.Platform = process.platform): string {
+  return join(resourcesPath, 'sidecar', platform === 'win32' ? 'sidecar.exe' : 'sidecar')
+}
+
+/**
+ * 解析「开发态 vs 安装态」的启动计划（纯函数，除 `existsSync` 外无副作用）。
+ *
+ * 决策顺序：
+ * 1. `options.bundledExe` / `DEVSWARM_SIDECAR_EXE` → 强制 bundled（测试/运维覆盖）；
+ * 2. `options.packaged === true` → bundled，必须存在 `<resources>/sidecar/sidecar.exe`；
+ * 3. `<resources>/sidecar/sidecar.exe` 存在（自动识别安装态）；
+ * 4. 开发态：`DEVSWARM_PYTHON` → `backend/.venv` → `.tmp/dist-runtime/sidecar/sidecar.exe`。
+ *
+ * 安装态**必须**传空参数（冻结 exe 自带入口）；开发态默认 `-m dev_swarm.server_main`。
+ */
+export function resolveSidecarLaunch(options: SidecarOptions = {}): SidecarLaunch {
+  const env = options.env ?? process.env
+  const resourcesPath = options.resourcesPath ?? processResourcesPath()
+  const explicitBundled = options.bundledExe ?? env.DEVSWARM_SIDECAR_EXE ?? null
+  const resourceBundled =
+    resourcesPath === null ? null : bundledSidecarPath(resourcesPath)
+  const autoBundled =
+    resourceBundled !== null && existsSync(resourceBundled) ? resourceBundled : null
+
+  if (explicitBundled !== null || options.packaged === true || autoBundled !== null) {
+    const command = explicitBundled ?? autoBundled ?? resourceBundled
+    if (command === null) {
+      throw new SidecarConfigError(
+        'packaged sidecar requested but process.resourcesPath is unavailable; pass resourcesPath'
+      )
+    }
+    if (!existsSync(command)) {
+      throw new SidecarConfigError(
+        `bundled sidecar not found at ${command}; expected <resources>/sidecar/sidecar.exe`
+      )
+    }
+    return {
+      mode: 'bundled',
+      command,
+      args: options.args ?? [],
+      cwd: options.cwd ?? dirname(command),
+      repoRoot: null,
+      resourcesPath
+    }
+  }
+
   const repoRoot =
     options.repoRoot ??
     discoverRepoRoot(process.cwd()) ??
@@ -203,26 +278,78 @@ function resolveConfig(options: SidecarOptions): ResolvedConfig {
     )
   }
   const cwd = options.cwd ?? join(repoRoot, 'backend')
-  const pythonPath = options.pythonPath ?? process.env.DEVSWARM_PYTHON ?? defaultPythonPath(repoRoot)
-  if (!existsSync(pythonPath)) {
-    throw new SidecarConfigError(
-      `python interpreter not found at ${pythonPath}; set DEVSWARM_PYTHON to override`
-    )
+  const pythonPath = options.pythonPath ?? env.DEVSWARM_PYTHON ?? defaultPythonPath(repoRoot)
+  if (existsSync(pythonPath)) {
+    if (!existsSync(join(cwd, 'dev_swarm', 'server_main.py'))) {
+      throw new SidecarConfigError(`backend package not found under ${cwd}`)
+    }
+    return {
+      mode: 'development',
+      command: pythonPath,
+      args: options.args ?? ['-m', 'dev_swarm.server_main'],
+      cwd,
+      repoRoot,
+      resourcesPath
+    }
   }
-  if (!existsSync(join(cwd, 'dev_swarm', 'server_main.py'))) {
-    throw new SidecarConfigError(`backend package not found under ${cwd}`)
+
+  // 开发机没有 backend/.venv 时，允许直接跑 P5-03 产出的冻结 sidecar。
+  const distBundled = join(repoRoot, '.tmp', 'dist-runtime', 'sidecar', 'sidecar.exe')
+  if (existsSync(distBundled)) {
+    return {
+      mode: 'bundled',
+      command: distBundled,
+      args: options.args ?? [],
+      cwd: options.cwd ?? dirname(distBundled),
+      repoRoot,
+      resourcesPath
+    }
   }
+
+  throw new SidecarConfigError(
+    `python interpreter not found at ${pythonPath}; set DEVSWARM_PYTHON to override`
+  )
+}
+
+/** 安装态日志默认落在数据根 `logs/`（安装目录可能只读，绝不写 C 盘 Temp）。 */
+function defaultLogDir(launch: SidecarLaunch): string {
+  if (launch.mode === 'bundled') {
+    const home = process.env.DEV_SWARM_HOME?.trim()
+    if (home) {
+      return join(home, 'logs')
+    }
+    const localAppData = process.env.LOCALAPPDATA?.trim()
+    if (localAppData) {
+      return join(localAppData, 'DevSwarmDesktop', 'logs')
+    }
+  }
+  return join(process.cwd(), 'logs')
+}
+
+function resolveConfig(options: SidecarOptions): ResolvedConfig {
+  const launch = resolveSidecarLaunch(options)
 
   const env: NodeJS.ProcessEnv = { ...process.env, ...(options.env ?? {}) }
-  // -m 解析依赖 cwd，但显式 PYTHONPATH 让 worktree/打包目录都不会误 import 别的包。
-  env.PYTHONPATH = env.PYTHONPATH ? `${cwd}${delimiter}${env.PYTHONPATH}` : cwd
-  env.PYTHONUNBUFFERED = '1'
+  if (launch.mode === 'development') {
+    // -m 解析依赖 cwd，但显式 PYTHONPATH 让 worktree/打包目录都不会误 import 别的包。
+    env.PYTHONPATH = env.PYTHONPATH
+      ? `${launch.cwd}${delimiter}${env.PYTHONPATH}`
+      : launch.cwd
+    env.PYTHONUNBUFFERED = '1'
+  } else {
+    // 冻结 exe 使用内嵌解释器：宿主机的 PYTHONPATH/PYTHONHOME 反而会污染导入。
+    delete env.PYTHONPATH
+    delete env.PYTHONHOME
+    env.PYTHONUTF8 = '1'
+    env.DEVSWARM_BUNDLED = '1'
+  }
 
-  const logDir = options.logDir ?? join(process.cwd(), 'logs')
+  const logDir = options.logDir ?? defaultLogDir(launch)
   return {
-    pythonPath,
-    args: options.args ?? ['-m', 'dev_swarm.server_main'],
-    cwd,
+    mode: launch.mode,
+    command: launch.command,
+    args: launch.args,
+    cwd: launch.cwd,
     env,
     logDir,
     crashLogPath: join(logDir, CRASH_LOG_NAME),
@@ -306,6 +433,7 @@ export async function startSidecar(options: SidecarOptions = {}): Promise<Sideca
 
   const diagnostics = (): SidecarDiagnostics => ({
     state,
+    mode: cfg.mode,
     restarts,
     crashes: [...crashes],
     lastExitCode,
@@ -436,7 +564,7 @@ export async function startSidecar(options: SidecarOptions = {}): Promise<Sideca
   const launch = (): void => {
     let spawned: ChildProcessWithoutNullStreams
     try {
-      spawned = spawn(cfg.pythonPath, cfg.args, {
+      spawned = spawn(cfg.command, cfg.args, {
         cwd: cfg.cwd,
         env: cfg.env,
         windowsHide: true,
