@@ -45,9 +45,14 @@ describe('SettingsDialog', () => {
     expect(html).toContain('Language')
   })
 
-  it('未实现的页签给明确说明，不做假控件', () => {
-    settingsStore.open('models')
+  it('页签可切换：打开模型页后导航与内容同步', () => {
+    settingsStore.open('general')
+    expect(render('zh-CN')).toContain('data-settings-tab="general"')
+    settingsStore.setTab('models')
     const html = render('zh-CN')
-    expect(html).toContain('还在开发中')
+    expect(html).toContain('data-settings-tab="models"')
+    expect(html).toContain('模型与供应商')
+    expect(html).toContain('aria-selected="true"')
+    expect(html).not.toContain('还在开发中')
   })
 })

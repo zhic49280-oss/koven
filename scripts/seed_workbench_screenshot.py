@@ -212,14 +212,35 @@ def main() -> int:
         body="凭据落盘前需要 DPAPI 绑定校验；等安全角色补测后继续。",
     )
 
-    ProviderStore(paths).create(
+    store = ProviderStore(paths)
+    store.create(
         {
-            "id": "openai-compatible",
-            "name": "自建 OpenAI 兼容服务",
+            "id": "deepseek",
+            "name": "DeepSeek 中转",
             "type": "openai",
-            "base_url": "http://127.0.0.1:11434/v1",
-            "default_model": "qwen2.5-coder",
-            "models": ["qwen2.5-coder", "deepseek-coder"],
+            "base_url": "https://api.deepseek.com/v1",
+            "default_model": "deepseek-chat",
+            "models": ["deepseek-chat", "deepseek-reasoner"],
+        }
+    )
+    store.create(
+        {
+            "id": "anthropic",
+            "name": "Anthropic 官方",
+            "type": "anthropic",
+            "base_url": "https://api.anthropic.com",
+            "default_model": "claude-sonnet-4-5",
+            "models": ["claude-sonnet-4-5", "claude-opus-4-1"],
+        }
+    )
+    store.create(
+        {
+            "id": "google",
+            "name": "Gemini",
+            "type": "gemini",
+            "base_url": "https://generativelanguage.googleapis.com",
+            "default_model": "gemini-2.5-pro",
+            "models": ["gemini-2.5-pro", "gemini-2.5-flash"],
         }
     )
 

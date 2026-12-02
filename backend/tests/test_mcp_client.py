@@ -434,10 +434,18 @@ async def test_delete_endpoint_removes_server(api: httpx.AsyncClient) -> None:
 
 def test_catalog_entries_are_complete_and_unique() -> None:
     entries = mcp_catalog.CATALOG
-    assert 5 <= len(entries) <= 8
+    assert 5 <= len(entries) <= 9
     ids = [entry.id for entry in entries]
     assert len(ids) == len(set(ids))
-    required = {"playwright", "windows-computer-use", "python-mcp", "filesystem", "git", "fetch"}
+    required = {
+        "playwright",
+        "windows-computer-use",
+        "python-mcp",
+        "web-search",
+        "filesystem",
+        "git",
+        "fetch",
+    }
     assert required.issubset(set(ids))
     for entry in entries:
         assert entry.name and entry.description

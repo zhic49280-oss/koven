@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import threading
 import time
@@ -51,6 +52,7 @@ __all__ = [
     "all_default_profiles",
     "default_profile",
     "normalize_role",
+    "profile_revision",
     "validate_tool_overrides",
 ]
 
@@ -332,6 +334,21 @@ def all_default_profiles() -> dict[str, RoleProfile]:
     return {role.value: default_profile(role) for role in ROLE_ORDER}
 
 
+def profile_revision(profile: RoleProfile) -> str:
+    """档案的稳定 sha256（JSON 字段排序 + 紧凑分隔符），用于乐观锁。
+
+    前端保存自定义指令时回传上次读到的 ``base_sha256``；与当前磁盘档案不一致
+    即说明别处已改，必须 409 而不是覆盖别人的修改。
+    """
+    payload = json.dumps(
+        profile.model_dump(mode="json"),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 # ---------------------------------------------------------------------------
 # 持久化门面
 # ---------------------------------------------------------------------------
@@ -436,11 +453,18 @@ class RoleProfileStore:
         return out
 
     # ---- 写 -----------------------------------------------------------
-    def update(self, role: str | RoleId, patch: Mapping[str, Any]) -> RoleProfile:
+    def update(
+        self,
+        role: str | RoleId,
+        patch: Mapping[str, Any],
+        *,
+        base_sha256: str | None = None,
+    ) -> RoleProfile:
         """局部更新单角色档案并原子落盘 + upsert DB。
 
         - 未知角色 → 404 ``ROLE_NOT_FOUND``；
         - 红线角色打开写工具 → 403 ``WRITE_FORBIDDEN``；
+        - ``base_sha256`` 与当前档案不一致 → 409 ``PROFILE_CONFLICT``（乐观锁）；
         - 未知字段 / 非法 ``reasoning_effort`` → Pydantic ``ValidationError``（API 422）。
         """
         role_id = normalize_role(role)
@@ -457,6 +481,16 @@ class RoleProfileStore:
         with _STORE_LOCK:
             current = self.load_all()
             base = current[role_id.value].model_dump(mode="json")
+            if base_sha256 is not None:
+                actual = profile_revision(current[role_id.value])
+                if str(base_sha256).strip() != actual:
+                    raise RolePolicyError(
+                        "PROFILE_CONFLICT",
+                        f"角色 {role_id.value} 的档案已被其他窗口修改",
+                        hint="别处已改，请刷新后再保存。",
+                        status_code=409,
+                        role=role_id.value,
+                    )
             # 未知字段会触发 extra='forbid'；红线在 model_validator 里抛 403。
             candidate = RoleProfile.model_validate({**base, **dict(patch)})
             current[role_id.value] = candidate

@@ -108,7 +108,7 @@ export function resolveRuntime(): Promise<RuntimeInfo> {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** `/api/v1` 之后的部分，如 `/projects`。 */
   path: string
   body?: unknown

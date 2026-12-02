@@ -112,6 +112,18 @@ CATALOG: Final[tuple[CatalogEntry, ...]] = (
         tags=("builtin", "smoke"),
     ),
     CatalogEntry(
+        id="web-search",
+        name="Web 搜索（内置，免 Key）",
+        description="随包内置的 DuckDuckGo 搜索 MCP：真实抓取标题、链接与摘要，不需要账号或密钥。",
+        command=PYTHON_SENTINEL,
+        args=("-m", "dev_swarm.integrations.builtin_mcp.web_search_server"),
+        requires="python",
+        risk_level="low",
+        category="web",
+        note="搜索本身需要网络；网络不可达时工具会如实返回错误，不伪造结果。",
+        tags=("web", "search", "builtin"),
+    ),
+    CatalogEntry(
         id="filesystem",
         name="文件系统（只读根目录）",
         description="官方 filesystem MCP：在指定目录内读写文件，路径越界会被拒。",
