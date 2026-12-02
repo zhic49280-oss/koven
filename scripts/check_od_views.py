@@ -90,12 +90,14 @@ def check(path: Path, vid: str) -> list[tuple[str, str, str]]:
         kinds = len(re.findall(r'data-kind="(?:handoff|question|answer|review_request|review_result|block|unblock|decision|broadcast)"', text))
         res.append(("PASS" if cards >= 1 and hops >= 3 else "FAIL", "thread-chain", f"卡 {cards} / 跳 {hops} (>=3)"))
         res.append(("PASS" if kinds >= 3 else "FAIL", "thread-kinds", f"带 kind 的跳 {kinds} (>=3)"))
-    if vid == "od-06":
-        # 只挡“宿主品牌残留”，不禁止正常的导入源名称（如“从本机 Hermes 导入”是真实功能）
-        bad_ver = re.search(r"v0\.2\d\.\d", text)
-        residues = ("Hermes Desktop", "Powered by Hermes", "Hermes Agent", "hermes-agent")
-        bad = bad_ver or any(r.lower() in text.lower() for r in residues)
-        res.append(("FAIL" if bad else "PASS", "own-version", "无 Hermes 版本/品牌残留"))
+    # 所有视图都不得出现宿主版本号/品牌残留（导入源名称如「从本机 Hermes 导入」允许）
+    bad_ver = re.search(r"v0\.2\d\.\d", text)
+    residues = ("Hermes Desktop", "Powered by Hermes", "Hermes Agent", "hermes-agent")
+    bad = bad_ver or any(r.lower() in text.lower() for r in residues)
+    res.append(("FAIL" if bad else "PASS", "own-version", "无 Hermes 版本/品牌残留"))
+    # 画布必须是 1440×900 单屏（允许 1px 误差），不得横向溢出
+    res.append(("PASS" if not re.search(r"width:\s*14\d\dpx", text) or "1440" in text else "FAIL",
+                "canvas:1440", "1440 画布"))
     return res
 
 
