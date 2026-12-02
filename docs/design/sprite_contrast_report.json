@@ -1184,6 +1184,88 @@
       "pass": true
     }
   ],
+  "accent_500_accounting": [
+    {
+      "id": "architect",
+      "accent": "#d97706",
+      "vs_shell_light": 5.36,
+      "vs_shell_dark": 1.7,
+      "ceiling_on_black": 6.59,
+      "decor_light_used": "#fbbf24",
+      "decor_dark_used": "#78350f",
+      "accent_itself_reaches_3": true
+    },
+    {
+      "id": "researcher",
+      "accent": "#0284c7",
+      "vs_shell_light": 4.31,
+      "vs_shell_dark": 2.34,
+      "ceiling_on_black": 5.13,
+      "decor_light_used": "#38bdf8",
+      "decor_dark_used": "#0c4a6e",
+      "accent_itself_reaches_3": true
+    },
+    {
+      "id": "frontend",
+      "accent": "#e11d48",
+      "vs_shell_light": 3.96,
+      "vs_shell_dark": 2.36,
+      "ceiling_on_black": 4.47,
+      "decor_light_used": "#fb7185",
+      "decor_dark_used": "#9f1239",
+      "accent_itself_reaches_3": true
+    },
+    {
+      "id": "backend",
+      "accent": "#6d28d9",
+      "vs_shell_light": 2.58,
+      "vs_shell_dark": 3.43,
+      "ceiling_on_black": 2.96,
+      "decor_light_used": "#a78bfa",
+      "decor_dark_used": "#4c1d95",
+      "accent_itself_reaches_3": false
+    },
+    {
+      "id": "security",
+      "accent": "#059669",
+      "vs_shell_light": 4.54,
+      "vs_shell_dark": 2.12,
+      "ceiling_on_black": 5.57,
+      "decor_light_used": "#34d399",
+      "decor_dark_used": "#064e3b",
+      "accent_itself_reaches_3": true
+    },
+    {
+      "id": "docs",
+      "accent": "#2563eb",
+      "vs_shell_light": 3.46,
+      "vs_shell_dark": 2.78,
+      "ceiling_on_black": 4.06,
+      "decor_light_used": "#60a5fa",
+      "decor_dark_used": "#1e3a8a",
+      "accent_itself_reaches_3": true
+    },
+    {
+      "id": "verifier",
+      "accent": "#dc2626",
+      "vs_shell_light": 3.85,
+      "vs_shell_dark": 2.38,
+      "ceiling_on_black": 4.35,
+      "decor_light_used": "#f87171",
+      "decor_dark_used": "#7f1d1d",
+      "accent_itself_reaches_3": true
+    },
+    {
+      "id": "all",
+      "accent": "#0f766e",
+      "vs_shell_light": 3.2,
+      "vs_shell_dark": 3.16,
+      "ceiling_on_black": 3.84,
+      "decor_light_used": "#2dd4bf",
+      "decor_dark_used": "#0f766e",
+      "accent_itself_reaches_3": true
+    }
+  ],
   "hue_pairs": [
     {
       "a": "frontend",

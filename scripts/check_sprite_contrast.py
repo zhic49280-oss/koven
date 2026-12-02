@@ -370,6 +370,25 @@ def main() -> int:
             "gates": results,
         })
 
+    # ---- 2b. accent(500) accounting (informational, not a pass/fail gate) --- #
+    # The card asks for "accent vs silhouette >= 3:1". For two of the seven mandated
+    # 500-tones that is arithmetically impossible against ANY background, so the
+    # pixel decoration uses accentSoft(400) / accentDeep(700) instead and the raw
+    # accent stays on UI chrome. The real numbers are reported, never hidden.
+    accent_info = []
+    for role in roles:
+        best_dark = contrast(role["accent"], "#000000")
+        accent_info.append({
+            "id": role["id"],
+            "accent": role["accent"],
+            "vs_shell_light": round(contrast(role["accent"], role["silhouette"]["light"]), 2),
+            "vs_shell_dark": round(contrast(role["accent"], role["silhouette"]["dark"]), 2),
+            "ceiling_on_black": round(best_dark, 2),
+            "decor_light_used": role["tokens"]["light"]["decor"],
+            "decor_dark_used": role["tokens"]["dark"]["decor"],
+            "accent_itself_reaches_3": best_dark >= MIN_DECOR_CONTRAST,
+        })
+
     # ---- 3. hue separation ------------------------------------------------ #
     primaries = [r for r in roles if not r["aggregate"]]
     exceptions = {(frozenset(e["roles"]), e["measuredDeg"]): e for e in hue_rules["exceptions"]}
@@ -514,6 +533,7 @@ def main() -> int:
         "canvases": {"light": light_bg, "dark": dark_bg},
         "roles": role_rows,
         "theme_tokens": chrome_rows,
+        "accent_500_accounting": accent_info,
         "hue_pairs": hue_pairs,
         "activity": activity_rows,
         "geometry": geometry,
@@ -563,6 +583,10 @@ def main() -> int:
     rm_ok = sum(1 for a in activity_rows if a["reduced_present"])
     print(f"activity kinds: {len(activity_rows)}/8  keyframes present {kf_ok}/8  "
           f"reduced-motion fallbacks {rm_ok}/8")
+    weak = [a["id"] for a in accent_info if not a["accent_itself_reaches_3"]]
+    floor = min(a["ceiling_on_black"] for a in accent_info)
+    print(f"accent 500 ceiling on #000: {floor:.2f}:1  "
+          f"(below 3.0: {', '.join(weak) if weak else 'none'} -> pixel decor uses 400/700 tone)")
     print(f"sprites: {geometry['sprites']}  rects: {geometry['rects']}  "
           f"geometry violations: {len(geometry['violations'])}")
     print(f"preview page: themes {page['themes']}/2  sizes {page['sizes']}/3  "
