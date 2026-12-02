@@ -13,8 +13,10 @@
  */
 
 import type { JSX } from 'react'
-import { GitBranch } from 'lucide-react'
+import { GitBranch, Languages } from 'lucide-react'
 import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
+import { LOCALE_LABELS, useI18n } from '@/i18n'
+import type { Locale } from '@/i18n/types'
 
 export type EngineConnectivity = 'connected' | 'connecting' | 'offline'
 
@@ -35,11 +37,11 @@ export interface TitleBarProps {
   debugReserved?: boolean
 }
 
-const CONNECTIVITY_LABEL: Record<EngineConnectivity, string> = {
-  connected: '引擎已连接',
-  connecting: '连接中',
-  offline: '引擎离线'
-}
+const CONNECTIVITY_KEY = {
+  connected: 'titlebar.connected',
+  connecting: 'titlebar.connecting',
+  offline: 'titlebar.offline'
+} as const
 
 function formatTokens(value: number): string {
   return value.toLocaleString('en-US')
@@ -54,6 +56,9 @@ export default function TitleBar({
   tokenBudget = null,
   debugReserved = false
 }: TitleBarProps): JSX.Element {
+  const { locale, setLocale, t } = useI18n()
+  const nextLocale: Locale = locale === 'zh-CN' ? 'en-US' : 'zh-CN'
+
   return (
     <header className="ds-titlebar" data-ds-titlebar style={{ height: TITLEBAR_HEIGHT }}>
       <div className="ds-tb-left">
@@ -62,11 +67,11 @@ export default function TitleBar({
           {projectName}
         </span>
         {branch === null ? (
-          <span className="ds-tb-badge ds-tb-badge--plain" title="非 Git 目录（Plain Dir）">
-            Plain Dir
+          <span className="ds-tb-badge ds-tb-badge--plain" title={t('titlebar.folderHint')}>
+            {t('titlebar.folder')}
           </span>
         ) : (
-          <span className="ds-tb-badge" title={`Git 分支：${branch}`}>
+          <span className="ds-tb-badge" title={t('titlebar.branchHint', { branch })}>
             <GitBranch aria-hidden="true" className="size-3" />
             {branch}
           </span>
@@ -84,14 +89,38 @@ export default function TitleBar({
           className={`ds-engine ds-engine--${connectivity}`}
           role="status"
           aria-live="polite"
-          title={CONNECTIVITY_LABEL[connectivity]}
+          title={t(CONNECTIVITY_KEY[connectivity])}
         >
           <span className="ds-engine-dot" aria-hidden="true" />
-          {CONNECTIVITY_LABEL[connectivity]}
+          {t(CONNECTIVITY_KEY[connectivity])}
         </span>
-        <span className="ds-tb-tokens" title="当前会话 token 用量（占位）">
-          {formatTokens(tokensUsed)} / {tokenBudget === null ? '—' : formatTokens(tokenBudget)} tok
-        </span>
+        {tokenBudget !== null && tokensUsed > 0 ? (
+          <span className="ds-tb-tokens" title={t('titlebar.usage')}>
+            {formatTokens(tokensUsed)} / {formatTokens(tokenBudget)}
+          </span>
+        ) : null}
+        <button
+          type="button"
+          className="ds-tb-lang ds-no-drag"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            background: 'transparent',
+            border: '1px solid var(--ds-border)',
+            borderRadius: 6,
+            padding: '2px 6px',
+            color: 'var(--ds-text-muted)',
+            font: 'inherit',
+            cursor: 'pointer'
+          }}
+          onClick={() => setLocale(nextLocale)}
+          title={t('titlebar.switchLanguage')}
+          aria-label={t('titlebar.switchLanguage')}
+        >
+          <Languages aria-hidden="true" className="size-3" />
+          {LOCALE_LABELS[nextLocale]}
+        </button>
       </div>
 
       {/* 原生 - □ × 的保留区：固定 138px，永远保持空白且不可交互。 */}
