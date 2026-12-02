@@ -12,21 +12,22 @@
 | 交付物 | 路径 | 说明 |
 |---|---|---|
 | 规范文档 | `docs/design/sprite_tokens.md` | 本文 |
-| 数据源 | `docs/design/sprite_preview/sprite_data.js` | `ROLE_CATALOG` / `SPRITE_BODIES` / `ACTIVITY_KEYFRAMES` / `ACTIVITY_OVERLAYS` / `THEME_TOKENS` / `HUE_RULES` |
-| 预览页 | `docs/design/sprite_preview/index.html` | Light + Dark 双区块，8 精灵 × 24/32/48 + 8 态动效行 |
-| 样式 | `docs/design/sprite_preview/preview.css` | `--ds-*` token、8 套 `@keyframes`、reduced-motion 降级 |
+| 数据源 | `docs/design/sprite_preview/sprite_data.js` | `ROLE_CATALOG` / `SPRITE_BODIES` / `SPRITE_BODIES_COMPACT` / `COMPACT_META` / `ACTIVITY_KEYFRAMES` / `ACTIVITY_OVERLAYS` / `THEME_TOKENS` / `HUE_RULES` |
+| 24px compact 几何 | `sprite_data.js` → `SPRITE_BODIES_COMPACT` + `COMPACT_META` + `bodyFor()` | 24px 专用重绘几何：每块 ≥ 2×2 单位、3–6 个色层、rect 数 ≤ 标准 60%、标志物 bbox ≥ 25% |
+| 预览页 | `docs/design/sprite_preview/index.html` | Light + Dark 双区块，8 精灵 × 24/32/48（24px 走 compact + `data-compact="true"`）+ 24px 标准/compact 对比区 + 8 态动效行 |
+| 样式 | `docs/design/sprite_preview/preview.css` | `--ds-*` token、`--role-*` 身份 token（与 `ROLE_CATALOG` 逐值对齐）、8 套 `@keyframes`、reduced-motion 降级 |
 | 门禁 | `scripts/check_sprite_contrast.py` | 纯 stdlib，正则/纯文本解析，不执行 JS |
 | 实测报告 | `docs/design/sprite_contrast_report.json` | 门禁机读结果 |
 
 ```bash
-# 对比度门禁（失败退出码 1，成功 0）
+# 对比度 + 色相 + compact 几何门禁（失败退出码 1，成功 0）
 python scripts/check_sprite_contrast.py
 
 # 静态预览（file:// 直接打开即可，无构建、无外部依赖）
 start docs/design/sprite_preview/index.html
 ```
 
-当前实测：**431 项检查全部通过，退出码 0**。
+当前实测：**712 项检查全部通过，退出码 0**；`HUE_RULES.exceptions` 为**空数组**（21 对主色全部 ≥ 20°）。
 
 ---
 
@@ -57,7 +58,7 @@ start docs/design/sprite_preview/index.html
 
 ## 2. 角色色表（Light / Dark 两套实测 hex）
 
-`accent` / `accentSoft` / `accentDeep` 严格取自 05 文档第 4 项（backend 已从旧版 `#4f46e5` 改为 `#6d28d9`）；`shell` / `decor` / `decor2` / `detail` / `glint` 为渲染层推导值。
+`accent` / `accentSoft` / `accentDeep` 严格取自 05 文档第 4 项（backend 已从旧版 `#4f46e5` 改为 `#6d28d9`）。**`frontend` 已由用户拍板从 `#e11d48`/`#fb7185` 改为 `#db2777`/`#f472b6`**（P0-01.2）——05 文档为只读基线，仍写着旧值，本文件的色表以用户决定为准；`shell` / `decor` / `decor2` / `detail` / `glint` 为渲染层推导值，`frontend` 的极性墨色已按新主色同族重推（hue 333.3°）。
 
 ### 2.1 身份三色（全应用通用：徽章、边框、图表、文字）
 
@@ -65,7 +66,7 @@ start docs/design/sprite_preview/index.html
 |---|---|---|---|---|---|
 | `architect` | 总控 | 帝王琥珀金 | `#d97706` | `#fbbf24` | `#78350f` |
 | `researcher` | 侦察 | 冰川青蓝 | `#0284c7` | `#38bdf8` | `#0c4a6e` |
-| `frontend` | 前端 | 霓虹珊瑚洋红 | `#e11d48` | `#fb7185` | `#9f1239` |
+| `frontend` | 前端 | 霓虹洋红粉 | `#db2777` | `#f472b6` | `#9f1239` |
 | `backend` | 后端 | 深邃电光紫 | `#6d28d9` | `#a78bfa` | `#4c1d95` |
 | `security` | 安全 | 翡翠碧绿 | `#059669` | `#34d399` | `#064e3b` |
 | `docs` | 文档 | 皇家钴蓝 | `#2563eb` | `#60a5fa` | `#1e3a8a` |
@@ -80,8 +81,8 @@ start docs/design/sprite_preview/index.html
 | `architect` | dark | `#d9b980` | `#78350f` | `#134e4a` | `#e5cfa9` | `#b78b58` | `#0b1220` | `#f8fafc` |
 | `researcher` | light | `#0a1a26` | `#38bdf8` | `#f59e0b` | `#060e15` | `#1f6384` | `#f8fafc` | `#0b1220` |
 | `researcher` | dark | `#a9c8de` | `#0c4a6e` | `#92400e` | `#c5dae9` | `#729cb7` | `#0b1220` | `#f8fafc` |
-| `frontend` | light | `#26090f` | `#fb7185` | `#38bdf8` | `#150508` | `#863844` | `#f8fafc` | `#0b1220` |
-| `frontend` | dark | `#dcabb7` | `#9f1239` | `#075985` | `#e7c6ce` | `#c7758b` | `#0b1220` | `#f8fafc` |
+| `frontend` | light | `#270719` | `#f472b6` | `#38bdf8` | `#150409` | `#863863` | `#f8fafc` | `#0b1220` |
+| `frontend` | dark | `#d5b2c6` | `#9f1239` | `#075985` | `#e7c6d3` | `#c775a2` | `#0b1220` | `#f8fafc` |
 | `backend` | light | `#180f2e` | `#a78bfa` | `#34d399` | `#0d0819` | `#58478a` | `#f8fafc` | `#0b1220` |
 | `backend` | dark | `#b9aeda` | `#4c1d95` | `#065f46` | `#cfc8e6` | `#937bc2` | `#0b1220` | `#f8fafc` |
 | `security` | light | `#062018` | `#34d399` | `#fbbf24` | `#03120d` | `#1b7152` | `#f8fafc` | `#0b1220` |
@@ -119,7 +120,7 @@ start docs/design/sprite_preview/index.html
 |---|---|---|---|---|
 | `architect` | 帝王琥珀金 | 高耸三尖王冠 + 指挥权杖 | 王冠三尖（y1..5 越出头部）+ 右侧权杖（x27..28，y6..27 贯穿到底） | 三尖王冠压顶、右手竖持权杖到底，肩线最宽，剪影呈「冠 + 杖」非对称轮廓。 |
 | `researcher` | 冰川青蓝 | 雷达猫头鹰 | 双侧机翼（x3..5 / x26..28）+ 头顶雷达横杆（x10..20，y1..2） | 双侧展开的翼状耳簇 + 头顶雷达天线横杆 + 两枚同心圆环目镜，剪影呈「展翼」横向轮廓。 |
-| `frontend` | 霓虹珊瑚洋红 | 棱镜调色盘 + 斜角画笔 | 右上 45° 画笔（x21..27 越出调色盘轮廓） | 左下圆角调色盘块 + 右上 45° 斜插画笔，剪影呈「团块 + 斜棒」组合。 |
+| `frontend` | 霓虹洋红粉 | 棱镜调色盘 + 斜角画笔 | 右上 45° 画笔（x21..27 越出调色盘轮廓） | 左下圆角调色盘块 + 右上 45° 斜插画笔，剪影呈「团块 + 斜棒」组合。24px 见 §3.1。 |
 | `backend` | 深邃电光紫 | 咬合双齿轮 + 机架灯 | 左侧机架塔（x2..7，y6..22）+ 四向齿轮齿（越出八边形主体） | 左侧细高机架塔 + 中部大齿轮 + 右下小齿轮，剪影呈「塔 + 双齿」三段起伏。 |
 | `security` | 翡翠碧绿 | 菱形护盾 + 锁芯 | 盾尾尖（y29..31 收成 4 单位宽） | 上下收尖的菱形护盾外框 + 中央挂锁徽记，剪影为唯一「纵向菱形」轮廓。 |
 | `docs` | 皇家钴蓝 | 羽毛笔 + 折角卷轴 | 卷筒（比纸面左右各宽 1 单位）+ 羽毛笔羽枝（x19..26） | 左侧卷轴纸面 + 底端加宽卷筒 + 右上折角与斜插羽毛笔，剪影「下宽上窄」。 |
@@ -127,6 +128,22 @@ start docs/design/sprite_preview/index.html
 | `all` | 工程青绿聚合徽章 | 星座徽章（7 站点环绕 + 中心枢纽） | 7 枚角色站点（环绕中心枢纽之外的轨道上） | 中心方形枢纽 + 七个角色色站点沿轨道环绕，用于 All / @all 过滤与广播。 |
 
 `all`（All Constellation Crest）：中心方形枢纽 + 7 枚角色色站点沿轨道环绕，站点的 4×4 深色底座承担对比度、内部 2×2 角色色只做身份提示，因此两种主题下都不会因亮色点而对画布失去对比。
+
+### 3.1 24px compact 标志物（`SPRITE_BODIES_COMPACT` + `COMPACT_META`）
+
+24px 下 1 网格单位 = 0.75px，标准几何的 1 单位点缀必然消失，因此 7 个角色各有一份**重绘**的小尺寸几何（不是缩放）。标志物用 `<rect ... data-sig="<part>">` 显式分组，`COMPACT_META.signatureParts` 声明哪些 part 属于「一眼辨识」标志，门禁据此算出**紧凑 bbox**（tight bbox，不是手写估计值），并把它与 `COMPACT_META.signatureBBox` 逐字段比对，防止悄悄缩小。
+
+| 角色 | 标志物 part（`data-sig`） | tight bbox `x,y,w,h` | 占 32×32 面积 | 24px 下的读法 |
+|---|---|---|---|---|
+| `frontend` | `dots` + `brush` | `6,3,26,17` | 43.2% | 大调色盘 + 3 枚 **4×4** 颜料点 + **5×5 阶梯斜杖笔**（45°，压住盘沿） |
+| `backend` | `gear-big` + `gear-small` + `rack-light` | `2,1,29,30` | 85.0% | **12×12 大齿轮**（4×4 四向齿 + 6×6 内凹轮毂）+ **8×8 小齿轮**（3×3 四向齿，齿顶与大齿轮下齿咬合）+ **4×4 机架灯** |
+| `architect` | `crown` + `scepter` | `6,0,25,28` | 68.4% | 三尖王冠（4×3 尖齿）+ 3 单位宽权杖贯穿到底 + 5×5 宝球 |
+| `researcher` | `radar` + `eyes` + `wings` | `2,2,28,22` | 60.2% | 9×3 雷达横杆 + 两枚 6×6 目镜 + 3×10 双侧机翼 |
+| `security` | `shield` + `lock` | `5,2,22,28` | 60.2% | 五段收尖菱形盾 + 8×6 锁体（4×3 锁梁） |
+| `docs` | `scroll` + `fold` + `seal` | `3,3,24,26` | 60.9% | 20×24 纸面 + 24×5 下宽卷筒 + 5×5 折角 + 5×5 火漆 |
+| `verifier` | `goggles` + `eyes` + `stamp` + `check` | `2,6,28,24` | 65.6% | 28×10 全宽目镜带 + 两枚 8×4 红外目 + 22×10 印台 + 两段式对勾 |
+
+`all` 不提供 compact：它需要在轨道上放 7 个身份 hex，超过「3–6 个色层」预算，且它是过滤页签徽章而非角色头像，24px 直接回退标准几何（`bodyFor()` 的 fallback 分支，门禁对此有专门断言）。
 
 ---
 
@@ -143,6 +160,11 @@ start docs/design/sprite_preview/index.html
 | 填充 | 仅 `var(--sp-*)`（`all` 的站点色为 7 个身份 hex） | 未知 token 判失败 |
 | 禁用 | `stroke`、`filter`、`rx`、`<path>`、`<circle>`、渐变、模糊 | 代码评审 + 门禁 token 白名单 |
 | 数量 | 单枚 ≥ 12 个 rect（实测 8 枚共 185 个） | 少于 12 判失败 |
+| 24px 专用几何 | 7 个非聚合角色各有 `SPRITE_BODIES_COMPACT`，与标准几何并存 | 缺任一角色判失败 |
+| 24px 图元下限 | compact 每个 rect 的 width、height 均 ≥ **2** 单位 | 出现 1 单位碎块判失败 |
+| 24px 色层 | compact 只用 3–6 个填充色层（一个大块 = 一个色层） | 少 3 或多 6 判失败 |
+| 24px 简化率 | compact rect 数 ≤ 标准几何的 **60%** | 超标判失败（直接复制标准几何会被抓） |
+| 24px 标志物 | `data-sig` 分组的 tight bbox ≥ 32×32 的 **25%**，且与 `COMPACT_META.signatureBBox` 完全一致 | 低于 25% 或声明值与实测不符判失败 |
 
 ### 4.2 分组与绘制顺序
 
@@ -282,6 +304,27 @@ start docs/design/sprite_preview/index.html
 | docs 站点色 | `4,18,2,2` | `角色身份 hex` |
 | verifier 站点色 | `6,9,2,2` | `角色身份 hex` |
 
+### 4.4 24px compact 几何实测（`SPRITE_BODIES_COMPACT`）
+
+数字全部来自 `python scripts/check_sprite_contrast.py` 的 `compact_geometry` 段，`keep` = compact rect 数 / 标准 rect 数（阈值 ≤ 60%）。
+
+| 角色 | 标准 rect | compact rect | keep | 色层 | 最小块 | 主导层 | 标志物 bbox | 面积占比 |
+|---|---|---|---|---|---|---|---|---|
+| `architect` | 35 | 13 | 37.1% | 3 | 3×2 | shell | 25×28 | 68.4% |
+| `researcher` | 23 | 10 | 43.5% | 4 | 3×3 | shell | 28×22 | 60.2% |
+| `frontend` | 20 | **10** | **50.0%** | 4 | 4×3 | shell | 26×17 | **43.2%** |
+| `backend` | 22 | **13** | **59.1%** | 4 | 3×3 | shell | 29×30 | **85.0%** |
+| `security` | 20 | 9 | 45.0% | 4 | 4×3 | shell | 22×28 | 60.2% |
+| `docs` | 22 | 7 | 31.8% | 4 | 5×3 | shell | 24×26 | 60.9% |
+| `verifier` | 21 | 10 | 47.6% | 4 | 2×3 | shell | 28×24 | 65.6% |
+| `all` | 22 | — | — | — | — | — | — | 回退标准几何 |
+
+要点：
+
+1. **没有 1 单位碎块**：compact 全体 rect 的 width/height 最小值为 2（`verifier` 的 2×3 是唯一 2 宽块），标准几何里的 1×1 瞳孔、1 单位描边全部删除；
+2. **主导层永远是 shell**：24px 下承担「轮廓对画布 ≥ 4.5:1」的必须是壳体，门禁按面积算出主导色层并断言它就是 shell；
+3. **`backend` 的 59.1% 是上限贴线**：13/22 恰好低于 60%，任何再加一块的改动都会立刻被门禁打回，这是刻意的防回退设计。
+
 ---
 
 ## 5. 8 种 `activity_kind` → 微动效映射
@@ -328,18 +371,24 @@ start docs/design/sprite_preview/index.html
 
 ## 6. 尺寸适配规则（24 / 32 / 48）
 
-| 尺寸 | 1 网格单位 | 用途 | 保真策略 |
-|---|---|---|---|
-| `24×24` | 0.75 px | `Board` 横向角色过滤轨、迷你计数徽章 | 只靠 ≥ 2 单位的色块与整体剪影；1 单位细节（瞳孔、缝线）视为装饰，允许在 24px 下消失但不影响识别 |
-| `32×32` | 1.00 px | `Overview` 8 精灵阵列 / `Roster` 主视图 | 全保真，1 单位细节全部可见 |
-| `48×48` | 1.50 px | 设置页 7 档案卡、成员卡 36→48 放大 | 全保真，允许 `crispEdges` 的整数吸附 |
+三种尺寸**不再共用同一份几何**：24px 走专用 compact 几何，32/48 走标准几何。切换点只有一处——`SpriteData.bodyFor(roleId, size)` / `SpriteData.isCompact(roleId, size)`，预览页与将来的 `RoleAvatar.tsx` 都必须调它，不得自己判断尺寸。
+
+| 尺寸 | 1 网格单位 | 几何 | 用途 | 保真策略 |
+|---|---|---|---|---|
+| `24×24` | 0.75 px | `SPRITE_BODIES_COMPACT`（`all` 回退标准） | `Board` 横向角色过滤轨、迷你计数徽章 | 只保留 **3–6 个大块**，每块 **≥ 2×2 单位**，标志物放大到 bbox ≥ 25%，1 单位点缀全部删除 |
+| `32×32` | 1.00 px | `SPRITE_BODIES` | `Overview` 8 精灵阵列 / `Roster` 主视图 | 全保真，1 单位细节全部可见 |
+| `48×48` | 1.50 px | `SPRITE_BODIES` | 设置页 7 档案卡、成员卡 36→48 放大 | 全保真，允许 `crispEdges` 的整数吸附 |
+
+为什么不能继续缩放：24px 下 1 单位 = 0.75px，标准几何的 1×1 瞳孔、1 单位描边、2×2 指尖在缩小时被抗锯齿吃掉，`frontend` 的调色盘与画笔、`backend` 的双齿轮退化为不可分辨的团块（红队 WARN）。compact 的做法是**重画**：调色盘/齿轮这类标志物直接放大到 4×4–12×12 的大块，次要结构整层删掉。
 
 实现约束：
 
-1. 通过 `width`/`height` 缩放，**不使用** `transform: scale()`（非整数缩放会触发重采样模糊）；
-2. 组件 API 仅接受 `24 | 32 | 48`（`SPRITE_SIZES`），其它值走最近档；
-3. `image-rendering: pixelated` 仅用于位图兜底，SVG 依赖 `shape-rendering="crispEdges"`；
-4. 实测：24px 在 4× 设备像素下放大检查，边缘为硬边（无灰阶过渡），8 枚剪影全部可辨。
+1. 24px 与 32/48 是**两套几何**，既不是 `transform: scale()`，也不是同一 body 的等比缩放；
+2. 页面/组件必须用 `data-compact="true|false"` 显式标记当前实际使用的几何（门禁校验该属性确实被发出，且 24px 单元格为 `true`）；
+3. `bodyFor()` 的 `size === 24` 分支与 `SPRITE_BODIES_COMPACT` 引用被门禁逐字锁定，改坏即失败；
+4. 缩放仍通过 `width`/`height` + `shape-rendering="crispEdges"`，不使用 `transform: scale()`（非整数缩放会触发重采样模糊）；
+5. 组件 API 仅接受 `24 | 32 | 48`（`SPRITE_SIZES`），其它值走最近档；`image-rendering: pixelated` 仅用于位图兜底；
+6. 24px 关键色约束（门禁逐项计算）：主导色层必须是 `shell` 且对两块画布 ≥ 4.5:1；每个标记色（`decor` / `decor2`）对其所在壳体 ≥ 3.0:1；`decor` 对画布的比值只作为信息项写入报告（400/700 档在浅色画布上数学上达不到 4.5:1，详见 §8.2）。
 
 ---
 
@@ -354,42 +403,36 @@ start docs/design/sprite_preview/index.html
 | `security` | `#059669` | 161.4° | 39.0° → `researcher` |
 | `researcher` | `#0284c7` | 200.4° | 20.8° → `docs` |
 | `docs` | `#2563eb` | 221.2° | 42.2° → `backend` |
-| `backend` | `#6d28d9` | 263.4° | 83.4° → `frontend` |
-| `frontend` | `#e11d48` | 346.8° | 13.2° → `verifier` |
+| `backend` | `#6d28d9` | 263.4° | 69.9° → `frontend` |
+| `frontend` | `#db2777` | 333.3° | 26.7° → `verifier` |
 
 ### 7.2 全部 21 对间距（升序，前 8 对）
 
 | 角色对 | 间距 | 判定 |
 |---|---|---|
-| `frontend` ↔ `verifier` | 13.2° | 已登记例外（≥ 12°，需拍板） |
-| `researcher` ↔ `docs` | 20.8° | PASS |
+| `researcher` ↔ `docs` | 20.8° | PASS（全表最小，仍是硬门槛本身） |
+| `frontend` ↔ `verifier` | 26.7° | PASS（改色前为 13.2° 例外） |
 | `architect` ↔ `verifier` | 32.1° | PASS |
 | `researcher` ↔ `security` | 39.0° | PASS |
 | `backend` ↔ `docs` | 42.2° | PASS |
-| `architect` ↔ `frontend` | 45.3° | PASS |
+| `architect` ↔ `frontend` | 58.8° | PASS |
 | `security` ↔ `docs` | 59.8° | PASS |
 | `researcher` ↔ `backend` | 63.0° | PASS |
 
-最小间距 `13.2°`（`frontend` ↔ `verifier`）；除该对外，其余 20 对全部 ≥ 20°。
+关键对：`frontend` ↔ `backend` **69.9°**（改色前 83.4°，仍远高于门槛），`frontend` ↔ `verifier` **26.7°**（改色前 13.2°）。最小间距 `20.8°`（`researcher` ↔ `docs`），**21 对全部 ≥ 20°，例外列表为空**。
 
-### 7.3 例外说明（必须由用户拍板）
+### 7.3 例外机制：保留能力，当前零登记
 
-05 文档把 `verifier` 固定为警示猩红 `#dc2626`（hue 0°）、`frontend` 固定为洋红 `#e11d48`（hue 346.8°），两者色相仅差 **13.2°**，低于 20° 门槛。二者在色相上确实是近邻，属于同一「warm red」色族。
+`verifier` 固定为警示猩红 `#dc2626`（hue 0°），`frontend` 现已按用户拍板改为 `#db2777`（hue 333.3°），两者间距从 **13.2° → 26.7°**，原有的 13.2° 例外已删除并**不得再登记回来**。
 
-处理方式（不做静默放水）：
+机制本身保留，规则如下（门禁逐条执行）：
 
-1. 在 `sprite_data.js` 的 `HUE_RULES.exceptions` 中**显式登记**该对，附实测值与理由；
-2. 门禁对该类例外单独要求 ≥ 12°，并校验登记值与实测值误差 ≤ 0.15°（防止改色后忘记更新）；
-3. 报告 `hue_pairs` 中该对标记为 `exception` 而非 `ok`，预览页与本文都显式披露；
-4. 视觉上以**明度差 + 完全不同的剪影**兜底：verifier 是全宽目镜（横向 T 形），frontend 是调色盘 + 斜画笔，在 24px 下也不会混淆。
+1. `HUE_RULES.exceptions` 里登记的每一对，必须带 `measuredDeg`（实测值）与 `reason`（单行完整理由），且实测间距 ≥ `exceptionMinSeparationDeg`（12°）；
+2. 登记值与实测值误差 > 0.15° 判失败（防止改色后忘更新）；
+3. **新增**：如果登记的例外对其实已经 ≥ 20°（stale），判失败并要求删除——即「不再需要例外」必须真的删掉，不能留着当免死金牌；
+4. 本轮 `exceptions: []`，门禁输出 `exceptions: none (all 21 pairs clear the 20 deg floor)`。
 
-若要满足硬性 20°，必须改动 05 文档的固定 hex，候选方案：
-
-| 方案 | 改动 | 新间距 | 影响 |
-|---|---|---|---|
-| A | `frontend` accent `#e11d48` → `#db2777`（pink-600，hue ≈ 333°） | ≈ 27° | 洋红偏粉，仍需同步改 `accentSoft` |
-| B | `verifier` accent `#dc2626` → `#ea580c`（orange-600，hue ≈ 21°） | ≈ 34° | 猩红变橙红，「警示红」语义减弱 |
-| C | 维持现状 + 本文例外登记 | 13.2°（例外） | 不改 05 文档，靠剪影区分 |
+改色带来的连锁影响（已全部同步）：`accent` `#db2777`、`accentSoft` `#f472b6`、`accentDeep` 维持 `#9f1239`；极性墨色 `shell` / `deep` / `edge` 按 333.3° 同族重推（`#270719`/`#d5b2c6`、`#150409`/`#e7c6d3`、`#863863`/`#c775a2`）；`all` 徽章上的 `frontend` 站点色同步为 `#f472b6`；`preview.css` 的 `--role-frontend*` 三个 token 与 `ROLE_CATALOG` 逐值对齐（门禁校验）。
 
 ---
 
@@ -401,7 +444,7 @@ start docs/design/sprite_preview/index.html
 |---|---|---|---|---|---|---|---|---|---|---|
 | `architect` | 15.61 | 10.24 | 10.23 | 4.84 | 9.17 | 5.05 | 11.22 | 8.67 | 4.84 | PASS |
 | `researcher` | 16.16 | 10.97 | 8.25 | 5.41 | 8.23 | 4.05 | 8.74 | 9.04 | 4.05 | PASS |
-| `frontend` | 17.02 | 9.64 | 6.91 | 4.03 | 8.69 | 3.80 | 6.96 | 7.66 | 3.80 | PASS |
+| `frontend` | 16.98 | 10.07 | 7.01 | 4.20 | 8.67 | 3.97 | 7.07 | 7.66 | 3.97 | PASS |
 | `backend` | 16.75 | 9.26 | 6.73 | 5.28 | 9.53 | 3.71 | 6.88 | 10.47 | 3.71 | PASS |
 | `security` | 15.64 | 10.81 | 8.90 | 5.48 | 10.25 | 5.11 | 9.74 | 9.29 | 5.11 | PASS |
 | `docs` | 16.34 | 10.31 | 7.03 | 5.57 | 10.70 | 4.87 | 7.36 | 9.90 | 4.87 | PASS |
@@ -425,7 +468,7 @@ start docs/design/sprite_preview/index.html
 |---|---|---|---|---|
 | `architect` | `#d97706` | 5.36 | 1.70 | 6.59 |
 | `researcher` | `#0284c7` | 4.31 | 2.34 | 5.13 |
-| `frontend` | `#e11d48` | 3.96 | 2.36 | 4.47 |
+| `frontend` | `#db2777` | 4.04 | 2.41 | 4.57 |
 | `backend` | `#6d28d9` | 2.58 | 3.43 | 2.96 |
 | `security` | `#059669` | 4.54 | 2.12 | 5.57 |
 | `docs` | `#2563eb` | 3.46 | 2.78 | 4.06 |
@@ -436,7 +479,7 @@ start docs/design/sprite_preview/index.html
 
 原因是硬性算术：`backend` 的 `#6d28d9`（相对亮度 L ≈ 0.098）即使在纯黑 `#000000` 上也只到 `2.96:1`，要达到 3:1 需要 `L ≤ -0.017`（不存在）；`docs` 的 `#2563eb` 在自身亮壳体上也只有 2.78。因此门禁校验的是**实际绘画用的 `decor` 色**，同时把 `accent` 的真实数值完整写入 `accent_500_accounting`，不做隐藏。
 
-全量明细见 `docs/design/sprite_contrast_report.json`（431 项检查）。
+全量明细见 `docs/design/sprite_contrast_report.json`（712 项检查，含 `compact_geometry` 段与 `hue_exceptions: []`）。
 
 ---
 
@@ -448,11 +491,15 @@ start docs/design/sprite_preview/index.html
 |---|---|---|
 | 1 | 8 枚壳体的 `silhouette.{light,dark}` 对各自画布 ≥ 4.5:1 | 剪影在某个主题下会糊 / 消失 |
 | 2 | `decor` / `decor2` / `detail` 对壳体、`glint` 对 `decor`、`decor*` 对内凹面板 ≥ 3.0:1 | 眼睛 / 冠饰 / 细节看不清 |
-| 3 | 7 主色两两 hue 间距 ≥ 20°（例外 ≥ 12° 且与登记值一致） | 角色之间色相撞车 |
+| 3 | 7 主色两两 hue 间距 ≥ 20°（例外 ≥ 12° 且与登记值一致；**stale 例外**——已 ≥ 20° 却仍登记——判失败） | 角色之间色相撞车 / 例外残留 |
 | 4 | 8 套动效色 token 对画布 ≥ 4.5:1，且 `preview.css` 与 `THEME_TOKENS` 逐值相等 | 数据与样式漂移 |
 | 5 | 8 个 `activity_kind` 的 `@keyframes` 都在 CSS 中，且降级类都在 `prefers-reduced-motion` 块内 | 退回「只有 4 态」或「只有静态图」 |
 | 6 | 每枚精灵的 rect 全为整数、在 0..32 内、填充只用白名单 token | 糊边 / 越界 / 混入杂色 |
 | 7 | 预览页含 Light + Dark 双区块、`SPRITE_SIZES=[24,32,48]`、`crispEdges`、`data-activity` 切换面 | 预览页偷工减料 |
+| 8 | 7 个非聚合角色都有 `SPRITE_BODIES_COMPACT`；每个 compact rect 的宽高 **≥ 2 单位**、整数、在 0..32 内；色层 **3–6**；rect 数 **≤ 标准 60%** | 24px 仍是缩小的标准几何（团块 / 碎块） |
+| 9 | compact 标志物（`data-sig` 分组）tight bbox **≥ 25%** 精灵面积，且与 `COMPACT_META.signatureBBox` 逐字段相等；未声明的 `data-sig` 分组判失败 | 标志物被悄悄缩小 / bbox 声明造假 |
+| 10 | compact 主导色层必须是 `shell` 且对两块画布 ≥ 4.5:1；每个标记色（`decor`/`decor2`）对其壳体 ≥ 3.0:1；`preview.css` 的 `--role-*` 三色与 `ROLE_CATALOG` 逐值相等 | 24px 底色失去对比 / 改色只改一个文件 |
+| 11 | 预览页 24px 真实走 compact：`data-compact` 属性、`SpriteData.bodyFor` / `isCompact` 调用、`data-compare="24px-standard-vs-compact"` 对比区、`bodyFor()` 内 `size === 24` 分支 | 页面继续把标准几何缩到 24px |
 
 任一失败：终端打印失败项并 `exit 1`；全部通过：`PASS · all N checks passed · exit code 0`。
 
@@ -460,9 +507,11 @@ start docs/design/sprite_preview/index.html
 
 ## 10. 待用户拍板项
 
-1. **frontend / verifier 色相 13.2°**：是否接受「例外 + 剪影区分」，或改用 §7.3 的方案 A/B（需改 05 文档固定 hex）。
+1. ~~**frontend / verifier 色相 13.2°**~~ —— **已拍板并落地（P0-01.2）**：`frontend` 主色 `#db2777` / 辅助 `#f472b6`，间距 26.7°，`HUE_RULES.exceptions` 清空。
 2. **`all` 徽章的双极性**：目前 `all` 用 7 个身份色站点 + 中性壳体底座；若希望它更「青绿品牌化」，可把中心枢纽从 `#2dd4bf`（Light）/ `#0f766e`（Dark）改为 `--ds-accent` 主题值。
-3. **24px 细节取舍**：`verifier` 的对勾与 `frontend` 的颜料点在 24px 下只剩 2×2/3×3 色块，若要求 24px 也逐点清晰，需要放大主体、牺牲部分内部结构。
+3. ~~**24px 细节取舍**~~ —— **已解决（P0-01.2）**：24px 改用 `SPRITE_BODIES_COMPACT`，标志物放大到 4×4–12×12 大块，硬指标见 §4.4 / §9。
+4. **新**:`all` 是否也要 compact 几何？当前回退标准几何——要给它 compact 就必须放弃「3–6 色层」预算（轨道上有 7 个身份 hex），需要拍板是放宽该角色预算还是维持回退。
+5. **新**:`docs/design/05_master_implementation_plan.md` 第 4 项仍写着 `frontend` = `#e11d48`/`#fb7185`。该文件本轮为只读基线，未改动；下次修订 05 时需把这两处 hex 同步为 `#db2777`/`#f472b6`，否则文字规范与本文件/代码会长期不一致。
 
 ---
 
@@ -470,6 +519,7 @@ start docs/design/sprite_preview/index.html
 
 | 版本 | 变更 |
 |---|---|
-| P0-01.1 | 首版：7 角色 + All 重绘、双极性双墨色体系、8 态动效、对比度门禁 |
+| P0-01.1 | 首版：7 角色 + All 重绘、双极性双墨色体系、8 态动效、对比度门禁（431 项） |
+| P0-01.2 | ① `frontend` 主色 `#e11d48`→`#db2777`、辅助 `#fb7185`→`#f472b6`，极性墨色同族重推，`all` 站点色同步；色相 `frontend`↔`verifier` 13.2°→26.7°、`frontend`↔`backend` 69.9°，`HUE_RULES.exceptions` 清空并新增 stale 例外检查；`preview.css` 新增 `--role-*` 身份 token 与门禁逐值校验。② 新增 24px 专用 `SPRITE_BODIES_COMPACT` + `COMPACT_META` + `bodyFor()`/`isCompact()`（7 角色），预览页 24px 真实走 compact（`data-compact`）并新增标准/compact 对比区；门禁新增 8–11 号 compact 硬指标 → **712 项检查**。 |
 
-<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 431 项 -->
+<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 712 项 -->

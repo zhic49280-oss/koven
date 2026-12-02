@@ -6,7 +6,14 @@
     "silhouette_vs_canvas": 4.5,
     "decoration_vs_shape": 3.0,
     "hue_separation_deg": 20.0,
-    "hue_exception_floor_deg": 12.0
+    "hue_exception_floor_deg": 12.0,
+    "compact_min_rect_units": 2,
+    "compact_min_signature_area_ratio": 0.25,
+    "compact_max_rect_ratio_vs_standard": 0.6,
+    "compact_fill_layers": [
+      3,
+      6
+    ]
   },
   "canvases": {
     "light": "#f2f5f9",
@@ -280,91 +287,91 @@
     {
       "id": "frontend",
       "aggregate": false,
-      "accent": "#e11d48",
-      "hue": 346.8,
+      "accent": "#db2777",
+      "hue": 333.3,
       "silhouette": {
         "light": {
-          "hex": "#26090f",
-          "ratio": 17.02
+          "hex": "#270719",
+          "ratio": 16.98
         },
         "dark": {
-          "hex": "#dcabb7",
-          "ratio": 9.64
+          "hex": "#d5b2c6",
+          "ratio": 10.07
         }
       },
-      "min_ratio": 3.8,
+      "min_ratio": 3.97,
       "pass": true,
       "gates": [
         {
           "gate": "silhouette.light vs canvas",
-          "fg": "#26090f",
+          "fg": "#270719",
           "bg": "#f2f5f9",
           "min": 4.5,
-          "ratio": 17.02,
+          "ratio": 16.98,
           "pass": true
         },
         {
           "gate": "silhouette.dark vs canvas",
-          "fg": "#dcabb7",
+          "fg": "#d5b2c6",
           "bg": "#0b0f16",
           "min": 4.5,
-          "ratio": 9.64,
+          "ratio": 10.07,
           "pass": true
         },
         {
           "gate": "decor.light vs shell",
-          "fg": "#fb7185",
-          "bg": "#26090f",
+          "fg": "#f472b6",
+          "bg": "#270719",
           "min": 3.0,
-          "ratio": 6.91,
+          "ratio": 7.01,
           "pass": true
         },
         {
           "gate": "decor.dark vs shell",
           "fg": "#9f1239",
-          "bg": "#dcabb7",
+          "bg": "#d5b2c6",
           "min": 3.0,
-          "ratio": 4.03,
+          "ratio": 4.2,
           "pass": true
         },
         {
           "gate": "decor2.light vs shell",
           "fg": "#38bdf8",
-          "bg": "#26090f",
+          "bg": "#270719",
           "min": 3.0,
-          "ratio": 8.69,
+          "ratio": 8.67,
           "pass": true
         },
         {
           "gate": "decor2.dark vs shell",
           "fg": "#075985",
-          "bg": "#dcabb7",
+          "bg": "#d5b2c6",
           "min": 3.0,
-          "ratio": 3.8,
+          "ratio": 3.97,
           "pass": true
         },
         {
           "gate": "detail.light vs shell",
           "fg": "#f8fafc",
-          "bg": "#26090f",
+          "bg": "#270719",
           "min": 3.0,
-          "ratio": 17.79,
+          "ratio": 17.75,
           "pass": true
         },
         {
           "gate": "detail.dark vs shell",
           "fg": "#0b1220",
-          "bg": "#dcabb7",
+          "bg": "#d5b2c6",
           "min": 3.0,
-          "ratio": 9.41,
+          "ratio": 9.82,
           "pass": true
         },
         {
           "gate": "glint.light vs decor",
           "fg": "#0b1220",
-          "bg": "#fb7185",
+          "bg": "#f472b6",
           "min": 3.0,
-          "ratio": 6.96,
+          "ratio": 7.07,
           "pass": true
         },
         {
@@ -377,34 +384,34 @@
         },
         {
           "gate": "decor.light vs deep",
-          "fg": "#fb7185",
-          "bg": "#150508",
+          "fg": "#f472b6",
+          "bg": "#150409",
           "min": 3.0,
-          "ratio": 7.38,
+          "ratio": 7.53,
           "pass": true
         },
         {
           "gate": "decor.dark vs deep",
           "fg": "#9f1239",
-          "bg": "#e7c6ce",
+          "bg": "#e7c6d3",
           "min": 3.0,
-          "ratio": 5.1,
+          "ratio": 5.12,
           "pass": true
         },
         {
           "gate": "decor2.light vs deep",
           "fg": "#38bdf8",
-          "bg": "#150508",
+          "bg": "#150409",
           "min": 3.0,
-          "ratio": 9.27,
+          "ratio": 9.31,
           "pass": true
         },
         {
           "gate": "decor2.dark vs deep",
           "fg": "#075985",
-          "bg": "#e7c6ce",
+          "bg": "#e7c6d3",
           "min": 3.0,
-          "ratio": 4.81,
+          "ratio": 4.83,
           "pass": true
         }
       ]
@@ -1184,6 +1191,152 @@
       "pass": true
     }
   ],
+  "role_identity_tokens": [
+    {
+      "token": "--role-architect",
+      "css": "#d97706",
+      "catalog": "#d97706",
+      "pass": true
+    },
+    {
+      "token": "--role-architect-soft",
+      "css": "#fbbf24",
+      "catalog": "#fbbf24",
+      "pass": true
+    },
+    {
+      "token": "--role-architect-deep",
+      "css": "#78350f",
+      "catalog": "#78350f",
+      "pass": true
+    },
+    {
+      "token": "--role-researcher",
+      "css": "#0284c7",
+      "catalog": "#0284c7",
+      "pass": true
+    },
+    {
+      "token": "--role-researcher-soft",
+      "css": "#38bdf8",
+      "catalog": "#38bdf8",
+      "pass": true
+    },
+    {
+      "token": "--role-researcher-deep",
+      "css": "#0c4a6e",
+      "catalog": "#0c4a6e",
+      "pass": true
+    },
+    {
+      "token": "--role-frontend",
+      "css": "#db2777",
+      "catalog": "#db2777",
+      "pass": true
+    },
+    {
+      "token": "--role-frontend-soft",
+      "css": "#f472b6",
+      "catalog": "#f472b6",
+      "pass": true
+    },
+    {
+      "token": "--role-frontend-deep",
+      "css": "#9f1239",
+      "catalog": "#9f1239",
+      "pass": true
+    },
+    {
+      "token": "--role-backend",
+      "css": "#6d28d9",
+      "catalog": "#6d28d9",
+      "pass": true
+    },
+    {
+      "token": "--role-backend-soft",
+      "css": "#a78bfa",
+      "catalog": "#a78bfa",
+      "pass": true
+    },
+    {
+      "token": "--role-backend-deep",
+      "css": "#4c1d95",
+      "catalog": "#4c1d95",
+      "pass": true
+    },
+    {
+      "token": "--role-security",
+      "css": "#059669",
+      "catalog": "#059669",
+      "pass": true
+    },
+    {
+      "token": "--role-security-soft",
+      "css": "#34d399",
+      "catalog": "#34d399",
+      "pass": true
+    },
+    {
+      "token": "--role-security-deep",
+      "css": "#064e3b",
+      "catalog": "#064e3b",
+      "pass": true
+    },
+    {
+      "token": "--role-docs",
+      "css": "#2563eb",
+      "catalog": "#2563eb",
+      "pass": true
+    },
+    {
+      "token": "--role-docs-soft",
+      "css": "#60a5fa",
+      "catalog": "#60a5fa",
+      "pass": true
+    },
+    {
+      "token": "--role-docs-deep",
+      "css": "#1e3a8a",
+      "catalog": "#1e3a8a",
+      "pass": true
+    },
+    {
+      "token": "--role-verifier",
+      "css": "#dc2626",
+      "catalog": "#dc2626",
+      "pass": true
+    },
+    {
+      "token": "--role-verifier-soft",
+      "css": "#f87171",
+      "catalog": "#f87171",
+      "pass": true
+    },
+    {
+      "token": "--role-verifier-deep",
+      "css": "#7f1d1d",
+      "catalog": "#7f1d1d",
+      "pass": true
+    },
+    {
+      "token": "--role-all",
+      "css": "#0f766e",
+      "catalog": "#0f766e",
+      "pass": true
+    },
+    {
+      "token": "--role-all-soft",
+      "css": "#5eead4",
+      "catalog": "#5eead4",
+      "pass": true
+    },
+    {
+      "token": "--role-all-deep",
+      "css": "#134e4a",
+      "catalog": "#134e4a",
+      "pass": true
+    }
+  ],
   "accent_500_accounting": [
     {
       "id": "architect",
@@ -1207,11 +1360,11 @@
     },
     {
       "id": "frontend",
-      "accent": "#e11d48",
-      "vs_shell_light": 3.96,
-      "vs_shell_dark": 2.36,
-      "ceiling_on_black": 4.47,
-      "decor_light_used": "#fb7185",
+      "accent": "#db2777",
+      "vs_shell_light": 4.04,
+      "vs_shell_dark": 2.41,
+      "ceiling_on_black": 4.57,
+      "decor_light_used": "#f472b6",
       "decor_dark_used": "#9f1239",
       "accent_itself_reaches_3": true
     },
@@ -1268,16 +1421,16 @@
   ],
   "hue_pairs": [
     {
-      "a": "frontend",
-      "b": "verifier",
-      "deg": 13.2,
-      "status": "exception",
-      "reason": "05 §4.1 固定 hex 导致猩红 #dc2626 与洋红 #e11d48 色相仅差 13.2 度；两者以明度差 + 完全不同的剪影（全宽目镜 vs 调色盘）区分，需用户拍板是否放宽或改色。"
-    },
-    {
       "a": "researcher",
       "b": "docs",
       "deg": 20.8,
+      "status": "ok",
+      "reason": ""
+    },
+    {
+      "a": "frontend",
+      "b": "verifier",
+      "deg": 26.7,
       "status": "ok",
       "reason": ""
     },
@@ -1305,7 +1458,7 @@
     {
       "a": "architect",
       "b": "frontend",
-      "deg": 45.3,
+      "deg": 58.8,
       "status": "ok",
       "reason": ""
     },
@@ -1326,7 +1479,7 @@
     {
       "a": "frontend",
       "b": "backend",
-      "deg": 83.4,
+      "deg": 69.9,
       "status": "ok",
       "reason": ""
     },
@@ -1347,7 +1500,7 @@
     {
       "a": "frontend",
       "b": "docs",
-      "deg": 125.6,
+      "deg": 112.1,
       "status": "ok",
       "reason": ""
     },
@@ -1366,16 +1519,16 @@
       "reason": ""
     },
     {
-      "a": "docs",
-      "b": "verifier",
-      "deg": 138.8,
+      "a": "researcher",
+      "b": "frontend",
+      "deg": 132.9,
       "status": "ok",
       "reason": ""
     },
     {
-      "a": "researcher",
-      "b": "frontend",
-      "deg": 146.4,
+      "a": "docs",
+      "b": "verifier",
+      "deg": 138.8,
       "status": "ok",
       "reason": ""
     },
@@ -1410,11 +1563,13 @@
     {
       "a": "frontend",
       "b": "security",
-      "deg": 174.6,
+      "deg": 171.9,
       "status": "ok",
       "reason": ""
     }
   ],
+  "hue_exceptions": [],
+  "hue_stale_exceptions": [],
   "activity": [
     {
       "kind": "reading",
@@ -1536,12 +1691,255 @@
       "all"
     ]
   },
+  "compact_geometry": {
+    "required_roles": [
+      "frontend",
+      "backend"
+    ],
+    "bodies": [
+      {
+        "role": "architect",
+        "rects": 13,
+        "standard_rects": 35,
+        "layers": [
+          "shell",
+          "decor",
+          "decor2"
+        ],
+        "signature_parts": [
+          "crown",
+          "scepter"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 6,
+          "y": 0,
+          "w": 25,
+          "h": 28
+        },
+        "signature_area_ratio": 0.684,
+        "dominant_layer": "shell"
+      },
+      {
+        "role": "backend",
+        "rects": 13,
+        "standard_rects": 22,
+        "layers": [
+          "shell",
+          "decor2",
+          "deep",
+          "decor"
+        ],
+        "signature_parts": [
+          "gear-big",
+          "gear-small",
+          "rack-light"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 2,
+          "y": 1,
+          "w": 29,
+          "h": 30
+        },
+        "signature_area_ratio": 0.85,
+        "dominant_layer": "shell"
+      },
+      {
+        "role": "docs",
+        "rects": 7,
+        "standard_rects": 22,
+        "layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "signature_parts": [
+          "scroll",
+          "fold",
+          "seal"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 3,
+          "y": 3,
+          "w": 24,
+          "h": 26
+        },
+        "signature_area_ratio": 0.609,
+        "dominant_layer": "shell"
+      },
+      {
+        "role": "frontend",
+        "rects": 10,
+        "standard_rects": 20,
+        "layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "signature_parts": [
+          "dots",
+          "brush"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 6,
+          "y": 3,
+          "w": 26,
+          "h": 17
+        },
+        "signature_area_ratio": 0.432,
+        "dominant_layer": "shell"
+      },
+      {
+        "role": "researcher",
+        "rects": 10,
+        "standard_rects": 23,
+        "layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "signature_parts": [
+          "radar",
+          "eyes",
+          "wings"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 2,
+          "y": 2,
+          "w": 28,
+          "h": 22
+        },
+        "signature_area_ratio": 0.602,
+        "dominant_layer": "shell"
+      },
+      {
+        "role": "security",
+        "rects": 9,
+        "standard_rects": 20,
+        "layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "signature_parts": [
+          "shield",
+          "lock"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 5,
+          "y": 2,
+          "w": 22,
+          "h": 28
+        },
+        "signature_area_ratio": 0.602,
+        "dominant_layer": "shell"
+      },
+      {
+        "role": "verifier",
+        "rects": 10,
+        "standard_rects": 21,
+        "layers": [
+          "shell",
+          "deep",
+          "decor",
+          "decor2"
+        ],
+        "signature_parts": [
+          "goggles",
+          "eyes",
+          "stamp",
+          "check"
+        ],
+        "violations": [],
+        "signature_bbox": {
+          "x": 2,
+          "y": 6,
+          "w": 28,
+          "h": 24
+        },
+        "signature_area_ratio": 0.656,
+        "dominant_layer": "shell"
+      }
+    ],
+    "decor_vs_canvas_info": [
+      {
+        "role": "frontend",
+        "decor_vs_canvas": {
+          "light": 2.42,
+          "dark": 2.39
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      },
+      {
+        "role": "backend",
+        "decor_vs_canvas": {
+          "light": 2.49,
+          "dark": 1.75
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      },
+      {
+        "role": "architect",
+        "decor_vs_canvas": {
+          "light": 1.53,
+          "dark": 2.12
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      },
+      {
+        "role": "researcher",
+        "decor_vs_canvas": {
+          "light": 1.96,
+          "dark": 2.03
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      },
+      {
+        "role": "security",
+        "decor_vs_canvas": {
+          "light": 1.76,
+          "dark": 1.97
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      },
+      {
+        "role": "docs",
+        "decor_vs_canvas": {
+          "light": 2.33,
+          "dark": 1.85
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      },
+      {
+        "role": "verifier",
+        "decor_vs_canvas": {
+          "light": 2.53,
+          "dark": 1.92
+        },
+        "note": "informational: decor(400/700) is tuned to contrast against the shell, not the canvas; the 4.5:1 canvas gate is carried by the shell."
+      }
+    ]
+  },
   "preview_page": {
     "themes": 2,
     "sizes": 3,
     "crisp": 1,
     "activity_rows": 1,
-    "size_attrs": 2
+    "size_attrs": 2,
+    "compact_attr": 2,
+    "compact_body": true,
+    "compact_switch": true,
+    "compare_block": true,
+    "chooser": true
   },
   "css_parity": {
     "light": true,
@@ -1549,7 +1947,7 @@
   },
   "summary": {
     "pass": true,
-    "checks_total": 431,
+    "checks_total": 712,
     "errors": [],
     "exit_code": 0
   }
