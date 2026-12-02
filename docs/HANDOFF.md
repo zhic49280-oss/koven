@@ -79,3 +79,36 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 | `docs/design/08_providers_secrets_and_tools.md` | 模型接入、密钥、OAuth、CLI 复用的现状与施工依据 |
 | `docs/design/UI_SPEC.md` | 字号/间距/卡片/状态色令牌 + 7 张界面的验收总账 |
 | `docs/packaging.md` | 运行时裁剪、安装包、已知限制 |
+
+
+## 8. 本轮被主动中断的任务（额度原因）与恢复方式
+
+场地都还在磁盘上，**不用重做，先看 worktree 再决定**：
+
+| 任务 | 分支 | worktree |
+|---|---|---|
+| `P5-02` 真实 LLM 闭环 | `hermes-subagent/subagent-sa-0-14b0a3ac` | `.worktrees/subagent-sa-0-14b0a3ac` |
+| `P5-04` 安装包 + devswarm 命令 | `hermes-subagent/subagent-sa-1-2de6646f` | `.worktrees/subagent-sa-1-2de6646f` |
+| `B-D1b` 预设提供方 UI | `hermes-subagent/subagent-sa-0-cee539b1` | `.worktrees/subagent-sa-0-cee539b1` |
+| OAuth 统一引擎 | `hermes-subagent/subagent-sa-0-4d734a5f` | `.worktrees/subagent-sa-0-4d734a5f`（已跑完，等收结果） |
+
+恢复步骤：
+
+```bash
+cd .worktrees/subagent-sa-0-cee539b1
+git status --short && git log --oneline -3     # 有提交就直接合并，没提交就先看 diff
+```
+
+```bash
+# 合并（在主仓）
+git merge --no-edit hermes-subagent/<branch>
+```
+
+合并后照旧：跑全量 pytest + 前端三件套 + 四个门禁；locale 冲突保留两侧区块。
+
+## 9. 给下一次的“第一件事”
+
+打开会话先做这两件，别急着写代码：
+
+1. 读本文件 + `docs/PROGRESS.md` 尾部的证据表；
+2. 跑门禁拿基线（后端应 ≥629、前端应 ≥163）；数字对不上先查是不是合并丢了断言。
