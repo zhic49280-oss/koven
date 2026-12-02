@@ -30,7 +30,7 @@ python scripts/check_import_layers.py
 cd backend && .venv/Scripts/python.exe -m pytest -q
 ```
 
-基线（2026-12-03）：后端 **629 passed**、前端 **163 passed**、分层 **105 模块 / 12 层**。
+基线（2026-12-03 最新）：后端 **661 passed**、前端 **163 passed**、分层 **112 模块 / 12 层**。
 低于这些数字 = 删了断言，不允许签收。
 
 ## 3. 收工时仍在跑的任务（回来先收这些）
@@ -39,7 +39,7 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 |---|---|---|
 | `P5-02` 真实 LLM 闭环 | `scripts/e2e_real_llm.py`、`p5-02-e2e.png` | 真实请求 **≤12 次**；`git diff` 非空；证据记录存在；失败要贴真实错误码 |
 | `P5-04` 安装包 | `.tmp/release/*.exe`、`docs/packaging.md` | 静默装/启/卸；`resources/sidecar/sidecar.exe` + `bin/rg.exe` 存在；`devswarm --version/doctor` 可用；**PATH 前后 diff 只增删我们自己那段** |
-| OAuth 统一引擎 | `providers/oauth/*`、`api/oauth.py` | 6 家（nous/codex/qwen/xai/minimax/openrouter）；device_code 不下发前端；轮询有界；`slow_down`/`expired` 有测 |
+| ~~OAuth 统一引擎~~ ✅ 已合并 | `providers/oauth/*`、`api/oauth.py` | nous/xai/minimax/openrouter 可登录；codex/qwen 标 unsupported（端点未核实）；anthropic 走 CLI 复用 |
 | `B-D1b` 预设提供方 | `config/provider_presets.json`、模型页列表 | 22+ 预设、分组 chips、就地展开、**base_url/模型可改**、`custom` 自定义项、真测试不乐观置绿 |
 
 **合并纪律**：多张卡都改 `i18n/locales/*.ts`，两边都往末尾追加会冲突；解法是保留两侧区块再拼（不要丢任何一边）。合并后必须重跑 i18n 门禁。
@@ -82,6 +82,8 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 
 
 ## 8. 本轮被主动中断的任务（额度原因）与恢复方式
+
+> 注：OAuth 引擎已跑完并合并（`983ea5b`），下表里它只留作历史记录。
 
 场地都还在磁盘上，**不用重做，先看 worktree 再决定**：
 
