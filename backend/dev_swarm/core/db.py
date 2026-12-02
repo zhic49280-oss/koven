@@ -148,6 +148,22 @@ _CARD_WRITABLE = {
 _BOARD_KINDS = {item.value for item in BoardMessageKind}
 _MEMORY_CATEGORIES = {"pinned_fact", "decision", "open_question", "evidence_ledger"}
 
+# 会话可写列白名单（P2-05 会话 CRUD）：workspace_mode / 分支 / worktree 只由
+# SessionManager 在创建阶段一次写定，PATCH 不允许事后改动隔离策略。
+_SESSION_WRITABLE = {
+    "title",
+    "status",
+    "workspace_mode",
+    "worktree_path",
+    "session_branch",
+    "base_branch",
+    "base_commit_sha",
+    "grounding_status",
+    "stale_anchor_count",
+    "head_commit_sha",
+    "archived_at",
+}
+
 
 class SwarmDB:
     """同步 SQLite DAL（WAL，单连接单写者，``BEGIN IMMEDIATE`` 写事务）。"""
@@ -399,6 +415,85 @@ class SwarmDB:
         with self._lock:
             row = self._get_conn().execute("SELECT * FROM swarm_sessions WHERE id = ?", (sid,)).fetchone()
         return dict(row) if row else None
+
+    def list_sessions(
+        self, project_id: str, *, include_archived: bool = True, limit: int = 200
+    ) -> list[dict[str, Any]]:
+        """项目下的会话列表（按 ``updated_at`` 倒序；默认含归档，供 UI 折叠区）。"""
+        sql = "SELECT * FROM swarm_sessions WHERE project_id = ?"
+        params: list[Any] = [project_id]
+        if not include_archived:
+            sql += " AND archived_at IS NULL"
+        sql += " ORDER BY updated_at DESC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_session(self, session_id: str, **fields: Any) -> Optional[dict[str, Any]]:
+        """更新会话展示字段（标题/状态/归档/grounding）；隔离策略不可事后改。"""
+        sid = require_session_id(session_id)
+        if not fields:
+            return self.get_session(sid)
+        mapped: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in _SESSION_WRITABLE:
+                raise ValueError(f"swarm_sessions 不可写字段：{key}")
+            mapped[key] = value
+        mapped["updated_at"] = _now()
+        cols = ", ".join(f"{key} = ?" for key in mapped)
+        with self.tx() as conn:
+            conn.execute(
+                f"UPDATE swarm_sessions SET {cols} WHERE id = ?",
+                list(mapped.values()) + [sid],
+            )
+            row = conn.execute("SELECT * FROM swarm_sessions WHERE id = ?", (sid,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_session(self, session_id: str) -> Optional[dict[str, Any]]:
+        """删除会话行并返回被删记录；关联 runs/waves/cards/locks 由外键级联清理。"""
+        sid = require_session_id(session_id)
+        with self.tx() as conn:
+            row = conn.execute("SELECT * FROM swarm_sessions WHERE id = ?", (sid,)).fetchone()
+            if row is None:
+                return None
+            conn.execute("DELETE FROM swarm_sessions WHERE id = ?", (sid,))
+        return dict(row)
+
+    # ---- 会话快照查询（P2-05 / P2-07）---------------------------------
+
+    def list_waves(self, session_id: str, run_id: str) -> list[dict[str, Any]]:
+        """某 Run 的波次行（按 wave 升序），仅允许带 ``session_id`` 的会话作用域。"""
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    """
+                    SELECT w.* FROM waves w
+                    JOIN runs r ON r.id = w.run_id
+                    WHERE r.session_id = ? AND w.run_id = ?
+                    ORDER BY w.wave ASC
+                    """,
+                    (sid, run_id),
+                )
+                .fetchall()
+            )
+        return [dict(row) for row in rows]
+
+    def max_board_seq(self, session_id: str) -> int:
+        """会话内当前最大 board 消息 seq（``GET /snapshot`` 的游标）。"""
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute(
+                    "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM board_messages WHERE session_id = ?",
+                    (sid,),
+                )
+                .fetchone()
+            )
+        return int(row["max_seq"] or 0) if row else 0
 
     # ---- Run / Wave ---------------------------------------------------
 
@@ -1256,6 +1351,9 @@ class SwarmDB:
         run_id: str = "",
         card_id: str = "",
         lock_id: str | None = None,
+        owner_pid: int = 0,
+        ttl_seconds: float = 0.0,
+        meta: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         sid = require_session_id(session_id)
         lid = lock_id or _new_id("lock", 8)
@@ -1265,10 +1363,23 @@ class SwarmDB:
                 """
                 INSERT INTO workspace_locks (
                     id, project_id, session_id, run_id, card_id, lock_scope,
-                    resource_key, acquired_at, heartbeat_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    resource_key, acquired_at, heartbeat_at, owner_pid, ttl_seconds, meta_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (lid, project_id, sid, run_id, card_id, lock_scope, resource_key, ts, ts),
+                (
+                    lid,
+                    project_id,
+                    sid,
+                    run_id,
+                    card_id,
+                    lock_scope,
+                    resource_key,
+                    ts,
+                    ts,
+                    int(owner_pid),
+                    float(ttl_seconds),
+                    _json_dumps(meta or {}),
+                ),
             )
             row = conn.execute("SELECT * FROM workspace_locks WHERE id = ?", (lid,)).fetchone()
         return dict(row)

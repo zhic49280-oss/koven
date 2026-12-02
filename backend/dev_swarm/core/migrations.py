@@ -28,6 +28,8 @@ from typing import Final
 __all__ = [
     "MIGRATIONS",
     "SCHEMA_MIGRATIONS_DDL",
+    "SCHEMA_V1",
+    "SCHEMA_V2",
     "SchemaVersionError",
     "apply_migrations",
     "current_version",
@@ -470,9 +472,23 @@ CREATE INDEX IF NOT EXISTS idx_role_profiles_archived
     ON role_profiles(archived, id);
 """
 
+# ---------------------------------------------------------------------------
+# v2：P2-05 并发锁字段（owner_pid / ttl / 审计 meta）
+# ---------------------------------------------------------------------------
+#: 只做增量列扩展，不新增表；旧库升级后仍是 21 张表。
+#: ``owner_pid`` 用于死锁回收（进程已退出即可抢占），``ttl_seconds`` 配合
+#: ``heartbeat_at`` 处理进程存活但心跳停摆的僵尸锁；``meta_json`` 记录抢占审计
+#: 与跨会话 ownership 快照，满足 05 P2-05「抢占需写审计」。
+SCHEMA_V2: Final = """
+ALTER TABLE workspace_locks ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE workspace_locks ADD COLUMN ttl_seconds REAL NOT NULL DEFAULT 0;
+ALTER TABLE workspace_locks ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}';
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
+    (2, SCHEMA_V2, "v2: workspace_locks owner_pid/ttl_seconds/meta_json for P2-05 lock reclaim"),
 ]
 
 
