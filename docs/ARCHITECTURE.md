@@ -79,6 +79,10 @@
 
 **任何环依赖一律 FAIL**（`core → runtime → core` 这类必须在接口层打断，用 Protocol / 回调注入）。
 
+> 包根进程入口 `dev_swarm/server_main.py` 是**组合根（第 5 层）**：允许 import 所有层，
+> 但任何层反向 import 它都算违规。它只负责进程生命周期（握手、端口、Job Object），
+> 不放业务逻辑。
+
 ### 2.2 硬性约定
 
 - `api/*` **不允许**出现 SQL、`subprocess`、LLM 调用、文件读写；只能调 `core`/`runtime` 的对外门面。

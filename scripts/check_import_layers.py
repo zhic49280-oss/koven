@@ -5,6 +5,7 @@
   schemas(0) < storage/providers/integrations(1) < core/roles(2) < runtime/tools/evolution(3) < api(4)
   - 只允许「向上层 import 下层」，层号大的可 import 层号小的
   - api 不得被任何层 import（自动由层号规则保证）
+  - 包根组合根入口（server_main.py）属第 5 层：可 import 所有层，禁止被任何层 import
   - api/*.py 不得直接 import sqlite3 / subprocess（业务下沉到 core）
   - 禁止任何环依赖
 
@@ -36,6 +37,10 @@ LAYERS = {
     "evolution": 3,
     "api": 4,
 }
+# 包根「组合根」入口：不属于任何业务层，可 import 所有层（层号最高），
+# 但任何层反向 import 它都算违规。当前只有 Sidecar 进程入口 server_main.py。
+ENTRYPOINT_MODULES = {"server_main", "__main__"}
+ENTRYPOINT_LEVEL = max(LAYERS.values()) + 1
 API_FORBIDDEN_IMPORTS = {"sqlite3", "subprocess"}
 
 
@@ -63,6 +68,8 @@ def top_layer(mod: str) -> tuple[str, int] | None:
     head = mod.split(".")[0]
     if head in LAYERS:
         return head, LAYERS[head]
+    if head in ENTRYPOINT_MODULES:
+        return head, ENTRYPOINT_LEVEL
     return None
 
 
