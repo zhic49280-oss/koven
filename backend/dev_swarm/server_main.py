@@ -32,6 +32,7 @@ from typing import Any
 import uvicorn
 
 from dev_swarm.api.app import create_app
+from dev_swarm.runtime import handshake as handshake_state
 from dev_swarm.runtime import win32_job
 
 HOST = "127.0.0.1"
@@ -50,7 +51,7 @@ EXIT_HANDSHAKE_FAILED = 2
 EXIT_STARTUP_FAILED = 3
 EXIT_BIND_FAILED = 4
 
-#: 握手 token（进程内全局，仅内存；P1-04 的鉴权中间件从这里取）。
+#: 握手 token 的兼容镜像；**权威值**在 ``runtime.handshake``（P1-04 鉴权读它）。
 HANDSHAKE_TOKEN: str | None = None
 
 #: token 至少 16 字节（32 hex），与 01 §4.7 “32B hex” 契约一致。
@@ -59,7 +60,7 @@ _MIN_TOKEN_HEX_LEN = 32
 
 def get_handshake_token() -> str | None:
     """返回本次进程握手得到的 Bearer token；未完成握手时为 ``None``。"""
-    return HANDSHAKE_TOKEN
+    return handshake_state.get_handshake_token()
 
 
 def _warn(message: str) -> None:
@@ -310,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
 
     global HANDSHAKE_TOKEN
     HANDSHAKE_TOKEN, parent_pid = watcher.handshake
+    # 写入 runtime 层唯一存放点，供 api 中间件做常量时间比对（仅内存）。
+    handshake_state.set_handshake_token(HANDSHAKE_TOKEN)
 
     # ---- Win32 Job Object 自监护（失败降级但不阻断启动）----
     if win32_job.is_supported():

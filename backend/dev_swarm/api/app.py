@@ -1,8 +1,11 @@
 """最小 FastAPI 应用（Sidecar 的 HTTP 适配层）。
 
-P1-01 只落地 ``GET /api/v1/health``，**不含鉴权**：Bearer 鉴权中间件与
-``ws-ticket`` 属于 P1-04。健康检查永远免鉴权，用于 Electron 主进程确认
-``READY`` 端口真的可用。
+P1-01 落地 ``GET /api/v1/health``；P1-04 在其上挂载：
+
+- :class:`dev_swarm.api.auth.BearerAuthMiddleware`：``/api/v1/*`` 统一鉴权，
+  ``/api/v1/health`` 永远豁免（Electron 主进程用它确认 ``READY`` 端口可用）；
+- ``POST /api/v1/auth/ws-ticket``：签发一次性 30s WS ticket；
+- ``/ws/events``：ticket 鉴权的实时事件 WebSocket。
 
 分层：``api`` 层（见 docs/ARCHITECTURE.md §2），不得出现 SQL / subprocess /
 文件读写；这里只有路由适配。
@@ -13,6 +16,10 @@ from __future__ import annotations
 import os
 
 from fastapi import FastAPI
+
+from dev_swarm.api.auth import BearerAuthMiddleware
+from dev_swarm.api.auth import router as auth_router
+from dev_swarm.api.ws import router as ws_router
 
 #: Sidecar 版本串。与 ``apps/desktop`` 打包版本无强绑定，仅用于健康检查探测。
 APP_VERSION = "0.1.0-dev"
@@ -27,6 +34,10 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
+    # 先装中间件再挂路由：所有 /api/v1/*（health 除外）都过 Bearer 校验。
+    app.add_middleware(BearerAuthMiddleware)
+    app.include_router(auth_router)
+    app.include_router(ws_router)
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:
