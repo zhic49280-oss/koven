@@ -103,8 +103,29 @@
     <div class="activity-grid"></div>
   </section>
 
+  <!-- 4. 预设精灵库（12） ------------------------------------------------------ -->
+  <section class="card preset-library" data-preset-library="12" aria-labelledby="preset-title">
+    <div class="preset-head">
+      <div>
+        <h2 id="preset-title">预设精灵库（12）· 只给几何，颜色来自 accent</h2>
+        <p class="preset-note">
+          新建自定义角色时从这 12 枚里选一枚，再挑色相：同一份几何通过
+          <code>SpriteData.presetPalette(accent)</code> 推导 <code>--sp-*</code>，所以每枚都能配任意 accent。
+          每张卡片按 <strong>青 #0891b2 / 琥珀 #d97706 / 紫 #7c3aed</strong> 三种 accent 渲染 24 / 32 / 48 三档；
+          24px 走 <code>bodyCompact</code>（每块 ≥2 单位、rect 数 ≤ 标准 60%）。
+        </p>
+      </div>
+      <button id="preset-theme-toggle" type="button" aria-pressed="false">切换 Light / Dark 画布</button>
+    </div>
+    <div class="preset-grid"></div>
+    <p class="preset-foot">
+      门禁：<code>python scripts/check_sprite_contrast.py</code> 用中性 accent <code>#0891b2</code> 推导双主题 shell，
+      双画布 ≥4.5:1、decor ≥3.0:1，并检查预设 body 内没有 <code>#hex</code> 字面量。
+    </p>
+  </section>
+
   <p class="foot">
-    单一数据源：<code>sprite_data.js</code>（ROLE_CATALOG / SPRITE_BODIES / ACTIVITY_KEYFRAMES / THEME_TOKENS）。
+    单一数据源：<code>sprite_data.js</code>（ROLE_CATALOG / SPRITE_BODIES / PRESET_SPRITES / ACTIVITY_KEYFRAMES / THEME_TOKENS）。
     样式：<code>preview.css</code>。机读门禁：<code>python scripts/check_sprite_contrast.py</code>。
     本页为纯静态页面，只用系统字体与内联脚本，无任何网络请求。
   </p>
@@ -121,6 +142,13 @@
     reading: "docs", writing: "frontend", running_cmd: "backend", searching: "researcher",
     thinking: "architect", blocked: "verifier", idle: "security", done: "all"
   };
+  /* 07 §4 preset library: one geometry x three accents. The accents are plain
+     hexes here; the colour tokens always come from SpriteData.presetPalette(). */
+  var PRESET_ACCENTS = [
+    { label: "青", hex: "#0891b2" },
+    { label: "琥珀", hex: "#d97706" },
+    { label: "紫", hex: "#7c3aed" }
+  ];
   var LIGHT_BG = D.THEME_TOKENS.light.canvas;
   var DARK_BG = D.THEME_TOKENS.dark.canvas;
 
@@ -324,7 +352,71 @@
     grid.innerHTML = html.join("");
   }
 
-  /* --- 5. toolbar ---------------------------------------------------------- */
+  /* --- 5. preset library (07 §4) ------------------------------------------- */
+  function presetSpriteHTML(preset, size, accent, theme) {
+    var pal = D.presetPalette(accent)[theme];
+    var compact = size === 24 && !!preset.bodyCompact;
+    var vars = [
+      "--sprite-size:" + size + "px",
+      "--sp-shell:" + pal.shell,
+      "--sp-deep:" + pal.deep,
+      "--sp-edge:" + pal.edge,
+      "--sp-decor:" + pal.decor,
+      "--sp-decor2:" + pal.decor2,
+      "--sp-detail:" + pal.detail,
+      "--sp-glint:" + pal.glint
+    ].join(";");
+    var label = preset.name + " · " + accent + " · " + size + "px" + (compact ? " · compact" : "");
+    return '<span class="ds-sprite" data-preset="' + preset.id + '" data-size="' + size + '"' +
+      ' data-accent="' + accent + '" data-compact="' + (compact ? "true" : "false") + '"' +
+      ' style="' + vars + '">' +
+      '<svg viewBox="0 0 32 32" width="' + size + '" height="' + size + '"' +
+      ' shape-rendering="crispEdges" role="img" aria-label="' + label + '">' +
+      '<title>' + label + '</title>' + (compact ? preset.bodyCompact : preset.body) + '</svg>' +
+      '</span>';
+  }
+
+  function renderPresets() {
+    var section = document.querySelector(".preset-library");
+    var grid = section && section.querySelector(".preset-grid");
+    if (!grid) return;
+    var theme = section.classList.contains("ds-theme-dark") ? "dark" : "light";
+    grid.innerHTML = D.PRESET_SPRITES.map(function (preset) {
+      var rows = PRESET_ACCENTS.map(function (acc) {
+        return '<div class="preset-accent" data-accent="' + acc.hex + '">' +
+          '<span class="preset-accent__label"><i style="background:' + acc.hex + '"></i>' +
+            acc.label + " " + acc.hex + "</span>" +
+          '<span class="preset-sizes">' +
+            SPRITE_SIZES.map(function (size) {
+              return '<figure data-size="' + size + '">' + presetSpriteHTML(preset, size, acc.hex, theme) +
+                "<figcaption>" + size + "</figcaption></figure>";
+            }).join("") +
+          "</span>" +
+        "</div>";
+      }).join("");
+      return '<article class="preset-card" data-preset="' + preset.id + '">' +
+        "<header>" +
+          '<span class="preset-name">' + preset.name + ' <code>' + preset.id + "</code></span>" +
+          '<span class="preset-fitting">' + preset.fitting + "· 适合角色</span>" +
+        "</header>" + rows +
+      "</article>";
+    }).join("");
+  }
+
+  function bindPresetToggle() {
+    var btn = document.getElementById("preset-theme-toggle");
+    var section = document.querySelector(".preset-library");
+    if (!btn || !section) return;
+    btn.addEventListener("click", function () {
+      var on = !section.classList.contains("ds-theme-dark");
+      section.classList.toggle("ds-theme-dark", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.textContent = on ? "切换回 Light 画布" : "切换 Light / Dark 画布";
+      renderPresets();
+    });
+  }
+
+  /* --- 6. toolbar ---------------------------------------------------------- */
   function bindToolbar() {
     var btn = document.getElementById("reduce-toggle");
     btn.addEventListener("click", function () {
@@ -355,6 +447,8 @@
     bindRoster(section);
   });
   bindToolbar();
+  renderPresets();
+  bindPresetToggle();
 })();
 </script>
 </body>
