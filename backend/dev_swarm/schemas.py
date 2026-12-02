@@ -150,11 +150,16 @@ class WorkspaceMode(str, Enum):
 
 
 class RunMode(str, Enum):
-    """``runs.mode``（02 §2.3）。"""
+    """``runs.mode``（02 §2.3；``batch`` 由 AMENDMENTS A-006 纳入）。
+
+    新增值必须同步 ``core/mode_policy.MODE_POLICY`` 与 TS ``RUN_MODES``；
+    ``scripts/check_mode_policy.py`` 与 ``scripts/check_schema_sync.py`` 会拦截遗漏。
+    """
 
     audit = "audit"
     collab = "collab"
     goal = "goal"
+    batch = "batch"
 
 
 # ---------------------------------------------------------------------------

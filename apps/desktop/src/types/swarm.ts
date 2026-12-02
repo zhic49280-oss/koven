@@ -90,7 +90,7 @@ export const WORKSPACE_MODES = [
 ] as const
 export type WorkspaceMode = (typeof WORKSPACE_MODES)[number]
 
-export const RUN_MODES = ['audit', 'collab', 'goal'] as const
+export const RUN_MODES = ['audit', 'collab', 'goal', 'batch'] as const
 export type RunMode = (typeof RUN_MODES)[number]
 
 /** 10 个原子工具 + llm.delta 的唯一活动语义映射；前端不得自行推断。 */

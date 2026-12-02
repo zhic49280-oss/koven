@@ -82,4 +82,33 @@
 
 **`batch` 延后的代价控制**：`P2-01` 的 `runs.mode` 保持 `TEXT`；`P3-04` 编排层禁止 `if mode == "collab"` 硬编码，改读 `MODE_POLICY` 表——后续加 `batch` 只是新增一条 policy，不返工。
 
+---
+
+## A-006 2026-12-02 · `07` §7 / A-005 · `batch` 模式纳入本轮范围
+
+**用户决策**（2026-12-02）：`batch` 模式**现在纳入范围**（不是延后）。本条推翻 **A-005** 中「`batch` 模式（定时导入/批处理）本轮不做，后续可加」的结论。
+
+**范围切分**：
+
+| 内容 | 落地时点 |
+|---|---|
+| `RunMode` 枚举加 `batch` + TS `RUN_MODES` 同步 | **本轮**（契约层） |
+| `core/mode_policy.py` 的 `ModePolicy` / `MODE_POLICY` / `policy_for()` | **本轮** |
+| `scripts/check_mode_policy.py`（枚举↔策略对应 + 禁止硬编码模式分支） | **本轮** |
+| `batch` 执行器（定时导入/批处理） | `P3-04`（依赖 LLM 网关与工具沙箱） |
+| CLI 入口 `devswarm run --mode batch` | `P3-04` |
+
+**四条策略**（`backend/dev_swarm/core/mode_policy.py`）：
+
+| mode | isolated_worktree | requires_verifier | requires_merge | requires_ui | allows_parallel_cards | max_cards_default |
+|---|---|---|---|---|---|---|
+| `collab` | ✅ | ✅ | ✅ | ✅ | ✅ | 8 |
+| `audit` | ❌ | ❌ | ❌ | ❌ | ❌ | 1 |
+| `goal` | ✅ | ✅ | ✅ | ✅ | ✅ | 24 |
+| `batch` | ❌ | ❌ | ❌ | ❌ | ❌ | 1 |
+
+**约束**：`MODE_POLICY` 必须与 `RunMode` 一一对应；`policy_for()` 对未知模式抛 `ValueError`，禁止默认回落；编排代码只读策略表，不得写死模式分支（门禁 `scripts/check_mode_policy.py` 强制）。
+
+**影响范围**：`docs/design/07_role_catalog.md` §7、`docs/PROGRESS.md` 的 `P3-04` 备注；`P2-01` 的 `runs.mode` 仍为 `TEXT`，无需迁移。
+
 
