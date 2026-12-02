@@ -91,7 +91,7 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 |---|---|---|
 | `P5-02` 真实 LLM 闭环 | `hermes-subagent/subagent-sa-0-14b0a3ac` | `.worktrees/subagent-sa-0-14b0a3ac` |
 | `P5-04` 安装包 + devswarm 命令 | `hermes-subagent/subagent-sa-1-2de6646f` | `.worktrees/subagent-sa-1-2de6646f` |
-| `B-D1b` 预设提供方 UI | `hermes-subagent/subagent-sa-0-cee539b1` | `.worktrees/subagent-sa-0-cee539b1` |
+| `B-D1b` 预设提供方 UI | `hermes-subagent/subagent-sa-0-cee539b1` | `.worktrees/subagent-sa-0-cee539b1`<br>**已 WIP 提交 `4ea1e0d`**：26 条预设 + `providers/presets.py`(212 行) + `from-preset` 端点(+46 行)。**尚未做**：前端列表 UI、测试、`xiaomi` 拆成 plan/direct 两条、`custom` 自定义项。**勿直接合并**——合并前先补这四项并跑全量 |
 | OAuth 统一引擎 | `hermes-subagent/subagent-sa-0-4d734a5f` | `.worktrees/subagent-sa-0-4d734a5f`（已跑完，等收结果） |
 
 恢复步骤：
