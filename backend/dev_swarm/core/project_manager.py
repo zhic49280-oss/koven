@@ -1,0 +1,483 @@
+"""项目管理与 Git / Plain 目录探测（P2-03）。
+
+分层：``core``（第 2 层）的**同步**领域逻辑，可被 ``api`` 通过
+``asyncio.to_thread`` 调用；本模块不允许 ``await``，也不得被 ``api`` 之外的上层反向依赖。
+
+边界与硬约束（05 P2-03 / ARCHITECTURE §2）：
+
+- 所有 ``git`` 子进程只在这里执行（``api`` 层禁止 import ``subprocess``）；
+- 统一带 ``--no-optional-locks``（等价 ``GIT_OPTIONAL_LOCKS=0``）：``git status``
+  不再顺手刷新索引，**绝不与用户编辑器/终端争抢 ``index.lock``**；
+- 统一带 ``-c core.longpaths=true``（不写用户全局 gitconfig），兼容 Windows 长路径；
+- ``.git`` 是目录或文件（``git worktree`` 的 linked worktree 用文件指向
+  ``gitdir``）都判定为 Git 仓库；
+- unborn HEAD（``git init`` 后尚无 commit）：``git rev-parse --verify HEAD`` 失败
+  但 ``git symbolic-ref --short HEAD`` 成功 → ``unborn_head=True``、``head_sha=""``，
+  **不得抛异常**（05 P2-03 防敷衍红线）；
+- :meth:`ProjectManager.delete_project` 只删 ``projects`` 表记录，**绝不触碰磁盘源码**，
+  返回被删记录（含 ``root_path``）供 UI 提示。
+
+典型用法::
+
+    probe(normalize_path("e:/Code/Demo/"))
+    with ProjectManager() as manager:
+        project = manager.add_project("E:/Code/Demo")
+        manager.delete_project(project["id"])
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sqlite3
+import stat
+import subprocess
+from pathlib import Path
+from typing import Any, Optional
+
+from dev_swarm.core.db import SwarmDB
+from dev_swarm.storage.paths import AppPaths
+
+__all__ = [
+    "AGENTS_FILENAMES",
+    "GIT_TIMEOUT_SECONDS",
+    "ProjectError",
+    "ProjectManager",
+    "add_project",
+    "delete",
+    "normalize_path",
+    "probe",
+]
+
+#: 探测基线文件优先级：AGENTS.md 优先，其次 CLAUDE.md（05 P2-03）。
+AGENTS_FILENAMES: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md")
+
+#: 单条 git 探测命令超时；超时按「探测失败」降级，不让 API 挂死。
+GIT_TIMEOUT_SECONDS = 10.0
+
+_GIT_BASE_ARGS: tuple[str, ...] = (
+    "--no-optional-locks",
+    "-c",
+    "core.longpaths=true",
+)
+
+
+class ProjectError(ValueError):
+    """带结构化错误码的项目操作异常，由 ``api/projects.py`` 映射成 HTTP 响应。
+
+    错误码与 05 P2-03 对齐：``PATH_NOT_FOUND`` / ``NOT_A_DIRECTORY`` /
+    ``PERMISSION_DENIED`` / ``PROJECT_EXISTS`` / ``PROJECT_NOT_FOUND`` /
+    ``PATH_INVALID``。``hint`` 必须是可执行的中文引导语（前端直接展示）。
+    """
+
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        hint: str,
+        *,
+        status_code: int = 400,
+        path: str | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.hint = hint
+        self.status_code = status_code
+        self.path = path
+
+    def to_detail(self) -> dict[str, str]:
+        """HTTP ``detail`` 负载：``code`` / ``message`` / ``hint``（含 path 时附加）。"""
+        detail = {"code": self.code, "message": self.message, "hint": self.hint}
+        if self.path:
+            detail["path"] = self.path
+        return detail
+
+
+# ---------------------------------------------------------------------------
+# 路径规范化
+# ---------------------------------------------------------------------------
+
+
+def _strip_trailing_separator(value: str) -> str:
+    """去掉尾部分隔符，但保留盘符根 / UNC 根（``E:\\`` 不能变成 ``E:``）。"""
+    drive, tail = os.path.splitdrive(value)
+    if not tail or tail in (os.sep, os.altsep):
+        return value
+    return value.rstrip("/\\")
+
+
+def normalize_path(path: str | os.PathLike[str]) -> str:
+    """规范化本地项目路径，作为项目唯一键。
+
+    - ``os.path.abspath``：补全相对路径、统一分隔符；
+    - Windows 盘符字母大写归一：``e:/foo`` → ``E:\\foo``；
+    - 去尾部分隔符：``E:/foo/`` 与 ``e:/foo`` 归一为同一值；
+    - 输出统一用 ``os.sep`` 拼接后的原生形式（Windows 为反斜杠）。
+    """
+    try:
+        raw = os.fspath(path)
+    except TypeError as exc:  # 非路径类型：明确报错，不静默当字符串
+        raise ProjectError(
+            "PATH_INVALID",
+            f"无法识别的路径类型：{type(path).__name__}",
+            "请传入字符串形式的本地文件夹绝对路径，例如 E:\\Code\\demo。",
+        ) from exc
+    if isinstance(raw, bytes):
+        raw = os.fsdecode(raw)
+    text = str(raw).strip()
+    if not text:
+        raise ProjectError(
+            "PATH_INVALID",
+            "路径为空",
+            "请选择一个本地文件夹后再添加项目。",
+        )
+
+    absolute = os.path.abspath(text)
+    drive, tail = os.path.splitdrive(absolute)
+    if len(drive) == 2 and drive[1] == ":":  # 盘符大小写归一（仅盘符，不动其余大小写）
+        drive = drive[0].upper() + ":"
+    normalized = os.path.normpath(drive + tail)
+    return _strip_trailing_separator(normalized)
+
+
+# ---------------------------------------------------------------------------
+# Git 探测
+# ---------------------------------------------------------------------------
+
+
+def _run_git(root_path: str, args: list[str]) -> Optional[str]:
+    """执行只读 git 命令；失败/超时一律返回 ``None``（探测降级，不抛异常）。"""
+    command = ["git", *_GIT_BASE_ARGS, *args]
+    env = dict(os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"  # 双保险：任何子命令都不拿可选锁
+    env["GIT_TERMINAL_PROMPT"] = "0"  # 绝不因凭据提示卡住后台进程
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=root_path,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GIT_TIMEOUT_SECONDS,
+            check=False,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if completed.returncode != 0:
+        return None
+    return completed.stdout.strip()
+
+
+def _local_branches(root_path: str) -> list[str]:
+    raw = _run_git(root_path, ["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
+    if not raw:
+        return []
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def _default_base_branch(root_path: str, current_branch: str) -> str:
+    """默认基线：有 ``main`` 用 ``main``，否则 ``master``，都没有用当前分支。"""
+    branches = set(_local_branches(root_path))
+    if "main" in branches:
+        return "main"
+    if "master" in branches:
+        return "master"
+    return current_branch
+
+
+def _agents_md_sha256(root_path: str) -> str:
+    """``AGENTS.md`` 优先、否则 ``CLAUDE.md`` 的原始字节 SHA256；都不存在返回空串。"""
+    for filename in AGENTS_FILENAMES:
+        candidate = Path(root_path) / filename
+        try:
+            if candidate.is_file():
+                return hashlib.sha256(candidate.read_bytes()).hexdigest()
+        except OSError:
+            continue
+    return ""
+
+
+def _probe_git(root_path: str) -> dict[str, Any]:
+    head_sha = _run_git(root_path, ["rev-parse", "--verify", "HEAD"]) or ""
+    current_branch = _run_git(root_path, ["symbolic-ref", "--short", "HEAD"]) or ""
+    if not current_branch and head_sha:
+        # detached HEAD：symbolic-ref 失败但 commit 存在，用 abbrev-ref 得到 "HEAD"
+        current_branch = _run_git(root_path, ["rev-parse", "--abbrev-ref", "HEAD"]) or "HEAD"
+    unborn_head = not head_sha and bool(current_branch)
+    status_porcelain = _run_git(root_path, ["status", "--porcelain"])
+    return {
+        "vcs_type": "git",
+        "current_branch": current_branch,
+        "default_base_branch": _default_base_branch(root_path, current_branch),
+        "is_dirty": bool((status_porcelain or "").strip()),
+        "head_sha": head_sha,
+        "unborn_head": unborn_head,
+        "agents_md_sha256": _agents_md_sha256(root_path),
+    }
+
+
+def probe(path: str | os.PathLike[str]) -> dict[str, Any]:
+    """探测目录的 VCS 类型与 Git 状态（纯读，不修改仓库）。
+
+    返回字段：``root_path`` / ``vcs_type``(``git`` | ``plain``) / ``current_branch`` /
+    ``default_base_branch`` / ``is_dirty`` / ``head_sha`` / ``unborn_head`` /
+    ``agents_md_sha256``。非 Git 目录除 ``root_path`` 与 ``agents_md_sha256`` 外均为
+    ``plain``/空值，绝不执行 git 命令。
+    """
+    root_path = normalize_path(path)
+    git_marker = Path(root_path) / ".git"
+    try:
+        is_git = git_marker.is_dir() or git_marker.is_file()
+    except OSError:
+        is_git = False
+    if not is_git:
+        return {
+            "root_path": root_path,
+            "vcs_type": "plain",
+            "current_branch": "",
+            "default_base_branch": "",
+            "is_dirty": False,
+            "head_sha": "",
+            "unborn_head": False,
+            "agents_md_sha256": _agents_md_sha256(root_path),
+        }
+    result = _probe_git(root_path)
+    result["root_path"] = root_path
+    return result
+
+
+# ---------------------------------------------------------------------------
+# 目录校验
+# ---------------------------------------------------------------------------
+
+
+def _validate_directory(root_path: str) -> None:
+    """添加项目前的目录校验：存在 → 是目录 → 至少能读一个目录项。"""
+    try:
+        info = os.stat(root_path)
+    except FileNotFoundError as exc:
+        raise ProjectError(
+            "PATH_NOT_FOUND",
+            f"路径不存在：{root_path}",
+            "请先在文件管理器中创建该文件夹，或点击「+ 添加本地项目」重新选择已存在的目录。",
+            path=root_path,
+        ) from exc
+    except PermissionError as exc:
+        raise ProjectError(
+            "PERMISSION_DENIED",
+            f"没有权限访问：{root_path}",
+            "请用有权限的账户运行 Dev Swarm Desktop，或在文件夹属性→安全中授予当前用户读取权限。",
+            path=root_path,
+        ) from exc
+    except OSError as exc:
+        raise ProjectError(
+            "PATH_INVALID",
+            f"路径无法访问：{root_path}（{exc}）",
+            "请确认路径拼写正确（例如 U 盘/网络盘是否已挂载）后重试。",
+            path=root_path,
+        ) from exc
+
+    if not stat.S_ISDIR(info.st_mode):
+        raise ProjectError(
+            "NOT_A_DIRECTORY",
+            f"不是文件夹：{root_path}",
+            "项目管理只接受文件夹；请选择包含源码的目录，而不是单个文件。",
+            path=root_path,
+        )
+
+    try:
+        with os.scandir(root_path) as entries:
+            next(entries, None)
+    except PermissionError as exc:
+        raise ProjectError(
+            "PERMISSION_DENIED",
+            f"没有读取权限：{root_path}",
+            "请在文件夹属性→安全中为当前用户勾选「读取和执行」，或换一个可读目录。",
+            path=root_path,
+        ) from exc
+    except OSError as exc:
+        raise ProjectError(
+            "PERMISSION_DENIED",
+            f"无法读取目录内容：{root_path}（{exc}）",
+            "请确认目录未被其他进程独占、且当前账户有读取权限后重试。",
+            path=root_path,
+        ) from exc
+
+
+def _project_name(root_path: str) -> str:
+    name = os.path.basename(root_path.rstrip("/\\"))
+    return name or root_path
+
+
+def _same_path(left: str, right: str) -> bool:
+    """同一性比较：先比规范化值，再按平台大小写规则兜底（Windows 不区分大小写）。"""
+    if left == right:
+        return True
+    return os.path.normcase(left) == os.path.normcase(right)
+
+
+# ---------------------------------------------------------------------------
+# ProjectManager：CRUD（DB 记录 ↔ 探测结果）
+# ---------------------------------------------------------------------------
+
+
+class ProjectManager:
+    """项目注册表门面：全部同步方法，API 层经 ``asyncio.to_thread`` 调用。
+
+    每次实例化会打开一条 ``SwarmDB`` 连接（迁移器幂等），``close()`` 后释放；
+    也接受外部注入的 ``db``（单测/复用）。
+    """
+
+    def __init__(
+        self,
+        db: SwarmDB | None = None,
+        *,
+        db_path: str | os.PathLike[str] | None = None,
+        create_dirs: bool = True,
+    ) -> None:
+        if db is not None:
+            self._db = db
+            self._owns_db = False
+        else:
+            path = Path(db_path) if db_path is not None else AppPaths(create=create_dirs).db_path
+            self._db = SwarmDB(path)
+            self._owns_db = True
+
+    def __enter__(self) -> "ProjectManager":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._owns_db:
+            self._db.close()
+
+    # ---- 查询 ---------------------------------------------------------
+
+    def list_projects(self, limit: int = 100) -> list[dict[str, Any]]:
+        return self._db.list_projects(limit=limit)
+
+    def get_project(self, project_id: str) -> Optional[dict[str, Any]]:
+        return self._db.get_project(project_id)
+
+    def require_project(self, project_id: str) -> dict[str, Any]:
+        """取项目或抛 ``PROJECT_NOT_FOUND``（404），供 API/内部复用。"""
+        project = self._db.get_project(project_id)
+        if project is None:
+            raise ProjectError(
+                "PROJECT_NOT_FOUND",
+                f"项目不存在：{project_id}",
+                "请刷新项目列表；若项目已被移除，请重新点击「+ 添加本地项目」注册该文件夹。",
+                status_code=404,
+            )
+        return project
+
+    def find_by_root_path(self, root_path: str) -> Optional[dict[str, Any]]:
+        """按规范化路径查重（覆盖 ``E:/x`` 与 ``e:/x/`` 这类写法差异）。"""
+        target = normalize_path(root_path)
+        for project in self._db.list_projects(limit=1000):
+            if _same_path(project["root_path"], target):
+                return project
+        return None
+
+    def git_status(self, project_id: str) -> dict[str, Any]:
+        """项目实时 Git / Plain 状态（供 ``GET /projects/{id}/git-status``）。"""
+        project = self.require_project(project_id)
+        root_path = project["root_path"]
+        if not os.path.isdir(root_path):
+            raise ProjectError(
+                "PATH_NOT_FOUND",
+                f"项目目录已不存在：{root_path}",
+                "该文件夹可能被移动或删除；请在文件管理器中恢复路径，或从列表移除后重新添加项目。",
+                path=root_path,
+            )
+        status = probe(root_path)
+        status["project_id"] = project["id"]
+        status["name"] = project["name"]
+        status["registered_vcs_type"] = project["vcs_type"]
+        status["registered_agents_md_sha256"] = project["agents_md_sha256"]
+        return status
+
+    # ---- 写入 ---------------------------------------------------------
+
+    def add_project(
+        self,
+        root_path: str | os.PathLike[str],
+        *,
+        name: str | None = None,
+        default_dod_commands: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """校验并注册一个本地目录；路径重复返回 ``PROJECT_EXISTS``（409）。"""
+        target = normalize_path(root_path)
+        _validate_directory(target)
+        if self.find_by_root_path(target) is not None:
+            raise ProjectError(
+                "PROJECT_EXISTS",
+                f"该项目已添加：{target}",
+                "请直接切换到左侧已有项目；若要更换名称，请先移除旧记录（不会删除磁盘源码）再重新添加。",
+                status_code=409,
+                path=target,
+            )
+
+        detected = probe(target)
+        try:
+            return self._db.create_project(
+                name=(name or "").strip() or _project_name(target),
+                root_path=target,
+                vcs_type=detected["vcs_type"],
+                default_base_branch=detected["default_base_branch"],
+                default_dod_commands=default_dod_commands or [],
+                agents_md_sha256=detected["agents_md_sha256"],
+            )
+        except sqlite3.IntegrityError as exc:  # UNIQUE(root_path) 兜底（并发双击等）
+            raise ProjectError(
+                "PROJECT_EXISTS",
+                f"该项目已添加：{target}",
+                "请刷新左侧项目列表；重复提交不会创建第二条记录。",
+                status_code=409,
+                path=target,
+            ) from exc
+
+    def delete_project(self, project_id: str) -> dict[str, Any]:
+        """只删除 ``projects`` 记录，**绝不触碰磁盘源码**；返回被删记录（含 root_path）。
+
+        外键 ``ON DELETE CASCADE`` 会清理项目下会话/运行等数据库记录，但
+        ``root_path`` 指向的真实文件与 ``.git`` 完全保留（05 P2-03 防敷衍红线）。
+        """
+        deleted = self._db.delete_project(project_id)
+        if deleted is None:
+            raise ProjectError(
+                "PROJECT_NOT_FOUND",
+                f"项目不存在：{project_id}",
+                "列表可能已刷新过；请重新加载项目列表后再操作。",
+                status_code=404,
+            )
+        return deleted
+
+
+# ---------------------------------------------------------------------------
+# 模块级便捷函数（卡片签名：delete(project_id)）
+# ---------------------------------------------------------------------------
+
+
+def add_project(
+    root_path: str | os.PathLike[str],
+    *,
+    name: str | None = None,
+    default_dod_commands: list[str] | None = None,
+    db: SwarmDB | None = None,
+) -> dict[str, Any]:
+    """单次注册（自带连接生命周期），便于脚本与轻量调用。"""
+    with ProjectManager(db=db) as manager:
+        return manager.add_project(root_path, name=name, default_dod_commands=default_dod_commands)
+
+
+def delete(project_id: str, *, db: SwarmDB | None = None) -> dict[str, Any]:
+    """删除项目记录（不碰磁盘），返回 ``{"id", "root_path", ...}``。"""
+    with ProjectManager(db=db) as manager:
+        return manager.delete_project(project_id)

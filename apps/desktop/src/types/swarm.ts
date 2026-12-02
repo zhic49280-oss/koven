@@ -120,6 +120,39 @@ export interface Project {
   updated_at: number
 }
 
+/** P2-03：`GET /api/v1/projects/{id}/git-status` 的实时探测结果。 */
+export interface ProjectGitStatus {
+  project_id: string
+  name: string
+  root_path: string
+  vcs_type: string
+  current_branch: string
+  default_base_branch: string
+  is_dirty: boolean
+  head_sha: string
+  unborn_head: boolean
+  agents_md_sha256: string
+  registered_vcs_type: string
+  registered_agents_md_sha256: string
+}
+
+/** P2-03：`DELETE /api/v1/projects/{id}` 结果——只移除记录，磁盘源码保留。 */
+export interface ProjectDeleteResult {
+  id: string
+  name: string
+  root_path: string
+  deleted: boolean
+  source_preserved: boolean
+}
+
+/** REST 错误 `detail`（400 PATH_NOT_FOUND/PERMISSION_DENIED、409 PROJECT_EXISTS 等）。 */
+export interface ApiErrorDetail {
+  code: string
+  message: string
+  hint: string
+  path?: string
+}
+
 export interface SwarmSession {
   id: string
   project_id: string

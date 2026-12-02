@@ -1,0 +1,210 @@
+"""项目 CRUD 与 Git / Plain 状态 REST 适配层（P2-03）。
+
+路由（全部挂在 ``/api/v1``）：
+
+- ``GET    /projects``                       项目列表（按 ``updated_at`` 倒序）
+- ``POST   /projects``                       添加本地文件夹（规范化 + 探测 + 注册）
+- ``GET    /projects/{project_id}``          单项目详情
+- ``DELETE /projects/{project_id}``          仅移除 DB 记录（**不删磁盘源码**）
+- ``GET    /projects/{project_id}/git-status`` 实时分支/脏状态/unborn HEAD 探测
+
+分层约束（ARCHITECTURE §2.2）：本层只做 HTTP 映射，**禁止**出现 SQL、
+``subprocess`` 或文件读写；全部业务在 :mod:`dev_swarm.core.project_manager`
+（同步），路由是 ``async def``，通过 ``asyncio.to_thread`` 隔离阻塞调用，
+保证 ``git status`` / 迁移器不会卡住事件循环。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from typing import TypeVar
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from dev_swarm.core.project_manager import ProjectError, ProjectManager
+
+__all__ = ["router"]
+
+router = APIRouter(prefix="/api/v1", tags=["projects"])
+
+T = TypeVar("T")
+
+
+# ---------------------------------------------------------------------------
+# 响应/请求模型（字段镜像 apps/desktop/src/types/swarm.ts，禁止 any）
+# ---------------------------------------------------------------------------
+
+
+class ProjectOut(BaseModel):
+    """``projects`` 行；字段与 TS ``Project`` 一一对应（``*_json`` 为解析后的数组）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    root_path: str
+    vcs_type: str
+    default_base_branch: str
+    default_dod_commands_json: list[str] = Field(default_factory=list)
+    agents_md_sha256: str = ""
+    created_at: float
+    updated_at: float
+
+    @classmethod
+    def from_record(cls, record: dict[str, object]) -> "ProjectOut":
+        return cls(
+            id=str(record["id"]),
+            name=str(record["name"]),
+            root_path=str(record["root_path"]),
+            vcs_type=str(record.get("vcs_type") or "plain"),
+            default_base_branch=str(record.get("default_base_branch") or ""),
+            default_dod_commands_json=list(record.get("default_dod_commands") or []),  # type: ignore[arg-type]
+            agents_md_sha256=str(record.get("agents_md_sha256") or ""),
+            created_at=float(record["created_at"]),  # type: ignore[arg-type]
+            updated_at=float(record["updated_at"]),  # type: ignore[arg-type]
+        )
+
+
+class ProjectCreate(BaseModel):
+    """``POST /projects`` 请求体：只接受本地文件夹路径与可选展示名。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    root_path: str = Field(min_length=1, description="本地文件夹绝对路径（容忍 E:/x 写法）")
+    name: str | None = Field(default=None, max_length=200, description="展示名，缺省取文件夹名")
+    default_dod_commands: list[str] | None = Field(
+        default=None, description="项目级默认 DoD 命令（写入 default_dod_commands_json）"
+    )
+
+
+class ProjectDeleteOut(BaseModel):
+    """删除结果：``root_path`` 供 UI 明确提示「本地代码仍保留」。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    root_path: str
+    deleted: bool = True
+    source_preserved: bool = True
+
+
+class ProjectGitStatusOut(BaseModel):
+    """``GET /projects/{id}/git-status``：实时探测结果 + 注册时快照。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str
+    name: str
+    root_path: str
+    vcs_type: str
+    current_branch: str
+    default_base_branch: str
+    is_dirty: bool
+    head_sha: str
+    unborn_head: bool
+    agents_md_sha256: str
+    registered_vcs_type: str
+    registered_agents_md_sha256: str
+
+
+class ApiErrorOut(BaseModel):
+    """统一错误 ``detail`` 负载：错误码 + 人类可读信息 + 可执行引导语。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    message: str
+    hint: str
+    path: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# 线程隔离与错误映射
+# ---------------------------------------------------------------------------
+
+
+async def _call(fn: Callable[[ProjectManager], T]) -> T:
+    """在 worker 线程执行同步核心逻辑（每次请求自建/自关连接）。"""
+
+    def work() -> T:
+        with ProjectManager() as manager:
+            return fn(manager)
+
+    return await asyncio.to_thread(work)
+
+
+def _http_error(exc: ProjectError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.to_detail())
+
+
+# ---------------------------------------------------------------------------
+# 路由
+# ---------------------------------------------------------------------------
+
+
+@router.get("/projects", response_model=list[ProjectOut])
+async def list_projects() -> list[ProjectOut]:
+    """列出已注册项目（最多 100 条，最近更新优先）。"""
+    records = await _call(lambda manager: manager.list_projects())
+    return [ProjectOut.from_record(record) for record in records]
+
+
+@router.post("/projects", response_model=ProjectOut, status_code=201)
+async def create_project(payload: ProjectCreate) -> ProjectOut:
+    """添加本地文件夹：路径规范化 → 目录校验 → VCS 探测 → 写库。
+
+    错误码：``PATH_NOT_FOUND`` / ``NOT_A_DIRECTORY`` / ``PERMISSION_DENIED``（400），
+    归一化后路径重复 ``PROJECT_EXISTS``（409）；均带可执行引导语。
+    """
+    try:
+        record = await _call(
+            lambda manager: manager.add_project(
+                payload.root_path,
+                name=payload.name,
+                default_dod_commands=payload.default_dod_commands,
+            )
+        )
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectOut.from_record(record)
+
+
+@router.get("/projects/{project_id}", response_model=ProjectOut)
+async def get_project(project_id: str) -> ProjectOut:
+    """单项目详情；未知 id 返回 404 ``PROJECT_NOT_FOUND``。"""
+    try:
+        record = await _call(lambda manager: manager.require_project(project_id))
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectOut.from_record(record)
+
+
+@router.delete("/projects/{project_id}", response_model=ProjectDeleteOut)
+async def delete_project(project_id: str) -> ProjectDeleteOut:
+    """从列表中移除项目：**只删 DB 记录，绝不删除磁盘源码**。
+
+    响应回传 ``root_path`` 与 ``source_preserved=true``，供 UI 提示
+    「已从列表移除，本地代码未被改动」。
+    """
+    try:
+        record = await _call(lambda manager: manager.delete_project(project_id))
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectDeleteOut(
+        id=str(record["id"]),
+        name=str(record["name"]),
+        root_path=str(record["root_path"]),
+    )
+
+
+@router.get("/projects/{project_id}/git-status", response_model=ProjectGitStatusOut)
+async def get_git_status(project_id: str) -> ProjectGitStatusOut:
+    """实时探测分支 / 脏状态 / HEAD（unborn 空仓返回 ``unborn_head=true``）。"""
+    try:
+        status = await _call(lambda manager: manager.git_status(project_id))
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectGitStatusOut(**status)
