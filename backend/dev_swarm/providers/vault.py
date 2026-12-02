@@ -11,7 +11,9 @@
 - **原子替换**：同目录 ``tempfile.mkstemp`` + ``fsync`` + ``os.replace``，读者永远
   看到完整 JSON，绝不会读到半截密文库；
 - **统一 ref 命名**：``cred:provider:<id>`` / ``cred:search:<id>`` /
-  ``cred:mcp:<server>:<env>``，其它形态一律 ``ValueError``，防止任意键名写进库；
+  ``cred:mcp:<server>:<env>``，以及 OAuth 登录的 ``<provider>:<field>``
+  （``nous:access_token`` / ``xai:refresh_token`` / ``openrouter:api_key`` 等），
+  其它形态一律 ``ValueError``，防止任意键名写进库；
 - :class:`MemoryVault` 只服务单测与非 Windows 降级，纯内存、**不落盘**。
 
 分层约束：本模块只允许 import ``storage`` / ``schemas``（见 ARCHITECTURE §2.1），
@@ -58,12 +60,16 @@ _FILE_VERSION: Final[int] = 1
 #: 掩码阈值：不超过该长度时全部打星，避免短密钥被“前缀+后缀”还原。
 _MASK_MIN_HIDDEN: Final[int] = 8
 
-#: 允许的三类凭据引用；分段字符集刻意收窄（无空白/控制符/冒号/斜杠）。
+#: 允许的凭据引用族；分段字符集刻意收窄（无空白/控制符/冒号/斜杠）。
+#: ``<provider>:<field>`` 是 OAuth 登录的专用族（字段名白名单固定），
+#: 前缀来自 ``providers/oauth/registry.py``，不会变成任意键名入口。
 _REF_PATTERN: Final = re.compile(
     r"^(?:"
     r"cred:(?:provider|search):[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}"
     r"|"
     r"cred:mcp:[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.\-]{0,127}"
+    r"|"
+    r"[a-z][a-z0-9_.\-]{0,31}:(?:access_token|refresh_token|expires_at|api_key)"
     r")$"
 )
 _REF_MAX_LEN: Final[int] = 256
@@ -234,7 +240,7 @@ def validate_ref(ref: object) -> str:
     if not ref or len(ref) > _REF_MAX_LEN or not _REF_PATTERN.match(ref):
         raise InvalidCredentialRef(
             "非法凭据引用：必须是 cred:provider:<id> / cred:search:<id> / "
-            f"cred:mcp:<server>:<env>，收到 {ref!r}"
+            f"cred:mcp:<server>:<env> / nous:<name>，收到 {ref!r}"
         )
     return ref
 
