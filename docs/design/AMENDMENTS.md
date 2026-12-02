@@ -44,3 +44,24 @@
 
 **影响范围**：`P2-01`（DDL）、`P3-04`（编排触发规则）、`P3-06`（`devswarm_post_message`）、`P4-04`（中栏折叠）、`P4-05`（Work Strip + Threads）、`P5-01`（验收）。
 
+---
+
+## A-003 2026-12-02 · 类型定义的权威位置（`P0-06`）
+
+**冲突**：`05` 指定 `backend/dev_swarm/api/schemas.py`，但 `ARCHITECTURE.md` §2.1 规定 `core` 不得 import `api`；若 `core`/`runtime` 引用类型会立刻触发分层门禁 FAIL。
+
+**决策**：权威定义放 **`backend/dev_swarm/schemas.py`（顶层模块，分层 0）**；`api/schemas.py` 仅做 re-export 薄层供路由使用。
+
+**理由**：类型是横切契约，必须位于依赖图最底层（谁能 import 它，它不 import 任何人）。
+
+---
+
+## A-004 2026-12-02 · 老仓迁移策略定为「方案 A（选择性迁移）」
+
+**用户确认**：默认方案 A，不把 `guards` / `skill_loader` 改为重写。
+
+**范围**（详见 `docs/ARCHITECTURE.md` §8）：迁移 `guards.py`(92) / `merge_queue.py`(133) / `skill_loader.py`(182) / `registry.py`(266) / `role_skills`+`SKILL.md`(12 文件 1941 行) / 35 条用例清单；**不迁** `orchestrator.py`(1539) / `db.py`(968) / `desktop/plugin.js`(4154) / `dashboard/plugin_api.py`(620)——合计 7,281 行重写。
+
+**判据**：能脱离宿主单独讲清楚的"知识"才迁；需要宿主上下文才成立的"实现"一律重写。每个迁移项必须在 `PROGRESS.md` 留下平价证明。
+
+
