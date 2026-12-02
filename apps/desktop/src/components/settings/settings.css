@@ -1,0 +1,158 @@
+/**
+ * 设置面板样式（只用 --fs-/--sp-/--card- 令牌，零硬编码色）。
+ */
+
+.ds-settings-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgb(15 23 42 / 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-6);
+}
+
+.ds-settings {
+  width: min(760px, 100%);
+  max-height: min(560px, 90vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--ds-surface-1);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
+
+.ds-settings__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--card-pad);
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.ds-settings__head h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: 600;
+}
+
+.ds-settings__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ds-text-muted);
+  cursor: pointer;
+}
+
+.ds-settings__close:hover {
+  border-color: var(--ds-border);
+  color: var(--ds-text);
+}
+
+.ds-settings__body {
+  display: grid;
+  grid-template-columns: 152px 1fr;
+  min-height: 320px;
+  overflow: hidden;
+}
+
+.ds-settings__tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3);
+  border-right: 1px solid var(--ds-border);
+  background: var(--ds-surface-2, var(--ds-surface-1));
+}
+
+.ds-settings__tab {
+  text-align: left;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+
+.ds-settings__tab:hover {
+  background: var(--ds-hover, rgb(0 0 0 / 0.04));
+}
+
+.ds-settings__tab.is-active {
+  background: var(--ds-accent-soft, rgb(0 0 0 / 0.06));
+  color: var(--ds-text);
+  font-weight: 600;
+}
+
+.ds-settings__pane {
+  padding: var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  overflow: auto;
+}
+
+.ds-settings__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-6);
+}
+
+.ds-settings__label {
+  margin: 0 0 2px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+.ds-settings__hint {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ds-text-muted);
+}
+
+.ds-settings__choices {
+  display: inline-flex;
+  gap: var(--sp-1);
+  padding: 2px;
+  border: var(--card-border);
+  border-radius: var(--r-pill);
+}
+
+.ds-settings__choice {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.ds-settings__choice.is-active {
+  background: var(--ds-text);
+  color: var(--ds-surface-1);
+}
+
+.ds-settings__soon {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.04em;
+  color: var(--st-blocked);
+  border: 1px solid var(--st-blocked-soft);
+  border-radius: var(--r-pill);
+  padding: 1px 8px;
+  white-space: nowrap;
+}

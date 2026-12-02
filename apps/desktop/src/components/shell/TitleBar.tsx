@@ -13,10 +13,10 @@
  */
 
 import type { JSX } from 'react'
-import { GitBranch, Languages } from 'lucide-react'
+import { GitBranch, Settings } from 'lucide-react'
 import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
-import { LOCALE_LABELS, useI18n } from '@/i18n'
-import type { Locale } from '@/i18n/types'
+import { useI18n } from '@/i18n'
+import { settingsStore } from '@/stores/settingsStore'
 
 export type EngineConnectivity = 'connected' | 'connecting' | 'offline'
 
@@ -56,8 +56,7 @@ export default function TitleBar({
   tokenBudget = null,
   debugReserved = false
 }: TitleBarProps): JSX.Element {
-  const { locale, setLocale, t } = useI18n()
-  const nextLocale: Locale = locale === 'zh-CN' ? 'en-US' : 'zh-CN'
+  const { t } = useI18n()
 
   return (
     <header className="ds-titlebar" data-ds-titlebar style={{ height: TITLEBAR_HEIGHT }}>
@@ -114,12 +113,11 @@ export default function TitleBar({
             font: 'inherit',
             cursor: 'pointer'
           }}
-          onClick={() => setLocale(nextLocale)}
-          title={t('titlebar.switchLanguage')}
-          aria-label={t('titlebar.switchLanguage')}
+          onClick={() => settingsStore.open('general')}
+          title={t('settings.title')}
+          aria-label={t('settings.title')}
         >
-          <Languages aria-hidden="true" className="size-3" />
-          {LOCALE_LABELS[nextLocale]}
+          <Settings aria-hidden="true" className="size-3" />
         </button>
       </div>
 

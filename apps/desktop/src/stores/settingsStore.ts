@@ -9,11 +9,16 @@ import { useSyncExternalStore } from 'react'
 
 export type SettingsTab = 'general' | 'models' | 'roles' | 'extensions' | 'about'
 
-let open = false
-let tab: SettingsTab = 'general'
+export interface SettingsState {
+  open: boolean
+  tab: SettingsTab
+}
+
+let state: SettingsState = { open: false, tab: 'general' }
 const listeners = new Set<() => void>()
 
-function emit(): void {
+function setState(next: SettingsState): void {
+  state = next
   for (const listener of listeners) {
     listener()
   }
@@ -24,33 +29,26 @@ export const settingsStore = {
     listeners.add(listener)
     return () => listeners.delete(listener)
   },
-  isOpen(): boolean {
-    return open
+  getSnapshot(): SettingsState {
+    return state
   },
-  tab(): SettingsTab {
-    return tab
-  },
-  open(next: SettingsTab = 'general'): void {
-    open = true
-    tab = next
-    emit()
+  open(tab: SettingsTab = 'general'): void {
+    setState({ open: true, tab })
   },
   close(): void {
-    open = false
-    emit()
+    setState({ ...state, open: false })
   },
-  setTab(next: SettingsTab): void {
-    tab = next
-    emit()
+  setTab(tab: SettingsTab): void {
+    setState({ ...state, tab })
   },
 }
 
-export function useSettings(): { open: boolean; tab: SettingsTab } {
+export function useSettings(): SettingsState {
+  // 桌面端是纯客户端渲染（无 SSR / hydration），所以服务端快照也返回真实状态；
+  // 若将来引入 SSR，这里要改回"服务端恒为关闭"，否则会出现水合不一致。
   return useSyncExternalStore(
     settingsStore.subscribe,
-    () => (settingsStore.isOpen() ? `open:${settingsStore.tab()}` : 'closed'),
-    () => 'closed'
-  ) === 'closed'
-    ? { open: false, tab: 'general' }
-    : { open: true, tab: settingsStore.tab() }
+    settingsStore.getSnapshot,
+    settingsStore.getSnapshot
+  )
 }

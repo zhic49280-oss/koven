@@ -25,6 +25,20 @@ export const zhCN = {
   'titlebar.usage': '本次对话已用的上下文',
   'titlebar.switchLanguage': '切换语言',
 
+  // 设置
+  'settings.title': '设置',
+  'settings.language': '界面语言',
+  'settings.languageHint': '只影响界面文字，不影响团队的工作方式。',
+  'settings.appearance': '外观',
+  'settings.appearanceHint': '跟随系统明暗，后续会开放手动切换。',
+  'settings.soon': '即将开放',
+  'settings.comingSoon': '这一项还在开发中，先别急。',
+  'settings.tab.general': '通用',
+  'settings.tab.models': '模型',
+  'settings.tab.roles': '角色',
+  'settings.tab.extensions': '扩展',
+  'settings.tab.about': '关于',
+
   // 导航
   'nav.projects': '项目',
   'nav.chats': '对话',

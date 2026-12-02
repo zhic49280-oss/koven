@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '@/App'
 import { I18nProvider } from '@/i18n'
+import SettingsDialog from '@/components/settings/SettingsDialog'
+import { settingsStore } from '@/stores/settingsStore'
 import '@/index.css'
 
 const container = document.getElementById('root')
@@ -19,11 +21,17 @@ const queryClient = new QueryClient({
   }
 })
 
+// 冒烟/截图用：`?settings=1` 启动即打开设置面板（不影响正常使用）。
+if (new URLSearchParams(window.location.search).has('settings')) {
+  settingsStore.open('general')
+}
+
 createRoot(container).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <App />
+        <SettingsDialog />
       </I18nProvider>
     </QueryClientProvider>
   </StrictMode>

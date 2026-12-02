@@ -25,6 +25,20 @@ export const enUS: Record<MessageKey, string> = {
   'titlebar.usage': 'Context used in this chat',
   'titlebar.switchLanguage': 'Switch language',
 
+  // Settings
+  'settings.title': 'Settings',
+  'settings.language': 'Language',
+  'settings.languageHint': 'Only changes the interface language, not how the team works.',
+  'settings.appearance': 'Appearance',
+  'settings.appearanceHint': 'Follows the system theme; manual switching is coming.',
+  'settings.soon': 'Coming soon',
+  'settings.comingSoon': 'This section is still being built.',
+  'settings.tab.general': 'General',
+  'settings.tab.models': 'Models',
+  'settings.tab.roles': 'Roles',
+  'settings.tab.extensions': 'Extensions',
+  'settings.tab.about': 'About',
+
   // Navigation
   'nav.projects': 'Projects',
   'nav.chats': 'Chats',
