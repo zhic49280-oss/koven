@@ -815,6 +815,60 @@ class SwarmDB:
             rows = self._get_conn().execute(sql, params).fetchall()
         return [self._card(r) or {} for r in rows]
 
+    def delete_card(self, session_id: str, card_id: str) -> bool:
+        """删除单张卡（证据/子运行/合并项按 FK CASCADE 一并清理）。"""
+        sid = require_session_id(session_id)
+        with self.tx() as conn:
+            cur = conn.execute("DELETE FROM cards WHERE id = ? AND session_id = ?", (card_id, sid))
+            return cur.rowcount > 0
+
+    def run_session_id(self, run_id: str) -> str:
+        """反查 ``runs.session_id``（编排层只需 run_id 即可定位会话）。空 run_id 返回空串。"""
+        rid = str(run_id or "").strip()
+        if not rid:
+            return ""
+        with self._lock:
+            row = self._get_conn().execute("SELECT session_id FROM runs WHERE id = ?", (rid,)).fetchone()
+        return str(row["session_id"]) if row else ""
+
+    def list_all_runs(self, limit: int = 200) -> list[dict[str, Any]]:
+        """跨会话列出 Run（管理面板/批处理巡检用）；按更新时间倒序。"""
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute("SELECT * FROM runs ORDER BY updated_at DESC LIMIT ?", (int(limit),))
+                .fetchall()
+            )
+        return [self._run(r) or {} for r in rows]
+
+    def find_active_run_by_controller(self, controller_key: str) -> Optional[dict[str, Any]]:
+        """按架构师会话（route key 或 session id）找回最近一条未完成 Run。"""
+        key = str(controller_key or "").strip()
+        if not key:
+            return None
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute(
+                    """
+                    SELECT * FROM runs
+                    WHERE (controller_session_key = ? OR controller_session_id = ? OR session_id = ?)
+                      AND phase NOT IN ('completed', 'cancelled')
+                    ORDER BY updated_at DESC LIMIT 1
+                    """,
+                    (key, key, key),
+                )
+                .fetchone()
+            )
+        return self._run(row)
+
+    def delete_run(self, session_id: str, run_id: str) -> bool:
+        """删除整条 Run（waves/cards/evidence/merge 项按 FK CASCADE 清理）。"""
+        sid = require_session_id(session_id)
+        with self.tx() as conn:
+            cur = conn.execute("DELETE FROM runs WHERE id = ? AND session_id = ?", (run_id, sid))
+            return cur.rowcount > 0
+
     def update_card(self, session_id: str, card_id: str, **fields: Any) -> Optional[dict[str, Any]]:
         sid = require_session_id(session_id)
         if not fields:

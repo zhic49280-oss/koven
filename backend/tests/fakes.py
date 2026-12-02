@@ -24,10 +24,16 @@ from __future__ import annotations
 
 import asyncio
 import time
+import types
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Literal, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
 from dev_swarm.roles.registry import BUILT_IN_ROLES
+
+try:  # P3-04：生产 ``AgentRuntime`` 返回的终态（P3-03 已落地）。
+    from dev_swarm.runtime.interfaces import WorkerResult as _RuntimeWorkerResult
+except Exception:  # pragma: no cover - 仅当分层裁剪掉 runtime 时兜底
+    _RuntimeWorkerResult = None  # type: ignore[assignment]
 
 __all__ = [
     "AgentHandle",
@@ -196,6 +202,11 @@ class FakeAgentRuntime:
         self.cancelled_sessions: list[str] = []
         self.events: list[RuntimeEvent] = []
         self._scripts: dict[str, tuple[FakeChunk, ...]] = {}
+        #: P3-04：生产协议 ``run(spec)`` 的记录与结果脚本（key = card_id / role / "*"）。
+        self.run_specs: list[Any] = []
+        self.results: list[Any] = []
+        self._result_scripts: dict[str, Any] = {}
+        self.production_steers: list[tuple[str, Any]] = []
         self._seq = 0
         self._cursor = 0
         self._events_closed = False
@@ -313,12 +324,13 @@ class FakeAgentRuntime:
         return handle
 
     async def steer_worker(self, handle_id: str, payload: SteerPayload) -> bool:
-        if not isinstance(payload, SteerPayload):
+        if not (isinstance(payload, SteerPayload) or (hasattr(payload, "text") and hasattr(payload, "author"))):
             raise TypeError("steer_worker expects a SteerPayload")
         handle = self.handles.get(handle_id)
         if handle is None or handle.status in _TERMINAL_STATUSES:
             return False
-        self.steer_queues[handle_id].append(payload)
+        self.steer_queues[handle_id].append(payload)  # type: ignore[arg-type]
+        self.production_steers.append((handle_id, payload))
         self.emit(
             "worker.steer",
             session_id=handle.session_id,
@@ -368,6 +380,84 @@ class FakeAgentRuntime:
     # 交付物命名要求的短别名：与协议方法完全同一实现，避免双份行为。
     steer = steer_worker
     cancel = cancel_worker
+
+    # ------------------------------------------------- P3-04 生产协议 run(spec)
+    def set_result(self, key: str, result: Any) -> None:
+        """为某个 ``card_id`` / ``role`` / ``"*"`` 预置生产协议 ``run()`` 的终态。"""
+
+        self._result_scripts[str(key)] = result
+
+    async def run(self, spec: Any) -> Any:
+        """实现生产 :class:`dev_swarm.runtime.interfaces.AgentRuntime` 的 ``run``。
+
+        记录 spec、发射 ``worker.started/finished``，并按 ``set_result`` 预置返回
+        ``WorkerResult``（默认成功）。难度点被保留：``await asyncio.sleep(0)`` 让
+        编排层的并发/唤醒竞速真的发生。
+        """
+
+        for name in ("session_id", "run_id", "card_id", "role", "goal", "working_directory"):
+            if not str(getattr(spec, name, "") or "").strip():
+                raise ValueError(f"WorkerTaskSpec.{name} must be non-empty")
+        self.run_specs.append(spec)
+        card_id = str(getattr(spec, "card_id", ""))
+        role = str(getattr(spec, "role", ""))
+        worker_role = str(getattr(spec, "worker_role", "") or "")
+        worker_id = str(getattr(spec, "worker_id", "") or f"wk_{len(self.run_specs):04d}")
+        handle = AgentHandle(
+            handle_id=worker_id,
+            session_id=str(getattr(spec, "session_id", "")),
+            run_id=str(getattr(spec, "run_id", "")),
+            card_id=card_id,
+            role=role,
+            status="running",
+        )
+        self.handles.setdefault(worker_id, handle)
+        self.steer_queues.setdefault(worker_id, [])
+        self.emit(
+            "worker.started",
+            session_id=handle.session_id,
+            actor=role or "worker",
+            run_id=handle.run_id,
+            card_id=card_id,
+            payload={"handle_id": worker_id, "worker_role": getattr(spec, "worker_role", "")},
+        )
+        await asyncio.sleep(0)
+        result = (
+            self._result_scripts.get(card_id)
+            or self._result_scripts.get(worker_role)
+            or self._result_scripts.get(role)
+            or self._result_scripts.get("*")
+        )
+        if result is None:
+            result = self._default_result(spec)
+        handle.status = str(getattr(result, "status", "succeeded"))  # type: ignore[assignment]
+        self.results.append(result)
+        self.emit(
+            "worker.finished",
+            session_id=handle.session_id,
+            actor=role or "worker",
+            run_id=handle.run_id,
+            card_id=card_id,
+            payload={
+                "handle_id": worker_id,
+                "status": str(getattr(result, "status", "")),
+                "turns": int(getattr(result, "turns", 0) or 0),
+                "output": str(getattr(result, "output", ""))[:500],
+            },
+        )
+        return result
+
+    @staticmethod
+    def _default_result(spec: Any) -> Any:
+        payload = {
+            "status": "succeeded",
+            "turns": 1,
+            "tokens": 32,
+            "output": f"{getattr(spec, 'role', 'worker')} 完成：{getattr(spec, 'goal', '')}",
+        }
+        if _RuntimeWorkerResult is not None:
+            return _RuntimeWorkerResult(**payload)
+        return types.SimpleNamespace(**payload)
 
     # ------------------------------------------------------------- scripted stream
     async def stream_chat(

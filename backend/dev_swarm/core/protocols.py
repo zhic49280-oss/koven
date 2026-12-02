@@ -14,9 +14,32 @@
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
-__all__ = ["ContextBudget", "SkillSource", "ToolsetProvider"]
+__all__ = ["AgentDispatchRuntime", "ContextBudget", "SkillSource", "ToolsetProvider"]
+
+
+@runtime_checkable
+class AgentDispatchRuntime(Protocol):
+    """编排层驱动子成员所需的最小运行时面（05 P3-04）。
+
+    ``core`` 不得 import ``runtime``（分层门禁），因此这里只声明结构化契约；
+    生产实现是 :class:`dev_swarm.runtime.agent_runtime.LocalAgentRuntime`，
+    测试替身是同签名的 ``FakeAgentRuntime``。任何 ``subprocess`` / LLM 调用都
+    必须落在实现方，编排层只调用这三个方法。
+    """
+
+    async def run(self, spec: Any) -> Any:
+        """跑完一个子成员并返回 ``WorkerResult`` 形状的终态（status/turns/tokens/error_code/output）。"""
+        ...
+
+    async def steer(self, worker_id: str, payload: Any) -> bool:
+        """把实时图文评论投递到运行中的子成员；未知/已结束句柄返回 False。"""
+        ...
+
+    async def cancel(self, worker_id: str) -> bool:
+        """取消子成员（幂等）；是否清理子进程由实现方负责。"""
+        ...
 
 
 @runtime_checkable

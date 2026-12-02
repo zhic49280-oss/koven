@@ -39,7 +39,7 @@ LAYERS = {
 }
 # 包根「组合根」入口：不属于任何业务层，可 import 所有层（层号最高），
 # 但任何层反向 import 它都算违规。当前只有 Sidecar 进程入口 server_main.py。
-ENTRYPOINT_MODULES = {"server_main", "__main__"}
+ENTRYPOINT_MODULES = {"server_main", "__main__", "cli"}
 ENTRYPOINT_LEVEL = max(LAYERS.values()) + 1
 API_FORBIDDEN_IMPORTS = {"sqlite3", "subprocess"}
 
