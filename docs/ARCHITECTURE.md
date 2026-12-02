@@ -160,6 +160,12 @@ src/theme/ + src/types/
 3. 前端消费方必须**只读 payload**，不得自行推断状态。
 4. 门禁：`check_schema_sync.py`。
 
+### 5.6 Worktree 生命周期（`core/worktree.py`，`P2-04`）
+1. 路径只用 `<DEV_SWARM_HOME>/wt/<proj_8hex>/<sess_8hex>`，`short_path()` 断言总长 `< 90`；别在项目深层建 worktree，也别为省事放宽上限。
+2. 顺序固定：`create` →（可选）`link_deps` 用 junction 只读复用主仓 `node_modules`/`.venv`/`.next`/`target` → `remove` 内部先 `unlink_deps`、再 `git worktree remove --force`、最后 `git worktree prune`；删除会话前一律走 `remove()`。
+3. **禁止**复制依赖、在 worktree 内 `npm install`，**禁止**对 junction 递归删除（必须 `os.rmdir` 摘链接本身）；`shutil.rmtree` 看似安全也只是当下实现细节，别押注。
+4. 门禁：`pytest tests/test_worktree.py`（真 git：体积 `< 1MB` 证明未复制、unlink 后主仓文件仍在、幽灵条目 prune 后消失）。
+
 ---
 
 ## 6. 反模式（每条都写明"为什么"，不是禁令清单）
