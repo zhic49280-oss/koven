@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Deque, Iterable, Mapping, Optional
 
+from dev_swarm.core.evidence_gate import EvidenceGate, extract_evidence_ids
 from dev_swarm.core.guards import (
     check_cost_budget,
     check_rejection_limit,
@@ -248,11 +249,16 @@ class DevSwarmOrchestrator:
         wake_sink: Optional[Callable[[WakeSignal], Any]] = None,
         event_sink: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
         clock: Optional[Callable[[], float]] = None,
+        evidence_gate: Any = None,
+        verifier_flow: Any = None,
     ) -> None:
         self.db = db
         self.paths = paths
         self.runtime = runtime
         self.spec_factory = spec_factory
+        # P3-09：证据硬核验 + 白纸验收流都由组合根注入；core 不 import runtime。
+        self.evidence_gate = evidence_gate if evidence_gate is not None else EvidenceGate(db)
+        self.verifier_flow = verifier_flow
         self.config: dict[str, Any] = {**DEFAULT_CONFIG, **dict(config or {})}
         self.role_routing: dict[str, Mapping[str, str]] = {
             str(key): dict(value) for key, value in dict(role_routing or {}).items()
@@ -600,7 +606,7 @@ class DevSwarmOrchestrator:
         cards = [
             card
             for card in self.db.list_cards(sid, run_id=run_id, wave=wave, limit=10_000)
-            if str(card.get("status") or "") in {"contract", "interrupted"}
+            if str(card.get("status") or "") in {"contract", "interrupted", "develop"}
         ]
         deferred: list[dict[str, Any]] = []
         launchable: list[dict[str, Any]] = []
@@ -733,18 +739,32 @@ class DevSwarmOrchestrator:
             result = _FailedResult(error_code=type(exc).__name__, output=str(exc))
         state = self._wave_state(str(run["id"]), int(card.get("wave") or 1))
         state.active = max(0, state.active - 1)
-        self.on_worker_finished(
-            result,
-            {
-                "worker_id": worker_id,
-                "session_id": sid,
-                "run_id": str(run["id"]),
-                "card_id": str(card["id"]),
-                "worker_role": worker_role,
-                "role": str(card.get("role") or ""),
-                "wave": int(card.get("wave") or 1),
-            },
-        )
+        info: dict[str, Any] = {
+            "worker_id": worker_id,
+            "session_id": sid,
+            "run_id": str(run["id"]),
+            "card_id": str(card["id"]),
+            "worker_role": worker_role,
+            "role": str(card.get("role") or ""),
+            "wave": int(card.get("wave") or 1),
+        }
+        # P3-09：verifier 收口前先跑白纸独立验收（真 DoD 重跑），结果随终态一起交给
+        # 同步结算函数；不能把同步 subprocess 塞进事件循环，故用线程池等待。
+        if (
+            worker_role == "verifier"
+            and self.verifier_flow is not None
+            and self.policy(run).requires_verifier
+            and str(getattr(result, "status", "") or "") == "succeeded"
+        ):
+            try:
+                info["verifier_report"] = await asyncio.to_thread(
+                    self.verifier_flow.run,
+                    str(card["id"]),
+                    session_id=sid,
+                )
+            except Exception as exc:  # noqa: BLE001 - 验收异常必须在结算处显式驳回
+                info["verifier_flow_error"] = f"{type(exc).__name__}: {exc}"
+        self.on_worker_finished(result, info)
         return result
 
     def _wave_state(self, run_id: str, wave: int) -> _WaveState:
@@ -807,7 +827,15 @@ class DevSwarmOrchestrator:
         )
 
         if worker_role == "verifier":
-            self._settle_verifier(sid, run, card, status, output)
+            self._settle_verifier(
+                sid,
+                run,
+                card,
+                status,
+                output,
+                verifier_report=info.get("verifier_report"),
+                verifier_flow_error=str(info.get("verifier_flow_error") or ""),
+            )
         else:
             self._settle_developer(sid, run, card, status, output, policy)
         updated = self.db.get_card(sid, card_id)
@@ -852,6 +880,17 @@ class DevSwarmOrchestrator:
                 to_role="architect",
             )
             return
+        # P3-09 Evidence Gate：交卷声明（ev-* / 文件 / DoD）必须先过硬核验。
+        # 失败时 enforce 已把卡片打回 blocked 并发出 [EVIDENCE_GAP] 看板消息。
+        gate_report = None
+        if self.evidence_gate is not None:
+            gate_report = self.evidence_gate.enforce(str(card["id"]), session_id=sid)
+            if not gate_report.ok:
+                return
+        current = self.db.get_card(sid, str(card["id"])) or card
+        if str(current.get("status") or "") == "blocked":
+            # 子成员显式交卷 blocked（未完成）：不能因为模型本轮「正常结束」就洗白。
+            return
         if policy.requires_verifier:
             self.db.update_card(sid, str(card["id"]), status="review", summary=output[:4000])
             self.post_message(
@@ -874,53 +913,171 @@ class DevSwarmOrchestrator:
         card: Mapping[str, Any],
         status: str,
         output: str,
+        *,
+        verifier_report: Any = None,
+        verifier_flow_error: str = "",
     ) -> None:
-        verdict = _verdict_of(output)
-        if status != "succeeded":
-            verdict = "REJECT"
-        if verdict == "APPROVE":
-            self.db.update_card(
-                sid,
-                str(card["id"]),
-                status="done",
-                verifier_subagent_id="",
-                summary=output[:4000],
-            )
-            self.post_message(
-                session_id=sid,
-                run_id=str(run["id"]),
-                card_id=str(card["id"]),
-                author="verifier",
-                kind="review_result",
-                content=f"VERDICT: APPROVE。{output[:400]}",
-                to_role="architect",
-            )
-            self._maybe_enqueue_merge(sid, run, card, self.policy(run))
+        """P3-09：白纸验收结算。
+
+        - ``requires_verifier`` 的模式（collab/goal）先跑/接收 ``verifier_flow`` 的
+          独立实测报告；报告不通过 → 打回 ``develop``。
+        - 其余模式直接用 ``evidence_gate`` 对开发者交卷声明做终审。
+        - Verifier 结论只能引用本次自产的 ``ev-*``；引用开发者 ev →
+          ``VERIFIER_CITED_DEV_EVIDENCE`` 直接驳回。
+        """
+
+        policy = self.policy(run)
+        card_id = str(card["id"])
+        gate = self.evidence_gate
+        gate_report = gate.verify(card_id, session_id=sid) if gate is not None else None
+
+        if not policy.requires_verifier:
+            if gate_report is not None and not gate_report.ok:
+                # 无 verifier 模式：证据门禁就是终审，enforce 负责打回 + 发消息。
+                if gate is not None:
+                    gate.enforce(card_id, session_id=sid)
+                return
+            if _verdict_of(output) == "APPROVE" and status == "succeeded":
+                self._approve_card(sid, run, card, output, verifier_report=None, policy=policy)
+            else:
+                self._reject_verifier_card(
+                    sid, run, card, _strip_verdict(output) or "verifier rejected"
+                )
             return
 
-        rejections = int(card.get("rejections") or 0) + 1
-        reason = _strip_verdict(output) or "verifier rejected"
-        limit = int(run.get("max_card_rejections") or self.config["max_card_rejections"])
-        breaker, _msg = check_rejection_limit(rejections, limit)
-        updates: dict[str, Any] = {
-            "status": "blocked" if breaker else "contract",
-            "stage": "rejection",
-            "rejections": rejections,
-            "last_rejection_reason": reason[:2000],
-            "verifier_subagent_id": "",
-            "summary": output[:4000],
-        }
-        if breaker:
-            updates["blocked_reason"] = f"打回熔断：{rejections}/{limit} 次仍未通过；{reason[:400]}"
-        self.db.update_card(sid, str(card["id"]), **updates)
+        report = verifier_report
+        if report is None and self.verifier_flow is not None and status == "succeeded" and not verifier_flow_error:
+            try:
+                report = self.verifier_flow.run(card_id, session_id=sid)
+            except Exception as exc:  # noqa: BLE001 - 验收流异常绝不放行
+                verifier_flow_error = f"{type(exc).__name__}: {exc}"
+
+        claim = gate.collect_claim(card_id, session_id=sid) if gate is not None else None
+        developer_ids = tuple(claim.evidence_ids) if claim is not None else ()
+        own_ids = tuple(str(item) for item in (getattr(report, "evidence_ids", ()) or ()))
+        cited = set(extract_evidence_ids(output))
+        illegal_citations = sorted((cited & set(developer_ids)) - set(own_ids))
+
+        reasons: list[str] = []
+        if status != "succeeded":
+            reasons.append(_strip_verdict(output) or f"verifier {status}")
+        if verifier_flow_error:
+            reasons.append(f"VERIFIER_FLOW_ERROR: {verifier_flow_error}")
+        if report is not None and not getattr(report, "ok", False):
+            failures = tuple(getattr(report, "failures", ()) or ())
+            reasons.extend([str(item) for item in failures] or [str(getattr(report, "summary", lambda: "")())])
+        if gate_report is not None and not gate_report.ok:
+            reasons.extend(v.detail for v in gate_report.violations)
+        if illegal_citations:
+            reasons.append(
+                "VERIFIER_CITED_DEV_EVIDENCE: Verifier 引用了开发者证据 "
+                + "、".join(illegal_citations)
+                + "（只允许引用本次验收新产生的 ev-*）"
+            )
+
+        if reasons:
+            self._reject_verifier_card(
+                sid,
+                run,
+                card,
+                "\n".join(reason for reason in reasons if reason),
+                report=report,
+                rollback_develop=self.verifier_flow is not None,
+            )
+            return
+        if _verdict_of(output) != "APPROVE":
+            self._reject_verifier_card(
+                sid,
+                run,
+                card,
+                _strip_verdict(output) or "verifier rejected",
+                report=report,
+                rollback_develop=self.verifier_flow is not None,
+            )
+            return
+        self._approve_card(sid, run, card, output, verifier_report=report, policy=policy)
+
+    def _approve_card(
+        self,
+        sid: str,
+        run: Mapping[str, Any],
+        card: Mapping[str, Any],
+        output: str,
+        *,
+        verifier_report: Any,
+        policy: ModePolicy,
+    ) -> None:
+        own_ids = tuple(str(item) for item in (getattr(verifier_report, "evidence_ids", ()) or ()))
+        summary = "VERDICT: APPROVE"
+        if own_ids:
+            summary += " 自产证据：" + "、".join(own_ids)
+        if output and "VERDICT" not in output.upper():
+            summary += f"。{output[:300]}"
+        self.db.update_card(
+            sid,
+            str(card["id"]),
+            status="done",
+            verifier_subagent_id="",
+            evidence_status="ok",
+            summary=summary[:4000],
+        )
+        meta: dict[str, Any] = {}
+        if verifier_report is not None:
+            meta["verifier_report"] = verifier_report.to_dict()
         self.post_message(
             session_id=sid,
             run_id=str(run["id"]),
             card_id=str(card["id"]),
             author="verifier",
             kind="review_result",
-            content=f"审查未通过（第 {rejections} 次）：{reason[:600]}",
+            content=f"VERDICT: APPROVE。自产证据 {len(own_ids)} 条。",
+            to_role="architect",
+            evidence_refs=list(own_ids) or None,
+            meta=meta or None,
+        )
+        self._maybe_enqueue_merge(sid, run, card, policy)
+
+    def _reject_verifier_card(
+        self,
+        sid: str,
+        run: Mapping[str, Any],
+        card: Mapping[str, Any],
+        reason: str,
+        *,
+        report: Any = None,
+        rollback_develop: bool = False,
+    ) -> None:
+        """验收失败 → 回传开发者卡片（白纸流 ``status='develop'`` + ``review_result``）。"""
+
+        rejections = int(card.get("rejections") or 0) + 1
+        limit = int(run.get("max_card_rejections") or self.config["max_card_rejections"])
+        breaker, _msg = check_rejection_limit(rejections, limit)
+        reason_text = str(reason or "verifier rejected")
+        updates: dict[str, Any] = {
+            "status": "blocked" if breaker else ("develop" if rollback_develop else "contract"),
+            "stage": "develop" if rollback_develop else "rejection",
+            "rejections": rejections,
+            "last_rejection_reason": reason_text[:2000],
+            "verifier_subagent_id": "",
+            "summary": reason_text[:4000],
+        }
+        if breaker:
+            updates["blocked_reason"] = f"打回熔断：{rejections}/{limit} 次仍未通过；{reason_text[:400]}"
+        self.db.update_card(sid, str(card["id"]), **updates)
+        own_ids = [str(item) for item in (getattr(report, "evidence_ids", ()) or ())]
+        meta: dict[str, Any] = {}
+        if report is not None:
+            meta["verifier_report"] = report.to_dict()
+        self.post_message(
+            session_id=sid,
+            run_id=str(run["id"]),
+            card_id=str(card["id"]),
+            author="verifier",
+            kind="review_result",
+            content=f"审查未通过（第 {rejections} 次，已退回 develop）：{reason_text[:900]}",
             to_role=str(card.get("role") or ""),
+            evidence_refs=own_ids or None,
+            meta=meta or None,
         )
 
     def _maybe_enqueue_merge(self, sid: str, run: Mapping[str, Any], card: Mapping[str, Any], policy: ModePolicy) -> None:
@@ -960,6 +1117,8 @@ class DevSwarmOrchestrator:
                 continue
             if status == "review":
                 continue  # 开发者已完成，等 advance 决定 verifier / 直接收口
+            if status == "develop":
+                continue  # P3-09：verifier 打回后等总控重新派发开发者
             if status == "contract" and int(card.get("rejections") or 0) > 0:
                 continue  # 被打回，等总控重新派发
             return False
@@ -1328,6 +1487,8 @@ class DevSwarmOrchestrator:
         to_role: str = "",
         card_id: str = "",
         thread_id: str = "",
+        evidence_refs: Optional[Iterable[str]] = None,
+        meta: Optional[Mapping[str, Any]] = None,
     ) -> dict[str, Any]:
         """发协作板消息：推断 from_role / run_id / card_id，并对连续重复做去重。"""
 
@@ -1382,6 +1543,8 @@ class DevSwarmOrchestrator:
             card_id=str(card_id or ""),
             thread_id=thread,
             to_roles=[target] if target and target != "all" else [],
+            evidence_refs=[str(item) for item in (evidence_refs or []) if str(item).strip()] or None,
+            meta=dict(meta) if meta else None,
         )
         delivery = self._delivery_of(run)
         if run is not None and delivery == "woke_controller":
