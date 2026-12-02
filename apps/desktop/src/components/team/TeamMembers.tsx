@@ -1,17 +1,17 @@
 /**
- * Members 页签（P4-05）：7 角色卡 + 实时状态 + 当前动作 + 内联图文 Steer。
+ * Members tab (P4-05): 7 role cards + live status + current action + inline guidance.
  *
- * 归档折叠只收纳「全部卡片已完成」的成员，避免把活跃成员藏进折叠区。
+ * The archive fold only holds members whose tasks are all done, so active members
+ * are never hidden behind a disclosure.
  */
 
 import { useState } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
-import { ROLE_SPRITES } from '@/components/sprites/spriteData'
+import { useT } from '@/i18n'
 import SteerComposer from './SteerComposer'
 import type { SteerPayload } from './steerTypes'
 import {
-  ACTIVITY_STATUS_LABELS,
   selectFocusedRole,
   selectTeamMembers,
   selectTeamCards,
@@ -33,8 +33,8 @@ function MemberCard({
   focused: boolean
   onSteer?: (payload: SteerPayload) => Promise<void> | void
 }): JSX.Element {
+  const t = useT()
   const [steerOpen, setSteerOpen] = useState(false)
-  const sprite = ROLE_SPRITES[member.role]
 
   const send = async (
     body: string,
@@ -71,12 +71,12 @@ function MemberCard({
         <RoleAvatar role={member.role} size={32} activity={member.activity} />
         <div className="ds-member-id">
           <span className="ds-member-name">
-            {sprite.name} <code>@{member.role}</code>
+            {t(`roles.${member.role}`)} <code>@{member.role}</code>
           </span>
-          <span className="ds-member-model">{member.modelLabel}</span>
+          <span className="ds-member-model">{t('team.modelInherit')}</span>
         </div>
         <span className={`ds-member-status ds-status-${member.activity}`}>
-          {ACTIVITY_STATUS_LABELS[member.activity]}
+          {t(`activity.${member.activity}`)}
         </span>
       </div>
 
@@ -96,11 +96,9 @@ function MemberCard({
             #{member.cardId}
           </button>
         ) : (
-          <span className="ds-member-idle">无绑定卡片</span>
+          <span className="ds-member-idle">{t('team.noCard')}</span>
         )}
-        <span>
-          {member.doneCount}/{member.cardCount} 完成
-        </span>
+        <span>{t('team.doneOf', { done: member.doneCount, total: member.cardCount })}</span>
         <button
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--sm"
@@ -108,7 +106,7 @@ function MemberCard({
             teamStore.openLogs(member.role)
           }}
         >
-          Logs
+          {t('team.logs')}
         </button>
         <button
           type="button"
@@ -118,14 +116,14 @@ function MemberCard({
             setSteerOpen((open) => !open)
           }}
         >
-          派话 Steer
+          {t('team.steer')}
         </button>
       </div>
 
       {steerOpen ? (
         <SteerComposer
           compact
-          placeholder={`给 @${member.role} 发送实时调整指令，可 Ctrl+V 贴图`}
+          placeholder={t('team.steerPlaceholder', { role: member.role })}
           onSend={send}
         />
       ) : null}
@@ -134,6 +132,7 @@ function MemberCard({
 }
 
 export default function TeamMembers({ onSteer }: TeamMembersProps): JSX.Element {
+  const t = useT()
   const members = useTeam(selectTeamMembers)
   const cards = useTeam(selectTeamCards)
   const focusedRole = useTeam(selectFocusedRole)
@@ -142,7 +141,7 @@ export default function TeamMembers({ onSteer }: TeamMembersProps): JSX.Element 
     return (
       <div className="ds-members">
         <div className="ds-team-hint ds-members-idle-hint">
-          暂无绑定卡片；7 个角色待命，总控拆卡后会自动关联当前动作。
+          {t('team.membersIdle', { count: members.length })}
         </div>
         <div className="ds-member-list">
           {members.map((member) => (
@@ -167,7 +166,7 @@ export default function TeamMembers({ onSteer }: TeamMembersProps): JSX.Element 
 
   return (
     <div className="ds-members">
-      <div className="ds-sec-label">活跃与待命成员</div>
+      <div className="ds-sec-label">{t('team.activeMembers')}</div>
       <div className="ds-member-list">
         {active.map((member) => (
           <MemberCard
@@ -181,7 +180,7 @@ export default function TeamMembers({ onSteer }: TeamMembersProps): JSX.Element 
 
       {archived.length > 0 ? (
         <details className="ds-member-archive">
-          <summary>已完成归档成员（{archived.length}）</summary>
+          <summary>{t('team.archived', { count: archived.length })}</summary>
           <div className="ds-member-list">
             {archived.map((member) => (
               <MemberCard

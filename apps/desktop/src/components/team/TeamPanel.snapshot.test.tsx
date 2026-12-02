@@ -1,18 +1,20 @@
 /**
- * P4-05 静态快照导出：把 TeamPanel 的 Overview / Board / Members / 双抽屉 / 0/0 空态
- * 渲染为独立 HTML（内联 tokens.css + team.css），供设计与验收直接打开。
+ * P4-05 static snapshot export: renders Overview / Board / Members / both drawers / the
+ * 0/0 empty state as a standalone HTML file (tokens.css + team.css inlined) so design
+ * and review can open it directly.
  *
- * 产物：docs/design/od/screenshots/p4-05-team-panel.html
- * 运行：npm --prefix apps/desktop run test
+ * Output: docs/design/od/screenshots/p4-05-team-panel.html
+ * Run: npm --prefix apps/desktop run test
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import type { Card, Project, RoleId, Run, SwarmSession } from '@/types/swarm'
 import type { SessionSnapshot, SnapshotRun } from '@/api/client'
+import { zhCN } from '@/i18n/locales/zh-CN'
+import { renderMarkup } from '@/test/render'
 import TeamPanel from './TeamPanel'
 import { teamStore } from '@/stores/teamStore'
 
@@ -46,7 +48,7 @@ function card(
     wave: 2,
     role,
     title,
-    goal: `${title}：完成实现并通过 DoD 验收`,
+    goal: `${title}：完成实现并跑通验收命令`,
     status,
     evidence_status: 'fresh',
     worktree_branch: 'swarm/s9f8e',
@@ -62,7 +64,7 @@ function card(
 }
 
 const CARDS: Card[] = [
-  card('C-01', '统一会话快照的锚点校验', 'architect', 'contract', { wave: 1 }),
+  card('C-01', '统一会话快照的已读校验', 'architect', 'contract', { wave: 1 }),
   card('C-02', '会话存储并发写保护', 'backend', 'developing', {
     handle_json: { evidence_ids: ['ev-1', 'ev-2'] },
   }),
@@ -78,14 +80,14 @@ const CARDS: Card[] = [
     ownership_json: ['src/components/merge/ConflictBanner.tsx'],
     handle_json: { evidence_ids: ['ev-6'] },
   }),
-  card('C-05', '补充 DoD 命令实测证据', 'verifier', 'blocked', {
-    blocked_reason: '缺少 DoD 命令实测记录',
-    last_rejection_reason: '缺少 DoD 命令实测记录',
+  card('C-05', '补充验收命令实测记录', 'verifier', 'blocked', {
+    blocked_reason: '缺少验收命令实测记录',
+    last_rejection_reason: '缺少验收命令实测记录',
   }),
-  card('C-06', '安全审计：worktree 越界写', 'security', 'done', {
+  card('C-06', '安全审计：工作副本越界写', 'security', 'done', {
     worktree_branch: 'swarm/c06sec',
   }),
-  card('C-07', '更新合并队列契约文档', 'docs', 'done', {
+  card('C-07', '更新合并队列约定文档', 'docs', 'done', {
     worktree_branch: 'swarm/c07docs',
   }),
 ]
@@ -96,7 +98,7 @@ function snapshot(cost: number): SessionSnapshot {
     project_id: 'p1',
     session_id: 's1',
     title: '两级 Merge Queue 重构',
-    goal: '把 Merge Queue 改成两级串行并在冲突时通知 Architect',
+    goal: '把 Merge Queue 改成两级串行并在冲突时通知架构师',
     phase: 'running',
     current_wave: 2,
     estimated_cost_usd: cost,
@@ -196,7 +198,7 @@ body { padding: 18px; color: var(--ds-text); font-family: var(--ds-font-ui, "Seg
 `.trim()
 
 function frame(label: string, html: string): string {
-  return `<div class="p4-item"><div class="p4-label">${label}</div><div class="p4-frame"><div class="p4-titlebar"><span class="p4-brand"><i></i>Dev Swarm Desktop</span><span>两级 Merge Queue 重构</span><span class="p4-winctl">— □ ×</span></div><div class="p4-panel-wrap">${html}</div></div></div>`
+  return `<div class="p4-item"><div class="p4-label">${label}</div><div class="p4-frame"><div class="p4-titlebar"><span class="p4-brand"><i></i>Dev Team Desktop</span><span>两级 Merge Queue 重构</span><span class="p4-winctl">— □ ×</span></div><div class="p4-panel-wrap">${html}</div></div></div>`
 }
 
 function readCss(path: string): string {
@@ -206,17 +208,21 @@ function readCss(path: string): string {
 describe('TeamPanel 静态快照', () => {
   it('导出 Overview / Board / Members / 双抽屉 / 0/0 空态到 p4-05-team-panel.html', () => {
     const frames: string[] = []
+    // Pin the clock so re-running the suite never rewrites the exported artifact.
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_759_000_200_000)
 
     loadLiveData()
     teamStore.setTab('overview')
-    frames.push(frame('Overview · KPI + 8 精灵 + Live Activity + Merge Queue', renderToStaticMarkup(<TeamPanel sessionId="s1" />)))
+    frames.push(
+      frame('概览 · 进度 + 8 个角色 + 实时动态 + 待合并队列', renderMarkup(<TeamPanel sessionId="s1" />))
+    )
 
     teamStore.setTab('board')
-    frames.push(frame('Board · 5 状态分列 + 角色过滤轨', renderToStaticMarkup(<TeamPanel sessionId="s1" />)))
+    frames.push(frame('任务板 · 5 种状态分列 + 角色筛选', renderMarkup(<TeamPanel sessionId="s1" />)))
 
     teamStore.setTab('members')
     teamStore.focusMember('backend')
-    frames.push(frame('Members · 7 角色 + 内联 Steer', renderToStaticMarkup(<TeamPanel sessionId="s1" />)))
+    frames.push(frame('成员 · 7 个角色 + 内联调整', renderMarkup(<TeamPanel sessionId="s1" />)))
 
     teamStore.setTab('overview')
     teamStore.openCard('C-03')
@@ -227,25 +233,28 @@ describe('TeamPanel 静态快照', () => {
       attachments: [],
       delivered: false,
     })
-    frames.push(frame('CardDetailDrawer · 评论与回执（z-30）', renderToStaticMarkup(<TeamPanel sessionId="s1" />)))
+    frames.push(frame('任务详情 · 评论与回复（z-30）', renderMarkup(<TeamPanel sessionId="s1" />)))
 
     teamStore.setTab('board')
     teamStore.openCard('C-03')
     teamStore.setCardDrawerTab('run')
-    frames.push(frame('CardDetailDrawer · 运行详情（分支 / ownership / 锚点）', renderToStaticMarkup(<TeamPanel sessionId="s1" />)))
+    frames.push(
+      frame('任务详情 · 运行信息（分支 / 文件范围 / 已读记录）', renderMarkup(<TeamPanel sessionId="s1" />))
+    )
 
     teamStore.openLogs()
-    frames.push(frame('ToolLogsDrawer · 单行摘要 + JSON 展开（z-40）', renderToStaticMarkup(<TeamPanel sessionId="s1" />)))
+    frames.push(frame('工具日志 · 单行摘要 + JSON 展开（z-40）', renderMarkup(<TeamPanel sessionId="s1" />)))
 
     teamStore.reset()
-    frames.push(frame('0/0 诚实 Planning 空态', renderToStaticMarkup(<TeamPanel />)))
+    frames.push(frame('还没有选择对话（未选中会话）', renderMarkup(<TeamPanel />)))
+    frames.push(frame('0/0 空态（等待任务拆解）', renderMarkup(<TeamPanel sessionId="s1" />)))
 
     const html = `<!doctype html>
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>P4-05 TeamPanel 静态快照</title>
+<title>团队协作面板 静态快照</title>
 <style>
 ${readCss('../../theme/tokens.css')}
 ${readCss('./team.css')}
@@ -265,6 +274,7 @@ ${frames.join('\n')}
     )
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, html, 'utf8')
+    nowSpy.mockRestore()
 
     expect(html).toContain('data-team-panel')
     expect(html).toContain('data-team-tab="overview"')
@@ -274,5 +284,12 @@ ${frames.join('\n')}
     expect(html).not.toContain('[object Object]')
     expect(html).toContain('researcher 读了 core/db.py（96ms）')
     expect(html).toContain('verifier 跑了 pytest -q tests/merge（0.8s）')
+    expect(html).toContain(zhCN['team.liveActivity'])
+    expect(html).toContain(zhCN['team.mergeQueue'])
+    expect(html).toContain(zhCN['team.noSession'])
+    expect(html).toContain(zhCN['team.planning'])
+    expect(html).not.toContain('Swarm 阵列')
+    expect(html).not.toContain('锚点')
+    expect(html).not.toContain('Wave 2')
   })
 })

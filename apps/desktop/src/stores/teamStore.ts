@@ -25,12 +25,6 @@ export type LogsFilter = 'all' | 'error' | 'role'
 
 export const TEAM_TABS: readonly TeamTab[] = ['overview', 'board', 'members']
 
-export const TEAM_TAB_LABELS: Record<TeamTab, string> = {
-  overview: 'Overview',
-  board: 'Board',
-  members: 'Members',
-}
-
 export const BOARD_COLUMN_ORDER: readonly BoardColumn[] = [
   'todo',
   'doing',
@@ -38,25 +32,6 @@ export const BOARD_COLUMN_ORDER: readonly BoardColumn[] = [
   'done',
   'blocked',
 ]
-
-export const BOARD_COLUMN_LABELS: Record<BoardColumn, string> = {
-  todo: '待处理',
-  doing: '执行中',
-  review: '待验收',
-  done: '已完成',
-  blocked: '已阻塞',
-}
-
-export const ACTIVITY_STATUS_LABELS: Record<ActivityKind, string> = {
-  reading: 'Working',
-  writing: 'Working',
-  running_cmd: 'Working',
-  searching: 'Working',
-  thinking: 'Working',
-  blocked: 'Blocked',
-  idle: 'Waiting',
-  done: 'Done',
-}
 
 const ROLE_SET = new Set<string>(ROLE_IDS)
 const ACTIVITY_SET = new Set<string>(ACTIVITY_KINDS)
@@ -155,12 +130,10 @@ export interface ToolLogView {
 export interface TeamMemberView {
   role: RoleId
   activity: ActivityKind
-  statusLabel: string
   action: string
   cardId: string | null
   cardCount: number
   doneCount: number
-  modelLabel: string
   lastMessageSeq: number | null
 }
 
@@ -480,12 +453,10 @@ export function deriveMembers(
     return {
       role,
       activity,
-      statusLabel: ACTIVITY_STATUS_LABELS[activity],
       action,
       cardId,
       cardCount: roleCards.length,
       doneCount: roleCards.filter((card) => card.column === 'done').length,
-      modelLabel: '继承主模型',
       lastMessageSeq: null,
     }
   })
@@ -904,8 +875,8 @@ export class TeamStore {
         const paths = collectStalePaths(payload)
         const summary =
           paths.length > 0
-            ? `检测到 ${paths.length} 个锚点文件过期：${paths.slice(0, 3).join('、')}`
-            : '检测到工作区变更，锚点需要重新校准'
+            ? `检测到 ${paths.length} 个已读文件有改动：${paths.slice(0, 3).join('、')}`
+            : '检测到工作区变更，已读文件需要重新读取'
         this.pushActivity({
           seq,
           ts,

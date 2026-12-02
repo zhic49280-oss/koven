@@ -1,23 +1,24 @@
 /**
- * 面板内双抽屉（P4-05 / OD-03）。
+ * The panel's two drawers (P4-05 / OD-03).
  *
- * - `CardDetailDrawer`：z-30，评论与回执（图文 steer）+ 运行详情（分支/锚点/所有权）；
- * - `ToolLogsDrawer`：z-40，单行摘要 + 可展开结构化 JSON；
- * - 两者均为 `position: absolute`，限死在 TeamPanel 的 `position: relative`
- *   body 内（父级 `overflow: hidden`），不使用 fixed，因此永远不会盖住
- *   36px TitleBar 右侧 138px 原生窗口控件。
+ * - `CardDetailDrawer`: z-30, comments and receipts (image + text guidance) plus run
+ *   details (branch / read status / file scope);
+ * - `ToolLogsDrawer`: z-40, one-line summary with expandable structured JSON;
+ * - both are `position: absolute`, scoped inside the TeamPanel `position: relative`
+ *   body (`overflow: hidden`) and never `fixed`, so they can never cover the 138px
+ *   strip of native window controls at the right end of the 36px title bar.
  */
 
 import { useMemo } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
-import { ROLE_SPRITES } from '@/components/sprites/spriteData'
 import { ROLE_IDS } from '@/types/swarm'
 import type { RoleId } from '@/types/swarm'
+import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import SteerComposer from './SteerComposer'
 import type { SteerPayload } from './steerTypes'
 import {
-  BOARD_COLUMN_LABELS,
   formatClock,
   formatJsonDetail,
   formatToolLogLine,
@@ -33,15 +34,15 @@ import {
 } from '@/stores/teamStore'
 import type { TeamCardView, ToolLogView } from '@/stores/teamStore'
 
-const ANCHOR_LABELS: Record<string, string> = {
-  fresh: '新鲜（已校验）',
-  stale: '过期（需重读）',
-  missing: '文件缺失',
-  unknown: '未知',
+const READ_STATUS_KEY: Record<string, MessageKey> = {
+  fresh: 'team.read.fresh',
+  stale: 'team.read.stale',
+  missing: 'team.read.missing',
+  unknown: 'team.read.unknown',
 }
 
-function anchorLabel(status: string): string {
-  return ANCHOR_LABELS[status] ?? status
+function readStatusKey(status: string): MessageKey {
+  return READ_STATUS_KEY[status] ?? 'team.read.unknown'
 }
 
 function shortSha(sha: string | null): string {
@@ -64,6 +65,8 @@ function CardComments({
   comments: ReturnType<typeof selectSelectedCardComments>
   onSteer?: (payload: SteerPayload) => Promise<void> | void
 }): JSX.Element {
+  const t = useT()
+
   const send = async (
     body: string,
     attachments: SteerPayload['attachments']
@@ -93,29 +96,31 @@ function CardComments({
   return (
     <div className="ds-card-drawer-pane" data-drawer-pane="comments">
       <section className="ds-card-goal">
-        <div className="ds-sec-label">任务目标</div>
-        <p>{card.summary.length > 0 ? card.summary : '（卡片未填写摘要）'}</p>
+        <div className="ds-sec-label">{t('team.cardGoal')}</div>
+        <p>{card.summary.length > 0 ? card.summary : t('team.noSummary')}</p>
       </section>
 
-      <div className="ds-sec-label">评论与回执</div>
+      <div className="ds-sec-label">{t('team.comments')}</div>
       <ol className="ds-comment-timeline">
         {rejection !== null ? (
           <li className="ds-comment ds-comment--system">
             <span className="ds-comment-author">@verifier</span>
-            <span className="ds-comment-body">打回原因：{rejection}</span>
+            <span className="ds-comment-body">{t('team.rejectionReason', { reason: rejection })}</span>
           </li>
         ) : null}
         {card.blockedReason !== null ? (
           <li className="ds-comment ds-comment--system">
             <span className="ds-comment-author">@system</span>
-            <span className="ds-comment-body">阻塞：{card.blockedReason}</span>
+            <span className="ds-comment-body">{t('team.blockedReason', { reason: card.blockedReason })}</span>
           </li>
         ) : null}
         {comments.map((comment) => (
           <li key={comment.id} className="ds-comment" data-comment-delivery={comment.delivery}>
             <span className="ds-comment-author">@{comment.author}</span>
             <span className="ds-comment-time">{formatClock(comment.at)}</span>
-            <span className="ds-comment-body">{comment.body.length > 0 ? comment.body : '（仅图片）'}</span>
+            <span className="ds-comment-body">
+              {comment.body.length > 0 ? comment.body : t('team.imageOnly')}
+            </span>
             {comment.attachments.length > 0 ? (
               <span className="ds-comment-attachments">
                 {comment.attachments.map((attachment) => (
@@ -130,17 +135,17 @@ function CardComments({
               </span>
             ) : null}
             <span className="ds-comment-delivery">
-              {comment.delivery === 'queued' ? '已入 steer 队列' : '本地时间线（未投递）'}
+              {comment.delivery === 'queued' ? t('team.deliveryQueued') : t('team.deliveryLocal')}
             </span>
           </li>
         ))}
         {comments.length === 0 && rejection === null && card.blockedReason === null ? (
-          <li className="ds-comment-empty">还没有评论；在下方输入即可实时 steer 该卡片角色。</li>
+          <li className="ds-comment-empty">{t('team.noComments')}</li>
         ) : null}
       </ol>
 
       <SteerComposer
-        placeholder={`评论 ${card.id} 并实时 steer @${card.role}`}
+        placeholder={t('team.commentPlaceholder', { id: card.id, role: card.role })}
         onSend={send}
       />
     </div>
@@ -148,48 +153,49 @@ function CardComments({
 }
 
 function CardRunDetails({ card, logs }: { card: TeamCardView; logs: ToolLogView[] }): JSX.Element {
+  const t = useT()
   const cardLogs = useMemo(() => logs.filter((log) => log.cardId === card.id).slice(0, 5), [logs, card.id])
 
   return (
     <div className="ds-card-drawer-pane" data-drawer-pane="run">
       <div className="ds-run-grid">
         <div>
-          <span className="ds-run-key">状态</span>
-          <span className="ds-run-value">{BOARD_COLUMN_LABELS[card.column]}</span>
+          <span className="ds-run-key">{t('team.runStatus')}</span>
+          <span className="ds-run-value">{t(`task.${card.column}`)}</span>
         </div>
         <div>
-          <span className="ds-run-key">角色与波次</span>
+          <span className="ds-run-key">{t('team.roleRound')}</span>
           <span className="ds-run-value">
-            @{card.role} · Wave {card.wave}
+            @{card.role} · {t('team.cardRound', { wave: card.wave })}
           </span>
         </div>
         <div>
-          <span className="ds-run-key">工作分支</span>
+          <span className="ds-run-key">{t('team.branch')}</span>
           <span className="ds-run-value ds-run-branch" title={card.worktreeBranch ?? ''}>
             {card.worktreeBranch ?? '—'}
           </span>
         </div>
         <div>
-          <span className="ds-run-key">尝试 / 打回</span>
+          <span className="ds-run-key">{t('team.attempts')}</span>
           <span className="ds-run-value">
             {card.attempts} / {card.rejections}
           </span>
         </div>
       </div>
 
-      <div className="ds-sec-label">工作区锚点</div>
+      <div className="ds-sec-label">{t('team.readStatus')}</div>
       <div className="ds-anchor-row">
         <span className={`ds-anchor-dot ds-anchor-${card.evidenceStatus}`} aria-hidden="true" />
-        <span>锚点状态：{anchorLabel(card.evidenceStatus)}</span>
+        <span>{t('team.readValue', { value: t(readStatusKey(card.evidenceStatus)) })}</span>
         <span className="ds-anchor-sha">
           base {shortSha(card.baseCommit)} → head {shortSha(card.headCommit)}
         </span>
       </div>
 
-      <div className="ds-sec-label">文件所有权 ownership</div>
+      <div className="ds-sec-label">{t('team.ownership')}</div>
       <div className="ds-ownership">
         {card.ownership.length === 0 ? (
-          <span className="ds-ownership-empty">未声明 ownership</span>
+          <span className="ds-ownership-empty">{t('team.ownershipEmpty')}</span>
         ) : (
           card.ownership.map((path) => (
             <code key={path} className="ds-ownership-tag">
@@ -200,18 +206,22 @@ function CardRunDetails({ card, logs }: { card: TeamCardView; logs: ToolLogView[
       </div>
 
       {card.blockedReason !== null ? (
-        <div className="ds-warning-box">阻塞原因：{card.blockedReason}</div>
+        <div className="ds-warning-box">{t('team.blockedReason', { reason: card.blockedReason })}</div>
       ) : null}
       {card.lastRejectionReason !== null ? (
-        <div className="ds-warning-box">最近打回：{card.lastRejectionReason}</div>
+        <div className="ds-warning-box">
+          {t('team.recentRejection', { reason: card.lastRejectionReason })}
+        </div>
       ) : null}
 
-      <div className="ds-sec-label">执行摘要</div>
-      <p className="ds-run-summary">{card.summary.length > 0 ? card.summary : '（暂无摘要）'}</p>
+      <div className="ds-sec-label">{t('team.summary')}</div>
+      <p className="ds-run-summary">
+        {card.summary.length > 0 ? card.summary : t('team.noSummaryShort')}
+      </p>
 
-      <div className="ds-sec-label">实时 Tail 输出</div>
+      <div className="ds-sec-label">{t('team.tail')}</div>
       {cardLogs.length === 0 ? (
-        <p className="ds-tail-empty">该卡片还没有工具调用记录。</p>
+        <p className="ds-tail-empty">{t('team.tailEmpty')}</p>
       ) : (
         <ol className="ds-tail">
           {cardLogs.map((log) => (
@@ -223,7 +233,7 @@ function CardRunDetails({ card, logs }: { card: TeamCardView; logs: ToolLogView[
       )}
       {card.worktreePath !== null ? (
         <p className="ds-worktree-path" title={card.worktreePath}>
-          worktree: {card.worktreePath}
+          {t('team.worktreePath', { path: card.worktreePath })}
         </p>
       ) : null}
     </div>
@@ -235,6 +245,7 @@ export interface CardDetailDrawerProps {
 }
 
 export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Element | null {
+  const t = useT()
   const card = useTeam(selectSelectedCard)
   const tab = useTeam(selectCardDrawerTab)
   const comments = useTeam(selectSelectedCardComments)
@@ -251,13 +262,13 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
       data-drawer-scope="panel-body"
       role="dialog"
       aria-modal="true"
-      aria-label={`任务卡 ${card.id} 详情`}
+      aria-label={t('team.cardDrawerAria', { id: card.id })}
     >
       <header className="ds-drawer-head">
         <button
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--icon"
-          aria-label="返回看板"
+          aria-label={t('team.backToBoard')}
           onClick={() => {
             teamStore.closeCard()
           }}
@@ -268,7 +279,7 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
         <div className="ds-drawer-title">
           <span className="ds-drawer-title-main">{card.title}</span>
           <span className="ds-drawer-title-sub">
-            #{card.id} · @{card.role} · {ROLE_SPRITES[card.role].name}
+            #{card.id} · @{card.role} · {t(`roles.${card.role}`)}
           </span>
         </div>
         <button
@@ -278,20 +289,20 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
             teamStore.openLogs(card.role)
           }}
         >
-          Tool Logs
+          {t('team.toolLogs')}
         </button>
         <button
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--sm"
           disabled
-          title="删除卡片端点尚未接入；接入后由会话调度器执行"
+          title={t('team.deleteHint')}
         >
-          删除
+          {t('common.delete')}
         </button>
         <button
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--icon"
-          aria-label="关闭卡片详情"
+          aria-label={t('team.closeCard')}
           onClick={() => {
             teamStore.closeCard()
           }}
@@ -300,7 +311,7 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
         </button>
       </header>
 
-      <div className="ds-drawer-tabs" role="tablist" aria-label="卡片详情页签">
+      <div className="ds-drawer-tabs" role="tablist" aria-label={t('team.cardTabsAria')}>
         <button
           type="button"
           role="tab"
@@ -310,7 +321,7 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
             teamStore.setCardDrawerTab('comments')
           }}
         >
-          评论与回执
+          {t('team.comments')}
         </button>
         <button
           type="button"
@@ -321,7 +332,7 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
             teamStore.setCardDrawerTab('run')
           }}
         >
-          运行详情
+          {t('team.runDetails')}
         </button>
       </div>
 
@@ -337,6 +348,7 @@ export function CardDetailDrawer({ onSteer }: CardDetailDrawerProps): JSX.Elemen
 }
 
 export function ToolLogsDrawer(): JSX.Element | null {
+  const t = useT()
   const open = useTeam(selectLogsOpen)
   const logs = useTeam(selectToolLogs)
   const filter = useTeam(selectLogsFilter)
@@ -365,12 +377,12 @@ export function ToolLogsDrawer(): JSX.Element | null {
       data-drawer-scope="panel-body"
       role="dialog"
       aria-modal="true"
-      aria-label="工具调用日志"
+      aria-label={t('team.toolLogsAria')}
     >
       <header className="ds-drawer-head">
         <span className="ds-drawer-title">
-          <span className="ds-drawer-title-main">Tool Logs</span>
-          <span className="ds-drawer-title-sub">{logs.length} 条 · 单行摘要</span>
+          <span className="ds-drawer-title-main">{t('team.toolLogs')}</span>
+          <span className="ds-drawer-title-sub">{t('team.logsCount', { count: logs.length })}</span>
         </span>
         <div className="ds-logs-filters">
           <button
@@ -380,7 +392,7 @@ export function ToolLogsDrawer(): JSX.Element | null {
               teamStore.setLogsFilter('all')
             }}
           >
-            全部
+            {t('roles.all')}
           </button>
           <button
             type="button"
@@ -389,10 +401,10 @@ export function ToolLogsDrawer(): JSX.Element | null {
               teamStore.setLogsFilter('error')
             }}
           >
-            仅异常
+            {t('team.logsErrors')}
           </button>
           <select
-            aria-label="按角色筛选工具日志"
+            aria-label={t('team.logsRoleFilter')}
             className="ds-logs-select"
             value={role ?? ''}
             onChange={(event) => {
@@ -400,7 +412,7 @@ export function ToolLogsDrawer(): JSX.Element | null {
               teamStore.setLogsRole(next.length > 0 ? (next as RoleId) : null)
             }}
           >
-            <option value="">按角色</option>
+            <option value="">{t('team.byRole')}</option>
             {ROLE_IDS.map((item) => (
               <option key={item} value={item}>
                 @{item}
@@ -415,12 +427,12 @@ export function ToolLogsDrawer(): JSX.Element | null {
             teamStore.clearToolLogs()
           }}
         >
-          清空
+          {t('team.clear')}
         </button>
         <button
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--icon"
-          aria-label="关闭工具日志"
+          aria-label={t('team.closeLogs')}
           onClick={() => {
             teamStore.closeLogs()
           }}
@@ -432,8 +444,8 @@ export function ToolLogsDrawer(): JSX.Element | null {
       <div className="ds-drawer-body ds-logs-body">
         {filtered.length === 0 ? (
           <div className="ds-team-empty" data-team-empty="logs">
-            <span className="ds-team-empty-title">暂无工具调用</span>
-            <span>Worker 触发 read_file / run_command 等工具后会实时出现在这里。</span>
+            <span className="ds-team-empty-title">{t('team.logsEmpty')}</span>
+            <span>{t('team.logsEmptyHint')}</span>
           </div>
         ) : (
           <ol className="ds-log-list">
@@ -445,16 +457,18 @@ export function ToolLogsDrawer(): JSX.Element | null {
                     <span className="ds-log-line">{formatToolLogLine(log)}</span>
                   </summary>
                   <div className="ds-log-detail">
-                    <div className="ds-log-detail-key">参数</div>
+                    <div className="ds-log-detail-key">{t('team.args')}</div>
                     <pre>{formatJsonDetail(log.args ?? {})}</pre>
                     {log.resultSummary !== null ? (
                       <>
-                        <div className="ds-log-detail-key">结果</div>
+                        <div className="ds-log-detail-key">{t('team.result')}</div>
                         <pre>{formatJsonDetail(log.resultSummary)}</pre>
                       </>
                     ) : null}
                     {log.errorCode !== null ? (
-                      <div className="ds-log-error-code">error_code: {log.errorCode}</div>
+                      <div className="ds-log-error-code">
+                        {t('team.errorCode', { code: log.errorCode })}
+                      </div>
                     ) : null}
                   </div>
                 </details>
