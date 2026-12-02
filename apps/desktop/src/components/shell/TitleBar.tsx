@@ -12,11 +12,14 @@
  * - 内部所有可交互元素（按钮/链接/输入）强制 ``no-drag``，否则点不动。
  */
 
+import { useEffect } from 'react'
 import type { JSX } from 'react'
-import { GitBranch, Settings } from 'lucide-react'
+import { GitBranch, Settings, Sparkles } from 'lucide-react'
 import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
 import { useI18n } from '@/i18n'
 import { settingsStore } from '@/stores/settingsStore'
+import { evolutionStore, selectHasAppliedHistory, selectPendingCount, useEvolution } from '@/stores/evolutionStore'
+import EvolutionDialog, { EvolutionToast } from '@/components/evolution/EvolutionDialog'
 
 export type EngineConnectivity = 'connected' | 'connecting' | 'offline'
 
@@ -57,79 +60,116 @@ export default function TitleBar({
   debugReserved = false
 }: TitleBarProps): JSX.Element {
   const { t } = useI18n()
+  const pendingProposals = useEvolution(selectPendingCount)
+  const hasAppliedHistory = useEvolution(selectHasAppliedHistory)
+  const showEvolutionEntry = pendingProposals > 0 || hasAppliedHistory
+
+  // 红点是全应用状态：在这里启动 30s 轮询（幂等），不依赖某个会话的 WS 连接。
+  useEffect(() => {
+    evolutionStore.start()
+  }, [])
 
   return (
-    <header className="ds-titlebar" data-ds-titlebar style={{ height: TITLEBAR_HEIGHT }}>
-      <div className="ds-tb-left">
-        <span className="ds-tb-logo" aria-hidden="true" />
-        <span className="ds-tb-project" title={projectName}>
-          {projectName}
-        </span>
-        {branch === null ? (
-          <span className="ds-tb-badge ds-tb-badge--plain" title={t('titlebar.folderHint')}>
-            {t('titlebar.folder')}
+    <>
+      <header className="ds-titlebar" data-ds-titlebar style={{ height: TITLEBAR_HEIGHT }}>
+        <div className="ds-tb-left">
+          <span className="ds-tb-logo" aria-hidden="true" />
+          <span className="ds-tb-project" title={projectName}>
+            {projectName}
           </span>
-        ) : (
-          <span className="ds-tb-badge" title={t('titlebar.branchHint', { branch })}>
-            <GitBranch aria-hidden="true" className="size-3" />
-            {branch}
+          {branch === null ? (
+            <span className="ds-tb-badge ds-tb-badge--plain" title={t('titlebar.folderHint')}>
+              {t('titlebar.folder')}
+            </span>
+          ) : (
+            <span className="ds-tb-badge" title={t('titlebar.branchHint', { branch })}>
+              <GitBranch aria-hidden="true" className="size-3" />
+              {branch}
+            </span>
+          )}
+        </div>
+
+        <div className="ds-tb-center">
+          <span className="ds-tb-session" title={sessionTitle}>
+            {sessionTitle}
           </span>
-        )}
-      </div>
+        </div>
 
-      <div className="ds-tb-center">
-        <span className="ds-tb-session" title={sessionTitle}>
-          {sessionTitle}
-        </span>
-      </div>
+        <div className="ds-tb-right ds-no-drag">
+          <span
+            className={`ds-engine ds-engine--${connectivity}`}
+            role="status"
+            aria-live="polite"
+            title={t(CONNECTIVITY_KEY[connectivity])}
+          >
+            <span className="ds-engine-dot" aria-hidden="true" />
+            {t(CONNECTIVITY_KEY[connectivity])}
+          </span>
+          {tokenBudget !== null && tokensUsed > 0 ? (
+            <span className="ds-tb-tokens" title={t('titlebar.usage')}>
+              {formatTokens(tokensUsed)} / {formatTokens(tokenBudget)}
+            </span>
+          ) : null}
+          {showEvolutionEntry ? (
+            <button
+              type="button"
+              className={`ds-tb-evo ds-no-drag${pendingProposals > 0 ? '' : ' ds-tb-evo--history'}`}
+              onClick={() => evolutionStore.open()}
+              aria-label={
+                pendingProposals > 0
+                  ? t('evolution.badgeAria', { count: pendingProposals })
+                  : t('evolution.historyEntry')
+              }
+              title={
+                pendingProposals > 0
+                  ? t('evolution.badgeAria', { count: pendingProposals })
+                  : t('evolution.historyEntry')
+              }
+              data-testid="evolution-badge"
+            >
+              <Sparkles aria-hidden="true" className="size-3" />
+              {pendingProposals > 0 ? (
+                <span className="ds-tb-evo__count">{pendingProposals > 99 ? '99+' : pendingProposals}</span>
+              ) : null}
+              {pendingProposals > 0 ? <span className="ds-tb-evo__dot" aria-hidden="true" /> : null}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="ds-tb-lang ds-no-drag"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              background: 'transparent',
+              border: '1px solid var(--ds-border)',
+              borderRadius: 6,
+              padding: '2px 6px',
+              color: 'var(--ds-text-muted)',
+              font: 'inherit',
+              cursor: 'pointer'
+            }}
+            onClick={() => settingsStore.open('general')}
+            title={t('settings.title')}
+            aria-label={t('settings.title')}
+          >
+            <Settings aria-hidden="true" className="size-3" />
+          </button>
+        </div>
 
-      <div className="ds-tb-right ds-no-drag">
-        <span
-          className={`ds-engine ds-engine--${connectivity}`}
-          role="status"
-          aria-live="polite"
-          title={t(CONNECTIVITY_KEY[connectivity])}
+        {/* Reserved for native window controls. */}
+        <div
+          className={`ds-tb-reserved${debugReserved ? ' is-debug' : ''}`}
+          data-ds-titlebar-reserved
+          aria-hidden="true"
+          style={{ width: WINDOW_CONTROLS_RESERVED_PX }}
         >
-          <span className="ds-engine-dot" aria-hidden="true" />
-          {t(CONNECTIVITY_KEY[connectivity])}
-        </span>
-        {tokenBudget !== null && tokensUsed > 0 ? (
-          <span className="ds-tb-tokens" title={t('titlebar.usage')}>
-            {formatTokens(tokensUsed)} / {formatTokens(tokenBudget)}
-          </span>
-        ) : null}
-        <button
-          type="button"
-          className="ds-tb-lang ds-no-drag"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            background: 'transparent',
-            border: '1px solid var(--ds-border)',
-            borderRadius: 6,
-            padding: '2px 6px',
-            color: 'var(--ds-text-muted)',
-            font: 'inherit',
-            cursor: 'pointer'
-          }}
-          onClick={() => settingsStore.open('general')}
-          title={t('settings.title')}
-          aria-label={t('settings.title')}
-        >
-          <Settings aria-hidden="true" className="size-3" />
-        </button>
-      </div>
+          {debugReserved ? <span>{WINDOW_CONTROLS_RESERVED_PX}px</span> : null}
+        </div>
+      </header>
 
-      {/* Reserved for native window controls. */}
-      <div
-        className={`ds-tb-reserved${debugReserved ? ' is-debug' : ''}`}
-        data-ds-titlebar-reserved
-        aria-hidden="true"
-        style={{ width: WINDOW_CONTROLS_RESERVED_PX }}
-      >
-        {debugReserved ? <span>{WINDOW_CONTROLS_RESERVED_PX}px</span> : null}
-      </div>
-    </header>
+      <EvolutionDialog />
+      <EvolutionToast />
+    </>
   )
 }
