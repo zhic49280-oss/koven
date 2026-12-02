@@ -46,7 +46,7 @@
 
 | 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
 |---|---|---|---|
-| `P1-01` | Python Sidecar 无竞态启动与 Win32 Job Object 自监护 | `[ ]` | — |
+| `P1-01` | Python Sidecar 无竞态启动与 Win32 Job Object 自监护 | `[x]` | **2026-12-02 通过**<br>① `pytest tests/test_sidecar_handshake.py -q` → **6 passed**（14.5s）：握手+health pid 一致 / 握手超时 exit 2 / stdin EOF <2s 退出 / 已死父 pid 自退 / 非法握手无 READY / Job Object 关闭后零孤儿<br>② 我自己手工跑了一遍：`READY {"port":51598,"pid":50760}` → `curl /api/v1/health` → `{"status":"ok","pid":50760,...}` → 关 stdin → `rc=0 elapsed=0.27s`、`ALIVE_AFTER False`<br>③ `pytest -q` 全量 **72 passed**；`check_import_layers` PASS（17 模块）<br>④ Token 只走 stdin：`rg "environ\|getenv\|sys.argv"` 仅命中退出码传参，**无 env/argv/磁盘写入**<br>⑤ 分层：`server_main.py` 作为组合根记为第 5 层（可 import 所有层、不可被 import），已写入 `ARCHITECTURE §2.1`<br>⑥ 参考仓哈希不变 |
 | `P1-02` | Electron 主进程 Sidecar 托管、IPC 桥与随机 Bearer 鉴权 | `[ ]` | — |
 | `P1-03` | 桌面端自定义 36px 标题栏、原生目录选择与 Windows 剪贴板贴图桥 | `[ ]` | — |
 | `P1-04` | FastAPI 鉴权中间件与一次性短效 WebSocket Ticket 机制 | `[ ]` | — |
