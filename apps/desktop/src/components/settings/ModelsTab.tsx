@@ -306,33 +306,7 @@ export default function ModelsTab(): JSX.Element {
           ))}
         </div>
 
-        {list.length > 0 ? (
-          <div className="ds-cfg-diag">
-            <div className="ds-cfg-diag__head">
-              <span className="ds-cfg-eyebrow">{t('settings.provider.diag')}</span>
-              <span className="ds-cfg-hint">{t('settings.provider.diagHint')}</span>
-            </div>
-            <div className="ds-cfg-diag__grid">
-              {list.map((provider) => {
-                const badge = providerTestBadge(tests[provider.id] ?? null)
-                return (
-                  <div key={provider.id} className={`ds-cfg-diag__card is-${badge.tone}`}>
-                    <span className="ds-cfg-diag__name">{provider.name}</span>
-                    <span className={`ds-cfg-status ds-cfg-status--${badge.tone}`}>
-                      {t(badge.statusKey as never)}
-                      {badge.detail !== '' ? ` · ${badge.detail}` : ''}
-                    </span>
-                    <span className="ds-cfg-diag__meta">
-                      {tests[provider.id] === null || tests[provider.id] === undefined
-                        ? t('settings.provider.diagNever')
-                        : `${provider.base_url} · ${provider.default_model}`}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        ) : null}
+
       </section>
 
       <ImportPanel

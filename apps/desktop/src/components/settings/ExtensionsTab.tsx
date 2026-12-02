@@ -83,7 +83,11 @@ export function ExtensionCard({
       </div>
       <div className="ds-ext-card__meta" title={`${entry.command} ${entry.args.join(' ')}`}>
         <span>{entry.command} {entry.args.join(' ')}</span>
-        {entry.runtime.path !== '' ? <span className="ds-ext-card__path">{entry.runtime.path}</span> : null}
+        {entry.runtime.path !== '' ? (
+          <span className="ds-ext-card__path" title={entry.runtime.path}>
+            {entry.runtime.path.split(/[\/]/).pop()}
+          </span>
+        ) : null}
       </div>
       <div className="ds-ext-card__status">
         <span className={`ds-cfg-dot ${installed ? 'is-ok' : runtimeOk ? 'is-live' : 'is-blocked'}`} aria-hidden="true" />
