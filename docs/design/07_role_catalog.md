@@ -117,14 +117,18 @@
 
 ---
 
-## 7. `batch` 模式：本轮不做，但留扩展点
+## 7. `batch` 模式：已纳入范围（枚举 + 策略本轮落地，执行器随 `P3-04`）
 
-用户 2026-12-02 决定：**暂不做 batch 模式**（定时导入/批处理），后续可加。为确保"后续能加"而不返工，本轮只需留两个 hook：
+2026-12-02 决策变更（`AMENDMENTS.md` **A-006**，推翻 A-005 的“延后”）：**`batch` 已纳入范围**，不再作为“后续可加”的候选。
 
-1. `RunMode` 枚举保留 `collab | audit | goal`，**但编排层不得用 `if mode == "collab"` 硬编码分支**，改为读 `MODE_POLICY: dict[RunMode, ModePolicy]`（是否建 worktree、是否要 Verifier、是否要 Merge、是否允许无 UI 触发）。加 `batch` 时只是新增一个 policy 条目。
-2. `runs.mode` 列是 `TEXT`，加枚举值不需要迁移。
+**本轮已落地（契约层）**：
 
-成本：约半天工程量；不做则在 `P2-01`/`P3-04` 里各留一句注释与一个 policy 表即可。
+1. `RunMode` 枚举为 `collab | audit | goal | batch`；`apps/desktop/src/types/swarm.ts` 的 `RUN_MODES` 同步，`scripts/check_schema_sync.py` 强制前后端一致。
+2. `backend/dev_swarm/core/mode_policy.py` 提供 `ModePolicy` 与 `MODE_POLICY` 四条策略：`collab`（worktree✅ / verifier✅ / merge✅ / ui✅）、`audit`（全 False，只读）、`goal`（同 `collab`，卡片上限更大）、`batch`（worktree❌ / verifier❌ / merge❌ / **ui❌**，串行，`max_cards_default=1`）。`policy_for()` 对未知模式抛 `ValueError`，不默认回落。
+3. `scripts/check_mode_policy.py` 强制枚举与策略表一一对应，并禁止编排层出现 `if mode == "collab"` 一类硬编码分支（`core/mode_policy.py` 与 `tests/` 除外）；新增模式只加 policy，不返工。
+4. `runs.mode` 列保持 `TEXT`，加枚举值不需要迁移。
+
+**后续落地（`P3-04`）**：`batch` 执行器（定时导入/批处理）依赖 LLM 网关与工具沙箱，随 `P3-04` 实现；CLI 入口 `devswarm run --mode batch` 同样在 `P3-04` 实现。
 
 ---
 

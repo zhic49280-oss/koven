@@ -73,7 +73,7 @@
 | `P3-01` | 统一 7 角色档案配置中心（`architect` 为 #1 号档案）与 Team Preset 团队预设 | `[ ]` | — |
 | `P3-02` | 多模型供应商网关（`LLMGateway`：三大原生协议 + 连接测试 + Fallback） | `[ ]` | — |
 | `P3-03` | `AgentRuntime` 抽象实现与 `LocalWorkerLoop`（实时图文 `steer` + 长循环防溢出） | `[ ]` | — |
-| `P3-04` | 总控 `ControllerLoop`、Anti-Fabrication 证据核验与全量 35+ 核心编排回归迁移 | `[ ]` | — |
+| `P3-04` | 总控 `ControllerLoop`、Anti-Fabrication 证据核验与全量 35+ 核心编排回归迁移（含 `batch` 执行器与 `devswarm run --mode batch` CLI 入口） | `[ ]` | — |
 | `P3-05` | 联网搜索路由（`WebSearchRouter`）与内置兜底抓取 | `[ ]` | — |
 | `P3-06` | 极简 10 个私有工程原子工具集实现（含 `delete_file` 与 `activity_kind` 映射） | `[ ]` | — |
 | `P3-07` | 角色最小权限工具沙箱（`ToolSandbox` 4 道硬防线） | `[ ]` | — |
