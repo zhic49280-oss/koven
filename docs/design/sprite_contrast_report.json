@@ -6,7 +6,9 @@
     "silhouette_vs_canvas": 4.5,
     "decoration_vs_shape": 3.0,
     "hue_separation_deg": 20.0,
-    "hue_exception_floor_deg": 12.0,
+    "hue_derived_from": "accent hex (HSV), never the stored ROLE_CATALOG.hue",
+    "hue_stored_tolerance_deg": 0.6,
+    "hue_exceptions_allowed": false,
     "compact_min_rect_units": 2,
     "compact_min_signature_area_ratio": 0.25,
     "compact_max_rect_ratio_vs_standard": 0.6,
@@ -25,6 +27,7 @@
       "aggregate": false,
       "accent": "#d97706",
       "hue": 32.1,
+      "hue_from_hex": 32.1,
       "silhouette": {
         "light": {
           "hex": "#251a08",
@@ -157,6 +160,7 @@
       "aggregate": false,
       "accent": "#0284c7",
       "hue": 200.4,
+      "hue_from_hex": 200.4,
       "silhouette": {
         "light": {
           "hex": "#0a1a26",
@@ -289,6 +293,7 @@
       "aggregate": false,
       "accent": "#db2777",
       "hue": 333.3,
+      "hue_from_hex": 333.3,
       "silhouette": {
         "light": {
           "hex": "#270719",
@@ -421,6 +426,7 @@
       "aggregate": false,
       "accent": "#6d28d9",
       "hue": 263.4,
+      "hue_from_hex": 263.4,
       "silhouette": {
         "light": {
           "hex": "#180f2e",
@@ -553,6 +559,7 @@
       "aggregate": false,
       "accent": "#059669",
       "hue": 161.4,
+      "hue_from_hex": 161.4,
       "silhouette": {
         "light": {
           "hex": "#062018",
@@ -685,6 +692,7 @@
       "aggregate": false,
       "accent": "#2563eb",
       "hue": 221.2,
+      "hue_from_hex": 221.2,
       "silhouette": {
         "light": {
           "hex": "#0a1633",
@@ -817,6 +825,7 @@
       "aggregate": false,
       "accent": "#dc2626",
       "hue": 0.0,
+      "hue_from_hex": 0.0,
       "silhouette": {
         "light": {
           "hex": "#260a0a",
@@ -949,6 +958,7 @@
       "aggregate": true,
       "accent": "#0f766e",
       "hue": 175.0,
+      "hue_from_hex": 175.3,
       "silhouette": {
         "light": {
           "hex": "#111a26",
@@ -1419,157 +1429,287 @@
       "accent_itself_reaches_3": true
     }
   ],
+  "hue_source": "hue from hex (HSV on ROLE_CATALOG.accent)",
+  "hue_sync": [
+    {
+      "id": "architect",
+      "accent": "#d97706",
+      "hue_from_hex": 32.1,
+      "hue_stored": 32.1,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "researcher",
+      "accent": "#0284c7",
+      "hue_from_hex": 200.4,
+      "hue_stored": 200.4,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "frontend",
+      "accent": "#db2777",
+      "hue_from_hex": 333.3,
+      "hue_stored": 333.3,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "backend",
+      "accent": "#6d28d9",
+      "hue_from_hex": 263.4,
+      "hue_stored": 263.4,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "security",
+      "accent": "#059669",
+      "hue_from_hex": 161.4,
+      "hue_stored": 161.4,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "docs",
+      "accent": "#2563eb",
+      "hue_from_hex": 221.2,
+      "hue_stored": 221.2,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "verifier",
+      "accent": "#dc2626",
+      "hue_from_hex": 0.0,
+      "hue_stored": 0.0,
+      "delta_deg": 0.0,
+      "pass": true
+    },
+    {
+      "id": "all",
+      "accent": "#0f766e",
+      "hue_from_hex": 175.3,
+      "hue_stored": 175.0,
+      "delta_deg": 0.3,
+      "pass": true
+    }
+  ],
   "hue_pairs": [
     {
       "a": "researcher",
       "b": "docs",
       "deg": 20.8,
+      "hue_a_from_hex": 200.4,
+      "hue_b_from_hex": 221.2,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "frontend",
       "b": "verifier",
       "deg": 26.7,
+      "hue_a_from_hex": 333.3,
+      "hue_b_from_hex": 0.0,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "architect",
       "b": "verifier",
       "deg": 32.1,
+      "hue_a_from_hex": 32.1,
+      "hue_b_from_hex": 0.0,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "researcher",
       "b": "security",
       "deg": 39.0,
+      "hue_a_from_hex": 200.4,
+      "hue_b_from_hex": 161.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "backend",
       "b": "docs",
       "deg": 42.2,
+      "hue_a_from_hex": 263.4,
+      "hue_b_from_hex": 221.2,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "architect",
       "b": "frontend",
       "deg": 58.8,
+      "hue_a_from_hex": 32.1,
+      "hue_b_from_hex": 333.3,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "security",
       "b": "docs",
       "deg": 59.8,
+      "hue_a_from_hex": 161.4,
+      "hue_b_from_hex": 221.2,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "researcher",
       "b": "backend",
       "deg": 63.0,
+      "hue_a_from_hex": 200.4,
+      "hue_b_from_hex": 263.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "frontend",
       "b": "backend",
       "deg": 69.9,
+      "hue_a_from_hex": 333.3,
+      "hue_b_from_hex": 263.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "backend",
       "b": "verifier",
       "deg": 96.6,
+      "hue_a_from_hex": 263.4,
+      "hue_b_from_hex": 0.0,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "backend",
       "b": "security",
       "deg": 102.0,
+      "hue_a_from_hex": 263.4,
+      "hue_b_from_hex": 161.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "frontend",
       "b": "docs",
       "deg": 112.1,
+      "hue_a_from_hex": 333.3,
+      "hue_b_from_hex": 221.2,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "architect",
       "b": "backend",
       "deg": 128.7,
+      "hue_a_from_hex": 32.1,
+      "hue_b_from_hex": 263.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "architect",
       "b": "security",
       "deg": 129.3,
+      "hue_a_from_hex": 32.1,
+      "hue_b_from_hex": 161.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "researcher",
       "b": "frontend",
       "deg": 132.9,
+      "hue_a_from_hex": 200.4,
+      "hue_b_from_hex": 333.3,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "docs",
       "b": "verifier",
       "deg": 138.8,
+      "hue_a_from_hex": 221.2,
+      "hue_b_from_hex": 0.0,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "researcher",
       "b": "verifier",
       "deg": 159.6,
+      "hue_a_from_hex": 200.4,
+      "hue_b_from_hex": 0.0,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "security",
       "b": "verifier",
       "deg": 161.4,
+      "hue_a_from_hex": 161.4,
+      "hue_b_from_hex": 0.0,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "architect",
       "b": "researcher",
       "deg": 168.3,
+      "hue_a_from_hex": 32.1,
+      "hue_b_from_hex": 200.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "architect",
       "b": "docs",
       "deg": 170.9,
+      "hue_a_from_hex": 32.1,
+      "hue_b_from_hex": 221.2,
       "status": "ok",
+      "pass": true,
       "reason": ""
     },
     {
       "a": "frontend",
       "b": "security",
       "deg": 171.9,
+      "hue_a_from_hex": 333.3,
+      "hue_b_from_hex": 161.4,
       "status": "ok",
+      "pass": true,
       "reason": ""
     }
   ],
-  "hue_exceptions": [],
-  "hue_stale_exceptions": [],
+  "hue_exceptions_forbidden": true,
+  "hue_exceptions_found": [],
   "activity": [
     {
       "kind": "reading",
@@ -1947,7 +2087,7 @@
   },
   "summary": {
     "pass": true,
-    "checks_total": 712,
+    "checks_total": 722,
     "errors": [],
     "exit_code": 0
   }

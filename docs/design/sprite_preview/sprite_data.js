@@ -937,13 +937,14 @@
      the old 13.2deg red/red adjacency is gone: frontend~verifier is now 26.7deg
      and frontend~backend 69.9deg, i.e. every pair clears the 20deg floor.
 
-     The exception mechanism stays available (a registered, measured pair may be
-     admitted down to exceptionMinSeparationDeg), but an exception must carry its
-     measured value + reason, and the gate fails a *stale* exception whose pair
-     already cleared the floor. This round registers none: exceptions = []. */
+     Hue is DERIVED from each role's accent hex by the gate (hex_to_hue, HSV);
+     the `hue` field on ROLE_CATALOG is only a cached label and must match the
+     derived value within 0.6deg.
+
+     There is NO exception mechanism: all 21 primary pairs must stay >= 20deg.
+     Any entry in `exceptions` fails the gate — fix the colour, never the rule. */
   var HUE_RULES = {
     minSeparationDeg: 20,
-    exceptionMinSeparationDeg: 12,
     exceptions: [],
   };
 

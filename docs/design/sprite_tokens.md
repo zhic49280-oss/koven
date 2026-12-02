@@ -27,7 +27,7 @@ python scripts/check_sprite_contrast.py
 start docs/design/sprite_preview/index.html
 ```
 
-当前实测：**712 项检查全部通过，退出码 0**；`HUE_RULES.exceptions` 为**空数组**（21 对主色全部 ≥ 20°）。
+当前实测：**722 项检查全部通过，退出码 0**。色相一律**由 `accent` hex 实算**（`hex_to_hue()`，HSV，保留 1 位小数），`ROLE_CATALOG.hue` 只是缓存标签且必须与实算值相差 ≤ 0.6°；`HUE_RULES.exceptions` **机制已移除**，21 对主色全部 ≥ 20°，任何例外直接判失败。
 
 ---
 
@@ -394,7 +394,9 @@ start docs/design/sprite_preview/index.html
 
 ## 7. 色相分离表
 
-### 7.1 7 个主色 hue 角（HSL，基于 `accent`）
+### 7.1 7 个主色 hue 角（HSV，由 `accent` hex 实算）
+
+> 门禁不再信任 `ROLE_CATALOG.hue` 里手写的数字：每一对间距都由 `hex_to_hue(accent)` 现算，手写值与实算值相差 > 0.6° 即判失败（防止「改色不改数」蒙混过关）。
 
 | 角色 | accent | hue | 与顺时针邻居的间距 |
 |---|---|---|---|
@@ -421,16 +423,17 @@ start docs/design/sprite_preview/index.html
 
 关键对：`frontend` ↔ `backend` **69.9°**（改色前 83.4°，仍远高于门槛），`frontend` ↔ `verifier` **26.7°**（改色前 13.2°）。最小间距 `20.8°`（`researcher` ↔ `docs`），**21 对全部 ≥ 20°，例外列表为空**。
 
-### 7.3 例外机制：保留能力，当前零登记
+### 7.3 例外机制：已移除（禁止登记）
 
-`verifier` 固定为警示猩红 `#dc2626`（hue 0°），`frontend` 现已按用户拍板改为 `#db2777`（hue 333.3°），两者间距从 **13.2° → 26.7°**，原有的 13.2° 例外已删除并**不得再登记回来**。
+`verifier` 固定为警示猩红 `#dc2626`（hue 0°），`frontend` 现已按用户拍板改为 `#db2777`（hue 333.3°），两者间距从 **13.2° → 26.7°**。原有的 13.2° 例外已删除，**例外机制本身也已移除**：留下可登记的通道等于留后门。
 
-机制本身保留，规则如下（门禁逐条执行）：
+门禁规则（`HUE_RULES.exceptions` 只要有任意一条即失败）：
 
-1. `HUE_RULES.exceptions` 里登记的每一对，必须带 `measuredDeg`（实测值）与 `reason`（单行完整理由），且实测间距 ≥ `exceptionMinSeparationDeg`（12°）；
-2. 登记值与实测值误差 > 0.15° 判失败（防止改色后忘更新）；
-3. **新增**：如果登记的例外对其实已经 ≥ 20°（stale），判失败并要求删除——即「不再需要例外」必须真的删掉，不能留着当免死金牌；
-4. 本轮 `exceptions: []`，门禁输出 `exceptions: none (all 21 pairs clear the 20 deg floor)`。
+1. `exceptions` 非空 → `FAIL`，报错 `HUE_RULES.exceptions is not supported: 本项目要求 21 对全部 ≥20°，不允许例外`；
+2. `HUE_RULES.minSeparationDeg` 低于 20 → `FAIL`（门槛本身不可下调）；
+3. 门禁输出：`exceptions: none (forbidden by policy; all 21 pairs must clear 20 deg)`。
+
+真正需要例外时只能**改颜色**（像 P0-01.2 把 `frontend` 换成 `#db2777` 那样），不能改规则。
 
 改色带来的连锁影响（已全部同步）：`accent` `#db2777`、`accentSoft` `#f472b6`、`accentDeep` 维持 `#9f1239`；极性墨色 `shell` / `deep` / `edge` 按 333.3° 同族重推（`#270719`/`#d5b2c6`、`#150409`/`#e7c6d3`、`#863863`/`#c775a2`）；`all` 徽章上的 `frontend` 站点色同步为 `#f472b6`；`preview.css` 的 `--role-frontend*` 三个 token 与 `ROLE_CATALOG` 逐值对齐（门禁校验）。
 
@@ -479,7 +482,7 @@ start docs/design/sprite_preview/index.html
 
 原因是硬性算术：`backend` 的 `#6d28d9`（相对亮度 L ≈ 0.098）即使在纯黑 `#000000` 上也只到 `2.96:1`，要达到 3:1 需要 `L ≤ -0.017`（不存在）；`docs` 的 `#2563eb` 在自身亮壳体上也只有 2.78。因此门禁校验的是**实际绘画用的 `decor` 色**，同时把 `accent` 的真实数值完整写入 `accent_500_accounting`，不做隐藏。
 
-全量明细见 `docs/design/sprite_contrast_report.json`（712 项检查，含 `compact_geometry` 段与 `hue_exceptions: []`）。
+全量明细见 `docs/design/sprite_contrast_report.json`（722 项检查，含 `compact_geometry` 段、`hue_sync` 段与 `hue_exceptions_found: []`）。
 
 ---
 
@@ -491,7 +494,7 @@ start docs/design/sprite_preview/index.html
 |---|---|---|
 | 1 | 8 枚壳体的 `silhouette.{light,dark}` 对各自画布 ≥ 4.5:1 | 剪影在某个主题下会糊 / 消失 |
 | 2 | `decor` / `decor2` / `detail` 对壳体、`glint` 对 `decor`、`decor*` 对内凹面板 ≥ 3.0:1 | 眼睛 / 冠饰 / 细节看不清 |
-| 3 | 7 主色两两 hue 间距 ≥ 20°（例外 ≥ 12° 且与登记值一致；**stale 例外**——已 ≥ 20° 却仍登记——判失败） | 角色之间色相撞车 / 例外残留 |
+| 3 | 7 主色两两 hue 间距 ≥ 20°，**间距由 `accent` hex 实算（HSV）**；每个角色的 `ROLE_CATALOG.hue` 与实算值相差 ≤ 0.6°；`HUE_RULES.exceptions` 非空、或 `minSeparationDeg` 被下调 → 直接判失败 | 角色之间色相撞车 / 改色改数不同步 / 想靠例外或降门槛绕过 |
 | 4 | 8 套动效色 token 对画布 ≥ 4.5:1，且 `preview.css` 与 `THEME_TOKENS` 逐值相等 | 数据与样式漂移 |
 | 5 | 8 个 `activity_kind` 的 `@keyframes` 都在 CSS 中，且降级类都在 `prefers-reduced-motion` 块内 | 退回「只有 4 态」或「只有静态图」 |
 | 6 | 每枚精灵的 rect 全为整数、在 0..32 内、填充只用白名单 token | 糊边 / 越界 / 混入杂色 |
@@ -521,5 +524,6 @@ start docs/design/sprite_preview/index.html
 |---|---|
 | P0-01.1 | 首版：7 角色 + All 重绘、双极性双墨色体系、8 态动效、对比度门禁（431 项） |
 | P0-01.2 | ① `frontend` 主色 `#e11d48`→`#db2777`、辅助 `#fb7185`→`#f472b6`，极性墨色同族重推，`all` 站点色同步；色相 `frontend`↔`verifier` 13.2°→26.7°、`frontend`↔`backend` 69.9°，`HUE_RULES.exceptions` 清空并新增 stale 例外检查；`preview.css` 新增 `--role-*` 身份 token 与门禁逐值校验。② 新增 24px 专用 `SPRITE_BODIES_COMPACT` + `COMPACT_META` + `bodyFor()`/`isCompact()`（7 角色），预览页 24px 真实走 compact（`data-compact`）并新增标准/compact 对比区；门禁新增 8–11 号 compact 硬指标 → **712 项检查**。 |
+| P0-01.3 | 门禁堵漏：色相间距改为**由 `accent` hex 实算**（新增 `hex_to_hue()`，HSV，1 位小数），新增 `ROLE_CATALOG.hue` 与实算值 ≤ 0.6° 的一致性检查（8 项）、`HUE_RULES.exceptions` 禁止登记与 `minSeparationDeg` 不可下调检查；删除例外/stale 例外整条路径 → **722 项检查**（原 712）。负向验证：只把 `frontend` 改回 `#e11d48`（hue 字段不动）→ `frontend~verifier = 13.2° < 20°` 且 `stored hue 333.3 != 346.8`，exit 1。 |
 
-<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 712 项 -->
+<!-- 本文件由 .tmp 生成脚本从 sprite_data.js / sprite_contrast_report.json 实测生成；校验 722 项 -->
