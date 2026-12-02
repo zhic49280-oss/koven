@@ -95,7 +95,7 @@ def db_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 @pytest.fixture()
 def db(db_home: Path) -> Iterator[SwarmDB]:
     database = SwarmDB(AppPaths().db_path)
-    assert database.schema_version == 1  # 触发冷启动建库/迁移
+    assert database.schema_version == max(version for version, _sql, _desc in MIGRATIONS)
     yield database
     database.close()
 
@@ -286,7 +286,7 @@ def test_try_claim_wave_advance_cas_only_one_winner(db: SwarmDB) -> None:
     db.ensure_wave(sid, rid, 1, status="running")
 
     second = SwarmDB(db.db_path)
-    assert second.schema_version == 1
+    assert second.schema_version == max(version for version, _sql, _desc in MIGRATIONS)
     barrier = threading.Barrier(2)
     results: list[bool] = []
     errors: list[BaseException] = []
