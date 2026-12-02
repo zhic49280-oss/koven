@@ -103,7 +103,7 @@
 |---|---|---|---|
 | `P5-01` | 全链路后端集成测试与红队故障注入矩阵 | `[x]` | **2026-12-03 通过**<br>① `test_fault_injection.py` **16 passed**（真 DB/真子进程/真 worktree/真 stdio MCP）；全量 **559 passed**<br>② 覆盖：SIGKILL 中途（卡 interrupted/Run paused/锁释放）、原子写被杀（旧内容完好）、LLM 429（3 次有界退避）、超时、MALFORMED_STREAM（不写坏卡）、DB 写锁 5s 明确报错、MCP 崩溃（结构化错误+无僵尸+可重启）、并发同文件合并冲突 abort、磁盘写失败（无 0 字节）、五类证据门禁 + 白纸 prompt 不泄漏<br>③ **发现真缺陷**：SIGKILL 打断原子写后 `.tmpwrite` 孤儿文件无清扫逻辑；**观测缺陷**：DB busy 抛原始 `OperationalError` 未归一化；**命名漂移**：`LLM_TIMEOUT` vs `NETWORK_TIMEOUT` |
 | `P5-02` | 真实 LLM 闭环冒烟与 Playwright / Electron E2E 自动化测试 | `[ ]` | — |
-| `P5-03` | Windows 内嵌 Python 运行时裁剪、内置精选 MCP 包与 `ripgrep` 集成 | `[ ]` | — |
+| `P5-03` | Windows 内嵌 Python 运行时裁剪、内置精选 MCP 包与 `ripgrep` 集成 | `[x]` | **2026-12-03 通过**<br>① `--onedir` 产物 **119 文件 / 42.5 MB**（构建 venv 整包 92.7 MB，省 5.7%）；`--onefile` 在脚本里被断言禁止<br>② 裸环境冒烟（无 venv / 无 PYTHONPATH / 清空 PATH）：握手 1.25s → `/api/v1/health` 200、`/api/v1/roles` 200（2066 B），关 stdin 后 exit 0，无 `sidecar.exe`/`rg.exe` 残留<br>③ 内置 ripgrep 14.1.1：zip sha256 `d0f53402…` 与官方一致，`rg.exe` 5,407,744 B；查找顺序 内置 → PATH → Python 回退，`meta.rg_source=bundled|path|none|missing`；exe 消失时降级不 500<br>④ 精选 MCP 真连 4/4：playwright（npx，25 工具）、windows-computer-use（uvx，21）、python-mcp（3）、web-search（2）<br>⑤ 顺手修两个真 bug：Windows 上 `npx` 是 `.cmd`，`CreateProcess` 直接 WinError 2（改走 `cmd.exe /d /c`）；`uvx windows-mcp` 缺 `serve` 子命令会退出<br>⑥ 我复核后纠错：DDG 免 Key 抓取实测返回 0 条（页面结构已变），已删除该回退，改为「未配置搜索源时给可执行指引」，目录文案同步从「免 Key」改为「需配置搜索源」<br>⑦ 全量 **573 passed**；`check_import_layers` PASS（93 模块） |
 | `P5-04` | `electron-builder` Windows NSIS 安装包与便携版构建 | `[ ]` | — |
 | `P5-05` | 干净 Windows 10/11 沙箱/虚拟机最终开箱实测验收 | `[ ]` | — |
 
