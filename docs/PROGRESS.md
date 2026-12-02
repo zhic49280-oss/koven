@@ -36,7 +36,7 @@
 | 步骤 | 标题 | 状态 | 验收证据（命令 + 真实输出摘要） |
 |---|---|---|---|
 | `P0-01` | OpenDesign 7 角色高辨识度重绘与语义微动效规范定稿 | `[x]` | **2026-12-02 通过（含 2 轮返工 + 1 次门禁漏洞修复）**<br>① `python scripts/check_sprite_contrast.py` → `PASS · all 722 checks passed · exit 0`（对照副本原样跑同样 722/exit 0）<br>② 我自己做的绕过测试：把 frontend accent + `--role-frontend` 改回 `#e11d48`（hue 字段不动）→ **exit 1**，报 `frontend: stored hue 333.3 != 346.8` 与 `frontend~verifier = 13.2 deg < 20 deg (hue from hex)`；旧版本此处 exit 0，漏洞已封<br>③ 色相：21 对最小 `researcher↔docs 20.8°`，`frontend↔verifier 26.7°`，无例外（exceptions 机制已删除，传入即 FAIL）<br>④ 24px compact 几何：7 角色 rect 为标准版 31.8%–59.1%，每块 ≥2 单位，24px 走 `data-compact="true"`、32/48 走标准<br>⑤ 8 种 `activity_kind` keyframes + `prefers-reduced-motion` 降级齐全<br>⑥ 前次 reviewer 审计 9/10 PASS，唯一 FAIL（worktree 计数）为审查自身隔离工作树 |
-| `P0-02` | OpenDesign 三栏主工作台、双抽屉、防幻觉与更新流全套高保真视图 | `[ ]` | — |
+| `P0-02` | OpenDesign 三栏主工作台、双抽屉、防幻觉与更新流全套高保真视图 | `[x]` | **2026-12-02 通过（7 张视图，含 v2 交互改造与 2 轮返工）**<br>① `python scripts/check_od_views.py` → **7/7 视图 PASS，0 项不满足**（od-01 26 项 / od-02 21 项 / od-03 14 项 / od-04 14 项 / od-05 12 项 / od-06 12 项 / od-07 11 项）<br>② 逐张截图人工复核（headless Chrome 1440×900），修复项：OD-01/02/07 画布 948→900、OD-03 横向溢出 1464→1440 且重构为三栏骨架、OD-04 七张角色卡不可见→2×4 全可见、OD-06 版本号 v0.23.5→v0.1.0-dev<br>③ v2 交互契约实测：Work Strip 4 chip、Threads 6 跳（kind 合法）、中栏 `data-ds="tool-row"`=0、单行统计行存在<br>④ 7 张 HTML 快照入仓 `docs/design/od/views/`（SHA256 与 OpenDesign 项目一致），`sync_od_project.py --check` exit 0<br>⑤ 用户 2026-12-02 明确「这个风格我很满意，只要你觉得没问题就可以」并授权继续 |
 | `P0-03` | 新建独立仓库与工程脚手架初始化 | `[ ]` | — |
 | `P0-04` | 核心后端模块迁移与 Hermes 宿主依赖彻底剥离 | `[ ]` | — |
 | `P0-05` | 迁移并重塑核心编排基线测试套件（`FakeAgentRuntime`） | `[ ]` | — |
