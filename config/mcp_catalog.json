@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-02",
+  "notes": [
+    "打包侧精选 MCP 清单（P5-03）。条目 command/args 必须与 backend/dev_swarm/integrations/mcp_catalog.py 的同 id 条目一致；",
+    "command 为 python 表示“用随包内置解释器执行”，安装/验证时替换为当前解释器。",
+    "每次发版前必须跑 python scripts/verify_mcp_catalog.py，四项真实 initialize + tools/list 全绿才算通过。"
+  ],
+  "entries": [
+    {
+      "id": "playwright",
+      "name": "Playwright 浏览器自动化",
+      "description": "微软官方 Playwright MCP：真实浏览器导航、点击、截图与可访问性快照。",
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"],
+      "env_required": [],
+      "requires": "npx",
+      "risk_level": "medium",
+      "category": "browser",
+      "homepage": "https://github.com/microsoft/playwright-mcp",
+      "note": "首次运行由 npx 下载包（需网络），无 Node 时请改用内置 python-mcp / web-search。已验证版本 0.0.86。",
+      "verified_at": "2026-12-02",
+      "verified_tool_count": 25,
+      "verified_tools_sample": ["browser_navigate", "browser_click", "browser_snapshot", "browser_take_screenshot"]
+    },
+    {
+      "id": "windows-computer-use",
+      "name": "Windows 电脑操控（UI Automation）",
+      "description": "通过 Windows UIA 驱动本机鼠标键盘与窗口（第三方 windows-mcp）。",
+      "command": "uvx",
+      "args": ["windows-mcp", "serve"],
+      "env_required": [],
+      "requires": "uvx",
+      "risk_level": "high",
+      "category": "computer-use",
+      "homepage": "https://github.com/CursorTouch/Windows-MCP",
+      "note": "高风险：可操控本机桌面，安装需 confirm=true。必须带 serve 子命令，否则 CLI 直接以 Missing command 退出。",
+      "verified_at": "2026-12-02",
+      "verified_tool_count": 21,
+      "verified_tools_sample": ["Screenshot", "Click", "Type", "Snapshot", "App", "PowerShell"]
+    },
+    {
+      "id": "python-mcp",
+      "name": "内置 Python MCP（零依赖）",
+      "description": "随产品分发的 stdio MCP Server（echo / add / server_info），用于无 Node 环境的连通性自检。",
+      "command": "python",
+      "args": ["-m", "dev_swarm.integrations.builtin_mcp.demo_server"],
+      "env_required": [],
+      "requires": "python",
+      "risk_level": "low",
+      "category": "builtin",
+      "homepage": "",
+      "note": "直接使用随包内置 Python 运行时（PyInstaller onedir），不依赖 npx/uvx。",
+      "verified_at": "2026-12-02",
+      "verified_tool_count": 3,
+      "verified_tools_sample": ["echo", "add", "server_info"]
+    },
+    {
+      "id": "web-search",
+      "name": "内置网页搜索（零依赖）",
+      "description": "随产品分发的 stdio MCP Server：web_search（DuckDuckGo 内置源，可选 Brave/Tavily/Exa/Firecrawl 凭据）与 fetch_url 正文提取。",
+      "command": "python",
+      "args": ["-m", "dev_swarm.integrations.builtin_mcp.web_search_server"],
+      "env_required": [],
+      "requires": "python",
+      "risk_level": "low",
+      "category": "web",
+      "homepage": "",
+      "note": "与 REST /api/v1/search 共用 WebSearchRouter；凭据走 DPAPI 保险库，MCP 配置里不落明文。",
+      "verified_at": "2026-12-02",
+      "verified_tool_count": 2,
+      "verified_tools_sample": ["web_search", "fetch_url"]
+    }
+  ]
+}

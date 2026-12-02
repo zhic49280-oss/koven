@@ -33,6 +33,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any, Final, Protocol, runtime_checkable
 
 from ..storage.config_store import ConfigStore
@@ -61,6 +62,7 @@ __all__ = [
     "probe_server",
     "public_record",
     "resolve_env",
+    "spawn_argv",
     "upsert_server",
     "validate_server_id",
 ]
@@ -71,6 +73,9 @@ DEFAULT_PROTOCOL_VERSION: Final[str] = "2024-11-05"
 MCP_SERVERS_FILENAME: Final[str] = "mcp_servers.json"
 #: 合法的风险等级；``high`` 必须二次确认才允许启用。
 RISK_LEVELS: Final[tuple[str, ...]] = ("low", "medium", "high")
+
+#: Windows 上不能直接 ``CreateProcess`` 的启动器后缀（批处理 shim）。
+WINDOWS_SCRIPT_SUFFIXES: Final[tuple[str, ...]] = (".cmd", ".bat")
 
 _SERVER_ID_PATTERN: Final = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _ENV_KEY_PATTERN: Final = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
@@ -529,6 +534,27 @@ def resolve_env(
 _STREAM_CLOSED = object()
 
 
+def spawn_argv(command: str, args: Iterable[str] | None = None) -> list[str]:
+    """把 (command, args) 规范成可交给 ``subprocess.Popen`` 的 argv。
+
+    **Windows 批处理 shim**：``npx`` / ``pnpm`` / scoop 安装的 ``uvx.cmd`` 只是
+    ``.cmd`` 脚本，``CreateProcess`` 无法直接执行（``WinError 2`` 系统找不到指定的
+    文件）。这类命令必须经 ``%COMSPEC% /d /c`` 启动，参数原样透传；真实 ``.exe``
+    与脚本路径本身不做任何包装，保持零额外进程。
+    """
+    argv = [command, *(args or ())]
+    if os.name != "nt":
+        return argv
+    resolved = command
+    if Path(command).suffix.lower() not in WINDOWS_SCRIPT_SUFFIXES:
+        found = shutil.which(command)
+        if not found or Path(found).suffix.lower() not in WINDOWS_SCRIPT_SUFFIXES:
+            return argv
+        resolved = found
+    comspec = os.environ.get("COMSPEC") or "cmd.exe"
+    return [comspec, "/d", "/c", resolved, *argv[1:]]
+
+
 class MCPClient:
     """单个 stdio MCP Server 的同步客户端（每次连接一对进程）。
 
@@ -657,7 +683,7 @@ class MCPClient:
 
         try:
             self._proc = subprocess.Popen(
-                [self.command, *self.args],
+                spawn_argv(self.command, self.args),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
