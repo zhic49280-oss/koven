@@ -36,6 +36,7 @@ export type BoardMessageKind = (typeof BOARD_MESSAGE_KINDS)[number]
 export const WS_EVENT_TYPES = [
   'llm.delta',
   'llm.done',
+  'llm.fallback.used',
   'session.created',
   'session.updated',
   'session.forked',

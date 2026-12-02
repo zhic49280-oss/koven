@@ -1,0 +1,367 @@
+"""多模型供应商网关（05 P3-02 + A-010）。
+
+- 路由：按 provider_id / 默认首个启用供应商选择适配器；
+- 退避：429 / 5xx / 超时按 0.5s、1s、2s 指数退避，最多 3 次；
+- 降级：重试耗尽后切 fallback_provider_id + fallback_model，并发 llm.fallback.used；
+- 记账：每次 HTTP 调用（含失败）回调 recorder 写一行 llm_requests；
+- 成本：成功调用按单价回调 cost_sink（生产接 SwarmDB.add_cost_entry）。
+
+本层是第 1 层，禁止 import core/runtime/api：落库与事件通过注入的回调完成。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any, AsyncIterator, Callable, Mapping, Protocol, Sequence, runtime_checkable
+
+import httpx
+
+from .adapters.anthropic_adapter import AnthropicAdapter
+from .adapters.gemini_adapter import GeminiAdapter
+from .adapters.openai_compat import OpenAICompatAdapter
+from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
+from .types import CHUNK_USAGE, NormalizedChunk, ProviderConfig, TokenUsage
+from .vault import SecretVault
+
+__all__ = ["LLMGateway", "LLMRequestSink", "DEFAULT_BACKOFF_S"]
+
+DEFAULT_BACKOFF_S = (0.5, 1.0, 2.0)
+
+
+@runtime_checkable
+class LLMRequestSink(Protocol):
+    def __call__(self, **row: Any) -> Any:
+        """接收 llm_requests 行（关键字参数与 ``SwarmDB.add_llm_request`` 对齐）。"""
+        ...
+
+
+class LLMGateway:
+    def __init__(
+        self,
+        providers: Sequence[ProviderConfig],
+        *,
+        vault: SecretVault | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        recorder: LLMRequestSink | Callable[..., Any] | None = None,
+        emit: Callable[[str, dict[str, Any]], Any] | None = None,
+        cost_sink: Callable[..., Any] | None = None,
+        sleep: Callable[[float], Any] | None = None,
+        backoff_s: Sequence[float] = DEFAULT_BACKOFF_S,
+        max_attempts: int = 3,
+    ) -> None:
+        self._providers = [p for p in providers if p.id]
+        self._vault = vault
+        self._client = http_client
+        self._recorder = recorder
+        self._emit = emit
+        self._cost_sink = cost_sink
+        self._sleep = sleep or asyncio.sleep
+        self._backoff = tuple(float(x) for x in backoff_s) or DEFAULT_BACKOFF_S
+        self._max_attempts = max(1, int(max_attempts))
+    # ---- 配置与解析 -------------------------------------------------
+    def providers(self) -> list[ProviderConfig]:
+        return list(self._providers)
+
+    def provider(self, provider_id: str = "") -> ProviderConfig:
+        if provider_id:
+            for item in self._providers:
+                if item.id == provider_id:
+                    return item
+            raise LLMError(LLMErrorCode.MODEL_NOT_FOUND, f"未知供应商 {provider_id}")
+        for item in self._providers:
+            if item.enabled:
+                return item
+        if self._providers:
+            return self._providers[0]
+        raise LLMError(LLMErrorCode.UNKNOWN, "尚未配置任何模型供应商")
+
+    def _api_key(self, provider: ProviderConfig) -> str:
+        if self._vault is not None:
+            try:
+                return self._vault.get(f"cred:provider:{provider.id}")
+            except Exception:
+                return ""
+        return ""
+
+    def _cfg(self, provider: ProviderConfig, model: str, max_tokens, temperature) -> dict[str, Any]:
+        chosen = model or provider.default_model or (provider.models[0] if provider.models else "")
+        if not chosen:
+            raise LLMError(LLMErrorCode.MODEL_NOT_FOUND, f"供应商 {provider.id} 未配置模型")
+        return {
+            "provider": provider.id,
+            "type": provider.type,
+            "api_key": self._api_key(provider),
+            "base_url": provider.base_url,
+            "model": chosen,
+            "timeout_s": provider.timeout_s,
+            "extra_headers": dict(provider.extra_headers),
+            "input_rate": provider.input_rate,
+            "output_rate": provider.output_rate,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient()
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+    def _adapter(self, cfg: Mapping[str, Any]) -> Any:
+        kind = str(cfg.get("type") or "openai").lower()
+        if kind in ("openai", "openai_compat", "deepseek", "azure_openai"):
+            return OpenAICompatAdapter(self._http())
+        if kind == "anthropic":
+            return AnthropicAdapter(self._http())
+        if kind == "gemini":
+            return GeminiAdapter(self._http())
+        raise LLMError(LLMErrorCode.UNKNOWN, f"不支持的供应商协议 {kind}")
+
+    def _record(self, **row: Any) -> None:
+        if self._recorder is None:
+            return
+        try:
+            self._recorder(**row)
+        except Exception:  # 记账失败不能打断流式输出，但也不伪造成功
+            return
+
+    def _emit_event(self, event_type: str, payload: dict[str, Any]) -> None:
+        if self._emit is None:
+            return
+        try:
+            self._emit(event_type, payload)
+        except Exception:
+            return
+
+    @staticmethod
+    def _cost_usd(cfg: Mapping[str, Any], usage: TokenUsage) -> float:
+        in_rate = cfg.get("input_rate")
+        out_rate = cfg.get("output_rate")
+        if in_rate is None or out_rate is None:
+            return 0.0
+        return (
+            usage.prompt_tokens / 1_000_000.0 * float(in_rate)
+            + usage.completion_tokens / 1_000_000.0 * float(out_rate)
+        )
+
+    def _bill(self, cfg, usage: TokenUsage, *, session_id: str, run_id: str, card_id: str) -> None:
+        if self._cost_sink is None or usage.total_tokens <= 0:
+            return
+        try:
+            self._cost_sink(
+                session_id=session_id,
+                run_id=run_id,
+                card_id=card_id,
+                model=str(cfg.get("model") or ""),
+                input_tokens=usage.prompt_tokens,
+                output_tokens=usage.completion_tokens,
+                cost_usd=self._cost_usd(cfg, usage),
+            )
+        except Exception:
+            return
+
+    async def stream_chat(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        *,
+        provider_id: str = "",
+        model: str = "",
+        purpose: str = "chat",
+        session_id: str = "",
+        run_id: str = "",
+        card_id: str = "",
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        allow_fallback: bool = True,
+    ) -> AsyncIterator[NormalizedChunk]:
+        provider = self.provider(provider_id)
+        cfg = self._cfg(provider, model, max_tokens, temperature)
+        last_error: LLMError | None = None
+        fallback_used = False
+        while True:
+            adapter = self._adapter(cfg)
+            produced = False
+            for attempt in range(1, self._max_attempts + 1):
+                usage = TokenUsage()
+                started = time.perf_counter()
+                try:
+                    async for chunk in adapter.stream_chat(messages, tools, cfg):
+                        if chunk.kind == CHUNK_USAGE and chunk.usage is not None:
+                            usage = chunk.usage
+                        if chunk.kind in ("text", "reasoning", "tool_call_delta"):
+                            produced = True
+                        yield chunk
+                    latency_ms = int((time.perf_counter() - started) * 1000)
+                    self._record(
+                        session_id=session_id, run_id=run_id, card_id=card_id,
+                        provider=str(cfg.get("provider") or ""),
+                        model=str(cfg.get("model") or ""),
+                        purpose=purpose,
+                        prompt_tokens=usage.prompt_tokens,
+                        completion_tokens=usage.completion_tokens,
+                        cached_tokens=usage.cached_tokens,
+                        latency_ms=latency_ms,
+                        error_code="",
+                        attempt_no=attempt,
+                    )
+                    self._bill(cfg, usage, session_id=session_id, run_id=run_id, card_id=card_id)
+                    return
+                except GeneratorExit:
+                    raise
+                except LLMError as exc:
+                    latency_ms = int((time.perf_counter() - started) * 1000)
+                    self._record(
+                        session_id=session_id, run_id=run_id, card_id=card_id,
+                        provider=str(cfg.get("provider") or ""),
+                        model=str(cfg.get("model") or ""),
+                        purpose=purpose,
+                        prompt_tokens=usage.prompt_tokens,
+                        completion_tokens=usage.completion_tokens,
+                        cached_tokens=usage.cached_tokens,
+                        latency_ms=latency_ms,
+                        error_code=exc.code.value,
+                        attempt_no=attempt,
+                    )
+                    last_error = LLMError(
+                        exc.code, str(exc), status_code=exc.status_code,
+                        provider=str(cfg.get("provider") or ""),
+                        model=str(cfg.get("model") or ""),
+                        attempt_no=attempt, body_excerpt=exc.body_excerpt,
+                    )
+                    if produced or exc.code not in RETRYABLE_CODES:
+                        raise last_error from exc
+                    if attempt < self._max_attempts:
+                        delay = self._backoff[min(attempt - 1, len(self._backoff) - 1)]
+                        await self._sleep(delay)
+                    continue
+                except Exception as exc:
+                    latency_ms = int((time.perf_counter() - started) * 1000)
+                    code = classify(exc=exc)
+                    self._record(
+                        session_id=session_id, run_id=run_id, card_id=card_id,
+                        provider=str(cfg.get("provider") or ""),
+                        model=str(cfg.get("model") or ""),
+                        purpose=purpose,
+                        prompt_tokens=usage.prompt_tokens,
+                        completion_tokens=usage.completion_tokens,
+                        cached_tokens=usage.cached_tokens,
+                        latency_ms=latency_ms,
+                        error_code=code.value,
+                        attempt_no=attempt,
+                    )
+                    raise LLMError(code, f"{cfg.get('provider')} 调用异常：{type(exc).__name__}") from exc
+
+            fallback_id = provider.fallback_provider_id
+            fallback_model = provider.fallback_model
+            if not fallback_used and allow_fallback and fallback_id and fallback_id != str(cfg.get("provider") or ""):
+                fallback_used = True
+                self._emit_event("llm.fallback.used", {
+                    "session_id": session_id,
+                    "run_id": run_id,
+                    "card_id": card_id,
+                    "from_provider": str(cfg.get("provider") or ""),
+                    "from_model": str(cfg.get("model") or ""),
+                    "to_provider": fallback_id,
+                    "to_model": fallback_model,
+                    "error_code": last_error.code.value if last_error else "",
+                })
+                provider = self.provider(fallback_id)
+                cfg = self._cfg(provider, fallback_model, max_tokens, temperature)
+                continue
+            raise last_error or LLMError(LLMErrorCode.UNKNOWN, "LLM 调用失败且无可用备用模型")
+
+    # ---- 连接测试与模型列表 -----------------------------------------
+    async def probe(self, provider_id: str, model: str = "") -> dict[str, Any]:
+        """真实发一次 ``max_tokens=1`` 最小请求，返回真实延迟与 HTTP 错误码。"""
+        started = time.perf_counter()
+        try:
+            usage = TokenUsage()
+            preview = ""
+            async for chunk in self.stream_chat(
+                [{"role": "user", "content": "ping"}],
+                None,
+                provider_id=provider_id,
+                model=model,
+                purpose="probe",
+                max_tokens=1,
+                temperature=0.0,
+                allow_fallback=False,
+            ):
+                if chunk.kind == CHUNK_USAGE and chunk.usage is not None:
+                    usage = chunk.usage
+                elif chunk.kind == "text":
+                    preview += chunk.text
+            return {
+                "ok": True,
+                "provider_id": provider_id,
+                "model": model or self.provider(provider_id).default_model,
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+                "status_code": 200,
+                "error_code": "",
+                "message": "ok",
+                "preview": preview[:200],
+                "usage": usage.as_dict(),
+            }
+        except LLMError as exc:
+            return {
+                "ok": False,
+                "provider_id": provider_id,
+                "model": model,
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+                "status_code": exc.status_code,
+                "error_code": exc.code.value,
+                "message": str(exc),
+                "preview": exc.body_excerpt,
+                "usage": {},
+            }
+
+    async def list_models(self, provider_id: str) -> list[str]:
+        """真实请求供应商 /models 端点（失败抛 LLMError，绝不返回硬编码列表）。"""
+        provider = self.provider(provider_id)
+        cfg = self._cfg(provider, "", None, None)
+        key = cfg["api_key"]
+        kind = str(cfg.get("type") or "openai").lower()
+        client = self._http()
+        headers = {"Accept": "application/json"}
+        base = str(cfg.get("base_url") or "").rstrip("/")
+        try:
+            if kind in ("openai", "openai_compat"):
+                response = await client.get(base + "/models", headers={**headers, "Authorization": f"Bearer {key}"}, timeout=provider.timeout_s)
+            elif kind == "anthropic":
+                response = await client.get(base + "/v1/models", headers={**headers, "x-api-key": key, "anthropic-version": "2023-06-01"}, timeout=provider.timeout_s)
+            elif kind == "gemini":
+                response = await client.get(base + "/models", headers={**headers, "x-goog-api-key": key}, timeout=provider.timeout_s)
+            else:
+                raise LLMError(LLMErrorCode.UNKNOWN, f"不支持的供应商协议 {kind}")
+        except httpx.HTTPError as exc:
+            raise LLMError(classify(exc=exc), f"{provider_id} 模型列表请求失败") from exc
+        if response.status_code >= 400:
+            raise LLMError(
+                classify(response.status_code, response.text),
+                f"{provider_id} 模型列表请求失败",
+                status_code=response.status_code,
+                provider=provider_id,
+                body_excerpt=response.text,
+            )
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise LLMError(classify(exc=exc), f"{provider_id} 模型列表不是 JSON") from exc
+        items = payload.get("data") if isinstance(payload, dict) else None
+        if items is None and isinstance(payload, dict):
+            items = payload.get("models")
+        names: list[str] = []
+        for item in items or []:
+            if isinstance(item, Mapping):
+                name = str(item.get("id") or item.get("name") or "").strip()
+                if name.startswith("models/"):
+                    name = name.split("/", 1)[1]
+                if name:
+                    names.append(name)
+        return names

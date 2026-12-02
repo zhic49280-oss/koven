@@ -32,6 +32,7 @@ __all__ = [
     "SCHEMA_V2",
     "SCHEMA_V3",
     "SCHEMA_V4",
+    "SCHEMA_V5",
     "SchemaVersionError",
     "apply_migrations",
     "current_version",
@@ -520,12 +521,41 @@ SCHEMA_V4: Final = """
 ALTER TABLE working_memory_items ADD COLUMN source_turn_seq INTEGER;
 """
 
+# ---------------------------------------------------------------------------
+# v5：A-010 LLM 调用台账（成本与回放的唯一来源）
+# ---------------------------------------------------------------------------
+#: 每次 LLM 调用（含失败）写一行；``error_code`` 为空表示成功。不写 FK：
+#: ``purpose=probe`` 的连通性探测不属于任何会话，不能被外键挡掉。
+#: ``cached_tokens`` 单独落库，否则缓存命中率永远是 0。
+SCHEMA_V5: Final = """
+CREATE TABLE IF NOT EXISTS llm_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL DEFAULT '',
+    run_id TEXT NOT NULL DEFAULT '',
+    card_id TEXT NOT NULL DEFAULT '',
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    purpose TEXT NOT NULL DEFAULT 'chat' CHECK (purpose IN ('chat', 'compaction', 'probe')),
+    prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_tokens INTEGER NOT NULL DEFAULT 0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    error_code TEXT NOT NULL DEFAULT '',
+    attempt_no INTEGER NOT NULL DEFAULT 1,
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_llm_requests_session
+    ON llm_requests(session_id, created_at);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
     (2, SCHEMA_V2, "v2: workspace_locks owner_pid/ttl_seconds/meta_json for P2-05 lock reclaim"),
     (3, SCHEMA_V3, "v3: merge_queue conflict/dod/notify evidence columns for P2-06"),
     (4, SCHEMA_V4, "v4: working_memory_items.source_turn_seq for fork checkpoint ordering"),
+    (5, SCHEMA_V5, "v5: llm_requests call ledger for A-010 error codes, cached tokens and cost"),
 ]
 
 

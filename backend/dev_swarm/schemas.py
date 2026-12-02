@@ -93,6 +93,7 @@ class WsEventType(str, Enum):
 
     llm_delta = "llm.delta"
     llm_done = "llm.done"
+    llm_fallback_used = "llm.fallback.used"
     session_created = "session.created"
     session_updated = "session.updated"
     session_forked = "session.forked"

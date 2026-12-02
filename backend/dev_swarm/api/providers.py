@@ -1,0 +1,191 @@
+"""供应商配置与真实连接测试 REST（05 P3-02 第 6 项）。
+
+- GET/POST/PUT/DELETE ``/api/v1/providers``：元数据进 ``providers.json``，Key 进 DPAPI；
+- POST ``/providers/{id}/test``：真发 ``max_tokens=1`` 探针，返回真实延迟与 HTTP 错误码；
+- GET ``/providers/{id}/models``：真实请求供应商模型列表端点。
+
+本层只做 HTTP 映射：配置读写在 :mod:`dev_swarm.providers.store`（同步，走线程），
+网络调用在 :mod:`dev_swarm.providers.gateway`（async）。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import httpx
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from dev_swarm.providers.errors import LLMError
+from dev_swarm.providers.gateway import LLMGateway
+from dev_swarm.providers.store import ProviderStore, ProviderStoreError
+
+__all__ = ["router"]
+
+router = APIRouter(prefix="/api/v1", tags=["providers"])
+
+
+class ProviderIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str | None = Field(default=None, max_length=64)
+    name: str | None = None
+    type: str = Field(default="openai")
+    base_url: str = ""
+    default_model: str = ""
+    models: list[str] = Field(default_factory=list)
+    enabled: bool = True
+    fallback_provider_id: str = ""
+    fallback_model: str = ""
+    timeout_s: float = 120.0
+    input_rate: float | None = None
+    output_rate: float | None = None
+    api_key: str | None = Field(default=None, repr=False)
+
+
+class ProviderOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    name: str
+    type: str
+    base_url: str
+    default_model: str
+    models: list[str]
+    enabled: bool
+    fallback_provider_id: str
+    fallback_model: str
+    timeout_s: float
+    has_key: bool
+
+
+class ProviderTestOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    provider_id: str
+    model: str
+    latency_ms: int
+    status_code: int | None = None
+    error_code: str = ""
+    message: str = ""
+    preview: str = ""
+    usage: dict[str, int] = Field(default_factory=dict)
+
+
+class ProviderModelsOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider_id: str
+    models: list[str]
+
+
+class ApiErrorDetail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str
+    message: str
+    hint: str = ""
+
+
+def _store() -> ProviderStore:
+    return ProviderStore()
+
+
+def _client() -> httpx.AsyncClient:
+    return httpx.AsyncClient()
+
+
+def _recorder():
+    """探针也落一行 llm_requests（purpose=probe），失败同样留痕。"""
+    from dev_swarm.core.db import SwarmDB
+
+    def record(**row: Any) -> Any:
+        with SwarmDB() as database:
+            return database.add_llm_request(**row)
+
+    return record
+
+
+def _gateway(store: ProviderStore, client: httpx.AsyncClient) -> LLMGateway:
+    return LLMGateway(store.configs(), vault=store.vault, http_client=client, recorder=_recorder())
+
+
+def _fail(exc: ProviderStoreError) -> HTTPException:
+    return HTTPException(
+        status_code=exc.status_code,
+        detail={"code": exc.code, "message": exc.message},
+    )
+
+
+async def _with_store(action):
+    def work():
+        return action(_store())
+    return await asyncio.to_thread(work)
+
+
+@router.get("/providers", response_model=list[ProviderOut])
+async def list_providers() -> list[ProviderOut]:
+    records = await _with_store(lambda store: store.list())
+    return [ProviderOut(**record) for record in records]
+
+
+@router.post("/providers", response_model=ProviderOut, status_code=201)
+async def create_provider(payload: ProviderIn) -> ProviderOut:
+    data = payload.model_dump(exclude={"api_key"})
+    try:
+        record = await _with_store(lambda store: store.create(data, payload.api_key))
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    return ProviderOut(**record)
+
+
+@router.put("/providers/{provider_id}", response_model=ProviderOut)
+async def update_provider(provider_id: str, payload: ProviderIn) -> ProviderOut:
+    data = payload.model_dump(exclude={"api_key", "id"})
+    try:
+        record = await _with_store(lambda store: store.update(provider_id, data, payload.api_key))
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    return ProviderOut(**record)
+
+
+@router.delete("/providers/{provider_id}")
+async def delete_provider(provider_id: str) -> dict[str, Any]:
+    try:
+        deleted = await _with_store(lambda store: store.delete(provider_id))
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    return {"id": provider_id, "deleted": deleted}
+
+
+@router.post("/providers/{provider_id}/test", response_model=ProviderTestOut)
+async def test_provider(provider_id: str, model: str = "") -> ProviderTestOut:
+    store = await _with_store(lambda item: item)
+    try:
+        store.get(provider_id)
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    client = _client()
+    gateway = _gateway(store, client)
+    try:
+        result = await gateway.probe(provider_id, model)
+    finally:
+        await gateway.aclose()
+    return ProviderTestOut(**result)
+
+
+@router.get("/providers/{provider_id}/models", response_model=ProviderModelsOut)
+async def provider_models(provider_id: str) -> ProviderModelsOut:
+    store = await _with_store(lambda item: item)
+    try:
+        store.get(provider_id)
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    gateway = _gateway(store, _client())
+    try:
+        models = await gateway.list_models(provider_id)
+    except LLMError as exc:
+        raise HTTPException(
+            status_code=502 if exc.code.value == "UPSTREAM_5XX" else 400,
+            detail={"code": exc.code.value, "message": str(exc), "provider_id": provider_id},
+        ) from exc
+    finally:
+        await gateway.aclose()
+    return ProviderModelsOut(provider_id=provider_id, models=models)

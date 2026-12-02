@@ -1651,6 +1651,73 @@ class SwarmDB:
             ).fetchone()
         return float(row["estimated_cost_usd"]) if row else float(cost_usd)
 
+    # ---- LLM 调用台账（A-010 / P3-02） -------------------------------
+    LLM_PURPOSES: tuple[str, ...] = ("chat", "compaction", "probe")
+
+    def add_llm_request(
+        self,
+        *,
+        session_id: str = "",
+        run_id: str = "",
+        card_id: str = "",
+        provider: str = "",
+        model: str = "",
+        purpose: str = "chat",
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        cached_tokens: int = 0,
+        latency_ms: int = 0,
+        error_code: str = "",
+        attempt_no: int = 1,
+    ) -> int:
+        """写一行 ``llm_requests``（成功与失败都写），返回自增 id。
+
+        ``purpose=probe`` 允许空 ``session_id``（连接测试不属于任何会话）；
+        其余用途必须带会话，保持 02 §2.2 的零串台约束。
+        """
+        kind = str(purpose or "chat").strip()
+        if kind not in self.LLM_PURPOSES:
+            raise ValueError(f"非法 purpose：{purpose!r}；允许 {self.LLM_PURPOSES}")
+        sid = str(session_id or "").strip()
+        if kind != "probe":
+            sid = require_session_id(sid)
+        with self.tx() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO llm_requests (
+                    session_id, run_id, card_id, provider, model, purpose,
+                    prompt_tokens, completion_tokens, cached_tokens, latency_ms,
+                    error_code, attempt_no, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sid,
+                    str(run_id or ""),
+                    str(card_id or ""),
+                    str(provider or ""),
+                    str(model or ""),
+                    kind,
+                    int(prompt_tokens),
+                    int(completion_tokens),
+                    int(cached_tokens),
+                    int(latency_ms),
+                    str(error_code or ""),
+                    max(1, int(attempt_no)),
+                    _now(),
+                ),
+            )
+            return int(cursor.lastrowid or 0)
+
+    def list_llm_requests(self, session_id: str, limit: int = 500) -> list[dict[str, Any]]:
+        """按时间正序返回会话的 LLM 调用台账（空 session 一律拒绝）。"""
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = self._get_conn().execute(
+                "SELECT * FROM llm_requests WHERE session_id = ? ORDER BY id ASC LIMIT ?",
+                (sid, int(limit)),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     # ---- Workspace locks ---------------------------------------------
 
     def acquire_lock(
