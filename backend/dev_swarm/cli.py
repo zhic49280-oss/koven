@@ -9,7 +9,7 @@
     koven skills list
     koven tools test web_search --query "python asyncio"
     koven setup                            # 一次装完：家目录布局 + 密钥迁移 + 浏览器
-    koven update                           # 一条命令：CLI 升级提示 + 桌面壳换版 + 数据备份说明
+    koven update                           # 一条命令：CLI 自动升级 + 桌面壳换版 + 数据备份说明
     koven update --check                   # 只查版本/安装方式，不改任何东西
     koven setup-browser                    # 只装 Playwright/Chromium（别名）
     koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
@@ -38,10 +38,12 @@
   ``<home>/runtime/browser``（``PLAYWRIGHT_BROWSERS_PATH``），并写
   ``<home>/runtime/browser.json``；失败给出可复制命令并 exit 1；
 - ``update`` 是三段式统一入口：① CLI（报当前版本、按解释器路径识别 pipx / uv tool /
-  源码安装，只打印建议升级命令，**不自动执行**）；② 桌面壳（复用 ``desktop update``，
-  失败只影响退出码，后面照常输出）；③ 数据与配置（数据根、``config.yaml`` /
-  ``config.yaml.bak`` / ``config/secrets.dpapi.bak`` 的真实路径）。``--check`` 只读
-  不执行，``--desktop-only`` 跳过 CLI 段；桌面壳未安装时提示先 ``desktop install``；
+  源码安装；pipx / uv tool **直接执行** ``pipx upgrade`` / ``uv tool upgrade``，不交互
+  确认，源码/普通 pip 只给提示不代跑；CLI 升级失败不阻断后续，最后汇总）；② 桌面壳
+  （复用 ``desktop update``，失败只影响退出码，后面照常输出）；③ 数据与配置（数据根、
+  ``config.yaml`` / ``config.yaml.bak`` / ``config/secrets.dpapi.bak`` 的真实路径）。
+  ``--check`` 只读不执行，``--desktop-only`` 跳过 CLI 段；桌面壳未安装时提示先
+  ``desktop install``；CLI 升级后当前进程继续用旧代码，新版本重启后生效；
 - ``serve`` 现在只做「参数解析 + 安全校验 + 最小可运行监听」：非回环 host 必须
   带 ``--token-file``，否则 exit 2。完整的网关生命周期（自启、远程模式）后续卡片再做。
   ``--stdio-handshake`` 是桌面壳的私有入口：读 stdin 一行后启动、只打 READY，
@@ -63,6 +65,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 import zipfile
@@ -255,10 +258,12 @@ def build_parser() -> argparse.ArgumentParser:
     desktop_path.add_argument("--json", action="store_true", help="以 JSON 输出")
     desktop_path.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
 
-    update = sub.add_parser("update", help="统一更新：CLI 升级提示 + 桌面壳换版 + 数据备份说明")
+    update = sub.add_parser(
+        "update", help="统一更新：CLI 自动升级（pipx/uv）+ 桌面壳换版 + 数据备份说明"
+    )
     update.add_argument("--check", action="store_true", help="只检查版本与安装方式，不执行任何更新")
     update.add_argument(
-        "--desktop-only", action="store_true", help="跳过 CLI 升级提示，只处理桌面壳"
+        "--desktop-only", action="store_true", help="跳过 CLI 升级，只处理桌面壳"
     )
     update.add_argument(
         "--from",
@@ -2647,7 +2652,7 @@ def _detect_cli_install(
 
 
 def _cli_upgrade_hint(kind: str) -> str:
-    """按安装方式给出建议升级命令；只是文本，绝不执行。"""
+    """按安装方式给出升级命令文本；pipx/uv 同时用于失败后的手动重试提示。"""
 
     if kind == "pipx":
         return f"pipx upgrade {CLI_DIST_NAME}"
@@ -2658,18 +2663,130 @@ def _cli_upgrade_hint(kind: str) -> str:
     return f"python -m pip install --upgrade {CLI_DIST_NAME}"
 
 
-def _format_cli_update_section(*, skipped: bool) -> list[str]:
-    """第 1 段：CLI 版本与建议升级命令（``--desktop-only`` 时只留一行）。"""
+#: CLI 自动升级的超时（秒）与最多回显的行数（防止解析依赖时刷屏）。
+CLI_UPGRADE_TIMEOUT = 600
+CLI_UPGRADE_MAX_LINES = 60
 
-    if skipped:
-        return ["CLI", "  已跳过（--desktop-only：只处理桌面壳）"]
-    kind, detail = _detect_cli_install()
-    return [
-        "CLI",
-        f"  当前版本: {__version__}（{detail}）",
-        f"  建议升级: {_cli_upgrade_hint(kind)}",
-        "  说明: 本命令只打印建议，不自动执行 pip/pipx/uv。",
-    ]
+
+def _cli_upgrade_argv(kind: str) -> Optional[list[str]]:
+    """真正执行的升级命令；``source``/``pip`` 返回 None——这两种安装不自动升。"""
+
+    if kind == "pipx":
+        return ["pipx", "upgrade", CLI_DIST_NAME]
+    if kind == "uv":
+        return ["uv", "tool", "upgrade", CLI_DIST_NAME]
+    return None
+
+
+def _installed_cli_version() -> str:
+    """读磁盘上 dist-info 的版本（升级后就是新值）；读不到返回空串。"""
+
+    try:
+        from importlib.metadata import version
+
+        return version(CLI_DIST_NAME)
+    except Exception:  # noqa: BLE001 - 只用于展示，读不到就不显示
+        return ""
+
+
+#: Windows 上文件被占用时 pip/uv 的典型输出（用户正开着 koven 或桌面壳）。
+_WINDOWS_LOCK_PATTERN = re.compile(
+    r"WinError 32|另一个程序正在使用此文件|being used by another process|"
+    r"拒绝访问|Access is denied|Permission denied",
+    re.IGNORECASE,
+)
+
+
+def _run_cli_upgrade(kind: str) -> tuple[bool, str]:
+    """执行 CLI 自身升级（**不询问确认**），流式回显关键行。
+
+    返回 ``(是否成功, 失败原因)``；失败不抛异常，调用方继续更新桌面壳并汇总。
+    ``source``/``pip`` 安装不做自动升级：直接返回成功、不起子进程。
+    """
+
+    argv = _cli_upgrade_argv(kind)
+    if argv is None:
+        return True, ""
+    exe = shutil.which(argv[0])
+    if exe is None:
+        return False, f"PATH 里找不到 {argv[0]}，无法自动升级"
+
+    # 子进程统一按 UTF-8 输出，避免中文 Windows 上 cp936 与 utf-8 混用导致乱码。
+    env = dict(os.environ)
+    env.setdefault("PYTHONUTF8", "1")
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+
+    print(f"  执行: {' '.join(argv)}")
+    sys.stdout.flush()
+    try:
+        process = subprocess.Popen(
+            [exe, *argv[1:]],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            env=env,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"启动失败：{type(exc).__name__}: {exc}"
+
+    tail: list[str] = []
+
+    def _pump() -> None:
+        stream = process.stdout
+        if stream is None:  # pragma: no cover - PIPE 模式下不会发生
+            return
+        for raw in stream:
+            line = raw.rstrip()
+            if not line:
+                continue
+            tail.append(line)
+            if len(tail) <= CLI_UPGRADE_MAX_LINES:
+                print(f"  | {line}")
+        sys.stdout.flush()
+
+    pump = threading.Thread(target=_pump, name="koven-cli-upgrade", daemon=True)
+    pump.start()
+    try:
+        code = process.wait(timeout=CLI_UPGRADE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        pump.join(timeout=5)
+        return False, f"超时（>{CLI_UPGRADE_TIMEOUT}s），已终止升级进程"
+    except BaseException:
+        # Ctrl+C 等：先收掉子进程再按原样抛出，别留下孤儿 pip/pipx。
+        try:
+            process.kill()
+        except OSError:  # pragma: no cover - 子进程已退出
+            pass
+        raise
+    pump.join(timeout=5)
+    if code != 0:
+        detail = f"退出码 {code}"
+        output = "\n".join(tail[-5:])
+        if _WINDOWS_LOCK_PATTERN.search(output):
+            detail += "；疑似文件被占用，先退出 koven/桌面壳再重试"
+        elif os.name == "nt":
+            detail += "；若提示文件占用，请先退出正在运行的 koven/桌面壳"
+        return False, detail
+    return True, ""
+
+
+def _cli_upgrade_result_lines(before_version: str) -> list[str]:
+    """升级命令成功后的说明：当前进程仍跑旧代码，新版本重启后生效。"""
+
+    after = _installed_cli_version()
+    if after and after != before_version:
+        return [
+            f"  已升级: {before_version} → {after}",
+            f"  说明: 当前进程仍运行 {before_version}，后续段用当前进程继续；重启后生效。",
+        ]
+    if after == before_version:
+        return [f"  已是 {before_version}（没有可升级的新版本）"]
+    return [f"  升级命令已执行；当前进程继续用 {before_version}，重启后生效。"]
 
 
 def _format_desktop_check_section(home: Path) -> list[str]:
@@ -2705,20 +2822,43 @@ def _format_data_update_section(home: Path) -> list[str]:
 
 
 def _cmd_update(args: argparse.Namespace) -> int:
-    """``koven update``：CLI 提示 → 桌面壳换版 → 数据/备份说明，三段始终都打。
+    """``koven update``：CLI 自动升级 → 桌面壳换版 → 数据/备份说明。
 
-    原则：**任何一段失败都不吞掉其余输出**，只用退出码表达结果（桌面壳失败
-    不阻止数据段；``--check`` 恒 exit 0）。升级 CLI 本身交给 pipx/uv/pip，
-    本命令只提示命令，绝不代跑安装。
+    原则：**任何一段失败都不吞掉其余输出**——CLI 升级失败照样继续更新桌面壳，
+    末尾统一汇总失败项，用退出码表达结果。``--check`` 恒零副作用、exit 0。
     """
 
     home = _home(args)
     check = bool(getattr(args, "check", False))
+    desktop_only = bool(getattr(args, "desktop_only", False))
+    failures: list[str] = []
     print("Koven 更新检查（--check：只检查，不执行）" if check else "Koven 更新")
 
-    for line in _format_cli_update_section(skipped=bool(getattr(args, "desktop_only", False))):
-        print(line)
+    # 第 1 段：CLI 自身（pipx / uv tool 直接升级，不询问确认）。
+    if desktop_only:
+        print("CLI")
+        print("  已跳过（--desktop-only：只处理桌面壳）")
+    else:
+        kind, detail = _detect_cli_install()
+        print("CLI")
+        print(f"  当前版本: {__version__}（{detail}）")
+        hint = _cli_upgrade_hint(kind)
+        if check:
+            print(f"  建议升级: {hint}")
+            print("  说明: 检查模式只打印建议，不自动执行 pip/pipx/uv。")
+        elif _cli_upgrade_argv(kind) is None:
+            print(f"  未自动升级（{kind} 安装）。请手动执行: {hint}")
+        else:
+            ok, reason = _run_cli_upgrade(kind)
+            if ok:
+                for line in _cli_upgrade_result_lines(__version__):
+                    print(line)
+            else:
+                print(f"  升级失败: {reason}")
+                print(f"  可手动重试: {hint}")
+                failures.append(f"CLI（{reason}）")
 
+    # 第 2 段：桌面壳——CLI 段失败也要跑到这里。
     desktop_code = 0
     if check:
         for line in _format_desktop_check_section(home):
@@ -2731,15 +2871,32 @@ def _cmd_update(args: argparse.Namespace) -> int:
         except CliUsageError as exc:
             print(f"  未更新: {exc}")
             desktop_code = 2
+            failures.append(f"桌面壳（{exc}）")
         except KeyboardInterrupt:
             raise
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"  更新失败: {type(exc).__name__}: {exc}")
             desktop_code = 1
+            failures.append(f"桌面壳（{type(exc).__name__}: {exc}）")
+        else:
+            if desktop_code != 0:
+                failures.append(f"桌面壳（未完成，exit {desktop_code}）")
 
+    # 第 3 段：数据与配置（永远只读，失败也照常打印）。
     for line in _format_data_update_section(home):
         print(line)
-    return desktop_code
+
+    if check:
+        return 0
+
+    print("汇总")
+    if failures:
+        for item in failures:
+            print(f"  失败: {item}")
+        print("  其余段已按顺序执行；修复上面的问题后重跑 koven update。")
+    else:
+        print("  全部完成")
+    return desktop_code or (1 if failures else 0)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

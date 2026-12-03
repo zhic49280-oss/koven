@@ -1,13 +1,16 @@
-"""``koven update`` 验收：三段输出、``--check`` 只读、桌面壳失败降级。
+"""``koven update`` 验收：CLI 自动升级、``--check`` 只读、失败不阻断、三段输出。
 
-覆盖卡片要求的四类场景：
+覆盖：
 
-1. 正常：CLI 段给建议命令 → 复用 ``desktop update`` 换版 → 数据/备份段；
-2. 检查模式：只读、不起子进程、不创建任何目录，桌面壳未装/已装都只报状态；
-3. 未安装桌面壳：exit 2，但 CLI 段与数据段照常输出，并提示 ``desktop install``；
-4. 失败降级：坏来源不换版、旧版本原样保留、exit 2，数据段仍然打印。
+1. 检查模式：只读、不起子进程、不创建任何目录；
+2. pipx 安装：真调 ``pipx upgrade <dist>``（subprocess 被替身捕获，断言 argv）、
+   回显子进程输出、升级后说明「重启后生效」；
+3. uv tool 安装：真调 ``uv tool upgrade <name>``；
+4. 源码/普通 pip：不执行任何升级命令，只提示；
+5. 升级失败（含 Windows 文件占用）：不中断，桌面壳照样换版，末尾汇总失败项；
+6. 桌面壳未装/坏来源：旧版本保留，CLI 段与数据段照常输出；
+7. ``--desktop-only`` 跳过 CLI 段。
 
-另外两个低成本断言：``--desktop-only`` 跳过 CLI 段；安装方式识别（pipx/uv/pip）。
 所有测试都带 ``--no-shortcut``，且 ``--from`` 指向本地目录，绝不联网。
 """
 
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Iterable
 
 import pytest
 
@@ -45,6 +49,44 @@ def _manifest(home: Path) -> dict:
     return json.loads((home / "desktop" / "desktop.json").read_text(encoding="utf-8"))
 
 
+def _accept_pipx_and_uv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """让 ``shutil.which`` 对 pipx/uv 返回假路径（其他查询仍走真实实现）。"""
+
+    real_which = cli.shutil.which
+
+    def _which(name: str, *args: object, **kwargs: object) -> str | None:
+        if name in {"pipx", "uv"}:
+            return f"C:/fake/bin/{name}.exe"
+        return real_which(name, *args, **kwargs)
+
+    monkeypatch.setattr(cli.shutil, "which", _which)
+
+
+def _install_fake_popen(
+    monkeypatch: pytest.MonkeyPatch, *, code: int = 0, lines: Iterable[str] = ()
+) -> list[list[str]]:
+    """把 ``subprocess.Popen`` 换成立即返回的替身，记录每次 argv。"""
+
+    calls: list[list[str]] = []
+
+    class _FakeProcess:
+        def __init__(self, argv: list[str], **_kwargs: object) -> None:
+            calls.append(list(argv))
+            self.stdout = iter([f"{line}\n" for line in lines])
+            self._code = code
+            self.killed = False
+
+        def wait(self, timeout: float | None = None) -> int:
+            return self._code
+
+        def kill(self) -> None:
+            self.killed = True
+            self._code = -9
+
+    monkeypatch.setattr(cli.subprocess, "Popen", _FakeProcess)
+    return calls
+
+
 def test_check_reports_three_sections_without_touching_disk(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -60,6 +102,7 @@ def test_check_reports_three_sections_without_touching_disk(
         raise AssertionError("update --check 不得起子进程（更不得自动执行安装）")
 
     monkeypatch.setattr(cli.subprocess, "run", _no_spawn)
+    monkeypatch.setattr(cli.subprocess, "Popen", _no_spawn)
 
     code = cli.main(["update", "--check"])
 
@@ -102,12 +145,21 @@ def test_check_with_installed_desktop_uses_uv_hint(
     assert _manifest(home) == before  # check 不换版
 
 
-def test_update_normal_updates_desktop_and_prints_three_sections(
+def test_update_executes_pipx_upgrade_and_updates_desktop(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """正常路径：CLI 提示 → 桌面壳 1.0.0 → 2.0.0 → 数据段顺序不乱。"""
+    """pipx 安装：不询问确认，直接跑 ``pipx upgrade <dist>``，再换桌面壳。"""
 
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("pipx", "pipx（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    calls = _install_fake_popen(
+        monkeypatch,
+        code=0,
+        lines=["upgraded dev-swarm-backend 1.0.0 -> 2.0.0", "done"],
+    )
+    # 升级后磁盘上的版本变了：要给出「重启后生效」的说明。
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "2.0.0")
+
     old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
     new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
     assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
@@ -117,21 +169,147 @@ def test_update_normal_updates_desktop_and_prints_three_sections(
 
     out = capsys.readouterr().out
     assert code == 0
+    assert calls == [[f"C:/fake/bin/pipx.exe", "upgrade", cli.CLI_DIST_NAME]]
+    assert f"执行: pipx upgrade {cli.CLI_DIST_NAME}" in out
+    assert "| upgraded dev-swarm-backend 1.0.0 -> 2.0.0" in out
+    assert f"已升级: {cli.__version__} → 2.0.0" in out
+    assert "重启后生效" in out
     assert out.index("CLI") < out.index("桌面壳") < out.index("数据与配置")
-    assert f"pipx upgrade {cli.CLI_DIST_NAME}" in out
-    assert "已更新" in out and "2.0.0" in out
+    assert "2.0.0" in out
     record = _manifest(home)
     assert record["version"] == "2.0.0"
     assert record["previous_version"] == "1.0.0"
-    app_dir = home / "desktop" / "app"
-    assert (app_dir / "Koven.exe").read_bytes() == b"MZ fake electron main new"
+    assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == b"MZ fake electron main new"
+    assert "全部完成" in out
+
+
+def test_update_executes_uv_tool_upgrade(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """uv tool 安装：跑 ``uv tool upgrade <name>``，桌面壳同样换版。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    calls = _install_fake_popen(monkeypatch, code=0, lines=["Updated dev-swarm-backend"])
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
+
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert calls == [[f"C:/fake/bin/uv.exe", "tool", "upgrade", cli.CLI_DIST_NAME]]
+    assert f"执行: uv tool upgrade {cli.CLI_DIST_NAME}" in out
+    assert "没有可升级的新版本" in out
+    assert _manifest(home)["version"] == "2.0.0"
+
+
+@pytest.mark.parametrize("kind", ["source", "pip"])
+def test_update_source_or_pip_never_spawns(
+    kind: str,
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """源码/普通 pip 安装：只提示命令，绝不起子进程，也照样更新桌面壳。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: (kind, f"{kind}（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+
+    def _no_spawn(*_args: object, **_kwargs: object) -> None:  # pragma: no cover - 不该被调用
+        raise AssertionError("源码/pip 安装不得自动执行升级")
+
+    monkeypatch.setattr(cli.subprocess, "Popen", _no_spawn)
+
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert f"未自动升级（{kind} 安装）" in out
+    assert cli._cli_upgrade_hint(kind) in out
+    assert _manifest(home)["version"] == "2.0.0"
+
+
+def test_update_cli_failure_still_updates_desktop_and_summarizes(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """pipx 升级失败（Windows 文件占用）：不中断，桌面壳照换，末尾汇总失败。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("pipx", "pipx（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    _install_fake_popen(
+        monkeypatch,
+        code=1,
+        lines=[
+            "Installing collected packages: dev-swarm-backend",
+            "ERROR: Could not install packages due to an OSError: [WinError 32] "
+            "另一个程序正在使用此文件，进程无法访问。",
+        ],
+    )
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
+
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    # 桌面壳有可用来源（--from），但 CLI 段已经失败：桌面壳仍要换到 2.0.0。
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "升级失败: 退出码 1" in out
+    assert "文件被占用" in out
+    assert f"可手动重试: pipx upgrade {cli.CLI_DIST_NAME}" in out
+    assert "桌面壳" in out and "数据与配置" in out
+    assert "汇总" in out and "失败: CLI（" in out
+    assert "2.0.0" in out
+    assert _manifest(home)["version"] == "2.0.0"
+
+
+def test_update_missing_pipx_binary_still_continues(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """识别为 pipx 但 PATH 里没有 pipx：报失败、不起子进程，桌面壳照常更新。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("pipx", "pipx（测试）"))
+    monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: None)
+
+    def _no_spawn(*_args: object, **_kwargs: object) -> None:  # pragma: no cover - 不该被调用
+        raise AssertionError("找不到 pipx 就不该起子进程")
+
+    monkeypatch.setattr(cli.subprocess, "Popen", _no_spawn)
+
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "PATH 里找不到 pipx" in out
+    assert _manifest(home)["version"] == "2.0.0"
+    assert "汇总" in out
 
 
 def test_update_without_desktop_degrades_but_prints_all_sections(
-    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """未装桌面壳：exit 2，但三段输出完整，并给出 install 命令。"""
 
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("source", "源码（测试）"))
     source = _make_unpacked(tmp_path / "win-unpacked", "9.0.0")
 
     code = cli.main(["update", "--from", str(source), "--no-shortcut"])
@@ -141,14 +319,16 @@ def test_update_without_desktop_degrades_but_prints_all_sections(
     assert "尚未安装" in out and "desktop install" in out
     assert "数据与配置" in out
     assert str(home / "config.yaml.bak") in out
+    assert "汇总" in out and "失败: 桌面壳" in out
     assert not (home / "desktop" / "app").exists()
 
 
 def test_update_failure_keeps_old_desktop_and_other_sections(
-    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """坏来源：旧版本一点不动、exit 2，数据段照常输出（失败不吞后续）。"""
 
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("source", "源码（测试）"))
     old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
     assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
     before = _manifest(home)
@@ -168,9 +348,7 @@ def test_update_failure_keeps_old_desktop_and_other_sections(
     assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == b"MZ fake electron main old"
 
 
-def test_desktop_only_skips_cli_section(
-    home: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_desktop_only_skips_cli_section(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """``--desktop-only``：CLI 段只留跳过说明，不再打印任何安装命令。"""
 
     code = cli.main(["update", "--check", "--desktop-only"])
