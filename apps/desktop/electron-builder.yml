@@ -26,10 +26,10 @@ extraResources:
     filter:
       - "**/*"
 
-# devswarm CLI shim：落到 <安装目录>\bin\devswarm.cmd（由 build_installer.py 渲染版本号）。
+# koven CLI shim：落到 <安装目录>\bin\koven.cmd（由 build_installer.py 渲染版本号）。
 extraFiles:
-  - from: ../../.tmp/cli/devswarm.cmd
-    to: bin/devswarm.cmd
+  - from: ../../.tmp/cli/koven.cmd
+    to: bin/koven.cmd
 
 win:
   target:

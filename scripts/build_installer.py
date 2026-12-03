@@ -48,8 +48,8 @@ NODE_MODULES: Final[Path] = APPS_DESKTOP / "node_modules"
 ELECTRON_BUILDER_CLI: Final[Path] = NODE_MODULES / "electron-builder" / "out" / "cli" / "cli.js"
 BUILDER_CONFIG: Final[Path] = APPS_DESKTOP / "electron-builder.yml"
 ICON_PATH: Final[Path] = APPS_DESKTOP / "build" / "icon.ico"
-CLI_TEMPLATE: Final[Path] = APPS_DESKTOP / "build" / "devswarm.cmd.in"
-CLI_RENDERED: Final[Path] = TMP_DIR / "cli" / "devswarm.cmd"
+CLI_TEMPLATE: Final[Path] = APPS_DESKTOP / "build" / "koven.cmd.in"
+CLI_RENDERED: Final[Path] = TMP_DIR / "cli" / "koven.cmd"
 
 
 def log(message: str) -> None:
@@ -208,7 +208,7 @@ def ensure_icon() -> None:
 
 
 def render_cli_shim() -> None:
-    """把 package.json 版本号渲染进 devswarm.cmd 模板（安装到 <dir>/bin）。"""
+    """把 package.json 版本号渲染进 koven.cmd 模板（安装到 <dir>/bin）。"""
     if not CLI_TEMPLATE.is_file():
         raise SystemExit(f"[installer] 缺少 CLI shim 模板：{CLI_TEMPLATE}")
     package = json.loads((APPS_DESKTOP / "package.json").read_text(encoding="utf-8"))
@@ -217,7 +217,7 @@ def render_cli_shim() -> None:
     CLI_RENDERED.parent.mkdir(parents=True, exist_ok=True)
     # cmd 在 Windows 上最稳的是 CRLF。
     CLI_RENDERED.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
-    log(f"CLI shim：{CLI_RENDERED}（devswarm {version}）")
+    log(f"CLI shim：{CLI_RENDERED}（koven {version}）")
 
 
 def assert_sidecar_ready() -> None:

@@ -38,7 +38,7 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 | 任务 | 交付物 | 验收要点 |
 |---|---|---|
 | `P5-02` 真实 LLM 闭环 | `scripts/e2e_real_llm.py`、`p5-02-e2e.png` | 真实请求 **≤12 次**；`git diff` 非空；证据记录存在；失败要贴真实错误码 |
-| `P5-04` 安装包 | `.tmp/release/*.exe`、`docs/packaging.md` | 静默装/启/卸；`resources/sidecar/sidecar.exe` + `bin/rg.exe` 存在；`devswarm --version/doctor` 可用；**PATH 前后 diff 只增删我们自己那段** |
+| `P5-04` 安装包 | `.tmp/release/*.exe`、`docs/packaging.md` | 静默装/启/卸；`resources/sidecar/sidecar.exe` + `bin/rg.exe` 存在；`koven --version/doctor` 可用；**PATH 前后 diff 只增删我们自己那段** |
 | ~~OAuth 统一引擎~~ ✅ 已合并 | `providers/oauth/*`、`api/oauth.py` | nous/xai/minimax/openrouter 可登录；codex/qwen 标 unsupported（端点未核实）；anthropic 走 CLI 复用 |
 | `B-D1b` 预设提供方 | `config/provider_presets.json`、模型页列表 | 22+ 预设、分组 chips、就地展开、**base_url/模型可改**、`custom` 自定义项、真测试不乐观置绿 |
 

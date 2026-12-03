@@ -252,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         entry for entry in split_path(report["user_path_before"])
         if entry.rstrip("\\").lower() != _ours_key
     ]
-    shim_path = bin_dir / "devswarm.cmd"
+    shim_path = bin_dir / "koven.cmd"
 
     report["temp_before"] = snapshot_temp()
     log(
@@ -299,8 +299,8 @@ def main(argv: list[str] | None = None) -> int:
         f"{report['installed']['sidecar_bytes']} B；安装目录 {report['installed']['total_bytes']} B"
     )
 
-    # ---- 1b. devswarm CLI shim + 用户 PATH ----
-    check(shim_path.is_file(), "安装目录含 bin/devswarm.cmd")
+    # ---- 1b. koven CLI shim + 用户 PATH ----
+    check(shim_path.is_file(), "安装目录含 bin/koven.cmd")
     if shim_path.is_file():
         shim_text = shim_path.read_text(encoding="utf-8", errors="replace")
         check("Koven.exe" in shim_text, "shim 指向随包 Koven.exe")
@@ -333,21 +333,21 @@ def main(argv: list[str] | None = None) -> int:
     check(";;" not in path_after_install, "PATH 没有产生 ';;'")
 
     fresh_env = fresh_shell_env()
-    where_result = run_cmd(["where", "devswarm"], fresh_env)
+    where_result = run_cmd(["where", "koven"], fresh_env)
     report["cli"] = {
         "where": {
             "exit_code": where_result.returncode,
             "stdout": where_result.stdout.strip().splitlines(),
         }
     }
-    log(f"where devswarm → exit {where_result.returncode}: {where_result.stdout.strip()}")
-    check(where_result.returncode == 0, "新开 cmd 里 where devswarm 能找到")
+    log(f"where koven → exit {where_result.returncode}: {where_result.stdout.strip()}")
+    check(where_result.returncode == 0, "新开 cmd 里 where koven 能找到")
     check(
         any(str(shim_path).lower() in line.lower() for line in where_result.stdout.splitlines()),
-        "where devswarm 指向安装目录 shim",
+        "where koven 指向安装目录 shim",
     )
 
-    version_result = run_cmd(["devswarm", "--version"], fresh_env)
+    version_result = run_cmd(["koven", "--version"], fresh_env)
     package_version = json.loads((REPO_ROOT / "apps" / "desktop" / "package.json").read_text(encoding="utf-8"))["version"]
     report["cli"]["version"] = {
         "exit_code": version_result.returncode,
@@ -355,32 +355,32 @@ def main(argv: list[str] | None = None) -> int:
         "stderr": (version_result.stderr or "").strip(),
     }
     version_out = (version_result.stdout or "").strip()
-    log(f"devswarm --version → {version_out!r} (exit {version_result.returncode})")
-    check(version_result.returncode == 0, "devswarm --version 退出码 0")
-    check(version_out == f"devswarm {package_version}", "devswarm --version 输出真实版本")
+    log(f"koven --version → {version_out!r} (exit {version_result.returncode})")
+    check(version_result.returncode == 0, "koven --version 退出码 0")
+    check(version_out == f"koven {package_version}", "koven --version 输出真实版本")
 
-    doctor_result = run_cmd(["devswarm", "doctor"], fresh_env)
+    doctor_result = run_cmd(["koven", "doctor"], fresh_env)
     doctor_output = doctor_result.stdout
     report["cli"]["doctor"] = {
         "exit_code": doctor_result.returncode,
         "stdout": doctor_output.strip().splitlines(),
         "stderr": doctor_result.stderr.strip(),
     }
-    log("devswarm doctor：\n" + doctor_output.rstrip())
-    check(doctor_result.returncode == 0, "devswarm doctor 退出码 0")
+    log("koven doctor：\n" + doctor_output.rstrip())
+    check(doctor_result.returncode == 0, "koven doctor 退出码 0")
     check(str(install_dir).lower() in doctor_output.lower(), "doctor 打印安装目录")
     check("sidecar     : OK" in doctor_output, "doctor 检测到 sidecar")
     check("ripgrep     : OK" in doctor_output, "doctor 检测到内置 ripgrep")
     check("data dir    :" in doctor_output, "doctor 打印数据目录")
 
-    unknown_result = run_cmd(["devswarm", "no-such-command"], fresh_env)
+    unknown_result = run_cmd(["koven", "no-such-command"], fresh_env)
     report["cli"]["unknown"] = {
         "exit_code": unknown_result.returncode,
         "stdout": unknown_result.stdout.strip().splitlines(),
     }
-    log(f"devswarm no-such-command → exit {unknown_result.returncode}")
+    log(f"koven no-such-command → exit {unknown_result.returncode}")
     check(unknown_result.returncode == 2, "未知命令 exit 2（不静默成功）")
-    check("Usage: devswarm" in unknown_result.stdout, "未知命令打印用法")
+    check("Usage: koven" in unknown_result.stdout, "未知命令打印用法")
 
     # ---- 2. 启动安装后的 exe：DEVSWARM_SMOKE=1 → /api/v1/health ----
     smoke_env = os.environ.copy()

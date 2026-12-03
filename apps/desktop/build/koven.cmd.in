@@ -1,5 +1,5 @@
 @echo off
-rem Dev Swarm Desktop CLI shim (P5-04). NSIS adds %~dp0 to HKCU PATH.
+rem Koven CLI shim (P5-04). NSIS adds %~dp0 to HKCU PATH.
 rem The Electron exe is a GUI binary, so all output is produced here in cmd.
 setlocal EnableExtensions
 for %%I in ("%~dp0..") do set "DEVSWARM_HOME_DIR=%%~fI"
@@ -16,16 +16,16 @@ if /I "%~1"=="open" goto open
 if /I "%~1"=="--help" goto usage
 if /I "%~1"=="-h" goto usage
 if /I "%~1"=="help" goto usage
-echo [devswarm] unknown command: %~1 1>&2
+echo [koven] unknown command: %~1 1>&2
 call :usage
 exit /b 2
 
 :version
-echo devswarm %DEVSWARM_VERSION%
+echo koven %DEVSWARM_VERSION%
 exit /b 0
 
 :doctor
-echo devswarm doctor
+echo koven doctor
 echo   version     : %DEVSWARM_VERSION%
 echo   install dir : %DEVSWARM_HOME_DIR%
 if defined DEV_SWARM_HOME (
@@ -59,7 +59,7 @@ exit /b 0
 
 :open
 if not exist "%DEVSWARM_APP%" (
-  echo [devswarm] app exe not found: %DEVSWARM_APP% 1>&2
+  echo [koven] app exe not found: %DEVSWARM_APP% 1>&2
   exit /b 1
 )
 rem Clear the leaked flag: with it set, electron runs as plain node and exits.
@@ -68,8 +68,8 @@ start "" "%DEVSWARM_APP%"
 exit /b 0
 
 :usage
-echo Usage: devswarm ^<command^>
-echo   devswarm --version   Print version
-echo   devswarm doctor      Show install/data/sidecar/ripgrep/node status
-echo   devswarm open        Launch the GUI
+echo Usage: koven ^<command^>
+echo   koven --version   Print version
+echo   koven doctor      Show install/data/sidecar/ripgrep/node status
+echo   koven open        Launch the GUI
 exit /b 0
