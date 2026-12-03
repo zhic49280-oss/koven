@@ -18,6 +18,24 @@ from dev_swarm.integrations import mcp_catalog
 from dev_swarm.storage import toolchain
 
 
+
+def test_child_env_prefers_sidecar_interpreter(monkeypatch) -> None:
+    """裸 `python` 必须优先解析到跑 sidecar 的解释器，而不是宿主机任意 python。
+
+    实测：verifier 白纸复跑 `python -m pytest -q` 落到 Hermes venv，
+    报 `No module named pytest`，把已通过的卡打回 develop。
+    """
+    import sys
+    from pathlib import Path as _Path
+
+    from dev_swarm.storage.toolchain import child_env
+
+    env = child_env()
+    parts = env["PATH"].split(";")
+    exe_dir = _Path(sys.executable).resolve().parent
+    # 必须在继承 PATH 之前出现（随包运行时若存在则排它前面，合法）
+    assert _Path(parts[0]).resolve() == exe_dir or str(exe_dir) in parts[:3]
+
 def test_child_env_strips_python_paths(monkeypatch):
     monkeypatch.setenv("PYTHONPATH", "C:/evil/path")
     monkeypatch.setenv("PYTHONHOME", "C:/evil/home")

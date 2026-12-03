@@ -109,9 +109,18 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
 
     dirs = runtime_dirs()
     prefix: list[str] = []
+    # 裸 `python` 必须解析到**跑 sidecar 的那个解释器**：开发态是 backend/.venv，
+    # 打包态是随包运行时。否则会命中宿主机上任意一个 python（实测 verifier 的
+    # 白纸复跑落到 Hermes venv，报 `No module named pytest` 并把卡打回）。
     if "python" in dirs:
         prefix.append(str(dirs["python"]))
         prefix.append(str(dirs["python"] / "Scripts"))
+    # 随包运行时优先；没有随包时也要保证裸 `python` 命中跑 sidecar 的解释器，
+    # 而不是继承宿主 PATH 上任意一个（实测落到 Hermes venv → No module named pytest）。
+    _exe_dir = Path(sys.executable).resolve().parent
+    prefix.append(str(_exe_dir))
+    if os.name == "nt" and (_exe_dir / "Scripts").is_dir():
+        prefix.append(str(_exe_dir / "Scripts"))
     if "node" in dirs:
         prefix.append(str(dirs["node"]))
     if prefix:
