@@ -31,7 +31,8 @@ from typing import Any
 
 import uvicorn
 
-from dev_swarm.api.app import create_app
+
+from dev_swarm.api.app import APP_VERSION, create_app
 from dev_swarm.runtime import handshake as handshake_state
 from dev_swarm.runtime import win32_job
 
@@ -295,10 +296,125 @@ class _Supervisor(threading.Thread):
         self._stop_event.set()
 
 
+def _gateway_env() -> tuple[str, int, str] | None:
+    """网关模式的环境契约（``koven serve`` 用）。返回 ``(host, port, token)`` 或 None。"""
+
+    if os.environ.get("DEV_SWARM_GATEWAY", "").strip().lower() not in {"1", "true", "yes"}:
+        return None
+    host = os.environ.get("DEV_SWARM_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    raw_port = os.environ.get("DEV_SWARM_PORT", "0").strip() or "0"
+    try:
+        port = int(raw_port)
+    except ValueError as exc:
+        raise SystemExit(f"DEV_SWARM_PORT 不是整数：{raw_port}") from exc
+    token = os.environ.get("DEV_SWARM_TOKEN", "").strip()
+    if not token:
+        token_file = os.environ.get("DEV_SWARM_TOKEN_FILE", "").strip()
+        if token_file:
+            try:
+                token = Path(token_file).expanduser().read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise SystemExit(f"读不到 token 文件：{exc}") from exc
+    loopback = host in {"127.0.0.1", "localhost", "::1"}
+    if not loopback and not token:
+        # 对外监听必须带 token：宁可拒绝启动，也不裸奔。
+        raise SystemExit("拒绝无 token 对外监听：请提供 --token-file 或 DEV_SWARM_TOKEN")
+    return host, port, token
+
+
+def _gateway_state_path() -> Path:
+    from dev_swarm.storage.paths import AppPaths
+
+    return AppPaths().root / "gateway" / "state.json"
+
+
+def _write_gateway_state(host: str, port: int, token_set: bool) -> None:
+    path = _gateway_state_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "kind": "koven-gateway",
+                    "host": host,
+                    "port": port,
+                    "token_set": token_set,
+                    "started_at": time.time(),
+                    "version": APP_VERSION,
+                    "argv": sys.argv[:4],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    except OSError as exc:  # pragma: no cover - 状态文件写不了不影响服务
+        _warn(f"gateway state 写入失败：{exc}")
+
+
+def _clear_gateway_state() -> None:
+    try:
+        _gateway_state_path().unlink(missing_ok=True)
+    except OSError:  # pragma: no cover
+        pass
+
+
+def _run_gateway(host: str, port: int, token: str) -> int:
+    """无 stdin 握手的常驻服务：显式 host/port + 固定 token，并维护 gateway/state.json。"""
+
+    global HANDSHAKE_TOKEN
+    HANDSHAKE_TOKEN = token
+    if token:
+        handshake_state.set_handshake_token(token)
+
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind((host, port))
+        listener.listen(128)
+        bound_port = int(listener.getsockname()[1])
+    except OSError as exc:
+        listener.close()
+        _warn(f"failed to bind {host}:{port}: {exc}")
+        return EXIT_BIND_FAILED
+
+    config = uvicorn.Config(
+        create_app(),
+        host=host,
+        port=bound_port,
+        workers=1,
+        access_log=False,
+        log_level="warning",
+        timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_TIMEOUT_S,
+    )
+    server = uvicorn.Server(config)
+    _write_gateway_state(host, bound_port, bool(token))
+    sys.stdout.write(f"GATEWAY {json.dumps({'host': host, 'port': bound_port, 'pid': os.getpid()})}\n")
+    sys.stdout.flush()
+    try:
+        server.run(sockets=[listener])
+    except OSError as exc:  # pragma: no cover
+        _warn(f"uvicorn failed to serve: {exc}")
+        return EXIT_STARTUP_FAILED
+    finally:
+        _clear_gateway_state()
+        try:
+            listener.close()
+        except OSError:
+            pass
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     """Sidecar 主入口；返回进程退出码。"""
     if argv and len(argv) > 1:
         _warn(f"ignoring unsupported argv: {argv[1:]} (secrets must come from stdin)")
+
+    gateway_env = _gateway_env()
+    if gateway_env is not None:
+        return _run_gateway(*gateway_env)
 
     watcher = _StdinWatcher()
     watcher.start()
