@@ -248,6 +248,26 @@ def _same_dir(left: str, right: str) -> bool:
     return a.rstrip("\\/") == b.rstrip("\\/")
 
 
+def _command_signature(command: str) -> str:
+    """命令签名：忽略解释器绝对路径与外壳引号，用于 DoD 覆盖匹配。
+
+    ``E:/venv/Scripts/python.exe -m pytest -q`` 与 ``python -m pytest -q``
+    必须视为同一条命令；否则真实成员用绝对路径跑 DoD 时，门禁会误报 DOD_NOT_RUN。
+    """
+    tokens = []
+    for raw in str(command or "").replace("&", " ").split():
+        token = raw.strip().strip('"').strip("'")
+        if not token:
+            continue
+        if "/" in token or "\\" in token:
+            token = token.replace("\\", "/").rsplit("/", 1)[-1]
+        token = token.lower()
+        if token in ("python.exe", "python3.exe", "py.exe"):
+            token = "python"
+        tokens.append(token)
+    return " ".join(tokens)
+
+
 def _normalize_command(command: str) -> str:
     """把命令归一化成可比较的键：去前导 ``&``、外层引号、压缩空白、统一斜杠。"""
     text = " ".join(str(command or "").split())
@@ -514,11 +534,11 @@ class EvidenceGate:
         worktree_norm = _normalize_cwd(claim.worktree) if claim.worktree else ""
         for command in claim.dod_commands:
             checked_commands += 1
-            needle = " ".join(command.split())
+            needle = _command_signature(command)
             containing = [
                 row
                 for row in command_rows
-                if needle and needle in " ".join(str(row.get("command") or "").split())
+                if needle and needle in _command_signature(str(row.get("command") or ""))
             ]
             if not containing:
                 violations.append(

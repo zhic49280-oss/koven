@@ -273,6 +273,17 @@ def test_evidence_from_other_attempt_is_blocked(env: SimpleNamespace) -> None:
 
 
 
+
+def test_command_signature_ignores_interpreter_path() -> None:
+    """DoD 写 `python -m pytest -q`，成员用绝对路径跑，必须视为同一条命令。"""
+    from dev_swarm.core.evidence_gate import _command_signature as sig
+
+    assert sig("python -m pytest -q") == "python -m pytest -q"
+    assert sig('"E:/vscode/dev-swarm-desktop/backend/.venv/Scripts/python.exe" -m pytest -q') == (
+        "python -m pytest -q"
+    )
+    assert sig("& E:/x/venv/Scripts/python.exe -c \"print(1)\"") == 'python -c print(1)'
+
 def test_tdd_red_then_green_is_accepted(env: SimpleNamespace) -> None:
     """TDD 的 RED 证据不能单独判失败：同一条命令最后一次 exit 0 即通过。
 
