@@ -87,10 +87,15 @@ export default function SettingsDialog(): JSX.Element | null {
         data-settings-tab={tab}
       >
         <header className="ds-settings__head">
-          <button type="button" className="ds-cfg-back" onClick={() => settingsStore.close()} data-testid="settings-close">
+          <button
+            type="button"
+            className="ds-cfg-back"
+            onClick={() => settingsStore.close()}
+            data-testid="settings-close"
+            aria-label={t('settings.back')}
+            title={t('settings.back')}
+          >
             <span aria-hidden="true">←</span>
-            <span>{t('settings.back')}</span>
-            <kbd>Esc</kbd>
           </button>
           <div className="ds-settings__titles">
             <h2>{t('settings.title')}</h2>

@@ -12,6 +12,11 @@
   display: flex;
   background: var(--ds-bg-canvas);
   overflow: hidden;
+  /* 标题栏的 -webkit-app-region: drag 是**按几何并集**生效的，不随 z-index 让位：
+     弹窗铺满全屏后，顶部 36px 仍然是原生拖动/标题区，真实鼠标点会被窗口拖动吞掉
+     （Esc 和 Playwright 合成点击都能过，只有真鼠标点不动）。这里整块声明 no-drag，
+     把这个洞打穿，弹窗内所有控件才能收到真实鼠标事件。 */
+  -webkit-app-region: no-drag;
 }
 
 .ds-settings {
@@ -37,29 +42,22 @@
 .ds-cfg-back {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
+  justify-content: center;
+  width: var(--row-h);
+  height: var(--row-h);
+  padding: 0;
   border: 1px solid var(--ds-border-strong);
   border-radius: var(--card-r-sm);
   background: var(--ds-surface-1);
   color: var(--ds-accent);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-body);
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
 }
 
 .ds-cfg-back:hover {
   background: var(--ds-accent-soft);
-}
-
-.ds-cfg-back kbd {
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
-  background: var(--ds-surface-0);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--sp-1);
-  padding: 0 var(--sp-1);
 }
 
 .ds-settings__titles {
