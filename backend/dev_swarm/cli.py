@@ -1025,6 +1025,15 @@ def _force_utf8_output() -> None:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     _force_utf8_output()
     parser = build_parser()
+
+    # 未知子命令：argparse 默认把 usage 打到 stderr、stdout 为空，脚本/CI 里很难判断。
+    # 这里显式在 stdout 打一行用法并以 2 退出（不静默成功）。
+    known = {"run", "status", "doctor", "config", "skills", "serve"}
+    probe = list(argv) if argv is not None else sys.argv[1:]
+    if probe and not probe[0].startswith("-") and probe[0] not in known:
+        sys.stdout.write(f"[koven] 未知命令：{probe[0]}\n用法：koven <{'|'.join(sorted(known))}>\n")
+        sys.stdout.flush()
+        return 2
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     # 只在需要配置的命令上播种：`status` / `config get` 必须保持只读（提前创建数据目录会让用户意外）。
