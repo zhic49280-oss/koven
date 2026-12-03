@@ -115,13 +115,12 @@ git merge --no-edit hermes-subagent/<branch>
 1. 读本文件 + `docs/PROGRESS.md` 尾部的证据表；
 2. 跑门禁拿基线（后端应 ≥629、前端应 ≥163）；数字对不上先查是不是合并丢了断言。
 
-## 10. Open Design 的可用性与“稿够不够用”
+## 10. Open Design 的可用性与「稿够不够用」
 
-- 本机 OD **当前未运行**：9012/9013/9014 上  都无响应，session 里也没有 open_design 工具。
-- 要用 OD 重新设计，先启动 Open Design，再按  技能：扫端口 → 取 install-info → 注册/hermes mcp → （新会话才出现工具）。
-- **现有 7 张稿不够覆盖新功能**：密钥中心、工具与密钥、搜索源选择、CLI 登录态导入、预设提供方列表、OAuth 登录态这 6 块在 od-01..07 里没有。建议新增 3 张稿：
-  -  提供方与密钥（表格行 + 连接测试成功/失败区块 + 预设列表就地展开）
-  -  工具与密钥（搜索源/代码托管/多模态分类，掩码 + 测试连接）
-  -  账号与登录（OAuth 各厂商状态、CLI 导入、risk_note）
-- 生成约束按技能来：一次一张、agent=hermes + model=default、共享  只读、1440×900、出图后量 。
-
+- 本机 OD **当前未运行**：9012/9013/9014 上 `GET /api/mcp/install-info` 都无响应，当前会话也没有 `open_design` 工具。
+- 要用 OD 重新设计：先启动 Open Design，再按 `open-design-integration` 技能走「扫端口 → 取 install-info → 注册 → `/reload-mcp`（新会话才出现工具）」。
+- **现有 7 张稿不够覆盖新功能**：密钥中心、工具与密钥、搜索源选择、CLI 登录态导入、预设提供方列表、OAuth 登录态这 6 块在 od-01..07 里没有。建议补 3 张：
+  - `od-08` 提供方与密钥（表格行 + 连接测试成功/失败区块 + 预设列表就地展开）
+  - `od-09` 工具与密钥（搜索源 / 代码托管 / 多模态分类，掩码 + 测试连接）
+  - `od-10` 账号与登录（OAuth 各厂商状态、CLI 导入、`risk_note`）
+- 生成约束：一次一张、`agent=hermes` + `model=default`、共享 `tokens.css` 只读、1440×900、出图后量 `scrollWidth/Height`。
