@@ -385,6 +385,9 @@ async def test_search_code_falls_back_to_python_without_rg(
 ) -> None:
     _seed_search_tree(worktree)
     monkeypatch.setattr(bt.shutil, "which", lambda name: None)
+    # CI 里会设 DEVSWARM_RG_PATH 指向内置 rg（让另一条用例能测 rg 引擎）；
+    # 这条要验的是「没有 rg 时降级」，必须把它也摘掉，否则测的是别人的环境。
+    monkeypatch.delenv(bt.RG_PATH_ENV, raising=False)
 
     result = await call(ctx, "search_code", query="needle", glob="*.py")
     assert result.ok

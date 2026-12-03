@@ -21,6 +21,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          # 仓库没有 uv.lock/requirements*.txt，用 pyproject 当缓存键，避免 "cache will never be invalidated" 警告
+          cache-dependency-glob: backend/pyproject.toml
       - name: 建 venv 并装后端依赖
         run: |
           uv venv backend/.venv --python 3.11
