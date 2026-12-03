@@ -272,6 +272,25 @@ def test_evidence_from_other_attempt_is_blocked(env: SimpleNamespace) -> None:
     assert EVIDENCE_ATTEMPT_MISMATCH in _codes(report)
 
 
+
+def test_tdd_red_then_green_is_accepted(env: SimpleNamespace) -> None:
+    """TDD 的 RED 证据不能单独判失败：同一条命令最后一次 exit 0 即通过。
+
+    实测（P5-02 真实闭环）：worker 先跑 DoD 得到 RED（exit 1），改完再跑 GREEN（exit 0），
+    门禁却按「任一条非 0」判 EVIDENCE_EXIT_NONZERO，把合法交卷打回。
+    """
+    _write(env, "backend/app.py", "VALUE = 3\n")
+    red = _add_evidence(env, command=DOD, exit_code=1)
+    green = _add_evidence(env, command=DOD, exit_code=0)
+    _submit(env, [red, green])
+    report = env.gate.verify(
+        str(env.card["id"]),
+        session_id=env.session,
+        files_changed=["backend/app.py"],
+    )
+    assert report.ok is True, report.to_dict()
+    assert report.violations == ()
+
 def test_modified_after_test_is_blocked(env: SimpleNamespace) -> None:
     _write(env, "backend/app.py", "VALUE = 2\n")
     eid = _add_evidence(env, command=DOD, exit_code=0)

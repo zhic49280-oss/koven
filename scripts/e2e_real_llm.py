@@ -545,11 +545,12 @@ GOAL = chr(10).join(
         "严格按顺序调用工具（不要写代码、不要跑命令）：",
         "1) devswarm_init_run(goal=同上, mode='collab')；",
         "2) devswarm_lock_contract(run_id, contract_md='## Contract - 只改 greet.py 与 tests/test_greet.py；"
-        f"DoD: {E2E_DOD_CMD}（只跑这一条，不要跑全仓库测试）', cards=[{{role:'backend', title:'greet returns hello world', "
-        "goal:'把 greet() 返回值改成 hello world 并让 tests/test_greet.py 通过', "
+        f"DoD: {E2E_DOD_CMD}', cards=[{{role:'backend', title:'greet returns hello world', "
+        "goal:'把 greet() 返回值改成 hello world 并只跑 contract 里那条 DoD 命令', "
         "ownership:['greet.py','tests/**']}])；",
         "3) devswarm_dispatch_wave(run_id)；",
         "4) 用一句话回复：已派发第 1 轮，等待子成员。",
+        "硬约束：contract_md 里的 DoD 必须逐字使用上面给出的那条命令，禁止改写成 pytest 或其它形式。",
     ]
 )
 

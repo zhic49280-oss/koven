@@ -248,6 +248,15 @@ def _same_dir(left: str, right: str) -> bool:
     return a.rstrip("\\/") == b.rstrip("\\/")
 
 
+def _normalize_command(command: str) -> str:
+    """把命令归一化成可比较的键：去前导 ``&``、外层引号、压缩空白、统一斜杠。"""
+    text = " ".join(str(command or "").split())
+    if text.startswith("&"):
+        text = text[1:].strip()
+    text = text.strip().strip('"').strip("'")
+    return text.replace("\\", "/").lower()
+
+
 def _normalize_cwd(value: str) -> str:
     text = str(value or "").strip()
     if not text:
@@ -417,6 +426,7 @@ class EvidenceGate:
         validated: list[str] = []
 
         # ① 证据 id 真实性 + exit_code
+        seen_commands: dict[str, list[tuple[int, str, dict]]] = {}
         if claim.submitted and not claim.evidence_ids:
             violations.append(
                 GateViolation(EVIDENCE_MISSING, "交卷声明未附任何 ev-* 证据编号")
@@ -437,16 +447,26 @@ class EvidenceGate:
                 )
                 continue
             if str(row.get("kind") or "") == "command":
-                exit_code = row.get("exit_code")
-                if exit_code is None or int(exit_code) != 0:
-                    violations.append(
-                        GateViolation(
-                            EVIDENCE_EXIT_NONZERO,
-                            f"{eid} 的命令 `{str(row.get('command') or '')[:120]}` exit_code={exit_code}",
-                        )
-                    )
-                    continue
+                # TDD 的 RED 证据是合法中间状态：同一条命令只要最后一次是 0 就算通过，
+                # 早先非 0 的记录视为「已被后续成功复跑取代」，不再单独判失败。
+                command_key = _normalize_command(str(row.get("command") or ""))
+                seen_commands.setdefault(command_key, []).append((len(seen_commands[command_key]), eid, row))
+                continue
             validated.append(eid)
+
+        for _key, rows in seen_commands.items():
+            rows.sort(key=lambda item: item[0])
+            _rid, last_eid, last_row = rows[-1]
+            exit_code = last_row.get("exit_code")
+            if exit_code is None or int(exit_code) != 0:
+                violations.append(
+                    GateViolation(
+                        EVIDENCE_EXIT_NONZERO,
+                        f"{last_eid} 的命令 `{str(last_row.get('command') or '')[:120]}` exit_code={exit_code}",
+                    )
+                )
+                continue
+            validated.extend(eid for _rid, eid, row in rows if int(row.get("exit_code") or 0) == 0)
 
         # ② 文件真实变更集 + ownership
         root = Path(claim.worktree) if claim.worktree else None
