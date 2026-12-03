@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koven · OD-10 设置 · 登录与账号</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ==========================================================================
+   OD-10 view layer — 设置 / 账号 / 登录与账号
+   与 od-04 / od-08 / od-09 同一视觉基线：浅色桌面窗口 + 青绿 accent + 石板冷灰层级。
+   tokens.css / sprites.js / ui.js 只读，所有颜色走 var(--ds-*)。
+   ========================================================================== */
+
+html, body { height: 100%; margin: 0; }
+body { background: var(--ds-surface-3); }
+.od-page { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; }
+.ds-window { width: 1440px; height: 900px; --gap: 10px; background: var(--ds-bg-canvas); flex: none; }
+
+:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+
+/* --- sprite host --------------------------------------------------------- */
+.ds-sprite { position: relative; display: inline-flex; width: var(--sprite-size, 32px); height: var(--sprite-size, 32px); flex: none; }
+.ds-sprite svg { display: block; width: 100%; height: 100%; }
+.ds-sprite > .sp-zzz { position: absolute; pointer-events: none; }
+
+/* --- titlebar ----------------------------------------------------------- */
+.ds-logo-slot { display: inline-flex; width: 18px; height: 18px; }
+.ds-tb-crumb {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary);
+  background: var(--ds-surface-2); border: 1px solid var(--ds-border);
+  border-radius: 999px; padding: 1px 9px; margin-left: 4px;
+}
+.ds-tb-hint { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); }
+.ds-tb-hint .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
+
+/* --- settings nav ------------------------------------------------------- */
+.ds-settings-nav { gap: 3px; padding: 13px 10px 10px; }
+.nav-label {
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 700;
+  letter-spacing: .9px; text-transform: uppercase; color: var(--ds-text-muted);
+  padding: 0 9px; margin: 0 0 9px;
+}
+.ds-settings-nav a { padding: 6px 9px; transition: background .16s ease, color .16s ease; }
+.ds-settings-nav a svg { flex: none; color: var(--ds-text-muted); }
+.ds-settings-nav a:hover { background: var(--ds-surface-2); color: var(--ds-text); }
+.ds-settings-nav a:hover svg { color: var(--ds-text-secondary); }
+.ds-settings-nav a.on { box-shadow: var(--ds-shadow-1), inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 16%, transparent); }
+.ds-settings-nav a.on svg { color: var(--ds-accent); }
+.ds-settings-nav a.on:hover { background: var(--ds-surface-0); }
+
+.nav-group { display: flex; flex-direction: column; gap: 1px; margin: 3px 0 5px; }
+.nav-group-head {
+  display: flex; align-items: center; gap: 9px; padding: 6px 9px;
+  font-size: 12px; font-weight: 700; color: var(--ds-text);
+  border-radius: 8px; background: var(--ds-surface-2);
+}
+.nav-group-head svg { color: var(--ds-accent); flex: none; }
+.nav-group-head .g-chev { margin-left: auto; color: var(--ds-text-muted); }
+.nav-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 2px 17px; padding-left: 9px; border-left: 1px solid var(--ds-border); }
+.nav-sub a { font-size: 11.5px; font-weight: 600; color: var(--ds-text-secondary); padding: 5px 8px; display: flex; align-items: center; gap: 6px; }
+.nav-sub a.on { font-weight: 700; }
+.nav-sub a .n-sub-count { margin-left: auto; font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: var(--ds-text-muted); }
+.nav-sub a.on .n-sub-count { color: var(--ds-accent); }
+
+.nav-foot {
+  margin-top: auto; padding: 9px 9px 2px; border-top: 1px solid var(--ds-border);
+  font-family: var(--font-mono); font-size: 9.5px; line-height: 1.7;
+  color: var(--ds-text-muted); word-break: break-all;
+}
+.nav-foot b {
+  display: block; font-family: var(--font-sans); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .5px; text-transform: uppercase; color: var(--ds-text-secondary);
+  margin-bottom: 3px; word-break: normal;
+}
+.nav-foot .path { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-foot .eng { display: block; margin-top: 6px; word-break: normal; }
+
+/* --- content shell ------------------------------------------------------ */
+.ds-settings-main.od-main { padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.ov-head {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 9px 20px; border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-0);
+}
+.back-btn {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  font-size: 12.5px; font-weight: 600; color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 28%, transparent);
+  border-radius: 8px; padding: 5px 10px 5px 9px;
+  box-shadow: var(--ds-shadow-1);
+  transition: background .16s ease, box-shadow .16s ease;
+}
+.back-btn:hover { background: color-mix(in oklab, var(--ds-accent) 18%, var(--ds-surface-0)); box-shadow: var(--ds-shadow-2); }
+.back-btn .arr { font-size: 13px; line-height: 1; margin-top: -1px; }
+.back-btn kbd {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: var(--ds-text-secondary);
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-left: 2px;
+}
+.ov-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.ov-titles h1 {
+  margin: 0; flex: none; font-family: var(--font-display); font-size: 18px; font-weight: 700;
+  letter-spacing: .1px; line-height: 1.3;
+}
+.ov-titles p { margin: 0; min-width: 0; font-size: 11.5px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.sec-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 999px; padding: 2px 8px;
+}
+.sec-pill svg { display: block; }
+
+/* --- security strip ----------------------------------------------------- */
+.sec-strip {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  margin: 8px 20px 0; padding: 6px 11px;
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 26%, var(--ds-border));
+  border-radius: var(--ds-radius);
+  background: color-mix(in oklab, var(--ds-accent) 7%, var(--ds-surface-0));
+}
+.sec-strip .ico {
+  width: 22px; height: 22px; flex: none; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--ds-accent-fg); background: var(--ds-accent);
+  box-shadow: 0 2px 6px -2px color-mix(in oklab, var(--ds-accent) 70%, transparent);
+}
+.sec-strip b { font-size: 12px; font-weight: 700; color: var(--ds-text); letter-spacing: .1px; }
+.sec-strip .why { font-size: 10.5px; color: var(--ds-text-muted); }
+.sec-strip .right { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); white-space: nowrap; }
+
+/* --- scroll area -------------------------------------------------------- */
+.ov-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding: 10px 20px 10px;
+  display: flex; flex-direction: column; gap: 8px;
+  scrollbar-width: thin; scrollbar-color: var(--ds-border-strong) transparent;
+}
+.ov-scroll::-webkit-scrollbar { width: 11px; }
+.ov-scroll::-webkit-scrollbar-thumb { background: var(--ds-border-strong); border-radius: 999px; border: 3px solid var(--ds-surface-0); }
+.ov-scroll > * { flex: 0 0 auto; }
+
+/* --- account groups ----------------------------------------------------- */
+.ac-group { display: flex; flex-direction: column; gap: 5px; }
+.ac-head { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--ds-border); padding-bottom: 4px; }
+.ac-head h2 { margin: 0; font-family: var(--font-display); font-size: 13px; font-weight: 700; letter-spacing: .4px; line-height: 1.25; }
+.ac-count {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  color: var(--ds-text-secondary); background: var(--ds-surface-2);
+  border-radius: 999px; padding: 1px 7px; line-height: 1.5;
+}
+.ac-hint { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
+.ac-hint .tag { font-family: var(--font-sans); font-size: 8.5px; font-weight: 700; letter-spacing: .2px; color: var(--ds-accent); background: var(--ds-accent-soft); border-radius: 4px; padding: 1px 5px; margin-right: 5px; }
+
+.ac-rows { border: 1px solid var(--ds-border); border-radius: var(--ds-radius); overflow: hidden; background: var(--ds-surface-0); }
+
+.ac-row {
+  display: grid;
+  grid-template-columns: 250px 250px 158px 156px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  padding: 5px 11px 5px;
+  border-bottom: 1px solid var(--ds-border);
+  position: relative;
+  transition: background .14s ease;
+}
+.ac-row:last-child { border-bottom: 0; }
+.ac-row:hover { background: var(--ds-surface-1); }
+.ac-row.is-default { background: color-mix(in oklab, var(--ds-accent) 4%, var(--ds-surface-0)); }
+.ac-row.is-default::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--ds-accent); }
+
+.ac-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ac-ico {
+  width: 25px; height: 25px; flex: none; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 9px; font-weight: 700; letter-spacing: .2px;
+  color: var(--tint, var(--ds-accent));
+  background: color-mix(in oklab, var(--tint, var(--ds-accent)) 10%, var(--ds-surface-0));
+  border: 1px solid color-mix(in oklab, var(--tint, var(--ds-accent)) 24%, var(--ds-border));
+}
+.ac-txt { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.ac-txt b { font-size: 12.3px; font-weight: 700; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-txt em { font-style: normal; font-size: 9.3px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-type {
+  flex: none; font-family: var(--font-mono); font-size: 8px; font-weight: 700; letter-spacing: .2px;
+  color: var(--ds-text-secondary); background: var(--ds-surface-2); border-radius: 4px; padding: 1px 5px;
+}
+.ac-def { flex: none; font-size: 8px; font-weight: 700; color: var(--ds-accent); background: var(--ds-accent-soft); border-radius: 999px; padding: 1px 5px; }
+.ac-def[hidden] { display: none; }
+
+.ac-end { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.ac-handle { font-family: var(--font-mono); font-size: 10.4px; color: var(--ds-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ac-handle.muted { font-family: var(--font-sans); font-size: 10px; color: var(--ds-text-muted); }
+.ac-host { font-family: var(--font-mono); font-size: 8.4px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.st {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px 1px 6px;
+  white-space: nowrap;
+}
+.st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.st.ok { color: var(--ds-working); background: var(--ds-working-soft); }
+.st.ok::before { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 16%, transparent); }
+.st.wait { color: var(--ds-idle); background: var(--ds-idle-soft); }
+.st.warn { color: var(--ds-blocked); background: var(--ds-blocked-soft); }
+.st.bad { color: var(--ds-danger); background: var(--ds-danger-soft); }
+.st-ev { font-family: var(--font-mono); font-size: 8.3px; color: var(--ds-text-muted); white-space: nowrap; }
+.st-ev.warn { color: color-mix(in oklab, var(--ds-blocked) 80%, var(--ds-text-muted)); }
+.st-ev.bad { color: color-mix(in oklab, var(--ds-danger) 76%, var(--ds-text-muted)); }
+
+.ac-time { display: flex; flex-direction: column; line-height: 1.35; }
+.ac-time .t-main { font-family: var(--font-mono); font-size: 10.2px; color: var(--ds-text-secondary); white-space: nowrap; }
+.ac-time .t-sub { font-size: 8.4px; color: var(--ds-text-muted); white-space: nowrap; }
+
+.acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.acts .ds-btn { height: 22px; padding: 0 8px; font-size: 10.4px; white-space: nowrap; }
+.acts .ds-btn.prime { border-color: color-mix(in oklab, var(--ds-accent) 32%, var(--ds-border)); color: var(--ds-accent); }
+.acts .ds-btn.prime:hover { background: var(--ds-accent-soft); }
+.acts .ds-btn:disabled { opacity: .45; cursor: not-allowed; }
+.acts .ds-btn:disabled:hover { background: var(--ds-surface-0); }
+
+.ac-note {
+  grid-column: 1 / -1; margin: 1px 0 0; display: flex; align-items: flex-start; gap: 5px;
+  font-size: 9.3px; line-height: 1.4; color: var(--ds-text-muted);
+}
+.ac-note svg { flex: none; margin-top: 1px; color: var(--ds-text-muted); opacity: .85; }
+.ac-note.risk svg { color: var(--ds-blocked); opacity: 1; }
+.ac-note.risk { color: color-mix(in oklab, var(--ds-text-secondary) 78%, var(--ds-text-muted)); }
+
+/* --- default bar -------------------------------------------------------- */
+.def-bar {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  height: 42px; padding: 0 20px; border-top: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+}
+.def-k { font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--ds-text-muted); }
+.def-wrap { position: relative; flex: none; }
+.def-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 26px; padding: 0 7px 0 9px; border-radius: 7px;
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  color: var(--ds-text); font-size: 11.5px; font-weight: 700;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.def-btn:hover { border-color: color-mix(in oklab, var(--ds-accent) 45%, var(--ds-border-strong)); }
+.def-btn[aria-expanded="true"] { border-color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 14%, transparent); }
+.def-btn .sw { width: 7px; height: 7px; border-radius: 50%; background: var(--ds-working); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 16%, transparent); flex: none; }
+.def-btn .chev { display: inline-flex; color: var(--ds-text-muted); transition: transform .16s ease; }
+.def-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.def-src { font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: var(--ds-text-muted); }
+.def-menu {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40;
+  min-width: 268px; padding: 4px;
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius); box-shadow: var(--ds-shadow-2);
+}
+.def-menu[hidden] { display: none; }
+.def-opt {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 7px;
+  width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent;
+  text-align: left;
+}
+.def-opt:hover { background: var(--ds-surface-1); }
+.def-opt[aria-selected="true"] { background: var(--ds-accent-soft); }
+.def-opt .tick { color: var(--ds-accent); font-size: 10px; visibility: hidden; }
+.def-opt[aria-selected="true"] .tick { visibility: visible; }
+.def-opt b { font-size: 11.5px; font-weight: 600; }
+.def-opt em { font-style: normal; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
+.def-sep { width: 1px; height: 14px; background: var(--ds-border); flex: none; }
+.def-fall { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 10.5px; color: var(--ds-text-muted); }
+.def-fall b { font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--ds-text-secondary); }
+.def-meta { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); white-space: nowrap; }
+.def-meta b { color: var(--ds-text-secondary); font-weight: 600; }
+
+/* --- dialog ------------------------------------------------------------- */
+dialog.tdlg {
+  width: 442px; padding: 0; border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg); background: var(--ds-surface-0);
+  color: var(--ds-text); box-shadow: var(--ds-shadow-2);
+}
+dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur(1.5px); }
+.tdlg-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 11px; border-bottom: 1px solid var(--ds-border); }
+.tdlg-ico {
+  width: 26px; height: 26px; flex: none; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: var(--ds-accent); background: var(--ds-accent-soft);
+}
+.tdlg-head h2 { margin: 0; font-family: var(--font-display); font-size: 14.5px; font-weight: 700; line-height: 1.4; }
+.tdlg-head p { margin: 2px 0 0; font-size: 10.8px; line-height: 1.5; color: var(--ds-text-muted); }
+.tdlg-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.tdlg-meta {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+  background: var(--ds-surface-1); border: 1px solid var(--ds-border); border-radius: 8px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-secondary);
+}
+.tdlg-meta .mk { color: var(--ds-text); }
+.tdlg-meta .tag { margin-left: auto; font-family: var(--font-sans); font-size: 9px; font-weight: 700; color: var(--ds-accent); background: var(--ds-accent-soft); border-radius: 4px; padding: 1px 5px; }
+.acd-steps { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 10.6px; line-height: 1.55; color: var(--ds-text-secondary); }
+.acd-steps b { color: var(--ds-text); font-weight: 700; }
+.acd-steps code { font-family: var(--font-mono); font-size: 9.8px; background: var(--ds-surface-2); border-radius: 3px; padding: 0 3px; }
+.tdlg-note { margin: 0; font-size: 10.4px; line-height: 1.6; color: var(--ds-text-muted); }
+.tdlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 7px; padding: 10px 16px 13px; border-top: 1px solid var(--ds-border); background: var(--ds-surface-1); }
+.tdlg-foot .ds-btn { height: 28px; padding: 0 12px; font-size: 11.5px; }
+.tdlg-foot .ds-btn.go { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-accent-fg); }
+
+/* --- toast -------------------------------------------------------------- */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 60;
+  transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  max-width: 760px; padding: 7px 15px; border-radius: 999px;
+  background: var(--ds-text); color: var(--ds-text-inverse);
+  font-size: 11.5px; line-height: 1.5; text-align: center;
+  box-shadow: var(--ds-shadow-2);
+  transition: opacity .2s ease, transform .2s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .ac-row, .back-btn, .def-btn, .def-btn .chev { transition: none; }
+}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="od-page">
+  <div class="ds-window">
+
+    <!-- ================= titlebar ================= -->
+    <header class="ds-titlebar">
+      <div class="ds-brand">
+        <span class="ds-logo-slot" data-sprite="all" data-size="18" data-activity="idle" aria-hidden="true"></span>
+        <span>Koven</span>
+      </div>
+      <span class="ds-tb-crumb">设置 / 账号 / 登录与账号</span>
+      <span class="ds-spacer"></span>
+      <span class="ds-tb-hint"><span class="ds-dot" aria-hidden="true"></span>本机令牌 · 只读回显</span>
+      <div class="ds-winbtns" aria-hidden="true"><i>─</i><i>□</i><i class="close">✕</i></div>
+    </header>
+
+    <!-- ================= settings ================= -->
+    <div class="ds-settings">
+
+      <nav class="ds-settings-nav" aria-label="设置导航">
+        <div class="nav-label">设置</div>
+
+        <a href="#general">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 4.2h11.2M2.4 8h11.2M2.4 11.8h11.2"/><circle cx="6" cy="4.2" r="1.5"/><circle cx="10.2" cy="8" r="1.5"/><circle cx="5.2" cy="11.8" r="1.5"/></svg>
+          <span>常规</span>
+        </a>
+
+        <div class="nav-group">
+          <div class="nav-group-head">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.2"/><path d="M5.6 6.2h4.8M5.6 9.8h4.8"/><path d="M8 4.2v8"/></svg>
+            <span>模型</span>
+            <svg class="g-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+          </div>
+          <div class="nav-sub">
+            <a href="#providers">提供方与密钥</a>
+            <a href="#defaults">默认模型与推理强度</a>
+            <a href="#fallback">备用与回退</a>
+          </div>
+        </div>
+
+        <a href="#roles">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.4" r="2.2"/><path d="M2.2 13c0-2.1 1.7-3.4 3.8-3.4S9.8 10.9 9.8 13"/><path d="M10.4 4.1a2 2 0 0 1 0 2.9"/><path d="M11.9 12.9c0-1.5-.4-2.5-1.2-3.1"/></svg>
+          <span>角色</span>
+        </a>
+
+        <div class="nav-group">
+          <div class="nav-group-head">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="2.4" y="8.9" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="8.9" width="4.7" height="4.7" rx="1.1"/></svg>
+            <span>扩展</span>
+            <svg class="g-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+          </div>
+          <div class="nav-sub">
+            <a href="#tools">工具与密钥</a>
+            <a href="#mcp">MCP 服务器</a>
+            <a href="#skills">Skills</a>
+            <a href="#permissions">权限与审批</a>
+          </div>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-head">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.6" r="2.4"/><path d="M3.6 13.2c0-2.4 2-3.9 4.4-3.9s4.4 1.5 4.4 3.9"/></svg>
+            <span>账号</span>
+            <svg class="g-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+          </div>
+          <div class="nav-sub">
+            <a href="#accounts" class="on" aria-current="page">登录与账号<span class="n-sub-count">11</span></a>
+            <a href="#usage">用量与额度</a>
+            <a href="#privacy">数据与隐私</a>
+          </div>
+        </div>
+
+        <div class="nav-foot">
+          <b>账号凭据</b>
+          <span class="path">accounts.json · secrets.dpapi</span>
+          <span class="path">%LOCALAPPDATA%\Koven\</span>
+          <span class="eng">令牌只存本机 · 06:00 自动校验</span>
+        </div>
+      </nav>
+
+      <section class="ds-settings-main od-main" aria-label="登录与账号">
+
+        <div class="ov-head">
+          <button class="back-btn" type="button">
+            <span class="arr" aria-hidden="true">←</span>
+            <span>返回工作台</span>
+            <kbd>Esc</kbd>
+          </button>
+          <div class="ov-titles">
+            <h1>登录与账号</h1>
+            <p>11 个账号 · 7 个已登录 · 1 个即将过期 · 1 个验证失败 · 2 个未登录</p>
+          </div>
+          <div class="ov-acts">
+            <span class="sec-pill">
+              <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+              令牌本机加密
+            </span>
+          </div>
+        </div>
+
+        <!-- ============ 安全提示 ============ -->
+        <div class="sec-strip" role="note">
+          <span class="ico" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.9l5 1.9v4.1c0 3-2 5.1-5 6.2-3-1.1-5-3.2-5-6.2V3.8z"/><path d="M5.9 7.9l1.5 1.5 2.8-3"/></svg>
+          </span>
+          <b>只用官方客户端登录，密钥与 OTP 不进入聊天</b>
+          <span class="why">Koven 只保存回环换回的令牌，不代管密码与验证码。</span>
+          <span class="right">授权页在系统浏览器打开 · 回环接收一次性 code</span>
+        </div>
+
+        <div class="ov-scroll">
+
+          <!-- ============ A. 订阅登录 ============ -->
+          <section class="ac-group" data-ds="account-group" data-group="oauth" aria-labelledby="gOauthTitle" id="accounts">
+            <div class="ac-head">
+              <h2 id="gOauthTitle">订阅登录</h2>
+              <span class="ac-count">4</span>
+              <span class="ac-hint">OAuth 回环 · 用订阅额度</span>
+            </div>
+
+            <div class="ac-rows">
+
+              <article class="ac-row" data-account-row data-account-id="nous" data-account-kind="oauth" data-account-state="signed"
+                data-handle="nous ••••3f8a" data-host="portal.nousresearch.com" data-evidence="尾号 3f8a"
+                data-time="08:41 刷新" data-sub="12 分钟前">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#4f46e5" aria-hidden="true">NP</span>
+                  <span class="ac-txt"><b>Nous Portal</b><em>订阅登录 · OAuth 回环</em></span>
+                  <span class="ac-type">订阅</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">nous ••••3f8a</span>
+                  <span class="ac-host">portal.nousresearch.com</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 3f8a</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">08:41 刷新</span>
+                  <span class="t-sub">12 分钟前</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default">设为默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  订阅登录会用你的订阅额度，不另外计费；令牌续期在后台完成，不需要再输密码。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="qwen" data-account-kind="oauth" data-account-state="expiring"
+                data-handle="qwen ••••c27d" data-host="chat.qwen.ai" data-evidence="尾号 c27d · 4 小时后到期"
+                data-time="21:40 到期" data-sub="剩 4 小时 12 分">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#615ced" aria-hidden="true">QW</span>
+                  <span class="ac-txt"><b>Qwen Code</b><em>订阅登录 · OAuth 回环</em></span>
+                  <span class="ac-type">订阅</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">qwen ••••c27d</span>
+                  <span class="ac-host">chat.qwen.ai</span>
+                </div>
+                <div class="state">
+                  <span class="st warn">即将过期</span>
+                  <span class="st-ev warn">尾号 c27d · 4 小时后到期</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">21:40 到期</span>
+                  <span class="t-sub">剩 4 小时 12 分</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn prime" type="button" data-account-login>续期登录</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note risk">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M6 1.6l4.6 8.2H1.4z"/><path d="M6 4.9v2"/><path d="M6 8.1v.2"/></svg>
+                  到期后该账号自动转为未登录，正在进行的 Wave 会改用默认模型继续，不中断任务。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="codex" data-account-kind="oauth" data-account-state="signed"
+                data-handle="codex ••••91be" data-host="auth.openai.com" data-evidence="尾号 91be"
+                data-time="07:55 刷新" data-sub="58 分钟前">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#0f172a" aria-hidden="true">CX</span>
+                  <span class="ac-txt"><b>Codex</b><em>订阅登录 · 官方客户端授权</em></span>
+                  <span class="ac-type">订阅</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">codex ••••91be</span>
+                  <span class="ac-host">auth.openai.com</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 91be</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">07:55 刷新</span>
+                  <span class="t-sub">58 分钟前</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default">设为默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  走 OpenAI 订阅额度，不单独计费；与 Codex CLI 的本机登录态分开保存，互不覆盖。
+                </p>
+              </article>
+
+              <article class="ac-row is-default" data-account-row data-account-id="claude" data-account-kind="oauth" data-account-state="signed"
+                data-handle="claude ••••7d10" data-host="claude.ai" data-evidence="尾号 7d10"
+                data-time="09:02 刷新" data-sub="今天">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#c2410c" aria-hidden="true">CL</span>
+                  <span class="ac-txt"><b>Claude</b><em>订阅登录 · 官方客户端授权</em></span>
+                  <span class="ac-type">订阅</span>
+                  <span class="ac-def">当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">claude ••••7d10</span>
+                  <span class="ac-host">claude.ai</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 7d10</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">09:02 刷新</span>
+                  <span class="t-sub">今天</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default" disabled>当前默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  订阅登录只借用订阅授权，不消耗 API 额度；席位不足时自动回落到 API Key 账号。
+                </p>
+              </article>
+
+            </div>
+          </section>
+
+          <!-- ============ B. CLI 登录态导入 ============ -->
+          <section class="ac-group" data-ds="account-group" data-group="cli" aria-labelledby="gCliTitle">
+            <div class="ac-head">
+              <h2 id="gCliTitle">CLI 登录态导入</h2>
+              <span class="ac-count">4</span>
+              <span class="ac-hint">只读本机凭证 · 不复制密钥</span>
+            </div>
+
+            <div class="ac-rows">
+
+              <article class="ac-row" data-account-row data-account-id="claude-code" data-account-kind="cli" data-account-state="signed"
+                data-handle="本机凭证 · 尾号 4b1e" data-host="~/.claude/.credentials.json" data-evidence="尾号 4b1e"
+                data-time="09:12 读取" data-sub="本机凭证">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#c2410c" aria-hidden="true">CC</span>
+                  <span class="ac-txt"><b>Claude Code</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-type">CLI</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">本机凭证 · 尾号 4b1e</span>
+                  <span class="ac-host">~/.claude/.credentials.json</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 4b1e</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">09:12 读取</span>
+                  <span class="t-sub">本机凭证</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default">设为默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  CLI 登录态以你的本地凭证运行，Koven 只读取不代管；CLI 内退出后这里同步失效。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="codex-cli" data-account-kind="cli" data-account-state="failed"
+                data-handle="本机 auth.json · 尾号 0c33" data-import-handle="本机 auth.json · 尾号 0c33" data-import-evidence="尾号 0c33"
+                data-import-time="09:14 读取" data-import-sub="本机凭证"
+                data-host="~/.codex/auth.json" data-evidence="尾号 0c33 · 08:58 校验失败"
+                data-time="08:58 失败" data-sub="需重新登录">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#334155" aria-hidden="true">CD</span>
+                  <span class="ac-txt"><b>Codex CLI</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-type">CLI</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">本机 auth.json · 尾号 0c33</span>
+                  <span class="ac-host">~/.codex/auth.json</span>
+                </div>
+                <div class="state">
+                  <span class="st bad">验证失败</span>
+                  <span class="st-ev bad">尾号 0c33 · 08:58 校验失败</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">08:58 失败</span>
+                  <span class="t-sub">需重新登录</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn prime" type="button" data-account-login>重新登录</button>
+                  <button class="ds-btn" type="button" data-account-import>导入本机登录</button>
+                  <button class="ds-btn" type="button" data-act="diag">查看诊断</button>
+                </div>
+                <p class="ac-note risk">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M6 1.6l4.6 8.2H1.4z"/><path d="M6 4.9v2"/><path d="M6 8.1v.2"/></svg>
+                  本机令牌已被吊销，Koven 不会自动重试；请在终端重新登录 CLI 后再导入一次。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="qwen-cli" data-account-kind="cli" data-account-state="signed"
+                data-handle="本机 oauth.json · 尾号 55aa" data-host="~/.qwen/oauth.json" data-evidence="尾号 55aa"
+                data-time="08:20 刷新" data-sub="CLI 自动">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#615ced" aria-hidden="true">Q+</span>
+                  <span class="ac-txt"><b>Qwen CLI</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-type">CLI</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">本机 oauth.json · 尾号 55aa</span>
+                  <span class="ac-host">~/.qwen/oauth.json</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 55aa</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">08:20 刷新</span>
+                  <span class="t-sub">CLI 自动</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default">设为默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  以本机 oauth.json 运行，刷新由 CLI 自己完成；Koven 每次启动只做一次只读校验。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="opencode" data-account-kind="cli" data-account-state="unsigned"
+                data-handle="本机 auth.json · 尾号 7e02" data-import-handle="本机 auth.json · 尾号 7e02" data-import-evidence="尾号 7e02"
+                data-import-time="09:15 读取" data-import-sub="本机凭证"
+                data-host="~/.local/share/opencode/auth.json" data-evidence="无本机凭证"
+                data-time="—" data-sub="未安装或未登录">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#0891b2" aria-hidden="true">OC</span>
+                  <span class="ac-txt"><b>OpenCode</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-type">CLI</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle muted">未检测到本机凭证</span>
+                  <span class="ac-host">~/.local/share/opencode/auth.json</span>
+                </div>
+                <div class="state">
+                  <span class="st wait">未登录</span>
+                  <span class="st-ev">无本机凭据</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">—</span>
+                  <span class="t-sub">未安装或未登录</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn prime" type="button" data-account-import>导入本机登录</button>
+                  <button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  未找到 OpenCode 的本地凭证；先在终端完成 CLI 登录，再点导入即可挂到本页。
+                </p>
+              </article>
+
+            </div>
+          </section>
+
+          <!-- ============ C. API Key 账号 ============ -->
+          <section class="ac-group" data-ds="account-group" data-group="apikey" aria-labelledby="gKeyTitle">
+            <div class="ac-head">
+              <h2 id="gKeyTitle">API Key 账号</h2>
+              <span class="ac-count">3</span>
+              <span class="ac-hint"><span class="tag">共用记录</span>与提供方页同一条记录 · 这里只读摘要</span>
+            </div>
+
+            <div class="ac-rows">
+
+              <article class="ac-row" data-account-row data-account-id="mimo" data-account-kind="apikey" data-account-state="signed"
+                data-handle="sk-••••1a2b" data-host="api.mimo.xiaomi.com" data-evidence="尾号 1a2b"
+                data-time="06:00 校验" data-sub="每日">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#ff6900" aria-hidden="true">MI</span>
+                  <span class="ac-txt"><b>小米 MiMo</b><em>API Key · 提供方直连</em></span>
+                  <span class="ac-type">API</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">sk-••••1a2b</span>
+                  <span class="ac-host">api.mimo.xiaomi.com</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 1a2b</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">06:00 校验</span>
+                  <span class="t-sub">每日</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default">设为默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  与提供方页共用同一条记录，这里只读摘要；换密钥请到「模型 / 提供方与密钥」。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="deepseek" data-account-kind="apikey" data-account-state="signed"
+                data-handle="sk-••••9f4c" data-host="api.deepseek.com" data-evidence="尾号 9f4c"
+                data-time="06:00 校验" data-sub="每日">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#4d6bfe" aria-hidden="true">DS</span>
+                  <span class="ac-txt"><b>DeepSeek</b><em>API Key · 提供方直连</em></span>
+                  <span class="ac-type">API</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle">sk-••••9f4c</span>
+                  <span class="ac-host">api.deepseek.com</span>
+                </div>
+                <div class="state">
+                  <span class="st ok">已登录</span>
+                  <span class="st-ev">尾号 9f4c</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">06:00 校验</span>
+                  <span class="t-sub">每日</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn" type="button" data-act="default">设为默认</button>
+                  <button class="ds-btn" type="button" data-account-signout>退出</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  与提供方页共用同一个 Key，改一处两边同步；默认模型回退时优先落到这里。
+                </p>
+              </article>
+
+              <article class="ac-row" data-account-row data-account-id="moonshot" data-account-kind="apikey" data-account-state="unsigned"
+                data-host="api.moonshot.cn" data-evidence="未设置密钥"
+                data-time="—" data-sub="未设置">
+                <div class="ac-name">
+                  <span class="ac-ico" style="--tint:#111827" aria-hidden="true">MS</span>
+                  <span class="ac-txt"><b>Moonshot</b><em>API Key · 提供方直连</em></span>
+                  <span class="ac-type">API</span>
+                  <span class="ac-def" hidden>当前默认</span>
+                </div>
+                <div class="ac-end">
+                  <span class="ac-handle muted">未设置密钥</span>
+                  <span class="ac-host">api.moonshot.cn</span>
+                </div>
+                <div class="state">
+                  <span class="st wait">未登录</span>
+                  <span class="st-ev">未设置密钥</span>
+                </div>
+                <div class="ac-time">
+                  <span class="t-main">—</span>
+                  <span class="t-sub">未设置</span>
+                </div>
+                <div class="acts">
+                  <button class="ds-btn prime" type="button" data-act="provider">去填写密钥</button>
+                  <button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>
+                </div>
+                <p class="ac-note">
+                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
+                  尚未写入密钥；密钥只存本机 DPAPI，界面只回显掩码，也不会写进聊天记录。
+                </p>
+              </article>
+
+            </div>
+          </section>
+
+        </div><!-- /ov-scroll -->
+
+        <!-- ============ 当前默认模型来源 ============ -->
+        <div class="def-bar">
+          <span class="def-k">当前默认模型来源</span>
+          <div class="def-wrap">
+            <button class="def-btn" type="button" id="defBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="defMenu">
+              <span class="sw" aria-hidden="true"></span>
+              <span id="defName">Claude · Sonnet 4.6</span>
+              <span class="def-src" id="defSrc">订阅登录</span>
+              <span class="chev" aria-hidden="true">
+                <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+              </span>
+            </button>
+            <div class="def-menu" id="defMenu" role="listbox" aria-label="选择默认模型来源" hidden>
+              <button class="def-opt" type="button" role="option" data-pick="claude" aria-selected="true">
+                <span class="tick" aria-hidden="true">✓</span><b>Claude · Sonnet 4.6</b><em>订阅</em>
+              </button>
+              <button class="def-opt" type="button" role="option" data-pick="codex" aria-selected="false">
+                <span class="tick" aria-hidden="true">✓</span><b>Codex · 订阅默认</b><em>订阅</em>
+              </button>
+              <button class="def-opt" type="button" role="option" data-pick="qwen" aria-selected="false">
+                <span class="tick" aria-hidden="true">✓</span><b>Qwen Code · Coder</b><em>订阅</em>
+              </button>
+              <button class="def-opt" type="button" role="option" data-pick="deepseek" aria-selected="false">
+                <span class="tick" aria-hidden="true">✓</span><b>DeepSeek · V3.2</b><em>API Key</em>
+              </button>
+            </div>
+          </div>
+          <span class="def-sep" aria-hidden="true"></span>
+          <span class="def-fall">回退 <b>DeepSeek · V3.2</b>（API Key）</span>
+          <span class="def-meta"><b>7</b> 个已登录 · 令牌存于 secrets.dpapi</span>
+        </div>
+
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ================= oauth dialog ================= -->
+<dialog class="tdlg" id="acDialog" aria-labelledby="acdTitle" aria-describedby="acdSub">
+  <div class="tdlg-head">
+    <span class="tdlg-ico" aria-hidden="true">↗</span>
+    <div>
+      <h2 id="acdTitle">登录</h2>
+      <p id="acdSub">在系统浏览器完成授权，Koven 只接收一次性 code。</p>
+    </div>
+  </div>
+  <div class="tdlg-body">
+    <div class="tdlg-meta">
+      <span class="mk" id="acdHost">portal.nousresearch.com</span>
+      <span class="tag">OAuth 回环</span>
+    </div>
+    <ol class="acd-steps">
+      <li>用<b>系统浏览器</b>打开官方授权页，密码与 OTP 只在官方页面输入。</li>
+      <li>回调走 <code>127.0.0.1</code> 本机回环，只带回一个一次性 code。</li>
+      <li>换回的令牌写入本机 DPAPI，界面只保留账号尾号。</li>
+    </ol>
+    <p class="tdlg-note">预览页不会打开外部浏览器，也不会发起真实授权；桌面端在本机完成上述三步。</p>
+  </div>
+  <div class="tdlg-foot">
+    <button class="ds-btn" type="button" id="acdCancel">取消</button>
+    <button class="ds-btn go" type="button" id="acdOk">开始授权（预览）</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="sprites.js"></script>
+<script src="ui.js"></script>
+<script>
+/* 精灵统一由 UI.sprite() 生成，本页只挂载占位符。 */
+(function () {
+  "use strict";
+  var theme = document.body.getAttribute("data-theme") || "light";
+  var slots = document.querySelectorAll("[data-sprite]");
+  for (var i = 0; i < slots.length; i++) {
+    var el = slots[i];
+    el.innerHTML = UI.sprite(el.getAttribute("data-sprite"), {
+      size: parseInt(el.getAttribute("data-size") || "32", 10),
+      activity: el.getAttribute("data-activity") || "idle",
+      theme: theme
+    });
+  }
+})();
+</script>
+<script>
+/* OD-10 交互：全部是本页内的真实 DOM 状态，不发起网络请求、不写盘。 */
+(function () {
+  "use strict";
+
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 4000);
+  }
+
+  var rows = Array.prototype.slice.call(document.querySelectorAll("[data-account-row]"));
+  var dialog = document.getElementById("acDialog");
+  var acdTitle = document.getElementById("acdTitle");
+  var acdSub = document.getElementById("acdSub");
+  var acdHost = document.getElementById("acdHost");
+  var acdOk = document.getElementById("acdOk");
+  var acdCancel = document.getElementById("acdCancel");
+  var pendingRow = null;
+
+  var LABELS = {
+    claude: { name: "Claude · Sonnet 4.6", src: "订阅登录" },
+    codex: { name: "Codex · 订阅默认", src: "订阅登录" },
+    qwen: { name: "Qwen Code · Coder", src: "订阅登录" },
+    deepseek: { name: "DeepSeek · V3.2", src: "API Key" }
+  };
+
+  function stateOf(row) { return row.getAttribute("data-account-state") || "unsigned"; }
+  function kindOf(row) { return row.getAttribute("data-account-kind") || "oauth"; }
+  function idOf(row) { return row.getAttribute("data-account-id"); }
+  function nameOf(row) {
+    var b = row.querySelector(".ac-txt b");
+    return b ? b.textContent : "该账号";
+  }
+  function hostOf(row) { return row.getAttribute("data-host") || "官方授权页"; }
+
+  function actsFor(row, state) {
+    var kind = kindOf(row);
+    if (state === "signed") {
+      return '<button class="ds-btn" type="button" data-act="default">设为默认</button>' +
+        '<button class="ds-btn" type="button" data-account-signout>退出</button>';
+    }
+    if (state === "expiring") {
+      return '<button class="ds-btn prime" type="button" data-account-login>续期登录</button>' +
+        '<button class="ds-btn" type="button" data-account-signout>退出</button>';
+    }
+    if (state === "failed") {
+      return '<button class="ds-btn prime" type="button" data-account-login>重新登录</button>' +
+        '<button class="ds-btn" type="button" data-account-import>导入本机登录</button>' +
+        '<button class="ds-btn" type="button" data-act="diag">查看诊断</button>';
+    }
+    if (kind === "cli") {
+      return '<button class="ds-btn prime" type="button" data-account-import>导入本机登录</button>' +
+        '<button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>';
+    }
+    if (kind === "apikey") {
+      return '<button class="ds-btn prime" type="button" data-act="provider">去填写密钥</button>' +
+        '<button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>';
+    }
+    return '<button class="ds-btn prime" type="button" data-account-login>登录</button>' +
+      '<button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>';
+  }
+
+  /* 已登录 / 未登录 是本页可切换的两态；即将过期与验证失败只作为初始态展示。 */
+  function paint(row, state, overrides) {
+    overrides = overrides || {};
+    row.setAttribute("data-account-state", state);
+    var kind = kindOf(row);
+    var handleEl = row.querySelector(".ac-handle");
+    var stCell = row.querySelector(".state");
+    var tMain = row.querySelector(".t-main");
+    var tSub = row.querySelector(".t-sub");
+    var acts = row.querySelector(".acts");
+
+    if (state === "signed") {
+      var handle = overrides.handle || row.getAttribute("data-handle") || "";
+      var ev = overrides.evidence || row.getAttribute("data-evidence") || "";
+      handleEl.textContent = handle;
+      handleEl.classList.remove("muted");
+      stCell.innerHTML = '<span class="st ok">已登录</span><span class="st-ev">' + ev + "</span>";
+      tMain.textContent = overrides.time || row.getAttribute("data-time") || "刚刚 刷新";
+      tSub.textContent = overrides.sub || row.getAttribute("data-sub") || "刚刚";
+      if (overrides.handle) row.setAttribute("data-handle", overrides.handle);
+      if (overrides.evidence) row.setAttribute("data-evidence", overrides.evidence);
+      if (overrides.time) row.setAttribute("data-time", overrides.time);
+      if (overrides.sub) row.setAttribute("data-sub", overrides.sub);
+    } else {
+      handleEl.textContent = kind === "cli" ? "未检测到本机凭证" : (kind === "apikey" ? "未设置密钥" : "未连接");
+      handleEl.classList.add("muted");
+      stCell.innerHTML = '<span class="st wait">未登录</span><span class="st-ev">无本机凭据</span>';
+      tMain.textContent = "—";
+      tSub.textContent = kind === "cli" ? "本机无凭证" : (kind === "apikey" ? "未设置" : "未连接");
+    }
+    acts.innerHTML = actsFor(row, state);
+    if (row.classList.contains("is-default") && state === "signed") {
+      var dbtn = acts.querySelector('[data-act="default"]');
+      if (dbtn) { dbtn.textContent = "当前默认"; dbtn.disabled = true; }
+    }
+    if (row.classList.contains("is-default") && state !== "signed") {
+      row.classList.remove("is-default");
+      var badge = row.querySelector(".ac-def");
+      if (badge) badge.hidden = true;
+    }
+  }
+
+  function applyDefault(id) {
+    rows.forEach(function (row) {
+      var st = stateOf(row);
+      var on = idOf(row) === id && (st === "signed" || st === "expiring");
+      row.classList.toggle("is-default", on);
+      var badge = row.querySelector(".ac-def");
+      if (badge) badge.hidden = !on;
+      var btn = row.querySelector('[data-act="default"]');
+      if (btn && (st === "signed" || st === "expiring")) {
+        btn.textContent = on ? "当前默认" : "设为默认";
+        btn.disabled = on;
+      }
+    });
+    var meta = LABELS[id];
+    if (meta) {
+      document.getElementById("defName").textContent = meta.name;
+      document.getElementById("defSrc").textContent = meta.src;
+    }
+    Array.prototype.slice.call(document.querySelectorAll(".def-opt")).forEach(function (opt) {
+      opt.setAttribute("aria-selected", opt.getAttribute("data-pick") === id ? "true" : "false");
+    });
+  }
+
+  function nextSigned(excludeId) {
+    for (var i = 0; i < rows.length; i++) {
+      if (idOf(rows[i]) !== excludeId && stateOf(rows[i]) === "signed") return idOf(rows[i]);
+    }
+    return null;
+  }
+
+  /* ---------- 登录 / 续期 ---------- */
+  function openLogin(row) {
+    if (!dialog) return;
+    pendingRow = row;
+    var state = stateOf(row);
+    acdTitle.textContent = (state === "expiring" ? "续期登录 · " : state === "failed" ? "重新登录 · " : "登录 · ") + nameOf(row);
+    acdSub.textContent = kindOf(row) === "cli"
+      ? "登录后回到本页点「导入本机登录」，Koven 只读取本机凭证。"
+      : "在系统浏览器完成授权，Koven 只接收一次性 code。";
+    acdHost.textContent = hostOf(row);
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+
+  function closeDialog() {
+    if (!dialog) return;
+    if (typeof dialog.close === "function" && dialog.open) dialog.close();
+    else dialog.removeAttribute("open");
+  }
+
+  if (acdOk) acdOk.addEventListener("click", function () {
+    var row = pendingRow;
+    closeDialog();
+    if (!row) return;
+    var kind = kindOf(row);
+    if (stateOf(row) === "failed" || kind === "cli") {
+      toast("预览页不打开终端；桌面端会提示在 CLI 内完成登录，再回到本页点「导入本机登录」。");
+      return;
+    }
+    paint(row, "signed", {
+      handle: row.getAttribute("data-handle") || nameOf(row) + " ••••0000",
+      evidence: row.getAttribute("data-evidence") || "尾号 0000",
+      time: "刚刚 刷新",
+      sub: "刚刚"
+    });
+    toast("预览态：已标记「" + nameOf(row) + "」为已登录。桌面端会在此打开 " + hostOf(row) + " 的官方授权页，回环只接收一次性 code。");
+  });
+  if (acdCancel) acdCancel.addEventListener("click", closeDialog);
+  if (dialog) {
+    dialog.addEventListener("cancel", function (ev) { ev.preventDefault(); closeDialog(); });
+    dialog.addEventListener("click", function (ev) { if (ev.target === dialog) closeDialog(); });
+  }
+
+  /* ---------- 行内操作 ---------- */
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (!t.closest) return;
+
+    var loginBtn = t.closest("[data-account-login]");
+    if (loginBtn) {
+      openLogin(loginBtn.closest("[data-account-row]"));
+      return;
+    }
+
+    var importBtn = t.closest("[data-account-import]");
+    if (importBtn) {
+      var irow = importBtn.closest("[data-account-row]");
+      if (!irow) return;
+      paint(irow, "signed", {
+        handle: irow.getAttribute("data-import-handle") || irow.getAttribute("data-handle"),
+        evidence: irow.getAttribute("data-import-evidence") || irow.getAttribute("data-evidence"),
+        time: irow.getAttribute("data-import-time") || "刚刚 读取",
+        sub: irow.getAttribute("data-import-sub") || "本机凭证"
+      });
+      toast("已读取「" + nameOf(irow) + "」的本机凭证（只读副本）· 预览态仅本页生效，未写入任何密钥。");
+      return;
+    }
+
+    var outBtn = t.closest("[data-account-signout]");
+    if (outBtn) {
+      var orow = outBtn.closest("[data-account-row]");
+      if (!orow) return;
+      var wasDefault = orow.classList.contains("is-default");
+      paint(orow, "unsigned");
+      if (wasDefault) {
+        var nid = nextSigned(idOf(orow));
+        if (nid) applyDefault(nid);
+      }
+      toast("已退出「" + nameOf(orow) + "」· 预览态仅本页生效；桌面端会删除本机令牌，服务器侧会话到期后失效。");
+      return;
+    }
+
+    var defBtn = t.closest('[data-act="default"]');
+    if (defBtn) {
+      if (defBtn.disabled) return;
+      var drow = defBtn.closest("[data-account-row]");
+      if (!drow) return;
+      applyDefault(idOf(drow));
+      toast("默认模型来源已切到「" + nameOf(drow) + "」· 新会话生效，运行中的 Wave 不切换。");
+      return;
+    }
+
+    var diagBtn = t.closest('[data-act="diag"]');
+    if (diagBtn) {
+      toast("最近一次校验 08:58 返回 401 invalid_grant：本机 auth.json 的 refresh token 已被吊销，需在终端重新登录后再次导入。");
+      return;
+    }
+
+    var provBtn = t.closest('[data-act="provider"]');
+    if (provBtn) {
+      toast("小米 MiMo、DeepSeek、Moonshot 与提供方页共用同一条记录，密钥请在「模型 / 提供方与密钥」里填写。");
+    }
+  });
+
+  /* ---------- 默认来源下拉 ---------- */
+  var defBtnEl = document.getElementById("defBtn");
+  var defMenu = document.getElementById("defMenu");
+  if (defBtnEl && defMenu) {
+    defBtnEl.addEventListener("click", function () {
+      var open = defBtnEl.getAttribute("aria-expanded") === "true";
+      defBtnEl.setAttribute("aria-expanded", open ? "false" : "true");
+      defMenu.hidden = open;
+    });
+    document.addEventListener("click", function (ev) {
+      if (!ev.target.closest || ev.target.closest(".def-wrap")) return;
+      defBtnEl.setAttribute("aria-expanded", "false");
+      defMenu.hidden = true;
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        defBtnEl.setAttribute("aria-expanded", "false");
+        defMenu.hidden = true;
+      }
+    });
+    defMenu.addEventListener("click", function (ev) {
+      var opt = ev.target.closest(".def-opt");
+      if (!opt) return;
+      applyDefault(opt.getAttribute("data-pick"));
+      defBtnEl.setAttribute("aria-expanded", "false");
+      defMenu.hidden = true;
+      toast("默认模型来源已切换为「" + opt.querySelector("b").textContent + "」· 预览态仅本页生效。");
+    });
+  }
+
+  applyDefault("claude");
+})();
+</script>
+</body>
+</html>
