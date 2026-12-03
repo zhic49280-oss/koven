@@ -7,7 +7,7 @@
 
 import { useEffect } from 'react'
 import type { JSX } from 'react'
-import { X } from 'lucide-react'
+
 import { useI18n } from '@/i18n'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
@@ -105,15 +105,8 @@ export default function SettingsDialog(): JSX.Element | null {
             <span className="ds-cfg-dot is-live" aria-hidden="true" />
             {t('settings.localOnly')}
           </span>
-          <button
-            type="button"
-            className="ds-settings__close"
-            aria-label={t('common.close')}
-            title={t('common.close')}
-            onClick={() => settingsStore.close()}
-          >
-            <X aria-hidden="true" className="size-4" />
-          </button>
+          {/* 右上角属于 WCO 原生 caption 按钮区：自绘 × 落在那里会被系统抢走（实测真实点击直接关窗口），
+              所以这里不再放 ×；关闭走左上角「←」或 Esc。 */}
         </header>
 
         <div className="ds-settings__body">
