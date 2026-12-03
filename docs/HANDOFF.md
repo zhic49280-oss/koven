@@ -117,21 +117,12 @@ git merge --no-edit hermes-subagent/<branch>
 
 ## 10. Open Design 的可用性与「稿够不够用」
 
-- 本机 OD **当前未运行**：9012/9013/9014 上 `GET /api/mcp/install-info` 都无响应，当前会话也没有 `open_design` 工具。
-- 要用 OD 重新设计：先启动 Open Design，再按 `open-design-integration` 技能走「扫端口 → 取 install-info → 注册 → `/reload-mcp`（新会话才出现工具）」。
-- **现有 7 张稿不够覆盖新功能**：密钥中心、工具与密钥、搜索源选择、CLI 登录态导入、预设提供方列表、OAuth 登录态这 6 块在 od-01..07 里没有。建议补 3 张：
-  - `od-08` 提供方与密钥（表格行 + 连接测试成功/失败区块 + 预设列表就地展开）
+- **OD 是活的**：本机 9012/9013/9014 的 `GET /api/mcp/install-info` 均返回 200，
+  `mcp__open_design__*` 22 个工具可直接调用，项目 `dev-swarm-desktop` 在列。
+  （早前一轮我探测到无响应就下了「未运行」的结论，那是错的，已在此更正。）
+- 设计稿现状：`od-01..od-07` 在库里，`od-04` 已按现状重排（表格行 + 连接测试区块 + 就地预设列表）。
+- **仍缺 3 张稿**（新功能没有对应设计）：
+  - `od-08` 提供方与密钥（表格行 + 连接测试成功/失败 + 预设列表就地展开）
   - `od-09` 工具与密钥（搜索源 / 代码托管 / 多模态分类，掩码 + 测试连接）
   - `od-10` 账号与登录（OAuth 各厂商状态、CLI 导入、`risk_note`）
 - 生成约束：一次一张、`agent=hermes` + `model=default`、共享 `tokens.css` 只读、1440×900、出图后量 `scrollWidth/Height`。
-
-## 11. 打包/安装验证踩过的坑（P5-04）
-
-1. **`ELECTRON_RUN_AS_NODE=1` 泄漏**（本会话里就有，来自其它 MCP 配置）：electron.exe 会当普通 node 跑，
-   表现是「装好后双击 0.2s 退出、`--version` 输出 Node 版本、未知参数报 bad option」。
-   验证脚本必须 `env.pop("ELECTRON_RUN_AS_NODE")`；`devswarm open` 也先 `set "ELECTRON_RUN_AS_NODE="` 再启动。
-2. **NSIS 把 warning 当错误**：自定义 `installer.nsh` 里未调用的函数触发 6010 → `nsis.warningsAsErrors: false`。
-3. **shim 里不能写中文 `rem`**：cmd 会把截断后的残句当命令执行，stderr 出现乱码报错；注释一律 ASCII。
-4. **uv 构建的 Python 在 Windows 上 `platform.machine()` 返回空串**：ripgrep 拉取会误判平台，
-   回退到 `PROCESSOR_ARCHITECTURE` 并接受空串。
-5. **安装后应用的冒烟不能传 `--smoke`**：打包版 Electron 判 bad option，只能靠 `DEVSWARM_SMOKE=1` 环境变量。
