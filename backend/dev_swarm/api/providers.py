@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from dev_swarm.providers.errors import LLMError
 from dev_swarm.providers.gateway import LLMGateway
+from dev_swarm.providers.presets import PresetError, get_preset, load_presets
 from dev_swarm.providers.store import ProviderStore, ProviderStoreError
 
 __all__ = ["router"]
@@ -58,9 +59,54 @@ class ProviderOut(BaseModel):
     fallback_provider_id: str
     fallback_model: str
     timeout_s: float
+    extra_headers: dict[str, str] = Field(default_factory=dict)
     credential_kind: str = "api_key"
     credential_ref: str = ""
     has_key: bool
+
+
+class ProviderPresetOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    name: str
+    group: str
+    protocol: str
+    base_url: str
+    models: list[str]
+    api_key_prefix: str = ""
+    docs_url: str = ""
+    key_label: str = ""
+    local: bool = False
+    notes: str = ""
+    key_header: str = ""
+
+
+class PresetGroupOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    label: str
+
+
+class ProviderPresetsOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    groups: list[PresetGroupOut]
+    presets: list[ProviderPresetOut]
+
+
+class ProviderFromPresetIn(BaseModel):
+    """只贴 Key 即可建供应商；高级区可覆盖 base_url / 模型。"""
+
+    model_config = ConfigDict(extra="forbid")
+    preset_id: str = Field(min_length=1, max_length=64)
+    api_key: str | None = Field(default=None, max_length=8_192, repr=False)
+    base_url: str | None = None
+    model: str | None = None
+
+
+class ProviderFromPresetOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: ProviderOut
+    test: "ProviderTestOut"
 
 
 class ProviderTestOut(BaseModel):
