@@ -173,6 +173,21 @@ class LocalAgentRuntime:
         handle.steer_count += 1
         return True
 
+    async def steer_card(self, session_id: str, card_id: str, payload: SteerPayload) -> int:
+        """把引导投给该卡正在跑的 worker（按 card_id 精确匹配），返回投递成功数。"""
+
+        target = str(card_id or "").strip()
+        delivered = 0
+        for worker_id, handle in list(self._workers.items()):
+            if handle.spec.session_id != session_id or handle.done:
+                continue
+            if target and str(handle.spec.card_id or "") != target:
+                continue
+            handle.queue.put_nowait(payload)
+            handle.steer_count += 1
+            delivered += 1
+        return delivered
+
     async def cancel(self, worker_id: str) -> bool:
         """取消 worker（幂等）：任务的 ``finally``/``cleanup`` 负责杀子进程。"""
         handle = self._workers.get(str(worker_id))

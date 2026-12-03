@@ -366,3 +366,28 @@ export async function mergeSession(
     signal
   )
 }
+/** 停止当前运行（后端会取消本会话所有 worker，并把未收口的卡标 interrupted）。 */
+export async function interruptRun(
+  sessionId: string,
+  runId: string,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; phase: string; cancelled_workers: number; stopped_cards: string[] }> {
+  return postJson<{ ok: boolean; phase: string; cancelled_workers: number; stopped_cards: string[] }>(
+    `/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/interrupt`,
+    {},
+    signal
+  )
+}
+/** 运行中继续发消息 = 引导当前 worker（不会新开一轮）。 */
+export async function steerSession(
+  sessionId: string,
+  text: string,
+  cardId = '',
+  signal?: AbortSignal
+): Promise<{ ok: boolean; delivered: number; text: string }> {
+  return postJson<{ ok: boolean; delivered: number; text: string }>(
+    `/sessions/${encodeURIComponent(sessionId)}/steer`,
+    { text, card_id: cardId },
+    signal
+  )
+}

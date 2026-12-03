@@ -73,4 +73,4 @@
 3. **第二轮**：`B-B1` + `B-B2`（先有真实跑通和评测集，后面所有优化才有依据）。
 4. **第三轮**：`B-A4`、`B-A5`、`B-A6`、`B-B3`、`B-D6`。
 5. **上线前**：`B-B4`、`B-B5`、`B-B6`、`B-D7`。
-| `B-D15` | Linux 端完全没有产物：Electron 只打了 win x64（nsis/portable），sidecar 是 PyInstaller `--onedir` 的 Windows 版，`rg.exe`/PATH shim(`bin\koven.cmd`) 也都是 Windows 专属 | 新加坡 VPS（Ubuntu 24.04）想装就跑不起来 | 1) `electron-builder.yml` 加 `linux` target（AppImage + deb）；2) sidecar 在 Linux 上用同一份 `build_sidecar.py` 重打；3) `fetch_ripgrep.py` 支持 linux-x64 静态包；4) PATH shim 换成 `/usr/local/bin/koven` 软链或 deb 的 `/usr/bin`；5) CI 用 ubuntu-latest 出包 |
+| `B-D15` | ~~Linux 桌面产物~~ → **改为 Linux 无头网关**（用户 2026-12-03 决定：Linux 不做桌面端） | 现状：sidecar 只 `bind(127.0.0.1, 0)` 临时端口、token 走 stdin 握手；桌面端只会 spawn 本地 sidecar，没有远程模式 | 1) `koven serve --host --port --token-file`（显式端口 + 固定 token，拒绝无 token 对外监听）；2) 桌面端加「引擎：本地 / 远程」，远程时跳过 spawn，直接把 baseUrl+token 注入渲染层；3) 安全：默认只建议 Tailscale / SSH 隧道，HTTP 不做裸公网；4) VPS 用 `pipx install` 或 venv 装 CLI（纯 Python，无 Electron） |

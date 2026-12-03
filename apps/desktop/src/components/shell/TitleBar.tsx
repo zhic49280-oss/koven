@@ -20,6 +20,7 @@ import { useI18n } from '@/i18n'
 import { settingsStore } from '@/stores/settingsStore'
 import { evolutionStore, selectHasAppliedHistory, selectPendingCount, useEvolution } from '@/stores/evolutionStore'
 import EvolutionDialog, { EvolutionToast } from '@/components/evolution/EvolutionDialog'
+import brandMark from '@/assets/brand/koven-mark.png'
 
 export type EngineConnectivity = 'connected' | 'connecting' | 'offline'
 
@@ -73,7 +74,7 @@ export default function TitleBar({
     <>
       <header className="ds-titlebar" data-ds-titlebar style={{ height: TITLEBAR_HEIGHT }}>
         <div className="ds-tb-left">
-          <span className="ds-tb-logo" aria-hidden="true" />
+          <img className="ds-tb-logo" src={brandMark} alt="" aria-hidden="true" draggable={false} />
           <span className="ds-tb-project" title={projectName}>
             {projectName}
           </span>

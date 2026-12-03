@@ -271,6 +271,8 @@ function WaveCard({
 export interface TranscriptFeedProps {
   messages: ChatTurn[]
   waves: WaveCardData[]
+  /** 已发出但还没回显的用户消息（乐观气泡）。 */
+  pendingText?: string | null
   empty?: ReactNode
   onForkTurn?: (turnId: string) => void
   onForkWave?: (wave: WaveCardData) => void
@@ -279,6 +281,7 @@ export interface TranscriptFeedProps {
 export default function TranscriptFeed({
   messages,
   waves,
+  pendingText = null,
   empty,
   onForkTurn,
   onForkWave,
@@ -296,7 +299,7 @@ export default function TranscriptFeed({
     if (distance < 80) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages.length, waves.length])
+  }, [messages.length, waves.length, pendingText])
 
   return (
     <div className="ds-feed" data-testid="transcript-feed" ref={feedRef}>
@@ -306,6 +309,18 @@ export default function TranscriptFeed({
         {messages.map((turn) => (
           <MessageRow key={turn.id} turn={turn} onForkTurn={onForkTurn} />
         ))}
+
+        {pendingText === null ? null : (
+          <article className="ds-msg is-user is-pending" data-testid="message-row-pending">
+            <div className="ds-msg-body">
+              <div className="ds-msg-role">
+                <span className="ds-msg-who">{roleText('user', t)}</span>
+                <span className="ds-msg-seq">{t('chat.sending')}</span>
+              </div>
+              <div className="ds-msg-text">{pendingText}</div>
+            </div>
+          </article>
+        )}
 
         {waves.length > 0 ? (
           <div className="ds-wave-list" aria-label={t('chat.stageSummary')}>

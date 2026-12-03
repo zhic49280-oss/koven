@@ -33,7 +33,7 @@ import { fetchProjectGitStatus, forkSwarmSession, pickAndAddProject } from './co
 import type { ForkOptions } from './components/sidebar/sidebarApi'
 import { settingsStore, useSettings } from './stores/settingsStore'
 import TeamPanel from './components/team/TeamPanel'
-import { ApiError, fetchSessionSnapshot, listProjects, listSessions } from './api/client'
+import { ApiError, fetchSessionSnapshot, interruptRun, listProjects, listSessions, steerSession } from './api/client'
 import { WsClient } from './api/wsClient'
 import {
   selectActiveProjectId,
@@ -125,11 +125,26 @@ export default function App(): JSX.Element {
   const [regrounding, setRegrounding] = useState(false)
   const [memoryBusyId, setMemoryBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // 乐观气泡：消息发出后立刻上屏，等 snapshot 回来再撤掉。
+  const [pendingText, setPendingText] = useState<string | null>(null)
   const snapshotAbort = useRef<AbortController | null>(null)
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
   const health = deriveContextHealth(anchors)
   const waves = extractWaveCards(runs)
+  // 正在跑的那一轮：有它才把发送键变「停止」，并把继续发送解释成「引导」。
+  const activeRun =
+    runs.find((run) => ['planning', 'running', 'verifying'].includes(String(run.phase ?? ''))) ?? null
+  const runActive = activeRun !== null
+  const workspaceMode = (activeSession?.workspace_mode ?? null) as 'readonly_head' | 'isolated_worktree' | null
+
+  useEffect(() => {
+    // snapshot 里出现新消息就说明服务端已经记录，乐观气泡该撤了。
+    if (pendingText !== null) {
+      setPendingText(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length])
 
   const loadSnapshot = useCallback(async (sessionId: string): Promise<void> => {
     snapshotAbort.current?.abort()
@@ -535,6 +550,7 @@ export default function App(): JSX.Element {
             <TranscriptFeed
               messages={messages}
               waves={waves}
+              pendingText={pendingText}
               empty={feedEmpty}
               onForkTurn={(turnId) => {
                 if (activeSessionId !== null) {
@@ -547,6 +563,35 @@ export default function App(): JSX.Element {
             <Composer
               projectId={activeProjectId}
               sessionId={activeSessionId}
+              workspaceMode={workspaceMode}
+              runActive={runActive}
+              onOptimistic={(text) => {
+                setPendingText(text)
+              }}
+              onStop={() => {
+                if (activeSessionId === null || activeRun === null) {
+                  return
+                }
+                void (async () => {
+                  try {
+                    await interruptRun(activeSessionId, activeRun.id)
+                    await loadSnapshot(activeSessionId)
+                  } catch (error) {
+                    reportError(error instanceof Error ? error.message : String(error))
+                  }
+                })()
+              }}
+              onSteer={async (text) => {
+                if (activeSessionId === null) {
+                  return
+                }
+                const result = await steerSession(activeSessionId, text)
+                if (!result.ok) {
+                  // 没有在跑的 worker 时不要假装送达。
+                  reportError('当前没有正在执行的成员，这条消息没有被送达。')
+                }
+                await loadSnapshot(activeSessionId)
+              }}
               onSent={() => {
                 if (activeSessionId !== null) {
                   void loadSnapshot(activeSessionId)

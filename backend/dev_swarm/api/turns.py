@@ -99,6 +99,47 @@ async def create_turn(session_id: str, payload: TurnIn) -> TurnOut:
     return TurnOut(**record)
 
 
+class SteerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    card_id: str = ""
+
+
+class SteerOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    delivered: int = 0
+    text: str = ""
+
+
+@router.post("/sessions/{session_id}/steer", response_model=SteerOut)
+async def steer_session(session_id: str, payload: SteerIn) -> SteerOut:
+    """运行中继续发消息 = 引导当前 worker；没有在跑的 worker 时明确返回 ok=false。"""
+
+    service = _service()
+    result = await _run(lambda: service.steer_run(session_id, payload.text, card_id=payload.card_id))
+    return SteerOut(**result)
+
+
+class InterruptOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    run_id: str
+    phase: str = ""
+    cancelled_workers: int = 0
+    stopped_cards: list[str] = Field(default_factory=list)
+
+
+@router.post("/sessions/{session_id}/runs/{run_id}/interrupt", response_model=InterruptOut)
+async def interrupt_run(session_id: str, run_id: str) -> InterruptOut:
+    service = _service()
+    result = await _run(lambda: service.interrupt_run(session_id, run_id))
+    return InterruptOut(**result)
+
+
 @router.post("/sessions/{session_id}/runs/{run_id}/advance", response_model=AdvanceOut)
 async def advance_run(session_id: str, run_id: str) -> AdvanceOut:
     service = _service()

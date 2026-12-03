@@ -95,8 +95,8 @@ button {
   height: 18px;
   flex: none;
   border-radius: 5px;
-  background: linear-gradient(135deg, var(--ds-accent), var(--ds-accent-hover));
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 25%);
+  object-fit: cover;
+  /* 品牌标自带深色底；浅色标题栏上保持圆角即可，不再用渐变占位 */
 }
 
 .ds-tb-project {
@@ -2260,6 +2260,14 @@ button {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
+}
+
+.ds-onb-logo {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  display: block;
 }
 
 .ds-onb-mark {

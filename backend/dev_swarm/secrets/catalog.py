@@ -159,6 +159,11 @@ def catalog_path() -> Path:
     override = os.environ.get(CATALOG_ENV_VAR, "").strip()
     if override:
         return Path(override).expanduser()
+    home = os.environ.get("DEV_SWARM_HOME", "").strip()
+    if home:
+        user_file = Path(home).expanduser() / "config" / CATALOG_FILENAME
+        if user_file.is_file():
+            return user_file
     here = Path(__file__).resolve()
     for parent in here.parents:
         candidate = parent / "config" / CATALOG_FILENAME

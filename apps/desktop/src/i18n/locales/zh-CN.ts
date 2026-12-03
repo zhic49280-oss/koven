@@ -658,4 +658,13 @@ export const zhCN = {
   'team.advanceLaunched': '已启动验收',
   'team.advanceDone': '已推进',
   'team.merged': '已合入',
+  'composer.readonly': '只读',
+  'composer.writable': '可写',
+  'composer.readonlyHint': '只读会话不会修改任何文件，只能提问与分析',
+  'composer.writableHint': '独立分支会话：改动只发生在临时工作区，合并前不影响你的代码',
+  'composer.runModeLabel': '运行方式',
+  'composer.stop': '停止',
+  'composer.stopHint': '停止本轮运行（已改的文件会保留在工作区，不会自动回滚）',
+  'composer.steer': '发送引导',
+  'chat.sending': '发送中…',
 } as const

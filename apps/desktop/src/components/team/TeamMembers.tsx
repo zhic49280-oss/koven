@@ -19,6 +19,7 @@ import {
   useTeam,
 } from '@/stores/teamStore'
 import type { TeamMemberView } from '@/stores/teamStore'
+import { steerSession } from '@/api/client'
 
 export interface TeamMembersProps {
   onSteer?: (payload: SteerPayload) => Promise<void> | void
@@ -50,6 +51,10 @@ function MemberCard({
     if (onSteer !== undefined) {
       await onSteer(payload)
       delivered = true
+    } else if (member.cardId) {
+      // 没有上层注入时走真实接口：真的投给正在跑的 worker，而不是只在本机记一笔。
+      const result = await steerSession(teamStore.getState().sessionId ?? '', body, member.cardId)
+      delivered = result.ok
     }
     teamStore.addSteer({
       cardId: member.cardId,

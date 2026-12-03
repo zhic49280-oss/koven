@@ -11,7 +11,7 @@
 
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
-import RoleAvatar from '@/components/sprites/RoleAvatar'
+import brandMark from '@/assets/brand/koven-mark.png'
 
 export interface EmptyOnboardingProps {
   projectCount: number
@@ -49,7 +49,7 @@ export default function EmptyOnboarding({
         <div className="ds-onb-card">
           <div className="ds-onb-head">
             <span className="ds-onb-mark">
-              <RoleAvatar role="all" size={48} activity="idle" />
+              <img className="ds-onb-logo" src={brandMark} alt="" aria-hidden="true" />
             </span>
             <div>
               <h1>{t('onboarding.brand')}</h1>

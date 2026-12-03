@@ -47,7 +47,7 @@ from dev_swarm.runtime.controller_loop import (
     ControllerLoop,
 )
 from dev_swarm.runtime.event_bus import EVENT_BUS
-from dev_swarm.runtime.interfaces import WorkerTaskSpec
+from dev_swarm.runtime.interfaces import SteerPayload, WorkerTaskSpec
 from dev_swarm.runtime.tool_sandbox import ToolSandbox
 from dev_swarm.runtime.verifier_flow import VerifierFlow
 from dev_swarm.schemas import WsEventEnvelope, WsEventType
@@ -492,6 +492,59 @@ class SwarmService:
             lock = asyncio.Lock()
             self._locks[key] = lock
         return lock
+
+    async def steer_run(self, session_id: str, text: str, *, card_id: str = "") -> dict[str, Any]:
+        """运行中把用户消息当「引导」投给正在跑的 worker（不是开新一轮）。"""
+
+        body = str(text or "").strip()
+        if not body:
+            raise ServiceError("EMPTY_STEER", "引导内容不能为空", 422)
+        if self.db.get_session(session_id) is None:
+            raise ServiceError("SESSION_NOT_FOUND", f"会话 {session_id} 不存在", 404)
+        payload = SteerPayload(text=body, card_id=str(card_id or ""))
+        delivered = await self.runtime().steer_card(session_id, str(card_id or ""), payload)
+        return {"ok": delivered > 0, "delivered": delivered, "text": body}
+
+    async def interrupt_run(self, session_id: str, run_id: str) -> dict[str, Any]:
+        """停止一轮运行：取消本会话所有在跑的 worker，并把未收口的卡与 run 标为 interrupted。
+
+        只做「停」，不做「回滚」：已改的文件留在 worktree 里，由用户决定合并还是丢弃。
+        """
+
+        session = self.db.get_session(session_id)
+        if session is None:
+            raise ServiceError("SESSION_NOT_FOUND", f"会话 {session_id} 不存在", 404)
+        run = self.db.get_run(session_id, run_id)
+        if run is None:
+            raise ServiceError("RUN_NOT_FOUND", f"运行 {run_id} 不存在", 404)
+
+        cancelled = await self.runtime().cancel_session(session_id)
+        stopped: list[str] = []
+        for card in self.db.list_cards(session_id, run_id=run_id, limit=10_000):
+            status = str(card.get("status") or "")
+            if status in {"queued", "contract", "develop", "review", "running", "verifying"}:
+                self.db.update_card(
+                    session_id,
+                    str(card["id"]),
+                    status="interrupted",
+                    summary=str(card.get("summary") or "") or "已被用户停止",
+                )
+                stopped.append(str(card["id"]))
+        phase = str(run.get("phase") or "")
+        if phase not in {"completed", "cancelled", "interrupted"}:
+            self.db.update_run(session_id, run_id, phase="interrupted")
+            phase = "interrupted"
+        self._emit(
+            "run.updated",
+            {"session_id": session_id, "run_id": run_id, "project_id": str(session.get("project_id") or "")},
+        )
+        return {
+            "ok": True,
+            "run_id": run_id,
+            "phase": phase,
+            "cancelled_workers": cancelled,
+            "stopped_cards": stopped,
+        }
 
     async def run_turn(
         self,

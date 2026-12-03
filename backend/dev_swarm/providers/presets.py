@@ -250,6 +250,12 @@ def presets_path() -> Path:
     override = os.environ.get(PRESET_ENV_VAR, "").strip()
     if override:
         return Path(override).expanduser()
+    # 用户可见配置优先：<DEVSWARM_HOME>/config/provider_presets.json
+    home = os.environ.get("DEV_SWARM_HOME", "").strip()
+    if home:
+        user_file = Path(home).expanduser() / "config" / PRESET_FILENAME
+        if user_file.is_file():
+            return user_file
     here = Path(__file__).resolve()
     for parent in here.parents:
         candidate = parent / "config" / PRESET_FILENAME

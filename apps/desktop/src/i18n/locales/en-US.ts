@@ -658,4 +658,13 @@ export const enUS: Record<MessageKey, string> = {
   'team.advanceLaunched': 'Review started',
   'team.advanceDone': 'Advanced',
   'team.merged': 'Merged',
+  'composer.readonly': 'Read-only',
+  'composer.writable': 'Writable',
+  'composer.readonlyHint': 'Read-only session: nothing is modified, questions and analysis only',
+  'composer.writableHint': 'Isolated branch: edits stay in a temp worktree until you merge',
+  'composer.runModeLabel': 'Run mode',
+  'composer.stop': 'Stop',
+  'composer.stopHint': 'Stop this run (files already changed stay in the worktree; nothing is rolled back)',
+  'composer.steer': 'Steer',
+  'chat.sending': 'Sending…',
 }

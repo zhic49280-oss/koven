@@ -361,6 +361,44 @@ async def test_advance_completes_run(
     ]
 
 
+async def test_interrupt_marks_run_and_open_cards(
+    client: httpx.AsyncClient, home: Path, workspace: Path
+) -> None:
+    """用户点「停止」：run 与未收口的卡都要变 interrupted，已完成的卡不动。"""
+
+    db, _project, session = _seed(home, workspace)
+    SwarmService._instance = SwarmService(AppPaths(str(home)), db=db, gateway=ScriptedGateway([]))
+    run = db.create_run(session_id=session, title="t", goal="g", mode="collab", phase="running")
+    open_card = db.create_card(
+        session_id=session, run_id=str(run["id"]), role="backend", title="working", goal="g", status="develop"
+    )
+    done_card = db.create_card(
+        session_id=session, run_id=str(run["id"]), role="frontend", title="finished", goal="g", status="done"
+    )
+
+    response = await client.post(f"/api/v1/sessions/{session}/runs/{run['id']}/interrupt")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True
+    assert body["phase"] == "interrupted"
+    assert body["stopped_cards"] == [open_card["id"]]
+    assert db.get_run(session, str(run["id"]))["phase"] == "interrupted"
+    cards = {card["id"]: card["status"] for card in db.list_cards(session, run_id=str(run["id"]))}
+    assert cards[open_card["id"]] == "interrupted"
+    assert cards[done_card["id"]] == "done"
+
+
+async def test_interrupt_unknown_run_is_404(client: httpx.AsyncClient, home: Path, workspace: Path) -> None:
+    db, _project, session = _seed(home, workspace)
+    SwarmService._instance = SwarmService(AppPaths(str(home)), db=db, gateway=ScriptedGateway([]))
+
+    response = await client.post(f"/api/v1/sessions/{session}/runs/run-nope/interrupt")
+
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"]["code"] == "RUN_NOT_FOUND"
+
+
 # ---------------------------------------------------------------------------
 # 5. 适配层单元
 # ---------------------------------------------------------------------------

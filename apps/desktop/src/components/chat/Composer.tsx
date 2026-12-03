@@ -21,21 +21,32 @@ interface Draft {
 export interface ComposerProps {
   projectId: string | null
   sessionId: string | null
+  /** 会话类型：只读 / 独立分支。只决定「能不能写」，不是输入区的模式。 */
+  workspaceMode?: 'readonly_head' | 'isolated_worktree' | null
+  /** 当前 run 是否在跑：为真时发送键变「停止」，且允许继续发消息作为引导。 */
+  runActive?: boolean
   onSent: () => void
   onError: (message: string) => void
+  /** 乐观气泡：消息发出前先把文字放进列表，避免「点了没反应」。 */
+  onOptimistic?: (text: string) => void
+  /** 停止当前运行。 */
+  onStop?: () => void
+  /** 运行中继续发消息 = 引导（steer），不是开新一轮。 */
+  onSteer?: (text: string) => Promise<void> | void
   /** 单测注入点；生产走真实 multipart 上传。 */
   upload?: (file: File) => Promise<AttachmentRef>
   /** 单测注入点；生产走 `POST /sessions/{id}/turns`。 */
   send?: typeof sendTurn
 }
 
-const MODES: ReadonlyArray<{ id: 'collab' | 'audit' | 'goal'; labelKey: MessageKey }> = [
+/** 运行方式：只影响「怎么跑」，与会话能不能写无关。只读会话固定 audit。 */
+const RUN_MODES: ReadonlyArray<{ id: 'collab' | 'goal'; labelKey: MessageKey }> = [
   { id: 'collab', labelKey: 'composer.mode.collab' },
-  { id: 'audit', labelKey: 'composer.mode.audit' },
   { id: 'goal', labelKey: 'composer.mode.goal' },
 ]
 
-type Mode = (typeof MODES)[number]['id']
+type RunMode = (typeof RUN_MODES)[number]['id']
+type Mode = 'collab' | 'audit' | 'goal' 
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -44,14 +55,22 @@ function describe(error: unknown): string {
 export default function Composer({
   projectId,
   sessionId,
+  workspaceMode = null,
+  runActive = false,
   onSent,
   onError,
+  onOptimistic,
+  onStop,
+  onSteer,
   upload,
   send = sendTurn,
 }: ComposerProps): JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<Mode>('collab')
+  const readOnly = workspaceMode === 'readonly_head'
+  const [runMode, setRunMode] = useState<RunMode>('collab')
+  // 只读会话没有写权限，运行方式只能是 audit（不展示给用户选）。
+  const mode: Mode = readOnly ? 'audit' : runMode
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [uploading, setUploading] = useState(0)
   const [sending, setSending] = useState(false)
@@ -137,22 +156,34 @@ export default function Composer({
     if (!canSend || sessionId === null) {
       return
     }
+    const payload = text.trim()
     const body = buildTurnBody(
-      text.trim(),
+      payload,
       drafts.map((draft) => draft.ref),
       mode
     )
+    const pendingDrafts = drafts
     setSending(true)
+    // 先把输入区的状态清掉并上屏，再发请求：慢的时候用户也能看到自己发出去了。
+    setText('')
+    setDrafts([])
+    for (const draft of pendingDrafts) {
+      revokePreviewUrl(draft.previewUrl)
+    }
+    onOptimistic?.(payload)
+
     void (async () => {
       try {
-        await send(sessionId, body)
-        setText('')
-        for (const draft of drafts) {
-          revokePreviewUrl(draft.previewUrl)
+        if (runActive && onSteer !== undefined) {
+          // 运行中继续发消息 = 引导当前这轮，而不是开新一轮。
+          await onSteer(payload)
+        } else {
+          await send(sessionId, body)
         }
-        setDrafts([])
         onSent()
       } catch (error) {
+        // 发失败绝不吞掉用户输入：文字放回输入框，并如实报错。
+        setText((current) => (current.length > 0 ? current : payload))
         onError(describe(error))
       } finally {
         setSending(false)
@@ -169,22 +200,35 @@ export default function Composer({
 
   return (
     <div className="ds-composer" data-testid="composer">
-      {/* row 1: mode chips + attach + shortcut hint */}
+      {/* row 1: 会话类型徽章 + 运行方式 + attach + shortcut hint */}
       <div className="ds-composer-modes">
-        <span className="ds-composer-label">{t('composer.modeLabel')}</span>
-        {MODES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`ds-mode-pill${mode === item.id ? ' is-active' : ''}`}
-            onClick={() => {
-              setMode(item.id)
-            }}
-            aria-pressed={mode === item.id}
+        {workspaceMode !== null ? (
+          <span
+            className={`ds-caps-badge${readOnly ? ' is-readonly' : ''}`}
+            data-testid="composer-workspace-mode"
+            title={readOnly ? t('composer.readonlyHint') : t('composer.writableHint')}
           >
-            {t(item.labelKey)}
-          </button>
-        ))}
+            {readOnly ? t('composer.readonly') : t('composer.writable')}
+          </span>
+        ) : null}
+        {readOnly ? null : (
+          <>
+            <span className="ds-composer-label">{t('composer.runModeLabel')}</span>
+            {RUN_MODES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`ds-mode-pill${runMode === item.id ? ' is-active' : ''}`}
+                onClick={() => {
+                  setRunMode(item.id)
+                }}
+                aria-pressed={runMode === item.id}
+              >
+                {t(item.labelKey)}
+              </button>
+            ))}
+          </>
+        )}
         <button
           type="button"
           className="ds-btn-quiet ds-btn-sm"
@@ -256,12 +300,24 @@ export default function Composer({
           ) : null}
         </div>
 
+        {runActive && onStop !== undefined ? (
+          <button
+            type="button"
+            className="ds-send ds-send--stop"
+            onClick={onStop}
+            aria-label={t('composer.stop')}
+            title={t('composer.stopHint')}
+            data-testid="composer-stop"
+          >
+            ■
+          </button>
+        ) : null}
         <button
           type="button"
           className="ds-send"
           onClick={submit}
           disabled={!canSend}
-          aria-label={t('composer.send')}
+          aria-label={runActive ? t('composer.steer') : t('composer.send')}
           data-testid="composer-send"
         >
           {sending ? '…' : '➤'}
