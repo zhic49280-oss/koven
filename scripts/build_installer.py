@@ -31,6 +31,13 @@ import os
 import shutil
 import subprocess
 import sys
+# Windows 控制台/CI 默认 cp1252，中文日志会直接 UnicodeEncodeError。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+    except Exception:  # pragma: no cover - 非常规流（如 pytest 捕获）
+        pass
+
 import time
 from pathlib import Path
 from typing import Any, Final
