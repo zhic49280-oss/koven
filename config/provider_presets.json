@@ -3,19 +3,48 @@
   "updated": "2026-12-03",
   "note": "模型提供方预设（静态元数据，绝不含密钥本体）。base_url 只写厂商公开文档里的地址；不确定的项在 notes 里标「需确认」，界面不得把未测通过的状态显示成可用。",
   "groups": [
-    { "id": "cn", "label": "国内" },
-    { "id": "global", "label": "国际" },
-    { "id": "gateway", "label": "网关" },
-    { "id": "local", "label": "本地" }
+    {
+      "id": "cn",
+      "label": "国内"
+    },
+    {
+      "id": "global",
+      "label": "国际"
+    },
+    {
+      "id": "gateway",
+      "label": "网关"
+    },
+    {
+      "id": "local",
+      "label": "本地"
+    }
   ],
   "presets": [
+    {
+      "id": "custom",
+      "name": "自定义提供方",
+      "group": "custom",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "requires_url": true,
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "",
+      "key_label": "粘贴密钥（本地端点可留空）",
+      "local": false,
+      "notes": "自建网关 / 中转站 / 未收录的厂商：名称、协议、base_url、模型名都自己填。"
+    },
     {
       "id": "deepseek",
       "name": "DeepSeek",
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.deepseek.com/v1",
-      "models": ["deepseek-chat", "deepseek-reasoner"],
+      "models": [
+        "deepseek-chat",
+        "deepseek-reasoner"
+      ],
       "api_key_prefix": "sk-",
       "docs_url": "https://platform.deepseek.com/api_keys",
       "key_label": "粘贴 DeepSeek 密钥",
@@ -28,13 +57,34 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.xiaomimimo.com/v1",
-      "models": ["mimo-v2.6-flash", "mimo-v2.6-pro"],
+      "models": [
+        "mimo-v2.6-flash",
+        "mimo-v2.6-pro"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://mimo.mi.com/docs",
       "key_label": "粘贴小米 MiMo 密钥",
       "local": false,
       "key_header": "api-key",
-      "notes": "官方鉴权头是 api-key，不是 Bearer"
+      "notes": "官方鉴权头是 api-key，不是 Bearer",
+      "requires_url": false
+    },
+    {
+      "id": "xiaomi-plan",
+      "name": "小米 MiMo（套餐/订阅）",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "requires_url": true,
+      "models": [
+        "mimo-v2.6-flash",
+        "mimo-v2.6-pro"
+      ],
+      "api_key_prefix": "sk-",
+      "docs_url": "https://api.xiaomimimo.com",
+      "key_label": "粘贴小米 MiMo 套餐密钥",
+      "local": false,
+      "notes": "套餐/订阅端点的 base_url 与直接 API 不同，请从控制台复制后填入（本预设故意留空，不猜地址）。"
     },
     {
       "id": "moonshot",
@@ -42,7 +92,10 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.moonshot.cn/v1",
-      "models": ["kimi-latest", "kimi-k2-0905-preview"],
+      "models": [
+        "kimi-latest",
+        "kimi-k2-0905-preview"
+      ],
       "api_key_prefix": "sk-",
       "docs_url": "https://platform.moonshot.cn/console/api-keys",
       "key_label": "粘贴 Moonshot 密钥",
@@ -55,7 +108,11 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-      "models": ["qwen-plus", "qwen-max", "qwen-turbo"],
+      "models": [
+        "qwen-plus",
+        "qwen-max",
+        "qwen-turbo"
+      ],
       "api_key_prefix": "sk-",
       "docs_url": "https://help.aliyun.com/zh/model-studio/get-api-key",
       "key_label": "粘贴百炼 DashScope 密钥",
@@ -68,7 +125,10 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://open.bigmodel.cn/api/paas/v4",
-      "models": ["glm-4.6", "glm-4.5-air"],
+      "models": [
+        "glm-4.6",
+        "glm-4.5-air"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://open.bigmodel.cn/usercenter/apikeys",
       "key_label": "粘贴智谱 GLM 密钥",
@@ -81,7 +141,10 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.minimaxi.com/v1",
-      "models": ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+      "models": [
+        "MiniMax-M3.1-Flash",
+        "MiniMax-M3"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://platform.minimaxi.com/user-center/basic-information/interface-key",
       "key_label": "粘贴 MiniMax 国内站密钥",
@@ -94,7 +157,10 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.minimax.io/v1",
-      "models": ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+      "models": [
+        "MiniMax-M3.1-Flash",
+        "MiniMax-M3"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://platform.minimax.io/user-center/basic-information/interface-key",
       "key_label": "粘贴 MiniMax 国际站密钥",
@@ -107,7 +173,9 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.stepfun.com/v1",
-      "models": ["step-2-16k"],
+      "models": [
+        "step-2-16k"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://platform.stepfun.com/interface-key",
       "key_label": "粘贴 StepFun 密钥",
@@ -120,7 +188,9 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.siliconflow.cn/v1",
-      "models": ["deepseek-ai/DeepSeek-V3"],
+      "models": [
+        "deepseek-ai/DeepSeek-V3"
+      ],
       "api_key_prefix": "sk-",
       "docs_url": "https://cloud.siliconflow.cn/account/ak",
       "key_label": "粘贴 SiliconFlow 密钥",
@@ -133,7 +203,9 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://ark.cn-beijing.volces.com/api/v3",
-      "models": ["doubao-seed-1-6-250615"],
+      "models": [
+        "doubao-seed-1-6-250615"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://console.volcengine.com/ark",
       "key_label": "粘贴火山方舟密钥",
@@ -146,7 +218,9 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.baichuan-ai.com/v1",
-      "models": ["Baichuan4"],
+      "models": [
+        "Baichuan4"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://platform.baichuan-ai.com/console/apikey",
       "key_label": "粘贴百川密钥",
@@ -159,7 +233,10 @@
       "group": "cn",
       "protocol": "openai_compatible",
       "base_url": "https://api.lingyiwanwu.com/v1",
-      "models": ["yi-lightning", "yi-large"],
+      "models": [
+        "yi-lightning",
+        "yi-large"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://platform.lingyiwanwu.com/apikeys",
       "key_label": "粘贴零一万物密钥",
@@ -172,7 +249,10 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://api.openai.com/v1",
-      "models": ["gpt-4o", "gpt-4o-mini"],
+      "models": [
+        "gpt-4o",
+        "gpt-4o-mini"
+      ],
       "api_key_prefix": "sk-",
       "docs_url": "https://platform.openai.com/api-keys",
       "key_label": "粘贴 OpenAI 密钥",
@@ -185,7 +265,10 @@
       "group": "global",
       "protocol": "anthropic",
       "base_url": "https://api.anthropic.com",
-      "models": ["claude-sonnet-4-5", "claude-haiku-4-5"],
+      "models": [
+        "claude-sonnet-4-5",
+        "claude-haiku-4-5"
+      ],
       "api_key_prefix": "sk-ant-",
       "docs_url": "https://console.anthropic.com/settings/keys",
       "key_label": "粘贴 Anthropic 密钥",
@@ -198,7 +281,10 @@
       "group": "global",
       "protocol": "gemini",
       "base_url": "https://generativelanguage.googleapis.com/v1beta",
-      "models": ["gemini-2.5-pro", "gemini-2.5-flash"],
+      "models": [
+        "gemini-2.5-pro",
+        "gemini-2.5-flash"
+      ],
       "api_key_prefix": "AIza",
       "docs_url": "https://aistudio.google.com/app/apikey",
       "key_label": "粘贴 Gemini 密钥",
@@ -211,7 +297,10 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://api.x.ai/v1",
-      "models": ["grok-4", "grok-3-mini"],
+      "models": [
+        "grok-4",
+        "grok-3-mini"
+      ],
       "api_key_prefix": "xai-",
       "docs_url": "https://console.x.ai",
       "key_label": "粘贴 xAI 密钥",
@@ -224,7 +313,10 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://openrouter.ai/api/v1",
-      "models": ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4.5"],
+      "models": [
+        "openai/gpt-4o-mini",
+        "anthropic/claude-sonnet-4.5"
+      ],
       "api_key_prefix": "sk-or-",
       "docs_url": "https://openrouter.ai/keys",
       "key_label": "粘贴 OpenRouter 密钥",
@@ -237,7 +329,9 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://api.fireworks.ai/inference/v1",
-      "models": ["accounts/fireworks/models/llama-v3p3-70b-instruct"],
+      "models": [
+        "accounts/fireworks/models/llama-v3p3-70b-instruct"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://fireworks.ai/account/api-keys",
       "key_label": "粘贴 Fireworks AI 密钥",
@@ -250,7 +344,9 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://api.together.xyz/v1",
-      "models": ["meta-llama/Llama-3.3-70B-Instruct-Turbo"],
+      "models": [
+        "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://api.together.ai/settings/api-keys",
       "key_label": "粘贴 Together 密钥",
@@ -263,7 +359,9 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://api.groq.com/openai/v1",
-      "models": ["llama-3.3-70b-versatile"],
+      "models": [
+        "llama-3.3-70b-versatile"
+      ],
       "api_key_prefix": "gsk_",
       "docs_url": "https://console.groq.com/keys",
       "key_label": "粘贴 Groq 密钥",
@@ -276,7 +374,10 @@
       "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://api.mistral.ai/v1",
-      "models": ["mistral-large-latest", "mistral-small-latest"],
+      "models": [
+        "mistral-large-latest",
+        "mistral-small-latest"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://console.mistral.ai/api-keys",
       "key_label": "粘贴 Mistral 密钥",
@@ -289,7 +390,9 @@
       "group": "gateway",
       "protocol": "openai_compatible",
       "base_url": "https://openrouter.ai/api/v1",
-      "models": ["openai/gpt-4o-mini"],
+      "models": [
+        "openai/gpt-4o-mini"
+      ],
       "api_key_prefix": "sk-or-",
       "docs_url": "https://openrouter.ai/docs",
       "key_label": "粘贴中转网关密钥",
@@ -302,7 +405,9 @@
       "group": "gateway",
       "protocol": "openai_compatible",
       "base_url": "http://127.0.0.1:3000/v1",
-      "models": ["gpt-4o-mini"],
+      "models": [
+        "gpt-4o-mini"
+      ],
       "api_key_prefix": "sk-",
       "docs_url": "https://github.com/songquanpeng/one-api",
       "key_label": "粘贴网关令牌",
@@ -315,7 +420,10 @@
       "group": "local",
       "protocol": "openai_compatible",
       "base_url": "http://127.0.0.1:11434/v1",
-      "models": ["llama3.2", "qwen3"],
+      "models": [
+        "llama3.2",
+        "qwen3"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://github.com/ollama/ollama/blob/main/docs/api.md",
       "key_label": "这个端点不需要密钥",
@@ -328,7 +436,9 @@
       "group": "local",
       "protocol": "openai_compatible",
       "base_url": "http://127.0.0.1:1234/v1",
-      "models": ["local-model"],
+      "models": [
+        "local-model"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://lmstudio.ai/docs/app/api",
       "key_label": "这个端点不需要密钥",
@@ -341,7 +451,9 @@
       "group": "local",
       "protocol": "openai_compatible",
       "base_url": "http://127.0.0.1:8000/v1",
-      "models": ["Qwen/Qwen3-8B"],
+      "models": [
+        "Qwen/Qwen3-8B"
+      ],
       "api_key_prefix": "",
       "docs_url": "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html",
       "key_label": "这个端点不需要密钥",

@@ -41,7 +41,7 @@ PRESET_ENV_VAR: Final[str] = "DEV_SWARM_PROVIDER_PRESETS"
 #: 预设文件名；仓库根 ``config/provider_presets.json``。
 PRESET_FILENAME: Final[str] = "provider_presets.json"
 #: 分组顺序即界面 tab 顺序。
-PRESET_GROUPS: Final[tuple[str, ...]] = ("cn", "global", "gateway", "local")
+PRESET_GROUPS: Final[tuple[str, ...]] = ("cn", "global", "gateway", "local", "custom")
 #: 与 ``ProviderStore`` 的 type 一一对应，不引入第四种协议。
 PRESET_PROTOCOLS: Final[tuple[str, ...]] = ("openai_compatible", "anthropic", "gemini")
 
@@ -105,14 +105,17 @@ class ProviderPreset:
         protocol = str(raw.get("protocol") or "").strip()
         if protocol not in PRESET_PROTOCOLS:
             raise PresetError(f"预设 {entry_id} 的 protocol 必须是 {PRESET_PROTOCOLS}")
+        requires_url = bool(raw.get("requires_url", False))
         base_url = str(raw.get("base_url") or "").strip()
-        if not base_url.startswith(("http://", "https://")):
+        if not base_url and not requires_url:
+            raise PresetError(f"预设 {entry_id} 必须给出 base_url")
+        if base_url and not base_url.startswith(("http://", "https://")):
             raise PresetError(f"预设 {entry_id} 的 base_url 必须是 http(s) 地址")
         models_raw = raw.get("models") or []
         if isinstance(models_raw, str):
             models_raw = [item.strip() for item in models_raw.split(",") if item.strip()]
         models = tuple(str(item).strip() for item in models_raw if str(item).strip())
-        if not models:
+        if not models and not requires_url:
             raise PresetError(f"预设 {entry_id} 至少要有一个模型，否则加进来也用不了")
         local = bool(raw.get("local", False))
         key_header = str(raw.get("key_header") or "").strip()
