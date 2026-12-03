@@ -60,6 +60,8 @@ __all__ = [
     "ANCHOR_TYPE",
     "ARCHITECT_READ_CAP",
     "EXEC_TOOLS",
+    "READONLY_EXEC_ROLES",
+    "is_readonly_command",
     "PATH_ARG_TOOLS",
     "READ_TOOLS",
     "ToolSandbox",
@@ -85,6 +87,50 @@ READ_TOOLS: frozenset[str] = frozenset({"read_file", "list_dir", "search_code", 
 
 #: 执行类工具。
 EXEC_TOOLS: frozenset[str] = frozenset({"run_command"})
+
+#: 只读角色：整表禁用写/执行工具，但允许跑「只读白名单」命令来取证（B-D11）。
+READONLY_EXEC_ROLES: frozenset[str] = frozenset({"researcher"})
+
+#: 只读命令白名单：第一个 token（取 basename）必须在这里。
+READONLY_COMMAND_HEADS: frozenset[str] = frozenset(
+    {"rg", "grep", "ls", "dir", "cat", "type", "head", "tail", "wc", "find", "tree", "pwd", "echo"}
+)
+
+#: ``git`` 只放行只读子命令。
+READONLY_GIT_SUBCOMMANDS: frozenset[str] = frozenset(
+    {"status", "log", "diff", "show", "rev-parse", "ls-files", "blame", "shortlog", "describe", "cat-file", "grep"}
+)
+
+#: 命令里出现这些片段一律拒绝（重定向、命令替换、管道到写操作等都留不住）。
+READONLY_COMMAND_FORBIDDEN_FRAGMENTS: tuple[str, ...] = (">", "$(", "`", "&&", "||", ";")
+
+
+def is_readonly_command(command: str) -> tuple[bool, str]:
+    """判断一条命令是否属于只读白名单。返回 ``(ok, 原因)``。
+
+    只做保守的静态判断：只要含重定向 / 命令替换 / 串联符，就当作不可判定并拒绝，
+    宁可让只读角色换一条更简单的命令，也不放它绕过写保护。
+    """
+
+    text = (command or "").strip()
+    if not text:
+        return False, "空命令"
+    for fragment in READONLY_COMMAND_FORBIDDEN_FRAGMENTS:
+        if fragment in text:
+            return False, f"包含 {fragment!r}，只读角色不接受组合命令"
+    tokens = text.split()
+    head = tokens[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if head.endswith(".exe"):
+        head = head[: -len(".exe")]
+    if head == "git":
+        sub = tokens[1].lower() if len(tokens) > 1 else ""
+        if sub not in READONLY_GIT_SUBCOMMANDS:
+            return False, f"git {sub or '（无子命令）'} 不在只读子命令白名单"
+        return True, "git 只读子命令"
+    if head in READONLY_COMMAND_HEADS:
+        return True, f"{head} 属只读命令"
+    return False, f"{head} 不在只读命令白名单"
+
 
 #: 写/执行工具名前缀：兜底识别 ``ToolSpec.write`` 未标注的别名。
 _WRITE_NAME_PREFIXES = (
@@ -245,10 +291,13 @@ class ToolSandbox:
         forbidden_role = self._role in WRITE_FORBIDDEN_ROLES
         overrides = dict(getattr(self._profile, "tool_overrides", {}) or {})
         allowed: list[str] = []
+        allow_readonly_exec = self._role in READONLY_EXEC_ROLES
         for name, write, roles in self._tool_rows():
             if forbidden_role and (write or _is_write_exec_name(name)):
                 # 物理裁切：不是调用期拒绝，而是 schema 里根本没有。
-                continue
+                # 例外：只读角色保留 run_command，但调用期只能跑白名单命令（B-D11）。
+                if not (allow_readonly_exec and name in EXEC_TOOLS):
+                    continue
             if roles and self._role not in roles:
                 continue
             if overrides.get(name) is False:
@@ -334,6 +383,15 @@ class ToolSandbox:
                 command = args.get("command")
                 if not isinstance(command, str) or not command.strip():
                     raise _Blocked("INVALID_ARGUMENT", "run_command 需要非空字符串 command")
+                if self._role in READONLY_EXEC_ROLES:
+                    ok, why = is_readonly_command(command)
+                    if not ok:
+                        raise _Blocked(
+                            "READONLY_COMMAND_DENIED",
+                            f"只读角色只能运行只读命令：{why}",
+                            "可用：git status/log/diff/show/rev-parse/ls-files/blame、"
+                            "rg、grep、ls、cat、head、tail、wc、find、tree、pwd、echo（单条命令，不要用管道/重定向）。",
+                        )
                 destructive, why = is_destructive_command(command)
                 if destructive:
                     raise _Blocked(

@@ -255,7 +255,7 @@ _DEFAULT_PROFILE_DATA: Final[dict[str, dict[str, Any]]] = {
         "timeout_seconds": 600,
         "max_turns": 40,
         "skill_budget_chars": 48_000,
-        "tool_overrides": {"write_file": False, "run_command": False},
+        "tool_overrides": {"write_file": False},
         "spawn_key": None,
         "accent": "#0284c7",
     },

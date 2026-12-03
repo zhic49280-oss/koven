@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import shutil
@@ -34,7 +35,12 @@ import pytest
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.roles.profiles import WRITE_FORBIDDEN_ROLES, default_profile
 from dev_swarm.runtime.interfaces import ToolExecutor, ToolInvocation
-from dev_swarm.runtime.tool_sandbox import ToolSandbox
+from dev_swarm.runtime.tool_sandbox import (
+    EXEC_TOOLS,
+    READONLY_EXEC_ROLES,
+    ToolSandbox,
+    is_readonly_command,
+)
 from dev_swarm.storage.paths import AppPaths
 from dev_swarm.tools import builtin_tools
 from dev_swarm.tools.base import ComposedExecutor
@@ -43,6 +49,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "sandbox"
 
 WRITE_EXEC_TOOLS = {"write_file", "edit_file", "delete_file", "run_command"}
+WRITE_TOOL_NAMES = {"write_file", "edit_file", "delete_file"}
 READ_TOOL_NAMES = {"read_file", "list_dir", "search_code", "git_inspect"}
 
 
@@ -191,8 +198,38 @@ def test_forbidden_roles_have_no_write_tools_in_schema(env: SimpleNamespace) -> 
         sandbox = make_sandbox(env, role=role, ownership=())
         names = {str(item["name"]) for item in sandbox.tool_definitions()}
         assert names, f"{role} 连只读工具都没有，schema 构建失败"
-        assert names.isdisjoint(WRITE_EXEC_TOOLS), f"{role} 拿到了写/执行工具：{names}"
+        assert names.isdisjoint(WRITE_TOOL_NAMES), f"{role} 拿到了写工具：{names}"
+        if role in READONLY_EXEC_ROLES:
+            # B-D11：只读角色保留 run_command，但调用期只能跑白名单命令。
+            assert "run_command" in names, f"{role} 丢了取证用的 run_command"
+        else:
+            assert names.isdisjoint(EXEC_TOOLS), f"{role} 拿到了执行工具：{names}"
         assert READ_TOOL_NAMES & names, f"{role} 应保留只读工具"
+
+
+# ---------------------------------------------------------------------------
+# B-D11：只读角色的命令白名单
+# ---------------------------------------------------------------------------
+
+
+def test_readonly_command_whitelist_accepts_git_status_and_rejects_writes() -> None:
+    assert is_readonly_command("git status --short")[0] is True
+    assert is_readonly_command("git log -3 --oneline")[0] is True
+    assert is_readonly_command("rg --files-with-matches foo src")[0] is True
+    assert is_readonly_command("git push origin main")[0] is False
+    assert is_readonly_command("git commit -m x")[0] is False
+    assert is_readonly_command("rm -rf build")[0] is False
+    assert is_readonly_command("cat a.txt > b.txt")[0] is False
+    assert is_readonly_command("echo hi && rm -rf x")[0] is False
+
+
+def test_researcher_run_command_is_gated_by_allowlist(env: SimpleNamespace) -> None:
+    sandbox = make_sandbox(env, role="researcher", ownership=())
+    allowed = asyncio.run(call(sandbox, "run_command", command="git status --short"))
+    assert allowed.error_code == "", allowed
+    denied = asyncio.run(call(sandbox, "run_command", command="rm -rf src"))
+    assert denied.ok is False
+    assert denied.error_code in {"READONLY_COMMAND_DENIED", "DESTRUCTIVE_COMMAND"}, denied.error_code
 
 
 def test_frontend_schema_contains_write_tools_and_delete_role_filter(env: SimpleNamespace) -> None:
