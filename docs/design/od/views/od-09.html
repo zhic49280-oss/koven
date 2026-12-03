@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koven · OD-09 配置中心 · 工具与密钥</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ==========================================================================
+   OD-09 view layer — 配置中心 / 工具与密钥
+   与 od-04 / od-08 同一视觉基线：浅色桌面窗口 + 青绿 accent + 石板冷灰层级。
+   tokens.css / sprites.js / ui.js 只读，所有颜色走 var(--ds-*)。
+   ========================================================================== */
+
+html, body { height: 100%; }
+body { background: var(--ds-surface-3); }
+.od-page { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; }
+.ds-window {
+  width: 1440px;
+  height: 900px;
+  --gap: 12px;
+  --ctl-h: 28px;
+  background: var(--ds-bg-canvas);
+  flex: none;
+}
+
+:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+
+/* --- sprite host --------------------------------------------------------- */
+.ds-sprite { position: relative; display: inline-flex; width: var(--sprite-size, 32px); height: var(--sprite-size, 32px); flex: none; }
+.ds-sprite svg { display: block; width: 100%; height: 100%; }
+.ds-sprite > .sp-zzz { position: absolute; pointer-events: none; }
+
+/* --- titlebar ----------------------------------------------------------- */
+.ds-logo-slot { display: inline-flex; width: 18px; height: 18px; }
+.ds-tb-crumb {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary);
+  background: var(--ds-surface-2); border: 1px solid var(--ds-border);
+  border-radius: 999px; padding: 1px 9px; margin-left: 4px;
+}
+.ds-tb-hint { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); }
+.ds-tb-hint .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
+
+/* --- settings nav ------------------------------------------------------- */
+.ds-settings-nav { gap: 3px; padding: 13px 10px 10px; }
+.nav-label {
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 700;
+  letter-spacing: .9px; text-transform: uppercase; color: var(--ds-text-muted);
+  padding: 0 9px; margin: 0 0 9px;
+}
+.ds-settings-nav a { padding: 6px 9px; transition: background .16s ease, color .16s ease; }
+.ds-settings-nav a svg { flex: none; color: var(--ds-text-muted); }
+.ds-settings-nav a:hover { background: var(--ds-surface-2); color: var(--ds-text); }
+.ds-settings-nav a:hover svg { color: var(--ds-text-secondary); }
+.ds-settings-nav a.on { box-shadow: var(--ds-shadow-1), inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 16%, transparent); }
+.ds-settings-nav a.on svg { color: var(--ds-accent); }
+.ds-settings-nav a.on:hover { background: var(--ds-surface-0); }
+
+.nav-group { display: flex; flex-direction: column; gap: 1px; margin: 3px 0 5px; }
+.nav-group-head {
+  display: flex; align-items: center; gap: 9px; padding: 6px 9px;
+  font-size: 12px; font-weight: 700; color: var(--ds-text);
+  border-radius: 8px; background: var(--ds-surface-2);
+}
+.nav-group-head svg { color: var(--ds-accent); flex: none; }
+.nav-group-head .g-chev { margin-left: auto; color: var(--ds-text-muted); }
+.nav-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 2px 17px; padding-left: 9px; border-left: 1px solid var(--ds-border); }
+.nav-sub a { font-size: 11.5px; font-weight: 600; color: var(--ds-text-secondary); padding: 5px 8px; }
+.nav-sub a.on { font-weight: 700; }
+.nav-sub a .n-sub-count { margin-left: auto; font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: var(--ds-text-muted); }
+.nav-sub a { display: flex; align-items: center; gap: 6px; }
+.nav-sub a.on .n-sub-count { color: var(--ds-accent); }
+
+.nav-foot {
+  margin-top: auto; padding: 9px 9px 2px; border-top: 1px solid var(--ds-border);
+  font-family: var(--font-mono); font-size: 9.5px; line-height: 1.7;
+  color: var(--ds-text-muted); word-break: break-all;
+}
+.nav-foot b {
+  display: block; font-family: var(--font-sans); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .5px; text-transform: uppercase; color: var(--ds-text-secondary);
+  margin-bottom: 3px; word-break: normal;
+}
+.nav-foot .path { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-foot .eng { display: block; margin-top: 6px; word-break: normal; }
+
+/* --- content shell ------------------------------------------------------ */
+.ds-settings-main.od-main { padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.ov-head {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 9px 20px; border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-0);
+}
+.back-btn {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  font-size: 12.5px; font-weight: 600; color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 28%, transparent);
+  border-radius: 8px; padding: 5px 10px 5px 9px;
+  box-shadow: var(--ds-shadow-1);
+  transition: background .16s ease, box-shadow .16s ease;
+}
+.back-btn:hover { background: color-mix(in oklab, var(--ds-accent) 18%, var(--ds-surface-0)); box-shadow: var(--ds-shadow-2); }
+.back-btn .arr { font-size: 13px; line-height: 1; margin-top: -1px; }
+.back-btn kbd {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: var(--ds-text-secondary);
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-left: 2px;
+}
+.ov-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.ov-titles h1 {
+  margin: 0; flex: none; font-family: var(--font-display); font-size: 18px; font-weight: 700;
+  letter-spacing: .1px; line-height: 1.3;
+}
+.ov-titles p { margin: 0; min-width: 0; font-size: 11.5px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.sec-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 999px; padding: 2px 8px;
+}
+.sec-pill svg { display: block; }
+
+.ov-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding: 13px 20px 10px;
+  display: flex; flex-direction: column; gap: var(--gap);
+  scrollbar-width: thin; scrollbar-color: var(--ds-border-strong) transparent;
+}
+.ov-scroll::-webkit-scrollbar { width: 11px; }
+.ov-scroll::-webkit-scrollbar-thumb { background: var(--ds-border-strong); border-radius: 999px; border: 3px solid var(--ds-surface-0); }
+.ov-scroll > * { flex: 0 0 auto; }
+
+/* --- section head ------------------------------------------------------- */
+.sec { display: flex; flex-direction: column; gap: 7px; }
+.sec-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--ds-border); }
+.sec-head h2 { margin: 0; font-family: var(--font-display); font-size: 13px; font-weight: 700; letter-spacing: .5px; color: var(--ds-text); }
+.sec-count {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  color: var(--ds-text-secondary); background: var(--ds-surface-2);
+  border-radius: 999px; padding: 1px 7px; line-height: 1.5;
+}
+.sec-hint { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
+.sec-desc { margin: -1px 0 1px; font-size: 10.8px; line-height: 1.55; color: var(--ds-text-muted); }
+
+/* --- tool table --------------------------------------------------------- */
+.tl-wrap { border: 1px solid var(--ds-border); border-radius: var(--ds-radius); overflow: hidden; background: var(--ds-surface-0); }
+.tl-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.tl-table th {
+  position: sticky; top: 0; z-index: 2;
+  font-size: 9px; font-weight: 700; letter-spacing: .55px; text-transform: uppercase;
+  color: var(--ds-text-muted); text-align: left; background: var(--ds-surface-1);
+  padding: 7px 12px; border-bottom: 1px solid var(--ds-border);
+}
+.tl-table th.ta-r { text-align: right; }
+.tl-table td { padding: 7px 12px; vertical-align: middle; border-bottom: 1px solid var(--ds-border); }
+.tl-table tbody tr:last-child td { border-bottom: 0; }
+.tl-table tbody tr { background: var(--ds-surface-0); transition: background .14s ease; }
+.tl-table tbody tr:hover { background: var(--ds-surface-1); }
+.tl-table tbody tr.is-effective { background: color-mix(in oklab, var(--ds-accent) 4%, var(--ds-surface-0)); }
+.tl-table tbody tr.is-effective td:first-child { box-shadow: inset 2px 0 0 var(--ds-accent); }
+
+.tool-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tool-ico {
+  width: 27px; height: 27px; flex: none; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .2px;
+  color: var(--tint, var(--ds-accent));
+  background: color-mix(in oklab, var(--tint, var(--ds-accent)) 11%, var(--ds-surface-0));
+  border: 1px solid color-mix(in oklab, var(--tint, var(--ds-accent)) 26%, var(--ds-border));
+}
+.tool-txt { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.tool-txt b { font-size: 12.5px; font-weight: 700; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-txt em { font-style: normal; font-size: 9.5px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eff-badge {
+  flex: none; font-size: 8px; font-weight: 700; letter-spacing: .2px;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 999px; padding: 1px 5px;
+}
+.eff-badge[hidden] { display: none; }
+
+.tool-end { min-width: 0; }
+.tool-end .url { font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-end .url.none { font-family: var(--font-sans); font-size: 10px; color: var(--ds-text-muted); }
+.tool-end .ep { display: block; margin-top: 1px; font-family: var(--font-mono); font-size: 8.5px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.keyline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.keymask { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .3px; color: var(--ds-text-secondary); white-space: nowrap; }
+.keymask.none { color: var(--ds-text-muted); font-family: var(--font-sans); font-size: 10px; letter-spacing: 0; }
+.key-tag {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--font-mono); font-size: 8px; font-weight: 600; letter-spacing: .1px;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 4px; padding: 1px 5px 1px 4px;
+}
+.key-tag svg { display: block; }
+.key-tag.builtin { color: var(--ds-text-secondary); background: var(--ds-surface-2); }
+
+.st {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px 1px 6px;
+  white-space: nowrap;
+}
+.st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.st.ok { color: var(--ds-working); background: var(--ds-working-soft); }
+.st.ok::before { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 16%, transparent); }
+.st.wait { color: var(--ds-idle); background: var(--ds-idle-soft); }
+.st.bad { color: var(--ds-danger); background: var(--ds-danger-soft); }
+.st.testing { color: var(--ds-info); background: var(--ds-info-soft); }
+.st.testing::before { animation: tl-blink 1s ease-in-out infinite; }
+@keyframes tl-blink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.st-ev { font-family: var(--font-mono); font-size: 8.5px; color: var(--ds-text-muted); white-space: nowrap; }
+.st-ev.warn { color: color-mix(in oklab, var(--ds-blocked) 82%, var(--ds-text-muted)); }
+.st-ev.bad { color: color-mix(in oklab, var(--ds-danger) 78%, var(--ds-text-muted)); }
+
+.acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.acts .ds-btn { padding: 3px 8px; font-size: 10.5px; white-space: nowrap; height: 24px; }
+.acts .ds-btn.prime { border-color: color-mix(in oklab, var(--ds-accent) 32%, var(--ds-border)); color: var(--ds-accent); }
+.acts .ds-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* --- effective bar ------------------------------------------------------ */
+.eff-bar {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  height: 42px; padding: 0 20px; border-top: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+}
+.eff-k { font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--ds-text-muted); }
+.eff-wrap { position: relative; flex: none; }
+.eff-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 26px; padding: 0 7px 0 9px; border-radius: 7px;
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  color: var(--ds-text); font-size: 11.5px; font-weight: 700;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.eff-btn:hover { border-color: color-mix(in oklab, var(--ds-accent) 45%, var(--ds-border-strong)); }
+.eff-btn[aria-expanded="true"] { border-color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 14%, transparent); }
+.eff-btn .sw { width: 7px; height: 7px; border-radius: 50%; background: var(--ds-working); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 16%, transparent); flex: none; }
+.eff-btn .chev { display: inline-flex; color: var(--ds-text-muted); transition: transform .16s ease; }
+.eff-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.eff-menu {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40;
+  min-width: 232px; padding: 4px;
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius); box-shadow: var(--ds-shadow-2);
+}
+.eff-menu[hidden] { display: none; }
+.eff-opt {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 7px;
+  width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent;
+  text-align: left;
+}
+.eff-opt:hover { background: var(--ds-surface-1); }
+.eff-opt[aria-selected="true"] { background: var(--ds-accent-soft); }
+.eff-opt .tick { color: var(--ds-accent); font-size: 10px; visibility: hidden; }
+.eff-opt[aria-selected="true"] .tick { visibility: visible; }
+.eff-opt b { font-size: 11.5px; font-weight: 600; }
+.eff-opt em { font-style: normal; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
+.eff-opt[disabled] { opacity: .48; cursor: not-allowed; }
+.eff-opt[disabled]:hover { background: transparent; }
+.eff-fall { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 10.5px; color: var(--ds-text-muted); }
+.eff-fall b { font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: var(--ds-text-secondary); }
+.eff-sep { width: 1px; height: 14px; background: var(--ds-border); flex: none; }
+.eff-meta { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); white-space: nowrap; }
+.eff-meta b { color: var(--ds-text-secondary); font-weight: 600; }
+
+/* --- dialog ------------------------------------------------------------- */
+dialog.tdlg {
+  width: 436px; padding: 0; border: 1px solid var(--ds-border-strong);
+  border-radius: var(--ds-radius-lg); background: var(--ds-surface-0);
+  color: var(--ds-text); box-shadow: var(--ds-shadow-2);
+}
+dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur(1.5px); }
+.tdlg-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 11px; border-bottom: 1px solid var(--ds-border); }
+.tdlg-ico {
+  width: 26px; height: 26px; flex: none; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: var(--ds-danger); background: var(--ds-danger-soft);
+}
+.tdlg-ico.add { color: var(--ds-accent); background: var(--ds-accent-soft); }
+.tdlg-head h2 { margin: 0; font-family: var(--font-display); font-size: 14.5px; font-weight: 700; line-height: 1.4; }
+.tdlg-head p { margin: 2px 0 0; font-size: 10.8px; line-height: 1.5; color: var(--ds-text-muted); }
+.tdlg-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.tdlg-meta {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+  background: var(--ds-surface-1); border: 1px solid var(--ds-border); border-radius: 8px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-secondary);
+}
+.tdlg-meta .mk { color: var(--ds-text); }
+.tdlg-meta .tag { margin-left: auto; font-family: var(--font-sans); font-size: 9px; font-weight: 700; color: var(--ds-accent); background: var(--ds-accent-soft); border-radius: 4px; padding: 1px 5px; }
+.tdlg-note { margin: 0; font-size: 10.5px; line-height: 1.6; color: var(--ds-text-muted); }
+.tdlg-field { display: flex; flex-direction: column; gap: 4px; }
+.tdlg-field .k { font-size: 9px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--ds-text-muted); }
+.tdlg-field input {
+  height: 30px; width: 100%; border: 1px solid var(--ds-border-strong); border-radius: 7px;
+  background: var(--ds-surface-0); padding: 0 9px;
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--ds-text);
+}
+.tdlg-field input:focus { outline: none; border-color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 14%, transparent); }
+.tdlg-field input.err { border-color: var(--ds-danger); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-danger) 12%, transparent); }
+.tdlg-field .err { font-family: var(--font-sans); font-size: 10px; color: var(--ds-danger); }
+.tdlg-field .err[hidden] { display: none; }
+.tdlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 7px; padding: 10px 16px 13px; border-top: 1px solid var(--ds-border); background: var(--ds-surface-1); }
+.tdlg-foot .ds-btn { height: 28px; padding: 0 12px; font-size: 11.5px; }
+.tdlg-foot .ds-btn.danger { background: var(--ds-danger); border-color: var(--ds-danger); color: #fff; }
+.tdlg-foot .ds-btn.go { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--ds-accent-fg); }
+
+/* --- toast -------------------------------------------------------------- */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 60;
+  transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  max-width: 760px; padding: 7px 15px; border-radius: 999px;
+  background: var(--ds-text); color: var(--ds-text-inverse);
+  font-size: 11.5px; line-height: 1.5; text-align: center;
+  box-shadow: var(--ds-shadow-2);
+  transition: opacity .2s ease, transform .2s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .tl-table tbody tr, .back-btn, .eff-btn, .eff-btn .chev { transition: none; }
+  .st.testing::before { animation: none; }
+}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="od-page">
+  <div class="ds-window">
+
+    <!-- ================= titlebar ================= -->
+    <header class="ds-titlebar">
+      <div class="ds-brand">
+        <span class="ds-logo-slot" data-sprite="all" data-size="18" data-activity="idle" aria-hidden="true"></span>
+        <span>Koven</span>
+      </div>
+      <span class="ds-tb-crumb">配置中心 / 扩展 / 工具与密钥</span>
+      <span class="ds-spacer"></span>
+      <span class="ds-tb-hint"><span class="ds-dot" aria-hidden="true"></span>本地运行</span>
+      <div class="ds-winbtns" aria-hidden="true"><i>─</i><i>□</i><i class="close">✕</i></div>
+    </header>
+
+    <!-- ================= settings ================= -->
+    <div class="ds-settings">
+
+      <nav class="ds-settings-nav" aria-label="配置中心导航">
+        <div class="nav-label">设置</div>
+
+        <a href="#general">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 4.2h11.2M2.4 8h11.2M2.4 11.8h11.2"/><circle cx="6" cy="4.2" r="1.5"/><circle cx="10.2" cy="8" r="1.5"/><circle cx="5.2" cy="11.8" r="1.5"/></svg>
+          <span>常规</span>
+        </a>
+
+        <div class="nav-group">
+          <div class="nav-group-head">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.2"/><path d="M5.6 6.2h4.8M5.6 9.8h4.8"/><path d="M8 4.2v8"/></svg>
+            <span>模型</span>
+            <svg class="g-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+          </div>
+          <div class="nav-sub">
+            <a href="#providers">提供方与密钥</a>
+            <a href="#defaults">默认模型与推理强度</a>
+            <a href="#fallback">备用与回退</a>
+          </div>
+        </div>
+
+        <a href="#roles">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.4" r="2.2"/><path d="M2.2 13c0-2.1 1.7-3.4 3.8-3.4S9.8 10.9 9.8 13"/><path d="M10.4 4.1a2 2 0 0 1 0 2.9"/><path d="M11.9 12.9c0-1.5-.4-2.5-1.2-3.1"/></svg>
+          <span>角色</span>
+        </a>
+
+        <div class="nav-group">
+          <div class="nav-group-head">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="2.4" y="8.9" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="8.9" width="4.7" height="4.7" rx="1.1"/></svg>
+            <span>扩展</span>
+            <svg class="g-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+          </div>
+          <div class="nav-sub">
+            <a href="#tools" class="on" aria-current="page">工具与密钥<span class="n-sub-count">9</span></a>
+            <a href="#mcp">MCP 服务器</a>
+            <a href="#skills">Skills</a>
+            <a href="#permissions">权限与审批</a>
+          </div>
+        </div>
+
+        <a href="#account">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.6" r="2.4"/><path d="M3.6 13.2c0-2.4 2-3.9 4.4-3.9s4.4 1.5 4.4 3.9"/></svg>
+          <span>账号</span>
+        </a>
+
+        <div class="nav-foot">
+          <b>工具凭据</b>
+          <span class="path">tools.json · secrets.dpapi</span>
+          <span class="path">%LOCALAPPDATA%\Koven\</span>
+          <span class="eng">引擎 v0.1.0-dev · 探测只读</span>
+        </div>
+      </nav>
+
+      <section class="ds-settings-main od-main" aria-label="工具与密钥">
+
+        <div class="ov-head">
+          <button class="back-btn" type="button">
+            <span class="arr" aria-hidden="true">←</span>
+            <span>返回工作台</span>
+            <kbd>Esc</kbd>
+          </button>
+          <div class="ov-titles">
+            <h1>工具与密钥</h1>
+            <p>9 个工具 · 4 个已存密钥 · 1 个测试失败 · 凭据只存本机，界面只回显掩码</p>
+          </div>
+          <div class="ov-acts">
+            <span class="sec-pill">
+              <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+              DPAPI · 本机存储
+            </span>
+          </div>
+        </div>
+
+        <div class="ov-scroll">
+
+          <!-- ============ A. 搜索源 ============ -->
+          <section class="sec" id="tools" data-ds="tool-group" data-group="search" aria-labelledby="gSearchTitle">
+            <div class="sec-head">
+              <h2 id="gSearchTitle">搜索源</h2>
+              <span class="sec-count">4</span>
+              <span class="sec-hint">按生效顺序回退</span>
+            </div>
+            <p class="sec-desc">Agent 联网检索时按当前生效顺序尝试，前一个失败自动落到下一个；延迟与 HTTP 码来自最近一次真实探测。</p>
+
+            <div class="tl-wrap">
+              <table class="tl-table">
+                <colgroup>
+                  <col style="width:244px"><col style="width:280px"><col style="width:182px"><col style="width:234px"><col style="width:220px">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">名称 · 类型</th>
+                    <th scope="col">提供方 / 端点</th>
+                    <th scope="col">密钥</th>
+                    <th scope="col">状态与证据</th>
+                    <th scope="col" class="ta-r">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+
+                  <tr data-tool-row data-tool-id="firecrawl" data-tool-state="configured" class="is-effective">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#d97706" aria-hidden="true">FC</span>
+                        <span class="tool-txt"><b>Firecrawl</b><em>托管抓取 · Markdown</em></span>
+                        <span class="eff-badge">当前生效</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://api.firecrawl.dev/v1">api.firecrawl.dev/v1</div>
+                        <span class="ep">/scrape · /search</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask">fc-••••5e59</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st ok">已配置</span>
+                        <span class="st-ev">486 ms · 今天 15:02</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-tool-test>测试连接</button>
+                        <button class="ds-btn" type="button" data-act="remove">移除</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-tool-row data-tool-id="exa" data-tool-state="configured">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#2563eb" aria-hidden="true">EX</span>
+                        <span class="tool-txt"><b>Exa</b><em>神经搜索 · 语义召回</em></span>
+                        <span class="eff-badge" hidden>当前生效</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://api.exa.ai">api.exa.ai</div>
+                        <span class="ep">/search · /contents</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask">exa-••••9c31</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st ok">已配置</span>
+                        <span class="st-ev">612 ms · 今天 14:58</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-tool-test>测试连接</button>
+                        <button class="ds-btn" type="button" data-act="remove">移除</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-tool-row data-tool-id="brave" data-tool-state="empty">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#ea580c" aria-hidden="true">BR</span>
+                        <span class="tool-txt"><b>Brave Search</b><em>独立索引 · 搜索 API</em></span>
+                        <span class="eff-badge" hidden>当前生效</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://api.search.brave.com/res/v1">api.search.brave.com/res/v1</div>
+                        <span class="ep">/web/search</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask none">未设置</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st wait">未配置</span>
+                        <span class="st-ev">尚未添加密钥</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-act="addkey">添加密钥</button>
+                        <button class="ds-btn" type="button" data-tool-test disabled>测试连接</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-tool-row data-tool-id="builtin" data-tool-state="fail">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#d97706" aria-hidden="true">IN</span>
+                        <span class="tool-txt"><b>内置免密钥</b><em>本机抓取 · 无需账号</em></span>
+                        <span class="eff-badge" hidden>当前生效</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url none">内置模块 · 不走公网 API</div>
+                        <span class="ep">docs 抓取器 · 已停用</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask none">无需密钥</span>
+                        <span class="key-tag builtin">builtin</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st bad">测试失败</span>
+                        <span class="st-ev bad">HTTP 200 · 解析 0 条 · 今天 14:41</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-tool-test>测试连接</button>
+                        <button class="ds-btn" type="button" data-act="log">查看日志</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============ B. 代码托管 ============ -->
+          <section class="sec" data-ds="tool-group" data-group="repo" aria-labelledby="gRepoTitle">
+            <div class="sec-head">
+              <h2 id="gRepoTitle">代码托管</h2>
+              <span class="sec-count">2</span>
+              <span class="sec-hint">只申请仓库读写</span>
+            </div>
+            <p class="sec-desc">读 issue、拉分支与开 PR 使用的访问令牌；HTTPS Token 与 SSH 私钥分开保存，互不复用。</p>
+
+            <div class="tl-wrap">
+              <table class="tl-table">
+                <colgroup>
+                  <col style="width:244px"><col style="width:280px"><col style="width:182px"><col style="width:234px"><col style="width:220px">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">名称 · 类型</th>
+                    <th scope="col">提供方 / 端点</th>
+                    <th scope="col">密钥</th>
+                    <th scope="col">状态与证据</th>
+                    <th scope="col" class="ta-r">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+
+                  <tr data-tool-row data-tool-id="github" data-tool-state="configured">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#24292f" aria-hidden="true">GH</span>
+                        <span class="tool-txt"><b>GitHub</b><em>HTTPS Token · 细粒度</em></span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://api.github.com">api.github.com</div>
+                        <span class="ep">REST v3 · 8 个 scope</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask">ghp_••••4f2c</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st ok">已配置</span>
+                        <span class="st-ev">182 ms · 今天 15:04</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-tool-test>测试连接</button>
+                        <button class="ds-btn" type="button" data-act="remove">移除</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-tool-row data-tool-id="gitlab" data-tool-state="empty">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#e24329" aria-hidden="true">GL</span>
+                        <span class="tool-txt"><b>GitLab</b><em>代码托管 · OAuth</em></span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://gitlab.com/api/v4">gitlab.com/api/v4</div>
+                        <span class="ep">REST v4 · read_api</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask none">未设置</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st wait">未配置</span>
+                        <span class="st-ev">尚未添加令牌</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-act="addkey">添加密钥</button>
+                        <button class="ds-btn" type="button" data-tool-test disabled>测试连接</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============ C. 多模态 ============ -->
+          <section class="sec" data-ds="tool-group" data-group="multimodal" aria-labelledby="gMmtTitle">
+            <div class="sec-head">
+              <h2 id="gMmtTitle">多模态</h2>
+              <span class="sec-count">3</span>
+              <span class="sec-hint">本地优先 · 云端回退</span>
+            </div>
+            <p class="sec-desc">语音与图像先走本机模型；云端接口限流时保留本地回退，不阻塞主流程。</p>
+
+            <div class="tl-wrap">
+              <table class="tl-table">
+                <colgroup>
+                  <col style="width:244px"><col style="width:280px"><col style="width:182px"><col style="width:234px"><col style="width:220px">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">名称 · 类型</th>
+                    <th scope="col">提供方 / 端点</th>
+                    <th scope="col">密钥</th>
+                    <th scope="col">状态与证据</th>
+                    <th scope="col" class="ta-r">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+
+                  <tr data-tool-row data-tool-id="whisper" data-tool-state="configured">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#0f766e" aria-hidden="true">WH</span>
+                        <span class="tool-txt"><b>Whisper 语音识别</b><em>STT · 本地模型</em></span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="http://127.0.0.1:8178/v1">127.0.0.1:8178/v1</div>
+                        <span class="ep">/audio/transcriptions · small</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask none">无需密钥</span>
+                        <span class="key-tag builtin">local</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st ok">已配置</span>
+                        <span class="st-ev">1 420 ms / 30 s 音频 · 今天 14:22</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-tool-test>测试连接</button>
+                        <button class="ds-btn" type="button" data-act="remove">移除</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-tool-row data-tool-id="tts" data-tool-state="fail">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#6d28d9" aria-hidden="true">TT</span>
+                        <span class="tool-txt"><b>TTS 语音合成</b><em>语音合成 · 云端</em></span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://api.openai.com/v1/audio/speech">api.openai.com/v1/audio/speech</div>
+                        <span class="ep">tts-1 · alloy</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask">sk-••••7d10</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st bad">测试失败</span>
+                        <span class="st-ev bad">HTTP 429 · 额度限流 · 今天 15:06</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-tool-test>测试连接</button>
+                        <button class="ds-btn" type="button" data-act="remove">移除</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-tool-row data-tool-id="vision" data-tool-state="empty">
+                    <td>
+                      <div class="tool-name">
+                        <span class="tool-ico" style="--tint:#0284c7" aria-hidden="true">VS</span>
+                        <span class="tool-txt"><b>Vision 图像理解</b><em>多模态 · 截图理解</em></span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="tool-end">
+                        <div class="url" title="https://api.moonshot.cn/v1">api.moonshot.cn/v1</div>
+                        <span class="ep">chat/completions · vision</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="keyline" data-tool-key>
+                        <span class="keymask none">未设置</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="state">
+                        <span class="st wait">未配置</span>
+                        <span class="st-ev">尚未添加密钥</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="acts">
+                        <button class="ds-btn prime" type="button" data-act="addkey">添加密钥</button>
+                        <button class="ds-btn" type="button" data-tool-test disabled>测试连接</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+        </div><!-- /ov-scroll -->
+
+        <!-- ============ 当前生效 ============ -->
+        <div class="eff-bar" data-search-source="firecrawl">
+          <span class="eff-k">当前生效</span>
+          <div class="eff-wrap">
+            <button class="eff-btn" type="button" id="effBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="effMenu">
+              <span class="sw" aria-hidden="true"></span>
+              <span id="effName">Firecrawl</span>
+              <span class="chev" aria-hidden="true">
+                <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+              </span>
+            </button>
+            <div class="eff-menu" id="effMenu" role="listbox" aria-label="选择生效搜索源" hidden>
+              <button class="eff-opt" type="button" role="option" data-pick="firecrawl" aria-selected="true">
+                <span class="tick" aria-hidden="true">✓</span><b>Firecrawl</b><em>486 ms</em>
+              </button>
+              <button class="eff-opt" type="button" role="option" data-pick="exa" aria-selected="false">
+                <span class="tick" aria-hidden="true">✓</span><b>Exa</b><em>612 ms</em>
+              </button>
+              <button class="eff-opt" type="button" role="option" data-pick="brave" aria-selected="false" disabled>
+                <span class="tick" aria-hidden="true">✓</span><b>Brave Search</b><em>未配置</em>
+              </button>
+            </div>
+          </div>
+          <span class="eff-sep" aria-hidden="true"></span>
+          <span class="eff-fall">回退顺序 <b id="effFallback">Exa › Brave Search</b></span>
+          <span class="eff-meta"><b>4</b> 个可用 · 密钥存于 secrets.dpapi</span>
+        </div>
+
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ================= confirm / add dialog ================= -->
+<dialog class="tdlg" id="toolDialog" aria-labelledby="tdlgTitle" aria-describedby="tdlgSub">
+  <div class="tdlg-head">
+    <span class="tdlg-ico" id="tdlgIco" aria-hidden="true">!</span>
+    <div>
+      <h2 id="tdlgTitle">移除密钥？</h2>
+      <p id="tdlgSub">该工具会回到未配置状态。</p>
+    </div>
+  </div>
+  <div class="tdlg-body">
+    <div class="tdlg-meta" id="tdlgMeta">
+      <span class="mk">fc-••••5e59</span>
+      <span class="tag">DPAPI</span>
+    </div>
+    <p class="tdlg-note" id="tdlgNote">删除后只能重新添加；已产生的调用日志保留。</p>
+    <div class="tdlg-field" id="tdlgField" hidden>
+      <label class="k" for="tdlgInput">API Key</label>
+      <input id="tdlgInput" type="password" placeholder="粘贴完整密钥" autocomplete="off" spellcheck="false">
+      <em class="err" id="tdlgErr" hidden>至少 8 个字符；密钥只写本机，不回传明文。</em>
+    </div>
+  </div>
+  <div class="tdlg-foot">
+    <button class="ds-btn" type="button" id="tdlgCancel">取消</button>
+    <button class="ds-btn danger" type="button" id="tdlgOk">移除密钥</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="sprites.js"></script>
+<script src="ui.js"></script>
+<script>
+/* 精灵统一由 UI.sprite() 生成，本页只挂载占位符。 */
+(function () {
+  "use strict";
+  var theme = document.body.getAttribute("data-theme") || "light";
+  var slots = document.querySelectorAll("[data-sprite]");
+  for (var i = 0; i < slots.length; i++) {
+    var el = slots[i];
+    el.innerHTML = UI.sprite(el.getAttribute("data-sprite"), {
+      size: parseInt(el.getAttribute("data-size") || "32", 10),
+      activity: el.getAttribute("data-activity") || "idle",
+      theme: theme
+    });
+  }
+})();
+</script>
+<script>
+/* OD-09 交互：全部是本页内的真实 DOM 状态，不发起网络请求、不写盘。 */
+(function () {
+  "use strict";
+
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 3800);
+  }
+
+  var rows = Array.prototype.slice.call(document.querySelectorAll("[data-tool-row]"));
+  var dialog = document.getElementById("toolDialog");
+  var dlgTitle = document.getElementById("tdlgTitle");
+  var dlgSub = document.getElementById("tdlgSub");
+  var dlgMeta = document.getElementById("tdlgMeta");
+  var dlgNote = document.getElementById("tdlgNote");
+  var dlgField = document.getElementById("tdlgField");
+  var dlgInput = document.getElementById("tdlgInput");
+  var dlgErr = document.getElementById("tdlgErr");
+  var dlgIco = document.getElementById("tdlgIco");
+  var dlgOk = document.getElementById("tdlgOk");
+  var dlgCancel = document.getElementById("tdlgCancel");
+  var mode = "remove";
+  var activeRow = null;
+
+  function nameOf(row) {
+    var b = row.querySelector(".tool-txt b");
+    return b ? b.textContent : "该工具";
+  }
+  function stateOf(row) {
+    return row.getAttribute("data-tool-state") || "empty";
+  }
+  function keyMask(row) {
+    var el = row.querySelector(".keymask");
+    return el ? el.textContent.trim() : "未设置";
+  }
+  function refreshCounts() {
+    var configured = rows.filter(function (r) { return stateOf(r) === "configured"; }).length;
+    var failed = rows.filter(function (r) { return stateOf(r) === "fail"; }).length;
+    var head = document.querySelector(".ov-titles p");
+    if (head) {
+      head.textContent = rows.length + " 个工具 · " + configured + " 个已存密钥 · " +
+        (failed ? failed + " 个测试失败" : "全部通过") + " · 凭据只存本机，界面只回显掩码";
+    }
+  }
+
+  /* ---------- 测试连接：本页不伪造网络结果 ---------- */
+  document.addEventListener("click", function (ev) {
+    var testBtn = ev.target.closest ? ev.target.closest("[data-tool-test]") : null;
+    if (testBtn) {
+      if (testBtn.disabled) return;
+      var row = testBtn.closest("[data-tool-row]");
+      if (!row) return;
+      var cell = row.querySelector(".state");
+      if (!cell) return;
+      var original = cell.innerHTML;
+      cell.innerHTML = '<span class="st testing">测试中…</span><span class="st-ev">1 次最小请求</span>';
+      testBtn.disabled = true;
+      setTimeout(function () {
+        cell.innerHTML = original;
+        testBtn.disabled = false;
+        toast("预览页不发起网络请求；桌面端会向 " + nameOf(row) + " 发送 1 次最小请求并写回延迟或 HTTP 码。");
+      }, 1000);
+      return;
+    }
+
+    var addBtn = ev.target.closest ? ev.target.closest('[data-act="addkey"]') : null;
+    if (addBtn) {
+      openDialog("add", addBtn.closest("[data-tool-row]"));
+      return;
+    }
+
+    var rmBtn = ev.target.closest ? ev.target.closest('[data-act="remove"]') : null;
+    if (rmBtn) {
+      openDialog("remove", rmBtn.closest("[data-tool-row]"));
+      return;
+    }
+
+    var logBtn = ev.target.closest ? ev.target.closest('[data-act="log"]') : null;
+    if (logBtn) {
+      toast("内置抓取器最近一次返回 200 但正文解析为 0 条，已在 14:41 自动停用；日志写入本机 logs/tools.log。");
+    }
+  });
+
+  /* ---------- 对话框 ---------- */
+  function openDialog(nextMode, row) {
+    if (!dialog || !row) return;
+    mode = nextMode;
+    activeRow = row;
+    dlgField.hidden = true;
+    dlgErr.hidden = true;
+    dlgInput.classList.remove("err");
+    dlgInput.value = "";
+
+    if (mode === "remove") {
+      dlgTitle.textContent = "移除「" + nameOf(row) + "」的密钥？";
+      dlgSub.textContent = stateOf(row) === "fail"
+        ? "移除后该工具回到未配置状态，失败记录不会保留在生效链里。"
+        : "移除后该工具回到未配置状态，Agent 将跳过它。";
+      dlgMeta.innerHTML = '<span class="mk">' + keyMask(row) + '</span><span class="tag">DPAPI</span>';
+      dlgNote.textContent = "密钥会从 secrets.dpapi 删除，只能重新添加；已产生的调用日志保留。";
+      dlgOk.textContent = "移除密钥";
+      dlgOk.className = "ds-btn danger";
+      if (dlgIco) { dlgIco.textContent = "!"; dlgIco.classList.remove("add"); }
+    } else {
+      dlgTitle.textContent = "为「" + nameOf(row) + "」添加密钥";
+      dlgSub.textContent = "保存后只在本机生效，标记为待测试。";
+      dlgMeta.innerHTML = '<span class="mk">' + nameOf(row) + '</span><span class="tag">待写入</span>';
+      dlgNote.textContent = "密钥经 DPAPI 加密写入 secrets.dpapi；界面只回显前 3 位与末 4 位。";
+      dlgOk.textContent = "保存密钥";
+      dlgOk.className = "ds-btn go";
+      if (dlgIco) { dlgIco.textContent = "+"; dlgIco.classList.add("add"); }
+      dlgField.hidden = false;
+      setTimeout(function () { dlgInput.focus(); }, 30);
+    }
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+
+  function closeDialog() {
+    if (!dialog) return;
+    if (typeof dialog.close === "function" && dialog.open) dialog.close();
+    else dialog.removeAttribute("open");
+  }
+
+  function maskKey(value) {
+    var s = value.trim();
+    if (s.length <= 7) return s.slice(0, 3) + "••••";
+    return s.slice(0, 3) + "••••" + s.slice(-4);
+  }
+
+  function setEmpty(row) {
+    var wasActive = row.classList.contains("is-effective");
+    row.setAttribute("data-tool-state", "empty");
+    var keyCell = row.querySelector("[data-tool-key]");
+    if (keyCell) keyCell.innerHTML = '<span class="keymask none">未设置</span>';
+    var cell = row.querySelector(".state");
+    if (cell) cell.innerHTML = '<span class="st wait">未配置</span><span class="st-ev">尚未添加密钥</span>';
+    var acts = row.querySelector(".acts");
+    if (acts) {
+      acts.innerHTML = '<button class="ds-btn prime" type="button" data-act="addkey">添加密钥</button>' +
+        '<button class="ds-btn" type="button" data-tool-test disabled>测试连接</button>';
+    }
+    var badge = row.querySelector(".eff-badge");
+    if (badge) badge.hidden = true;
+    row.classList.remove("is-effective");
+
+    if (wasActive) {
+      var next = configuredSearchRows().filter(function (r) { return r !== row; })[0];
+      applyEffective(next ? next.getAttribute("data-tool-id") : "none");
+    } else {
+      applyEffective(document.querySelector("[data-search-source]").getAttribute("data-search-source"));
+    }
+    refreshCounts();
+  }
+
+  function isSearchRow(row) {
+    var group = row.closest("[data-ds='tool-group']");
+    return !!group && group.getAttribute("data-group") === "search";
+  }
+  dlgOk.addEventListener("click", function () {
+    if (!activeRow) { closeDialog(); return; }
+    if (mode === "remove") {
+      var nm = nameOf(activeRow);
+      setEmpty(activeRow);
+      closeDialog();
+      toast("已移除「" + nm + "」的密钥 · 预览态仅本页生效，桌面端会删除 secrets.dpapi 对应条目。");
+      return;
+    }
+    var v = dlgInput.value.trim();
+    if (v.length < 8) {
+      dlgInput.classList.add("err");
+      dlgErr.hidden = false;
+      dlgInput.focus();
+      return;
+    }
+    var row = activeRow;
+    var keyCell = row.querySelector("[data-tool-key]");
+    if (keyCell) {
+      keyCell.innerHTML = '<span class="keymask">' + maskKey(v) + '</span>' +
+        '<span class="key-tag" title="DPAPI 加密存储"><svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>encrypted</span>';
+    }
+    row.setAttribute("data-tool-state", "configured");
+    var cell = row.querySelector(".state");
+    if (cell) cell.innerHTML = '<span class="st wait">已配置 · 待测试</span><span class="st-ev">密钥已加密写入 · 尚未探测</span>';
+    var acts = row.querySelector(".acts");
+    if (acts) {
+      acts.innerHTML = '<button class="ds-btn prime" type="button" data-tool-test>测试连接</button>' +
+        '<button class="ds-btn" type="button" data-act="remove">移除</button>';
+    }
+    closeDialog();
+    refreshCounts();
+    applyEffective(document.querySelector("[data-search-source]").getAttribute("data-search-source"));
+    toast("已保存「" + nameOf(row) + "」的密钥 · 尚未发起探测，点「测试连接」可验证。");
+  });
+
+  dlgCancel.addEventListener("click", closeDialog);
+  if (dialog) {
+    dialog.addEventListener("cancel", function (ev) { ev.preventDefault(); closeDialog(); });
+    dialog.addEventListener("click", function (ev) { if (ev.target === dialog) closeDialog(); });
+  }
+  dlgInput.addEventListener("input", function () {
+    dlgInput.classList.remove("err");
+    dlgErr.hidden = true;
+  });
+  dlgInput.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); dlgOk.click(); }
+  });
+
+  /* ---------- 当前生效搜索源 ---------- */
+  var bar = document.querySelector("[data-search-source]");
+  var effBtn = document.getElementById("effBtn");
+  var effMenu = document.getElementById("effMenu");
+  var effName = document.getElementById("effName");
+  var effFallback = document.getElementById("effFallback");
+  var LABEL = { firecrawl: "Firecrawl", exa: "Exa", brave: "Brave Search", none: "无可用搜索源" };
+
+  function configuredSearchRows() {
+    return rows.filter(function (r) { return isSearchRow(r) && stateOf(r) === "configured"; });
+  }
+
+  function applyEffective(id) {
+    if (!bar || !effName) return;
+    bar.setAttribute("data-search-source", id);
+    effName.textContent = LABEL[id] || id;
+    rows.forEach(function (r) {
+      if (!isSearchRow(r)) return;
+      var badge = r.querySelector(".eff-badge");
+      var on = r.getAttribute("data-tool-id") === id;
+      r.classList.toggle("is-effective", on);
+      if (badge) badge.hidden = !on;
+    });
+    var rest = configuredSearchRows()
+      .filter(function (r) { return r.getAttribute("data-tool-id") !== id; })
+      .map(function (r) { return LABEL[r.getAttribute("data-tool-id")]; });
+    if (effFallback) effFallback.textContent = rest.length ? rest.join(" › ") : "无已配置的备用源";
+
+    Array.prototype.slice.call(document.querySelectorAll(".eff-opt")).forEach(function (opt) {
+      var pick = opt.getAttribute("data-pick");
+      opt.setAttribute("aria-selected", pick === id ? "true" : "false");
+      if (pick === "brave") {
+        var brave = rows.filter(function (r) { return r.getAttribute("data-tool-id") === "brave"; })[0];
+        opt.disabled = !brave || stateOf(brave) !== "configured";
+        var em = opt.querySelector("em");
+        if (em) em.textContent = opt.disabled ? "未配置" : "可用";
+      }
+    });
+  }
+
+  if (effBtn && effMenu) {
+    effBtn.addEventListener("click", function () {
+      var open = effBtn.getAttribute("aria-expanded") === "true";
+      effBtn.setAttribute("aria-expanded", open ? "false" : "true");
+      effMenu.hidden = open;
+    });
+    document.addEventListener("click", function (ev) {
+      if (!ev.target.closest || ev.target.closest(".eff-wrap")) return;
+      effBtn.setAttribute("aria-expanded", "false");
+      effMenu.hidden = true;
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") {
+        effBtn.setAttribute("aria-expanded", "false");
+        effMenu.hidden = true;
+      }
+    });
+    effMenu.addEventListener("click", function (ev) {
+      var opt = ev.target.closest(".eff-opt");
+      if (!opt || opt.disabled) return;
+      applyEffective(opt.getAttribute("data-pick"));
+      effBtn.setAttribute("aria-expanded", "false");
+      effMenu.hidden = true;
+      toast("当前搜索源已切换为 " + LABEL[opt.getAttribute("data-pick")] + " · 预览态仅本页生效");
+    });
+  }
+
+  applyEffective("firecrawl");
+  refreshCounts();
+})();
+</script>
+</body>
+</html>

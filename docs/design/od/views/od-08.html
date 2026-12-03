@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koven · OD-08 配置中心 · 提供方与密钥</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* ==========================================================================
+   OD-08 view layer — 配置中心 / 提供方与密钥
+   视觉基线沿用 od-04：浅色桌面窗口 + 青绿 accent + 石板冷灰层级。
+   tokens.css / sprites.js / ui.js 只读，所有颜色走 var(--ds-*)。
+   ========================================================================== */
+
+html, body { height: 100%; }
+body { background: var(--ds-surface-3); }
+.od-page { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 0; }
+.ds-window {
+  width: 1440px;
+  height: 900px;
+  --gap: 12px;
+  --ctl-h: 28px;
+  --row-h: 40px;
+  background: var(--ds-bg-canvas);
+  flex: none;
+}
+
+:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; }
+
+/* --- sprite host --------------------------------------------------------- */
+.ds-sprite { position: relative; display: inline-flex; width: var(--sprite-size, 32px); height: var(--sprite-size, 32px); flex: none; }
+.ds-sprite svg { display: block; width: 100%; height: 100%; }
+.ds-sprite > .sp-zzz { position: absolute; pointer-events: none; }
+
+/* --- titlebar ----------------------------------------------------------- */
+.ds-logo-slot { display: inline-flex; width: 18px; height: 18px; }
+.ds-tb-crumb {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary);
+  background: var(--ds-surface-2); border: 1px solid var(--ds-border);
+  border-radius: 999px; padding: 1px 9px; margin-left: 4px;
+}
+.ds-tb-hint { display: inline-flex; align-items: center; gap: 5px; font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); }
+.ds-tb-hint .ds-dot { width: 5px; height: 5px; }
+.ds-winbtns i.close:hover { background: var(--ds-danger-soft); color: var(--ds-danger); }
+
+/* --- settings nav ------------------------------------------------------- */
+.ds-settings-nav { gap: 3px; padding: 13px 10px 10px; }
+.nav-label {
+  font-family: var(--font-display); font-size: 10.5px; font-weight: 700;
+  letter-spacing: .9px; text-transform: uppercase; color: var(--ds-text-muted);
+  padding: 0 9px; margin: 0 0 9px;
+}
+.ds-settings-nav a { padding: 6px 9px; transition: background .16s ease, color .16s ease; }
+.ds-settings-nav a svg { flex: none; color: var(--ds-text-muted); }
+.ds-settings-nav a:hover { background: var(--ds-surface-2); color: var(--ds-text); }
+.ds-settings-nav a:hover svg { color: var(--ds-text-secondary); }
+.ds-settings-nav a.on { box-shadow: var(--ds-shadow-1), inset 0 0 0 1px color-mix(in oklab, var(--ds-accent) 16%, transparent); }
+.ds-settings-nav a.on svg { color: var(--ds-accent); }
+.ds-settings-nav a.on:hover { background: var(--ds-surface-0); }
+
+.nav-group { display: flex; flex-direction: column; gap: 1px; margin: 3px 0 5px; }
+.nav-group-head {
+  display: flex; align-items: center; gap: 9px; padding: 6px 9px;
+  font-size: 12px; font-weight: 700; color: var(--ds-text);
+  border-radius: 8px; background: var(--ds-surface-2);
+}
+.nav-group-head svg { color: var(--ds-accent); flex: none; }
+.nav-group-head .g-chev { margin-left: auto; color: var(--ds-text-muted); }
+.nav-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 2px 17px; padding-left: 9px; border-left: 1px solid var(--ds-border); }
+.nav-sub a { font-size: 11.5px; font-weight: 600; color: var(--ds-text-secondary); padding: 5px 8px; }
+.nav-sub a.on { font-weight: 700; }
+
+.nav-foot {
+  margin-top: auto; padding: 9px 9px 2px; border-top: 1px solid var(--ds-border);
+  font-family: var(--font-mono); font-size: 9.5px; line-height: 1.7;
+  color: var(--ds-text-muted); word-break: break-all;
+}
+.nav-foot b {
+  display: block; font-family: var(--font-sans); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .5px; text-transform: uppercase; color: var(--ds-text-secondary);
+  margin-bottom: 3px; word-break: normal;
+}
+.nav-foot .path { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-foot .eng { display: block; margin-top: 6px; word-break: normal; }
+
+/* --- content shell ------------------------------------------------------ */
+.ds-settings-main.od-main { padding: 0; display: flex; flex-direction: column; min-width: 0; }
+.ov-head {
+  flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 9px 20px; border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-0);
+}
+.back-btn {
+  display: inline-flex; align-items: center; gap: 8px; flex: none;
+  font-size: 12.5px; font-weight: 600; color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  border: 1px solid color-mix(in oklab, var(--ds-accent) 28%, transparent);
+  border-radius: 8px; padding: 5px 10px 5px 9px;
+  box-shadow: var(--ds-shadow-1);
+  transition: background .16s ease, box-shadow .16s ease;
+}
+.back-btn:hover { background: color-mix(in oklab, var(--ds-accent) 18%, var(--ds-surface-0)); box-shadow: var(--ds-shadow-2); }
+.back-btn .arr { font-size: 13px; line-height: 1; margin-top: -1px; }
+.back-btn kbd {
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: var(--ds-text-secondary);
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-left: 2px;
+}
+.ov-titles { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.ov-titles h1 {
+  margin: 0; flex: none; font-family: var(--font-display); font-size: 18px; font-weight: 700;
+  letter-spacing: .1px; line-height: 1.3;
+}
+.ov-titles p { margin: 0; min-width: 0; font-size: 11.5px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.sec-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 999px; padding: 2px 8px;
+}
+.sec-pill svg { display: block; }
+
+.ov-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 12px 20px 8px;
+  display: flex; flex-direction: column; gap: var(--gap);
+  scrollbar-width: thin; scrollbar-color: var(--ds-border-strong) transparent;
+}
+.ov-scroll::-webkit-scrollbar { width: 11px; }
+.ov-scroll::-webkit-scrollbar-thumb { background: var(--ds-border-strong); border-radius: 999px; border: 3px solid var(--ds-surface-0); }
+.ov-scroll > * { flex: 0 0 auto; }
+
+/* --- section head ------------------------------------------------------- */
+.sec { display: flex; flex-direction: column; gap: 8px; }
+.sec-head { display: flex; align-items: center; gap: 8px; padding-bottom: 7px; border-bottom: 1px solid var(--ds-border); }
+.sec-head h2 { margin: 0; font-family: var(--font-display); font-size: 13px; font-weight: 700; letter-spacing: .5px; color: var(--ds-text); }
+.sec-count {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  color: var(--ds-text-secondary); background: var(--ds-surface-2);
+  border-radius: 999px; padding: 1px 7px; line-height: 1.5;
+}
+.sec-hint { margin-left: auto; font-size: 10.5px; color: var(--ds-text-muted); }
+
+/* --- toolbar ------------------------------------------------------------ */
+.toolrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolrow .ds-btn { height: var(--ctl-h); padding: 0 12px; font-size: 11.5px; border-radius: 8px; }
+.toolrow .ds-btn.primary { box-shadow: 0 6px 16px -12px color-mix(in oklab, var(--ds-accent) 75%, transparent); }
+.toolrow .ds-btn .plus { font-size: 13px; line-height: 1; margin-top: -1px; }
+.toolrow-spacer { flex: 1; }
+.toolrow-meta { font-family: var(--font-mono); font-size: 9.5px; color: var(--ds-text-muted); }
+.toolrow-meta b { color: var(--ds-text-secondary); font-weight: 600; }
+.toolrow-note { margin: 0; font-size: 10.5px; line-height: 1.55; color: var(--ds-text-muted); display: flex; align-items: center; gap: 6px; }
+.toolrow-note i { font-style: normal; color: var(--ds-accent); }
+
+/* --- provider table ----------------------------------------------------- */
+.pv-wrap { border: 1px solid var(--ds-border); border-radius: var(--ds-radius); overflow: hidden; background: var(--ds-surface-0); }
+.pv-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.pv-table th {
+  position: sticky; top: 0; z-index: 2;
+  font-size: 9px; font-weight: 700; letter-spacing: .55px; text-transform: uppercase;
+  color: var(--ds-text-muted); text-align: left; background: var(--ds-surface-1);
+  padding: 7px 10px; border-bottom: 1px solid var(--ds-border);
+}
+.pv-table th.ta-r { text-align: right; }
+.pv-table td { padding: 6px 10px; vertical-align: middle; border-bottom: 1px solid var(--ds-border); }
+.pv-table tbody tr:last-child td { border-bottom: 0; }
+.pv-table tbody tr { background: var(--ds-surface-0); transition: background .14s ease; }
+.pv-table tbody tr:hover { background: var(--ds-surface-1); }
+.pv-table tbody tr.is-default { background: color-mix(in oklab, var(--ds-accent) 4%, var(--ds-surface-0)); }
+.pv-table tbody tr.is-default td:first-child { box-shadow: inset 2px 0 0 var(--ds-accent); }
+
+.pvi { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pv-mono {
+  width: 26px; height: 26px; flex: none; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: .2px;
+  color: var(--tint, var(--ds-accent));
+  background: color-mix(in oklab, var(--tint, var(--ds-accent)) 12%, var(--ds-surface-0));
+  border: 1px solid color-mix(in oklab, var(--tint, var(--ds-accent)) 28%, var(--ds-border));
+}
+.pvi-txt { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.pvi-txt b { font-size: 12.5px; font-weight: 700; color: var(--ds-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pvi-txt em { font-style: normal; font-family: var(--font-mono); font-size: 9px; letter-spacing: .15px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-default {
+  flex: none; font-size: 8.5px; font-weight: 700; letter-spacing: .3px;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 999px; padding: 1px 6px;
+}
+.pv-url { font-family: var(--font-mono); font-size: 10.5px; color: var(--ds-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-models { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--ds-text); }
+.pv-models em { font-style: normal; font-family: var(--font-sans); font-size: 9.5px; font-weight: 600; color: var(--ds-text-muted); margin-left: 2px; }
+.keyline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.keymask { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .35px; color: var(--ds-text-secondary); white-space: nowrap; }
+.keymask.none { color: var(--ds-text-muted); font-family: var(--font-sans); font-size: 10px; letter-spacing: 0; }
+.key-tag {
+  flex: none; display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--font-mono); font-size: 8.5px; font-weight: 600; letter-spacing: .1px;
+  color: var(--ds-accent); background: var(--ds-accent-soft);
+  border-radius: 4px; padding: 1px 5px 1px 4px;
+}
+.key-tag svg { display: block; }
+
+.st {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 1px 7px 1px 6px;
+  white-space: nowrap;
+}
+.st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.st.ok { color: var(--ds-working); background: var(--ds-working-soft); }
+.st.ok::before { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-working) 16%, transparent); }
+.st.wait { color: var(--ds-idle); background: var(--ds-idle-soft); }
+.st.bad { color: var(--ds-danger); background: var(--ds-danger-soft); }
+.st.testing { color: var(--ds-info); background: var(--ds-info-soft); }
+.st.testing::before { animation: pv-blink 1s ease-in-out infinite; }
+@keyframes pv-blink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
+.pv-state-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.st-time { font-family: var(--font-mono); font-size: 8.5px; color: var(--ds-text-muted); white-space: nowrap; }
+
+.pv-acts { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.pv-acts .ds-btn { padding: 3px 8px; font-size: 10.5px; white-space: nowrap; height: 24px; }
+.pv-acts .ds-btn.prime { border-color: color-mix(in oklab, var(--ds-accent) 32%, var(--ds-border)); color: var(--ds-accent); }
+.pv-acts .ds-btn:disabled { opacity: .55; cursor: progress; }
+
+/* --- connection test ---------------------------------------------------- */
+.diag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.diag {
+  border: 1px solid var(--ds-border); border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface-1); overflow: hidden;
+  display: flex; flex-direction: column; min-width: 0;
+}
+.diag.ok { border-color: color-mix(in oklab, var(--ds-working) 38%, var(--ds-border)); }
+.diag.bad { border-color: color-mix(in oklab, var(--ds-danger) 38%, var(--ds-border)); }
+.diag-head { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-bottom: 1px solid var(--ds-border); }
+.diag.ok .diag-head { background: var(--ds-working-soft); border-bottom-color: color-mix(in oklab, var(--ds-working) 28%, var(--ds-border)); }
+.diag.bad .diag-head { background: var(--ds-danger-soft); border-bottom-color: color-mix(in oklab, var(--ds-danger) 28%, var(--ds-border)); }
+.diag-ico {
+  width: 17px; height: 17px; flex: none; border-radius: 5px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: var(--ds-surface-0);
+}
+.diag.ok .diag-ico { background: var(--ds-working); }
+.diag.bad .diag-ico { background: var(--ds-danger); }
+.diag-head .t { min-width: 0; }
+.diag-head b { display: block; font-size: 11.5px; font-weight: 700; line-height: 1.35; font-family: var(--font-mono); letter-spacing: .1px; }
+.diag.ok .diag-head b { color: var(--ds-working); }
+.diag.bad .diag-head b { color: var(--ds-danger); }
+.diag-head .sub { display: block; margin-top: 1px; font-size: 9.5px; color: var(--ds-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diag-head .sub code { font-family: var(--font-mono); font-size: 9.5px; }
+.diag-time { margin-left: auto; flex: none; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); padding-top: 1px; }
+.hist {
+  display: inline-flex; align-items: center; gap: 3px; flex: none; margin-left: 6px;
+  font-family: var(--font-mono); font-size: 8px; font-weight: 600; letter-spacing: .2px;
+  color: var(--ds-blocked); background: color-mix(in oklab, var(--ds-blocked) 14%, transparent);
+  border-radius: 3px; padding: 0 4px;
+}
+.diag-body { padding: 6px 11px 4px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.diag-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.diag-row .k { flex: none; width: 40px; font-size: 9.5px; color: var(--ds-text-muted); }
+.diag-row .v { font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-secondary); }
+.diag-row .v.strong { color: var(--ds-text); font-weight: 600; font-size: 10.5px; }
+.diag-row .v.wrap { white-space: normal; line-height: 1.5; font-family: var(--font-sans); font-size: 10.5px; }
+.codeblock {
+  font-family: var(--font-mono); font-size: 9.5px; padding: 1px 7px;
+  border-radius: 5px; align-self: flex-start; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.diag.bad .codeblock { color: var(--ds-danger); background: var(--ds-danger-soft); border: 1px solid color-mix(in oklab, var(--ds-danger) 28%, transparent); }
+.diag-foot { display: flex; align-items: center; gap: 6px; padding: 5px 11px 7px; }
+.diag-foot .ds-btn { padding: 2px 8px; font-size: 10px; height: 22px; }
+.diag-foot .meta { margin-left: auto; font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-muted); }
+
+/* --- preset providers --------------------------------------------------- */
+.pset-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pset-search {
+  display: flex; align-items: center; gap: 6px; flex: 0 0 286px;
+  background: var(--ds-surface-0); border: 1px solid var(--ds-border-strong);
+  border-radius: 8px; padding: 0 9px; height: var(--ctl-h);
+}
+.pset-search svg { color: var(--ds-text-muted); flex: none; }
+.pset-search input {
+  flex: 1; min-width: 0; border: 0; background: transparent; height: 100%;
+  font: inherit; font-size: 11.5px; color: var(--ds-text); outline: none;
+}
+.pset-search input::placeholder { color: var(--ds-text-muted); }
+.pset-search:focus-within { border-color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 14%, transparent); }
+
+.chips { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600;
+  color: var(--ds-text-secondary); background: var(--ds-surface-0);
+  border: 1px solid var(--ds-border); border-radius: 6px;
+  padding: 3px 8px; white-space: nowrap; height: var(--ctl-h);
+  transition: color .14s ease, background .14s ease, border-color .14s ease;
+}
+.chip b { font-size: 9px; font-weight: 600; color: var(--ds-text-muted); }
+.chip:hover { color: var(--ds-text); border-color: var(--ds-border-strong); }
+.chip.on { color: var(--ds-accent); background: var(--ds-accent-soft); border-color: color-mix(in oklab, var(--ds-accent) 32%, transparent); }
+.chip.on b { color: var(--ds-accent); }
+
+.pset-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--ds-border); border-radius: var(--ds-radius); overflow: hidden; background: var(--ds-surface-0); }
+.pset { border-bottom: 1px solid var(--ds-border); }
+.pset:last-child { border-bottom: 0; }
+.pset-row {
+  display: grid; grid-template-columns: 14px 190px 128px minmax(0, 1fr) 122px;
+  align-items: center; gap: 10px; width: 100%;
+  padding: 7px 12px; background: transparent; border: 0; text-align: left;
+  transition: background .14s ease;
+}
+.pset-row:hover { background: var(--ds-surface-1); }
+.pset.is-open .pset-row { background: var(--ds-surface-1); }
+.pset-chev { display: inline-flex; color: var(--ds-text-muted); transition: transform .18s ease; }
+.pset.is-open .pset-chev { transform: rotate(90deg); color: var(--ds-accent); }
+.pset-name { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pset-proto { font-family: var(--font-mono); font-size: 9px; color: var(--ds-text-secondary); background: var(--ds-surface-2); border-radius: 4px; padding: 1px 5px; justify-self: start; white-space: nowrap; }
+.pset-url { font-family: var(--font-mono); font-size: 10px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pset-added { justify-self: end; font-size: 9px; font-weight: 700; border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.pset-added.ok { color: var(--ds-working); background: var(--ds-working-soft); }
+.pset-added.warn { color: var(--ds-blocked); background: var(--ds-blocked-soft); }
+.pset-added.none { color: var(--ds-idle); background: var(--ds-idle-soft); }
+
+.pset-panel { display: none; padding: 10px 12px 12px 36px; border-top: 1px dashed var(--ds-border); background: var(--ds-surface-1); }
+.pset.is-open .pset-panel { display: block; }
+.pf-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; }
+.pf { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pf-k { font-size: 9px; font-weight: 700; letter-spacing: .55px; text-transform: uppercase; color: var(--ds-text-muted); }
+.pf-in {
+  width: 100%; height: var(--ctl-h); border: 1px solid var(--ds-border-strong);
+  border-radius: 7px; background: var(--ds-surface-0); padding: 0 9px;
+  font-family: var(--font-mono); font-size: 11px; color: var(--ds-text);
+}
+.pf-in::placeholder { color: var(--ds-text-muted); letter-spacing: .3px; }
+.pf-in:focus { outline: none; border-color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 14%, transparent); }
+.pf-in.err { border-color: var(--ds-danger); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-danger) 12%, transparent); }
+.pf-foot { display: flex; align-items: center; gap: 10px; margin-top: 9px; flex-wrap: wrap; }
+.pf-foot .ds-btn.primary { height: 26px; padding: 0 11px; font-size: 11px; }
+.pf-link { font-size: 10.5px; font-weight: 600; color: var(--ds-accent); text-decoration: none; }
+.pf-link:hover { text-decoration: underline; }
+.pf-hint { margin-left: auto; font-size: 9.5px; color: var(--ds-text-muted); }
+.pf-msg { font-size: 10px; color: var(--ds-danger); }
+.pf-msg.ok { color: var(--ds-working); }
+.pset-empty {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 12px; border: 1px dashed var(--ds-border-strong); border-radius: var(--ds-radius);
+  background: var(--ds-surface-1);
+}
+.pset-empty[hidden] { display: none; }
+.pset-empty b { font-size: 11.5px; }
+.pset-empty span { font-size: 10.5px; color: var(--ds-text-muted); }
+
+/* --- custom provider ---------------------------------------------------- */
+.cc {
+  display: grid; grid-template-columns: 30px minmax(0, 200px) minmax(0, 1fr) 138px auto;
+  align-items: center; gap: 12px;
+  padding: 8px 12px; border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--ds-radius); background: var(--ds-surface-1);
+}
+.cc.flash { animation: cc-flash 1.2s ease; }
+@keyframes cc-flash {
+  0%, 100% { border-color: var(--ds-border-strong); box-shadow: none; }
+  30% { border-color: var(--ds-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 16%, transparent); }
+}
+.cc-ico {
+  width: 28px; height: 28px; border-radius: 8px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 600; color: var(--ds-accent);
+  background: var(--ds-accent-soft); border: 1px solid color-mix(in oklab, var(--ds-accent) 24%, transparent);
+}
+.cc-id { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cc-id b { font-size: 12px; font-weight: 700; }
+.cc-id em { font-style: normal; font-size: 10px; color: var(--ds-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc select {
+  appearance: none; width: 100%; height: var(--ctl-h);
+  border: 1px solid var(--ds-border-strong); border-radius: 7px;
+  background: var(--ds-surface-0); color: var(--ds-text);
+  font-family: var(--font-sans); font-size: 11px; font-weight: 600; padding: 0 8px;
+}
+.cc .ds-btn { height: var(--ctl-h); padding: 0 12px; font-size: 11px; white-space: nowrap; }
+
+/* --- toast -------------------------------------------------------------- */
+.toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 60;
+  transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  max-width: 760px; padding: 7px 15px; border-radius: 999px;
+  background: var(--ds-text); color: var(--ds-text-inverse);
+  font-size: 11.5px; line-height: 1.5; text-align: center;
+  box-shadow: var(--ds-shadow-2);
+  transition: opacity .2s ease, transform .2s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pset-chev, .toast, .pset-row, .pv-table tbody tr, .back-btn { transition: none; }
+  .cc.flash { animation: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-accent) 16%, transparent); }
+  .st.testing::before { animation: none; }
+}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="od-page">
+  <div class="ds-window">
+
+    <!-- ================= titlebar ================= -->
+    <header class="ds-titlebar">
+      <div class="ds-brand">
+        <span class="ds-logo-slot" data-sprite="all" data-size="18" data-activity="idle" aria-hidden="true"></span>
+        <span>Koven</span>
+      </div>
+      <span class="ds-tb-crumb">配置中心 / 模型 / 提供方与密钥</span>
+      <span class="ds-spacer"></span>
+      <span class="ds-tb-hint"><span class="ds-dot" aria-hidden="true"></span>本地运行</span>
+      <div class="ds-winbtns" aria-hidden="true"><i>─</i><i>□</i><i class="close">✕</i></div>
+    </header>
+
+    <!-- ================= settings ================= -->
+    <div class="ds-settings">
+
+      <nav class="ds-settings-nav" aria-label="配置中心导航">
+        <div class="nav-label">设置</div>
+
+        <a href="#general">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 4.2h11.2M2.4 8h11.2M2.4 11.8h11.2"/><circle cx="6" cy="4.2" r="1.5"/><circle cx="10.2" cy="8" r="1.5"/><circle cx="5.2" cy="11.8" r="1.5"/></svg>
+          <span>常规</span>
+        </a>
+
+        <div class="nav-group">
+          <div class="nav-group-head">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.2"/><path d="M5.6 6.2h4.8M5.6 9.8h4.8"/><path d="M8 4.2v8"/></svg>
+            <span>模型</span>
+            <svg class="g-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.6L6 8l3.4-3.4"/></svg>
+          </div>
+          <div class="nav-sub">
+            <a href="#providers" class="on" aria-current="page">提供方与密钥</a>
+            <a href="#defaults">默认模型与推理强度</a>
+            <a href="#fallback">备用与回退</a>
+          </div>
+        </div>
+
+        <a href="#roles">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.4" r="2.2"/><path d="M2.2 13c0-2.1 1.7-3.4 3.8-3.4S9.8 10.9 9.8 13"/><path d="M10.4 4.1a2 2 0 0 1 0 2.9"/><path d="M11.9 12.9c0-1.5-.4-2.5-1.2-3.1"/></svg>
+          <span>角色</span>
+        </a>
+
+        <a href="#extensions">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="2.4" width="4.7" height="4.7" rx="1.1"/><rect x="2.4" y="8.9" width="4.7" height="4.7" rx="1.1"/><rect x="8.9" y="8.9" width="4.7" height="4.7" rx="1.1"/></svg>
+          <span>扩展</span>
+        </a>
+
+        <a href="#account">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.6" r="2.4"/><path d="M3.6 13.2c0-2.4 2-3.9 4.4-3.9s4.4 1.5 4.4 3.9"/></svg>
+          <span>账号</span>
+        </a>
+
+        <div class="nav-foot">
+          <b>配置与凭据</b>
+          <span class="path">providers.json · secrets.dpapi</span>
+          <span class="path">%LOCALAPPDATA%\Koven\</span>
+          <span class="eng">引擎 v0.1.0-dev · 本地运行</span>
+        </div>
+      </nav>
+
+      <section class="ds-settings-main od-main" aria-label="提供方与密钥">
+
+        <div class="ov-head">
+          <button class="back-btn" type="button">
+            <span class="arr" aria-hidden="true">←</span>
+            <span>返回工作台</span>
+            <kbd>Esc</kbd>
+          </button>
+          <div class="ov-titles">
+            <h1>提供方与密钥</h1>
+            <p>6 个提供方 · 默认 DeepSeek · 凭据只存本机，界面只回显掩码</p>
+          </div>
+          <div class="ov-acts">
+            <span class="sec-pill">
+              <svg viewBox="0 0 12 12" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+              DPAPI · 本机存储
+            </span>
+          </div>
+        </div>
+
+        <div class="ov-scroll">
+
+          <!-- ============ 1. toolbar ============ -->
+          <section class="sec" data-ds="cfg-toolrow" aria-label="提供方工具行">
+            <div class="toolrow">
+              <button class="ds-btn primary" type="button" data-act="add">
+                <span class="plus" aria-hidden="true">+</span>添加供应商
+              </button>
+              <button class="ds-btn" type="button" data-act="import">从本机 CLI 订阅引入</button>
+              <button class="ds-btn ghost" type="button" data-act="refresh">刷新</button>
+              <span class="toolrow-spacer"></span>
+              <span class="toolrow-meta">最近同步 <b id="syncStamp">今天 14:32</b> · 只读探测</span>
+            </div>
+            <p class="toolrow-note">
+              <i aria-hidden="true">∗</i>
+              扫描本机已登录的 CLI 与既有配置文件，勾选后只复制进 Swarm，绝不修改源文件；密钥以 DPAPI 密文落盘。
+            </p>
+          </section>
+
+          <!-- ============ 2. providers ============ -->
+          <section class="sec" id="providers" aria-labelledby="pvTitle">
+            <div class="sec-head">
+              <h2 id="pvTitle">Providers</h2>
+              <span class="sec-count">6</span>
+              <span class="sec-hint">状态来自最近一次连接测试 · 未测过的保持灰色</span>
+            </div>
+
+            <div class="pv-wrap">
+              <table class="pv-table">
+                <colgroup>
+                  <col style="width:236px"><col><col style="width:66px"><col style="width:214px"><col style="width:126px"><col style="width:152px">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">名称与协议</th>
+                    <th scope="col">Base URL</th>
+                    <th scope="col">模型</th>
+                    <th scope="col">密钥</th>
+                    <th scope="col">状态</th>
+                    <th scope="col" class="ta-r">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+
+                  <tr class="is-default" data-provider-row data-provider-state="ok" data-name="DeepSeek">
+                    <td>
+                      <div class="pvi">
+                        <span class="pv-mono" style="--tint:#4d6bfe" aria-hidden="true">DS</span>
+                        <span class="pvi-txt"><b>DeepSeek</b><em>OpenAI Compatible</em></span>
+                        <span class="pv-default">默认</span>
+                      </div>
+                    </td>
+                    <td><div class="pv-url" title="https://api.deepseek.com/v1">https://api.deepseek.com/v1</div></td>
+                    <td><span class="pv-models">2<em>个</em></span></td>
+                    <td>
+                      <div class="keyline">
+                        <span class="keymask">sk-••••••1a2b</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-state-cell">
+                        <span class="st ok">正常 · 412ms</span>
+                        <span class="st-time">今天 14:32</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-acts">
+                        <button class="ds-btn" type="button" data-act="test">测试连接</button>
+                        <button class="ds-btn prime" type="button" data-act="default">设为默认</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-provider-row data-provider-state="untested" data-name="小米 MiMo">
+                    <td>
+                      <div class="pvi">
+                        <span class="pv-mono" style="--tint:#e8590c" aria-hidden="true">Mi</span>
+                        <span class="pvi-txt"><b>小米 MiMo</b><em>OpenAI Compatible</em></span>
+                      </div>
+                    </td>
+                    <td><div class="pv-url" title="https://api.xiaomimimo.com/v1">https://api.xiaomimimo.com/v1</div></td>
+                    <td><span class="pv-models">2<em>个</em></span></td>
+                    <td>
+                      <div class="keyline">
+                        <span class="keymask">sk-••••••7c4d</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-state-cell">
+                        <span class="st wait">未测试</span>
+                        <span class="st-time">尚未探测</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-acts">
+                        <button class="ds-btn" type="button" data-act="test">测试连接</button>
+                        <button class="ds-btn prime" type="button" data-act="default">设为默认</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-provider-row data-provider-state="untested" data-name="Moonshot">
+                    <td>
+                      <div class="pvi">
+                        <span class="pv-mono" style="--tint:#1f2937" aria-hidden="true">MS</span>
+                        <span class="pvi-txt"><b>Moonshot</b><em>OpenAI Compatible</em></span>
+                      </div>
+                    </td>
+                    <td><div class="pv-url" title="https://api.moonshot.cn/v1">https://api.moonshot.cn/v1</div></td>
+                    <td><span class="pv-models">5<em>个</em></span></td>
+                    <td>
+                      <div class="keyline">
+                        <span class="keymask">sk-••••••3f9a</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-state-cell">
+                        <span class="st wait">未测试</span>
+                        <span class="st-time">尚未探测</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-acts">
+                        <button class="ds-btn" type="button" data-act="test">测试连接</button>
+                        <button class="ds-btn prime" type="button" data-act="default">设为默认</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-provider-row data-provider-state="fail" data-name="智谱 GLM">
+                    <td>
+                      <div class="pvi">
+                        <span class="pv-mono" style="--tint:#3859ff" aria-hidden="true">GL</span>
+                        <span class="pvi-txt"><b>智谱 GLM</b><em>OpenAI Compatible</em></span>
+                      </div>
+                    </td>
+                    <td><div class="pv-url" title="https://open.bigmodel.cn/api/paas/v4">https://open.bigmodel.cn/api/paas/v4</div></td>
+                    <td><span class="pv-models">4<em>个</em></span></td>
+                    <td>
+                      <div class="keyline">
+                        <span class="keymask">sk-••••••0e18</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-state-cell">
+                        <span class="st bad">失败 · HTTP 401</span>
+                        <span class="st-time">今天 13:58</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-acts">
+                        <button class="ds-btn" type="button" data-act="test">测试连接</button>
+                        <button class="ds-btn prime" type="button" data-act="default">设为默认</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-provider-row data-provider-state="ok" data-name="OpenAI 官方">
+                    <td>
+                      <div class="pvi">
+                        <span class="pv-mono" style="--tint:#0f766e" aria-hidden="true">AI</span>
+                        <span class="pvi-txt"><b>OpenAI 官方</b><em>OpenAI Compatible</em></span>
+                      </div>
+                    </td>
+                    <td><div class="pv-url" title="https://api.openai.com/v1">https://api.openai.com/v1</div></td>
+                    <td><span class="pv-models">18<em>个</em></span></td>
+                    <td>
+                      <div class="keyline">
+                        <span class="keymask">sk-••••••a2c9</span>
+                        <span class="key-tag" title="DPAPI 加密存储">
+                          <svg viewBox="0 0 12 12" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2.5" y="5.2" width="7" height="5.3" rx="1.2"/><path d="M4.2 5.2V3.9a1.8 1.8 0 0 1 3.6 0v1.3"/></svg>
+                          encrypted
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-state-cell">
+                        <span class="st ok">正常 · 638ms</span>
+                        <span class="st-time">今天 14:28</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-acts">
+                        <button class="ds-btn" type="button" data-act="test">测试连接</button>
+                        <button class="ds-btn prime" type="button" data-act="default">设为默认</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr data-provider-row data-provider-state="untested" data-name="本地 Ollama">
+                    <td>
+                      <div class="pvi">
+                        <span class="pv-mono" style="--tint:#475569" aria-hidden="true">OL</span>
+                        <span class="pvi-txt"><b>本地 Ollama</b><em>Ollama · 本机直连</em></span>
+                      </div>
+                    </td>
+                    <td><div class="pv-url" title="http://127.0.0.1:11434/v1">http://127.0.0.1:11434/v1</div></td>
+                    <td><span class="pv-models">3<em>个</em></span></td>
+                    <td><span class="keymask none">— 本机直连，无密钥</span></td>
+                    <td>
+                      <div class="pv-state-cell">
+                        <span class="st wait">未测试</span>
+                        <span class="st-time">服务未探测</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="pv-acts">
+                        <button class="ds-btn" type="button" data-act="test">测试连接</button>
+                        <button class="ds-btn prime" type="button" data-act="default">设为默认</button>
+                      </div>
+                    </td>
+                  </tr>
+
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============ 3. connection test ============ -->
+          <section class="sec" id="diag" aria-labelledby="diagTitle">
+            <div class="sec-head">
+              <h2 id="diagTitle">连接测试</h2>
+              <span class="sec-hint">按 Provider 记录最近一次探测 · 只发送 1 次最小补全请求，不写入配置</span>
+            </div>
+
+            <div class="diag-grid">
+
+              <article class="diag ok" data-test-card data-state="ok">
+                <header class="diag-head">
+                  <span class="diag-ico" aria-hidden="true">✓</span>
+                  <div class="t">
+                    <b>连接成功 (412ms)</b>
+                    <span class="sub">DeepSeek · <code>api.deepseek.com/v1</code></span>
+                  </div>
+                  <span class="diag-time">今天 14:32</span>
+                </header>
+                <div class="diag-body">
+                  <div class="diag-row">
+                    <span class="k">可用</span>
+                    <span class="v strong">2 个模型命中</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">探测</span>
+                    <span class="v">deepseek-chat / deepseek-reasoner</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">协议</span>
+                    <span class="v">OpenAI Compatible · HTTP 200 · 最小补全</span>
+                  </div>
+                </div>
+                <div class="diag-foot">
+                  <button class="ds-btn" type="button">重新测试</button>
+                  <span class="meta">1 次请求 · 0 次重试</span>
+                </div>
+              </article>
+
+              <article class="diag bad" data-test-card data-state="fail">
+                <header class="diag-head">
+                  <span class="diag-ico" aria-hidden="true">✕</span>
+                  <div class="t">
+                    <b>HTTP 401 · 密钥被拒绝</b>
+                    <span class="sub">智谱 GLM · <code>open.bigmodel.cn/api/paas/v4</code></span>
+                  </div>
+                  <span class="diag-time">今天 13:58</span>
+                </header>
+                <div class="diag-body">
+                  <div class="diag-row">
+                    <span class="k">响应</span>
+                    <span class="codeblock">HTTP 401 · Unauthorized</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">判断</span>
+                    <span class="v wrap">密钥被拒绝，请求未进入模型推理</span>
+                  </div>
+                  <div class="diag-row">
+                    <span class="k">状态</span>
+                    <span class="v wrap">历史结果 <span class="hist">密钥已于今日更换，待重测</span></span>
+                  </div>
+                </div>
+                <div class="diag-foot">
+                  <button class="ds-btn" type="button">重新测试</button>
+                  <button class="ds-btn" type="button">编辑密钥</button>
+                  <span class="meta">未重试</span>
+                </div>
+              </article>
+
+            </div>
+          </section>
+
+          <!-- ============ 4. presets ============ -->
+          <section class="sec" id="presets" aria-labelledby="psetTitle">
+            <div class="sec-head">
+              <h2 id="psetTitle">预设供方</h2>
+              <span class="sec-count" id="presetCount">8</span>
+              <span class="sec-hint">点行就地展开 · 已添加的显示最近状态</span>
+            </div>
+
+            <div class="pset-filters">
+              <label class="pset-search" for="presetSearch">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7.1" cy="7.1" r="3.9"/><path d="M10 10l3.4 3.4"/></svg>
+                <input id="presetSearch" type="search" data-preset-search placeholder="搜索供方、协议或 base_url" autocomplete="off" spellcheck="false">
+              </label>
+              <div class="chips" role="group" aria-label="按来源筛选">
+                <button class="chip on" type="button" data-group="all">全部 <b>8</b></button>
+                <button class="chip" type="button" data-group="cn">国内 <b>4</b></button>
+                <button class="chip" type="button" data-group="intl">国际 <b>2</b></button>
+                <button class="chip" type="button" data-group="gw">网关 <b>1</b></button>
+                <button class="chip" type="button" data-group="local">本地 <b>1</b></button>
+                <button class="chip" type="button" data-group="custom">自定义</button>
+              </div>
+            </div>
+
+            <ul class="pset-list" id="presetList">
+
+              <li class="pset is-open" data-preset-id="deepseek" data-group="cn"
+                  data-search="deepseek openai compatible api.deepseek.com 官方 国内 深度求索">
+                <button class="pset-row" type="button" aria-expanded="true" aria-controls="preset-panel-deepseek">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">DeepSeek</span>
+                  <span class="pset-proto">OpenAI Compatible</span>
+                  <span class="pset-url">api.deepseek.com/v1</span>
+                  <span class="pset-added ok">已添加 · 默认</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-deepseek">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="dsUrl">Base URL</label>
+                      <input class="pf-in" id="dsUrl" data-preset-base-url type="url" value="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="dsModel">模型名</label>
+                      <input class="pf-in" id="dsModel" data-preset-model type="text" value="deepseek-chat" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="dsKey">API Key</label>
+                      <input class="pf-in" id="dsKey" data-preset-key type="password" placeholder="粘贴 sk-… 新密钥" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" id="dsSaveMsg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="mimo" data-group="cn" data-search="小米 mimo xiaomi openai compatible api.xiaomimimo.com 国内">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-mimo">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">小米 MiMo</span>
+                  <span class="pset-proto">OpenAI Compatible</span>
+                  <span class="pset-url">api.xiaomimimo.com/v1</span>
+                  <span class="pset-added ok">已添加 · 未测试</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-mimo">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="mimoUrl">Base URL</label>
+                      <input class="pf-in" id="mimoUrl" data-preset-base-url type="url" value="https://api.xiaomimimo.com/v1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="mimoModel">模型名</label>
+                      <input class="pf-in" id="mimoModel" data-preset-model type="text" placeholder="mimo-…" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="mimoKey">API Key</label>
+                      <input class="pf-in" id="mimoKey" data-preset-key type="password" placeholder="粘贴 sk-… 新密钥" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://platform.xiaomimimo.com/" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="moonshot" data-group="cn" data-search="moonshot kimi 月之暗面 openai compatible api.moonshot.cn 国内">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-moonshot">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">Moonshot · Kimi</span>
+                  <span class="pset-proto">OpenAI Compatible</span>
+                  <span class="pset-url">api.moonshot.cn/v1</span>
+                  <span class="pset-added ok">已添加 · 未测试</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-moonshot">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="msUrl">Base URL</label>
+                      <input class="pf-in" id="msUrl" data-preset-base-url type="url" value="https://api.moonshot.cn/v1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="msModel">模型名</label>
+                      <input class="pf-in" id="msModel" data-preset-model type="text" placeholder="kimi-…" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="msKey">API Key</label>
+                      <input class="pf-in" id="msKey" data-preset-key type="password" placeholder="粘贴 sk-… 新密钥" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://platform.moonshot.cn/console/api-keys" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="zhipu" data-group="cn" data-search="智谱 glm zhipu open.bigmodel.cn 国内">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-zhipu">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">智谱 GLM</span>
+                  <span class="pset-proto">OpenAI Compatible</span>
+                  <span class="pset-url">open.bigmodel.cn/api/paas/v4</span>
+                  <span class="pset-added warn">已添加 · 待重测</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-zhipu">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="zpUrl">Base URL</label>
+                      <input class="pf-in" id="zpUrl" data-preset-base-url type="url" value="https://open.bigmodel.cn/api/paas/v4" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="zpModel">模型名</label>
+                      <input class="pf-in" id="zpModel" data-preset-model type="text" placeholder="glm-…" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="zpKey">API Key</label>
+                      <input class="pf-in" id="zpKey" data-preset-key type="password" placeholder="粘贴新密钥（旧的已被拒绝）" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://bigmodel.cn/usercenter/apikeys" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="openai" data-group="intl" data-search="openai 官方 gpt api.openai.com 国际">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-openai">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">OpenAI 官方</span>
+                  <span class="pset-proto">OpenAI Compatible</span>
+                  <span class="pset-url">api.openai.com/v1</span>
+                  <span class="pset-added ok">已添加 · 正常</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-openai">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="oaUrl">Base URL</label>
+                      <input class="pf-in" id="oaUrl" data-preset-base-url type="url" value="https://api.openai.com/v1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="oaModel">模型名</label>
+                      <input class="pf-in" id="oaModel" data-preset-model type="text" value="gpt-4.1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="oaKey">API Key</label>
+                      <input class="pf-in" id="oaKey" data-preset-key type="password" placeholder="粘贴 sk-proj-… 新密钥" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="anthropic" data-group="intl" data-search="anthropic claude api.anthropic.com 国际">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-anthropic">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">Anthropic</span>
+                  <span class="pset-proto">Anthropic Messages</span>
+                  <span class="pset-url">api.anthropic.com</span>
+                  <span class="pset-added none">未添加</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-anthropic">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="anUrl">Base URL</label>
+                      <input class="pf-in" id="anUrl" data-preset-base-url type="url" value="https://api.anthropic.com" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="anModel">模型名</label>
+                      <input class="pf-in" id="anModel" data-preset-model type="text" placeholder="claude-…" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="anKey">API Key</label>
+                      <input class="pf-in" id="anKey" data-preset-key type="password" placeholder="粘贴 sk-ant-… 新密钥" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="openrouter" data-group="gw" data-search="openrouter 网关 聚合 gateway 中转 多模型">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-openrouter">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">OpenRouter</span>
+                  <span class="pset-proto">OpenAI Compatible</span>
+                  <span class="pset-url">openrouter.ai/api/v1</span>
+                  <span class="pset-added none">未添加</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-openrouter">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="orUrl">Base URL</label>
+                      <input class="pf-in" id="orUrl" data-preset-base-url type="url" value="https://openrouter.ai/api/v1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="orModel">模型名</label>
+                      <input class="pf-in" id="orModel" data-preset-model type="text" placeholder="vendor/model" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="orKey">API Key</label>
+                      <input class="pf-in" id="orKey" data-preset-key type="password" placeholder="粘贴 sk-or-… 新密钥" autocomplete="new-password" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <a class="pf-link" href="https://openrouter.ai/keys" target="_blank" rel="noreferrer noopener">去官方控制台获取密钥 ↗</a>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">密钥写入本机 DPAPI，界面只回显掩码</span>
+                  </div>
+                </div>
+              </li>
+
+              <li class="pset" data-preset-id="ollama" data-group="local" data-search="ollama 本地 local 127.0.0.1 11434 直连">
+                <button class="pset-row" type="button" aria-expanded="false" aria-controls="preset-panel-ollama">
+                  <span class="pset-chev" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 2.6L7.8 6l-3.4 3.4"/></svg>
+                  </span>
+                  <span class="pset-name">Ollama</span>
+                  <span class="pset-proto">本机直连</span>
+                  <span class="pset-url">127.0.0.1:11434/v1</span>
+                  <span class="pset-added ok">已添加 · 未测试</span>
+                </button>
+                <div class="pset-panel" id="preset-panel-ollama">
+                  <div class="pf-grid">
+                    <div class="pf">
+                      <label class="pf-k" for="olUrl">Base URL</label>
+                      <input class="pf-in" id="olUrl" data-preset-base-url type="url" value="http://127.0.0.1:11434/v1" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="olModel">模型名</label>
+                      <input class="pf-in" id="olModel" data-preset-model type="text" placeholder="llama3.1 / qwen2.5" autocomplete="off" spellcheck="false">
+                    </div>
+                    <div class="pf">
+                      <label class="pf-k" for="olKey">API Key</label>
+                      <input class="pf-in" id="olKey" type="password" placeholder="本地直连无需密钥" autocomplete="off" spellcheck="false">
+                    </div>
+                  </div>
+                  <div class="pf-foot">
+                    <button class="ds-btn primary" type="button" data-preset-save>测试并保存</button>
+                    <span class="pf-msg" hidden></span>
+                    <span class="pf-hint">仅连接 127.0.0.1，不经过公网</span>
+                  </div>
+                </div>
+              </li>
+
+            </ul>
+
+            <div class="pset-empty" id="presetEmpty" hidden>
+              <b>没有匹配的供方</b>
+              <span>换个关键词，或直接用下方自定义入口填写 base_url。</span>
+            </div>
+          </section>
+
+          <!-- ============ 5. custom provider ============ -->
+          <section class="sec" id="custom" aria-labelledby="ccTitle">
+            <div class="cc" id="customCard">
+              <span class="cc-ico" aria-hidden="true">＋</span>
+              <div class="cc-id">
+                <b id="ccTitle">自定义提供方</b>
+                <em>自建或未预设的模型服务 · 任意 OpenAI 兼容 base_url</em>
+              </div>
+              <div class="cc-field">
+                <label class="pf-k" for="customUrl">Base URL</label>
+                <input class="pf-in" id="customUrl" type="url" placeholder="https://your-endpoint/v1" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="cc-field">
+                <label class="pf-k" for="customProto">协议</label>
+                <select id="customProto">
+                  <option>OpenAI 兼容</option>
+                  <option>Anthropic Messages</option>
+                  <option>Google Gemini</option>
+                  <option>OAuth / 订阅凭据</option>
+                </select>
+              </div>
+              <button class="ds-btn" type="button" data-custom-add>添加并测试</button>
+            </div>
+          </section>
+
+        </div><!-- /ov-scroll -->
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="sprites.js"></script>
+<script src="ui.js"></script>
+<script>
+/* 精灵统一由 UI.sprite() 生成，本页只挂载占位符。 */
+(function () {
+  "use strict";
+  var theme = document.body.getAttribute("data-theme") || "light";
+  var slots = document.querySelectorAll("[data-sprite]");
+  for (var i = 0; i < slots.length; i++) {
+    var el = slots[i];
+    el.innerHTML = UI.sprite(el.getAttribute("data-sprite"), {
+      size: parseInt(el.getAttribute("data-size") || "32", 10),
+      activity: el.getAttribute("data-activity") || "idle",
+      theme: theme
+    });
+  }
+})();
+</script>
+<script>
+/* OD-08 交互：全部是本页内的真实 DOM 状态，不提交表单、不跳转。 */
+(function () {
+  "use strict";
+
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 3600);
+  }
+
+  /* ---------- Provider 表格：测试连接 / 设为默认 ---------- */
+  var rows = Array.prototype.slice.call(document.querySelectorAll("[data-provider-row]"));
+
+  function providerName(row) {
+    var b = row.querySelector(".pvi-txt b");
+    return b ? b.textContent : "该提供方";
+  }
+
+  rows.forEach(function (row) {
+    var testBtn = row.querySelector('[data-act="test"]');
+    var defBtn = row.querySelector('[data-act="default"]');
+    var stateCell = row.querySelector(".pv-state-cell");
+
+    if (testBtn && stateCell) {
+      testBtn.addEventListener("click", function () {
+        if (testBtn.disabled) return;
+        var original = stateCell.innerHTML;
+        stateCell.innerHTML = '<span class="st testing">测试中…</span><span class="st-time">最小补全请求</span>';
+        testBtn.disabled = true;
+        setTimeout(function () {
+          stateCell.innerHTML = original;
+          testBtn.disabled = false;
+          toast("预览页不发起网络请求；桌面端会向 " + providerName(row) + " 发送 1 次最小补全并记录延迟。");
+        }, 1100);
+      });
+    }
+
+    if (defBtn) {
+      defBtn.addEventListener("click", function () {
+        rows.forEach(function (r) {
+          r.classList.remove("is-default");
+          var badge = r.querySelector(".pv-default");
+          if (badge) badge.parentNode.removeChild(badge);
+        });
+        row.classList.add("is-default");
+        var holder = row.querySelector(".pvi");
+        var badge = document.createElement("span");
+        badge.className = "pv-default";
+        badge.textContent = "默认";
+        if (holder) holder.appendChild(badge);
+        toast("已将「" + providerName(row) + "」设为默认提供方 · 预览态仅本页生效");
+      });
+    }
+  });
+
+  /* ---------- 预设供方：搜索 + 分组 chip ---------- */
+  var list = document.getElementById("presetList");
+  var presets = list ? Array.prototype.slice.call(list.querySelectorAll(".pset")) : [];
+  var searchInput = document.querySelector("[data-preset-search]");
+  var chips = Array.prototype.slice.call(document.querySelectorAll(".pset-filters .chip"));
+  var emptyEl = document.getElementById("presetEmpty");
+  var countEl = document.getElementById("presetCount");
+  var customCard = document.getElementById("customCard");
+  var customUrl = document.getElementById("customUrl");
+  var activeGroup = "all";
+
+  function applyFilter() {
+    var q = (searchInput && searchInput.value ? searchInput.value : "").trim().toLowerCase();
+    var shown = 0;
+
+    if (activeGroup === "custom") {
+      presets.forEach(function (li) { li.hidden = true; });
+      if (emptyEl) {
+        emptyEl.hidden = false;
+        emptyEl.querySelector("b").textContent = "自定义供方不走预设清单";
+        emptyEl.querySelector("span").textContent = "在页面底部「自定义提供方」填写任意 OpenAI 兼容 base_url 即可。";
+      }
+      if (countEl) countEl.textContent = "0";
+      return;
+    }
+
+    presets.forEach(function (li) {
+      var groupOk = activeGroup === "all" || li.getAttribute("data-group") === activeGroup;
+      var hay = (li.getAttribute("data-search") || "") + " " + li.textContent.toLowerCase();
+      var queryOk = !q || hay.indexOf(q) > -1;
+      var show = groupOk && queryOk;
+      li.hidden = !show;
+      if (show) shown++;
+    });
+
+    if (emptyEl) {
+      emptyEl.hidden = shown > 0;
+      emptyEl.querySelector("b").textContent = "没有匹配的供方";
+      emptyEl.querySelector("span").textContent = "换个关键词，或直接用下方自定义入口填写 base_url。";
+    }
+    if (countEl) countEl.textContent = String(shown);
+  }
+
+  chips.forEach(function (chip) {
+    chip.addEventListener("click", function () {
+      activeGroup = chip.getAttribute("data-group") || "all";
+      chips.forEach(function (c) { c.classList.toggle("on", c === chip); });
+      applyFilter();
+      if (activeGroup === "custom" && customCard) customCard.classList.add("flash");
+    });
+  });
+
+  if (searchInput) {
+    searchInput.addEventListener("input", function () {
+      if (activeGroup === "custom") {
+        activeGroup = "all";
+        chips.forEach(function (c) { c.classList.toggle("on", c.getAttribute("data-group") === "all"); });
+      }
+      applyFilter();
+    });
+  }
+
+  /* ---------- 预设行展开 / 收起 ---------- */
+  presets.forEach(function (li) {
+    var head = li.querySelector(".pset-row");
+    if (!head) return;
+    head.addEventListener("click", function () {
+      var open = li.classList.toggle("is-open");
+      head.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  });
+
+  /* ---------- 就地保存（字段校验，不伪造网络结果） ---------- */
+  Array.prototype.slice.call(document.querySelectorAll("[data-preset-save]")).forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var panel = btn.closest(".pset-panel");
+      if (!panel) return;
+      var url = panel.querySelector("[data-preset-base-url]");
+      var key = panel.querySelector("[data-preset-key]");
+      var msg = panel.querySelector(".pf-msg");
+
+      function fail(el, text) {
+        if (el) { el.classList.add("err"); el.focus(); }
+        if (msg) {
+          msg.hidden = false;
+          msg.className = "pf-msg";
+          msg.textContent = text;
+        }
+      }
+
+      if (url) url.classList.remove("err");
+      if (key) key.classList.remove("err");
+
+      if (!url || !/^https?:\/\//i.test(url.value.trim())) {
+        fail(url, "BASE URL 需以 http(s):// 开头");
+        return;
+      }
+      if (key && key.value.trim().length > 0 && key.value.trim().length < 8) {
+        fail(key, "这串 Key 太短，粘贴完整密钥后再保存");
+        return;
+      }
+      if (key && key.value.trim().length === 0) {
+        fail(key, "先粘贴 API Key；密钥只为掩码回显，不回传明文");
+        return;
+      }
+
+      if (msg) {
+        msg.hidden = false;
+        msg.className = "pf-msg ok";
+        msg.textContent = "字段已校验 · 未发起网络请求（预览态）";
+      }
+      toast("已校验配置 · 预览态不写盘，桌面端会加密写入 secrets.dpapi");
+    });
+  });
+
+  /* ---------- 工具行 ---------- */
+  var addBtn = document.querySelector('[data-act="add"]');
+  var importBtn = document.querySelector('[data-act="import"]');
+  var refreshBtn = document.querySelector('[data-act="refresh"]');
+  var syncStamp = document.getElementById("syncStamp");
+
+  if (addBtn) {
+    addBtn.addEventListener("click", function () {
+      if (customCard) {
+        customCard.classList.add("flash");
+        customCard.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      if (customUrl) {
+        customUrl.focus({ preventScroll: true });
+      }
+      toast("在下方填写任意 OpenAI 兼容 base_url，或从预设清单就地展开");
+    });
+  }
+
+  if (importBtn) {
+    importBtn.addEventListener("click", function () {
+      toast("只读探测本机已登录的 CLI 配置；勾选后只复制进 Swarm，绝不修改源文件。");
+    });
+  }
+
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", function () {
+      var now = new Date();
+      var hh = String(now.getHours()).padStart(2, "0");
+      var mm = String(now.getMinutes()).padStart(2, "0");
+      if (syncStamp) syncStamp.textContent = "今天 " + hh + ":" + mm;
+      applyFilter();
+      toast("已重新读取本机 providers.json 与预设目录");
+    });
+  }
+
+  /* ---------- 自定义提供方 ---------- */
+  var customAdd = document.querySelector("[data-custom-add]");
+  if (customAdd && customUrl) {
+    customAdd.addEventListener("click", function () {
+      var v = customUrl.value.trim();
+      if (!/^https?:\/\//i.test(v)) {
+        customUrl.classList.add("err");
+        customUrl.focus();
+        toast("先填写以 http(s):// 开头的 base_url");
+        return;
+      }
+      customUrl.classList.remove("err");
+      var proto = document.getElementById("customProto");
+      toast("已加入待测清单：" + v + " · " + (proto ? proto.value : "OpenAI 兼容") + "（预览态仅本页生效）");
+    });
+    customUrl.addEventListener("input", function () {
+      customUrl.classList.remove("err");
+    });
+  }
+
+  applyFilter();
+})();
+</script>
+</body>
+</html>
