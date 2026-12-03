@@ -503,3 +503,11 @@ export async function fetchOauthProviders(signal?: AbortSignal): Promise<OAuthPr
 export async function fetchOauthStatus(provider: string, signal?: AbortSignal): Promise<OAuthStatusRecord> {
   return getJson<OAuthStatusRecord>(`/oauth/${encodeURIComponent(provider)}/status`, signal)
 }
+export interface OAuthStartRecord extends OAuthStatusRecord {
+  user_code?: string
+  verification_uri?: string
+}
+
+export async function startOauth(provider: string): Promise<OAuthStartRecord> {
+  return postJson<OAuthStartRecord>(`/oauth/${encodeURIComponent(provider)}/start`, {})
+}

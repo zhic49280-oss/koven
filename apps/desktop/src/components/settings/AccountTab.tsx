@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
-import { fetchCliSources, fetchOauthProviders, fetchOauthStatus, importCliSource } from './settingsApi'
+import { fetchCliSources, fetchOauthProviders, fetchOauthStatus, importCliSource, startOauth } from './settingsApi'
 import type { CliSourceRecord, OAuthProviderRecord, OAuthStatusRecord } from './settingsApi'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
@@ -35,6 +35,18 @@ export function AccountTab(): JSX.Element {
     void load()
   }, [load])
 
+  async function onLogin(provider: string): Promise<void> {
+    setBusy(provider)
+    try {
+      const started = await startOauth(provider)
+      setStates((prev) => ({ ...prev, [provider]: started }))
+    } catch (exc) {
+      setError(toUiError(exc))
+    } finally {
+      setBusy('')
+    }
+  }
+
   async function onImport(source: string): Promise<void> {
     setBusy(source)
     try {
@@ -47,6 +59,28 @@ export function AccountTab(): JSX.Element {
     }
   }
 
+  const CLI_LABEL: Record<string, string> = {
+    codex: 'Codex CLI',
+    qwen: 'Qwen CLI',
+    hermes: 'Hermes',
+    claude: 'Claude Code',
+    gemini: 'Gemini CLI',
+    gh: 'GitHub CLI',
+    cursor: 'Cursor',
+    windsurf: 'Windsurf',
+  }
+
+  function cliLabel(source: string): string {
+    return CLI_LABEL[source] ?? source
+  }
+
+  function cliStatusLabel(status: string): string {
+    if (status === 'ok') return t('settings.account.cli.ok')
+    if (status === 'unreadable') return t('settings.account.cli.unreadable')
+    if (status === 'partial') return t('settings.account.cli.partial')
+    return t('settings.account.cli.missing')
+  }
+
   function stateLabel(state: string): string {
     if (state === 'signed') return t('settings.account.state.signed')
     if (state === 'expiring') return t('settings.account.state.expiring')
@@ -56,7 +90,7 @@ export function AccountTab(): JSX.Element {
 
   return (
     <div className="ds-cfg-pane" data-pane="account">
-      <SectionHead eyebrow={t('settings.subtitle.account')} title={t('settings.account.title')} hint={t('settings.account.hint')} />
+      <SectionHead eyebrow={t('settings.center')} title={t('settings.account.title')} hint={t('settings.account.hint')} />
       {error ? <ErrorBanner error={error} /> : null}
 
       <section className="ds-cfg-block" data-ds="account-group" data-group="oauth">
@@ -77,7 +111,7 @@ export function AccountTab(): JSX.Element {
                   <span>{stateLabel(state?.state ?? 'unsigned')}</span>
                 </div>
                 <div className="ds-cfg-table__acts" role="cell">
-                  <button type="button" className="ds-btn" data-account-login>{signed ? t('settings.account.refresh') : t('settings.account.login')}</button>
+                  <button type="button" className="ds-btn" data-account-login disabled={busy === item.provider} onClick={() => void onLogin(item.provider)}>{signed ? t('settings.account.refresh') : t('settings.account.login')}</button>
                 </div>
               </article>
             )
@@ -91,8 +125,8 @@ export function AccountTab(): JSX.Element {
           {sources.map((item) => (
             <article className="ds-cfg-table__row" role="row" key={item.source} data-account-row data-account-state={item.detected ? 'signed' : 'unsigned'}>
               <div className="ds-cfg-table__id" role="cell">
-                <span className="ds-cfg-table__name">{item.source}</span>
-                <span className="ds-cfg-chip">{item.status}</span>
+                <span className="ds-cfg-table__name">{cliLabel(item.source)}</span>
+                <span className="ds-cfg-chip">{cliStatusLabel(item.status)}</span>
               </div>
               <span className="ds-cfg-table__url" role="cell">
                 {item.entries.length > 0 ? t('settings.account.entries').replace('{count}', String(item.entries.length)) : '—'}
@@ -102,7 +136,7 @@ export function AccountTab(): JSX.Element {
                 <span>{item.detected ? t('settings.account.state.signed') : t('settings.account.state.unsigned')}</span>
               </div>
               <div className="ds-cfg-table__acts" role="cell">
-                <button type="button" className="ds-btn" disabled={!item.detected || busy === item.source} data-account-import onClick={() => void onImport(item.source)}>
+                <button type="button" className="ds-btn" disabled={item.status !== 'ok' || busy === item.source} data-account-import onClick={() => void onImport(item.source)}>
                   {t('settings.account.import')}
                 </button>
               </div>

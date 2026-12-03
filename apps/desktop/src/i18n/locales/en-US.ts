@@ -40,6 +40,8 @@ export const enUS: Record<MessageKey, string> = {
   'settings.soon': 'Coming soon',
   'settings.comingSoon': 'This section is still being built.',
   'settings.tab.general': 'General',
+  'settings.tab.tools': 'Tools & keys',
+  'settings.tab.account': 'Accounts',
   'settings.tab.models': 'Models',
   'settings.tab.roles': 'Roles',
   'settings.tab.extensions': 'Extensions',
@@ -637,4 +639,8 @@ export const enUS: Record<MessageKey, string> = {
   'settings.account.state.expiring': 'Expiring',
   'settings.account.state.failed': 'Failed',
   'settings.account.state.unsigned': 'Signed out',
+  'settings.account.cli.ok': 'Ready',
+  'settings.account.cli.missing': 'Not found',
+  'settings.account.cli.unreadable': 'Unreadable',
+  'settings.account.cli.partial': 'Partial',
 }

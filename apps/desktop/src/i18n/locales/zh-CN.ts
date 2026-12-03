@@ -40,6 +40,8 @@ export const zhCN = {
   'settings.soon': '即将开放',
   'settings.comingSoon': '这一项还在开发中，先别急。',
   'settings.tab.general': '通用',
+  'settings.tab.tools': '工具与密钥',
+  'settings.tab.account': '账号与登录',
   'settings.tab.models': '模型',
   'settings.tab.roles': '角色',
   'settings.tab.extensions': '扩展',
@@ -637,4 +639,8 @@ export const zhCN = {
   'settings.account.state.expiring': '即将过期',
   'settings.account.state.failed': '验证失败',
   'settings.account.state.unsigned': '未登录',
+  'settings.account.cli.ok': '可用',
+  'settings.account.cli.missing': '未安装',
+  'settings.account.cli.unreadable': '无法读取',
+  'settings.account.cli.partial': '部分可用',
 } as const

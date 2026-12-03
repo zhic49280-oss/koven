@@ -75,9 +75,9 @@ export function ToolsTab(): JSX.Element {
     const evidence = probe[item.id] ?? (configured ? (state?.masked ?? '') : '')
     return (
       <article className="ds-cfg-table__row" role="row" data-tool-row data-tool-state={configured ? 'configured' : 'empty'}>
-        <div className="ds-cfg-table__id" role="cell">
+        <div className="ds-cfg-table__id" role="cell" title={item.note}>
           <span className="ds-cfg-table__name">{item.name}</span>
-          <span className="ds-cfg-chip">{item.note || item.category}</span>
+          <span className="ds-cfg-chip">{item.category}</span>
         </div>
         <span className="ds-cfg-table__url" role="cell" title={item.test_kind}>
           {item.test_kind}
@@ -110,7 +110,7 @@ export function ToolsTab(): JSX.Element {
 
   return (
     <div className="ds-cfg-pane" data-pane="tools">
-      <SectionHead eyebrow={t('settings.subtitle.tools')} title={t('settings.tools.title')} hint={t('settings.tools.hint')} />
+      <SectionHead eyebrow={t('settings.center')} title={t('settings.tools.title')} hint={t('settings.tools.hint')} />
       {error ? <ErrorBanner error={error} /> : null}
       {GROUPS.map((group) => {
         const items = catalog.filter((item) => item.category === group.id)
