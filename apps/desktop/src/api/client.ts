@@ -2,8 +2,9 @@
  * 本地 FastAPI REST 客户端（P4-03）。
  *
  * 约定（docs/design/03 §4.3）：
- * - 所有请求都走 `window.ds.getRuntime()` 拿 `{baseUrl, token}`（token 只在主进程内存，
- *   不落 localStorage）；渲染层绝不拼接端口或读取环境变量；
+ * - 所有请求都走 `window.ds.getRuntime()` 拿 `{baseUrl, token}`（本地 token 只在主进程
+ *   内存，远程 token 由主进程存在本机 engine.json；两者都不落 localStorage）；
+ *   渲染层绝不拼接端口或读取环境变量；
  * - 统一错误类型 `ApiError`：HTTP 状态 + 后端 `detail.code/message/hint`（见
  *   `backend/dev_swarm/api/errors.py`），调用方只需 catch 一种；
  * - 全部返回类型显式声明，禁止 `any`；后端字段保持 snake_case（与 `types/swarm.ts`
@@ -26,6 +27,8 @@ export const API_PREFIX = '/api/v1'
 export interface RuntimeInfo {
   baseUrl: string
   token: string
+  /** 当前引擎形态；旧版主进程可能不返回该字段。 */
+  mode?: 'local' | 'remote'
 }
 
 /** 统一 REST 错误。`status === 0` 表示请求还没发出（无 runtime / 网络层失败）。 */
@@ -68,6 +71,31 @@ function runtimeUnavailable(path: string, reason: string): ApiError {
   )
 }
 
+/**
+ * 主进程明确告知引擎不可用时（远程地址不可达 / 本地 sidecar 启动失败），
+ * 不再用「空 baseUrl」这种模糊说法，直接把真实原因抛给调用方。
+ */
+function engineUnavailable(path: string, runtime: DsRuntimeLike): ApiError {
+  const remote = runtime.mode === 'remote'
+  return new ApiError(
+    0,
+    runtime.errorCode ?? (remote ? 'ENGINE_UNREACHABLE' : 'ENGINE_START_FAILED'),
+    runtime.error ?? (remote ? '远程引擎不可用' : '本地引擎不可用'),
+    path,
+    remote
+      ? '请在 设置 → 通用 → 引擎 检查远程地址与访问令牌。'
+      : '请确认 Sidecar 已启动；桌面端外（纯浏览器）仅用于 UI 冒烟。'
+  )
+}
+
+interface DsRuntimeLike {
+  baseUrl: string
+  token: string
+  mode?: 'local' | 'remote'
+  error?: string | null
+  errorCode?: string | null
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -105,6 +133,9 @@ export function resolveRuntime(): Promise<RuntimeInfo> {
       throw runtimeUnavailable(path, 'preload 桥未注入（window.ds.getRuntime 缺失）')
     }
     const runtime = await bridge.getRuntime()
+    if (runtime !== null && typeof runtime.error === 'string' && runtime.error.length > 0) {
+      throw engineUnavailable(path, runtime)
+    }
     if (runtime === null || typeof runtime.baseUrl !== 'string' || runtime.baseUrl.length === 0) {
       throw runtimeUnavailable(path, 'getRuntime() 返回空 baseUrl')
     }

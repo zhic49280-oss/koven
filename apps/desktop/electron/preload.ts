@@ -2,7 +2,11 @@
  * Preload 安全桥（P1-02 收窄 + P1-03 原生能力扩展）。
  *
  * 只通过 ``contextBridge`` 暴露一个**窄接口**给渲染层：
- * - ``getRuntime()``：向主进程取当前 Sidecar 的 ``{baseUrl, token}``（token 仅内存）；
+ * - ``getRuntime()``：向主进程取当前引擎的 ``{baseUrl, token, mode, error}``
+ *   （本地 token 仅主进程内存；远程 token 来自本机 ``engine.json``）；
+ * - ``getEngineConfig()`` / ``getEngineStatus()``：读取引擎引导配置与当前生效状态；
+ * - ``saveEngineConfig(config)``：保存 ``{mode,url,token}`` 并立即重连；
+ * - ``testEngineConnection({url,token})``：主进程真实探测 ``/api/v1/health``；
  * - ``pickDirectory(defaultPath?)``：原生目录选择（openDirectory + createDirectory）；
  * - ``openInExplorer(path)``：在资源管理器中打开目录 / 定位文件；
  * - ``openInTerminal(path)``：以该目录为 cwd 打开终端（Windows 默认 cmd）；
@@ -14,15 +18,31 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  EngineApplyResult,
+  EngineConfig,
+  EngineMode,
+  EngineStatus,
+  EngineTestResult,
+} from '../shared/engine'
 import { IPC } from '../shared/ipc'
 
 export interface DsRuntime {
   baseUrl: string
   token: string
+  /** 当前引擎形态；远程不可达时 baseUrl 为空、error 有原因。 */
+  mode: EngineMode
+  /** 主进程给出的不可用原因（已脱敏）；可用时为 null。 */
+  error: string | null
+  errorCode: string | null
 }
 
 export interface DsBridge {
   getRuntime: () => Promise<DsRuntime | null>
+  getEngineConfig: () => Promise<EngineConfig>
+  getEngineStatus: () => Promise<EngineStatus>
+  saveEngineConfig: (config: EngineConfig) => Promise<EngineApplyResult>
+  testEngineConnection: (input: { url: string; token: string }) => Promise<EngineTestResult>
   pickDirectory: (defaultPath?: string) => Promise<string | null>
   openInExplorer: (path: string) => Promise<boolean>
   openInTerminal: (path: string) => Promise<boolean>
@@ -39,6 +59,12 @@ function nonEmptyPath(value: unknown): string | null {
 
 const bridge: DsBridge = {
   getRuntime: () => ipcRenderer.invoke(IPC.runtime) as Promise<DsRuntime | null>,
+  getEngineConfig: () => ipcRenderer.invoke(IPC.engineConfig) as Promise<EngineConfig>,
+  getEngineStatus: () => ipcRenderer.invoke(IPC.engineStatus) as Promise<EngineStatus>,
+  saveEngineConfig: (config: EngineConfig) =>
+    ipcRenderer.invoke(IPC.engineSave, config) as Promise<EngineApplyResult>,
+  testEngineConnection: (input: { url: string; token: string }) =>
+    ipcRenderer.invoke(IPC.engineTest, input) as Promise<EngineTestResult>,
   pickDirectory: (defaultPath?: string) => {
     const hint = nonEmptyPath(defaultPath)
     return ipcRenderer.invoke(IPC.pickDirectory, hint) as Promise<string | null>

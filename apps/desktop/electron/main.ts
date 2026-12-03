@@ -2,8 +2,9 @@
  * Electron 主进程入口（P1-02 托管 + P1-03 窗口壳）。
  *
  * 职责边界（docs/ARCHITECTURE.md §1）：
- * - 启动时派生并托管 Python Sidecar，READY 后把 ``{baseUrl, token}`` 经
- *   ``ds:runtime`` IPC 暴露给受控 preload（P1-02 语义不变）；
+ * - 启动时按 ``<userData>/engine.json`` 选择引擎：本地 spawn Python Sidecar，
+ *   远程则**不 spawn**、直接连用户填写的 koven serve；READY 后把
+ *   ``{baseUrl, token}`` 经 ``ds:runtime`` IPC 暴露给受控 preload；
  * - 窗口/应用退出前先优雅停掉 Sidecar（不留 python 残留）；
  * - P1-03：``titleBarStyle: 'hidden'`` + 36px ``titleBarOverlay``（跟随系统主题），
  *   窗口尺寸/位置/最大化持久化到 ``<DEV_SWARM_HOME>/config/window_state.json``，
@@ -27,9 +28,17 @@ import {
   nativeTheme,
   screen
 } from 'electron'
-import type { BrowserWindowConstructorOptions } from 'electron'
+import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent } from 'electron'
 import { startSidecar } from './sidecar'
-import type { SidecarHandle } from './sidecar'
+import { EngineHost } from './engine_host'
+import { engineConfigPath } from './engine_config'
+import {
+  DEFAULT_ENGINE_CONFIG,
+  engineConfigProblem,
+  normalizeEngineConfig,
+  probeEngine,
+} from '../shared/engine'
+import type { EngineTestResult } from '../shared/engine'
 import {
   IPC,
   P1_03_CHANNELS,
@@ -71,7 +80,13 @@ function writeSmokeResult(payload: Record<string, unknown>): void {
     writeFileSync(
       SMOKE_RESULT_PATH,
       `${JSON.stringify(
-        { ...payload, packaged: app.isPackaged, mode: sidecar?.diagnostics().mode ?? null },
+        {
+          ...payload,
+          packaged: app.isPackaged,
+          // 保持旧语义：本地模式写 sidecar 启动形态（bundled/development）；
+          // 远程模式没有子进程，才回退到 engine mode。
+          mode: engineHost?.getHandle()?.diagnostics().mode ?? engineHost?.getStatus().mode ?? null
+        },
         null,
         2
       )}\n`,
@@ -86,7 +101,7 @@ function writeSmokeResult(payload: Record<string, unknown>): void {
   }
 }
 
-let sidecar: SidecarHandle | null = null
+let engineHost: EngineHost | null = null
 let mainWindow: BrowserWindow | null = null
 let registeredChannels: string[] = []
 let quitting = false
@@ -114,17 +129,83 @@ if (SMOKE_LEVEL >= 2 && !process.env.DEV_SWARM_HOME) {
 }
 
 function registerIpc(): string[] {
-  // P1-02 的运行时握手通道：只返回内存中的 { baseUrl, token }，不改鉴权语义。
-  ipcMain.handle(IPC.runtime, (event) => {
+  // P1-02 的运行时握手通道：返回内存中的 { baseUrl, token } + 引擎形态。
+  // 远程不可达时 baseUrl 为空、error 带真实原因，渲染层会照实报错而不是假装连上。
+  ipcMain.handle(IPC.runtime, (event: IpcMainInvokeEvent) => {
     requireTrusted(event)
-    if (sidecar === null) {
+    const host = engineHost
+    if (host === null) {
       return null
     }
-    return { baseUrl: sidecar.baseUrl, token: sidecar.token }
+    const runtime = host.getRuntime()
+    const status = host.getStatus()
+    return {
+      baseUrl: runtime?.baseUrl ?? '',
+      token: runtime?.token ?? '',
+      mode: status.mode,
+      error: status.error,
+      errorCode: status.errorCode
+    }
+  })
+
+  ipcMain.handle(IPC.engineConfig, (event: IpcMainInvokeEvent) => {
+    requireTrusted(event)
+    return engineHost?.getConfig() ?? { ...DEFAULT_ENGINE_CONFIG }
+  })
+
+  ipcMain.handle(IPC.engineStatus, (event: IpcMainInvokeEvent) => {
+    requireTrusted(event)
+    return (
+      engineHost?.getStatus() ?? {
+        mode: 'local',
+        connected: false,
+        baseUrl: '',
+        error: 'engine not started',
+        errorCode: 'ENGINE_NOT_STARTED'
+      }
+    )
+  })
+
+  ipcMain.handle(
+    IPC.engineTest,
+    async (event: IpcMainInvokeEvent, input?: unknown): Promise<EngineTestResult> => {
+      requireTrusted(event)
+      return probeRemoteInput(input)
+    }
+  )
+
+  ipcMain.handle(IPC.engineSave, async (event: IpcMainInvokeEvent, input?: unknown) => {
+    requireTrusted(event)
+    const host = engineHost
+    if (host === null) {
+      throw new Error('engine host is not ready')
+    }
+    return host.save(input)
   })
 
   const channels = registerIpcHandlers({ getWindow: () => mainWindow })
-  return [IPC.runtime, ...channels]
+  return [
+    IPC.runtime,
+    IPC.engineConfig,
+    IPC.engineStatus,
+    IPC.engineTest,
+    IPC.engineSave,
+    ...channels
+  ]
+}
+
+/**
+ * 设置页「测试连接」：按远程模式校验后真实探测。
+ * 只接受 {url, token} 两个字段，其余一律忽略；URI 里的 userinfo 会被判非法。
+ */
+function probeRemoteInput(input: unknown): Promise<EngineTestResult> {
+  const config = normalizeEngineConfig(input)
+  const remote = { ...config, mode: 'remote' as const }
+  const problem = engineConfigProblem(remote)
+  if (problem !== null) {
+    return Promise.resolve({ ok: false, status: null, latencyMs: 0, message: problem })
+  }
+  return probeEngine({ url: remote.url, token: remote.token })
 }
 
 function webPreferences(): Electron.WebPreferences {
@@ -235,11 +316,11 @@ async function createWindow(
 }
 
 async function stopSidecar(): Promise<void> {
-  const active = sidecar
-  sidecar = null
-  if (active !== null) {
-    await active.stop()
+  const host = engineHost
+  if (host === null) {
+    return
   }
+  await host.stop()
 }
 
 /** 幂等退出：确保 Sidecar 先停、再真正 quit。 */
@@ -274,11 +355,11 @@ async function runSmoke(): Promise<void> {
       resolveWindowState(null, screen.getAllDisplays(), screen.getPrimaryDisplay()),
       { show: false, blank: true }
     )
-    const runtime = sidecar
+    const runtime = engineHost?.getRuntime() ?? null
     if (runtime === null) {
-      throw new Error('sidecar handle missing after startSidecar()')
+      throw new Error('engine runtime missing after EngineHost.start()')
     }
-    if (runtime.token.length !== 64) {
+    if (runtime.mode === 'local' && runtime.token.length !== 64) {
       throw new Error(`token length is ${runtime.token.length}, expected 64`)
     }
 
@@ -712,16 +793,24 @@ async function failSmoke(win: BrowserWindow | null, error: unknown): Promise<voi
 void app.whenReady().then(async () => {
   registeredChannels = registerIpc()
 
-  try {
-    sidecar = await startSidecar({ packaged: app.isPackaged })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    console.error(`[sidecar] failed to start: ${message}`)
+  engineHost = new EngineHost({
+    configPath: engineConfigPath(app.getPath('userData')),
+    startSidecar: () => startSidecar({ packaged: app.isPackaged }),
+    log: (message) => console.error(`[engine] ${message}`)
+  })
+  const engineStatus = await engineHost.start()
+  if (!engineStatus.connected) {
+    const message = engineStatus.error ?? 'unknown engine error'
+    console.error(`[engine] failed to start: ${message}`)
     if (SMOKE) {
       app.exit(1)
       return
     }
-    dialog.showErrorBox('后端引擎启动失败', `${message}\n\n诊断日志：logs/sidecar-crash.log`)
+    // 远程模式不阻塞启动：窗口照常打开，渲染层的每个 REST 调用都会拿到明确错误；
+    // 本地模式沿用原来的阻塞提示（找不到 Python / sidecar 崩溃属于配置问题）。
+    if (engineStatus.mode === 'local') {
+      dialog.showErrorBox('后端引擎启动失败', `${message}\n\n诊断日志：logs/sidecar-crash.log`)
+    }
   }
 
   if (SMOKE_LEVEL === 1) {
@@ -778,7 +867,7 @@ app.on('window-all-closed', () => {
 
 // Ctrl+C / 其他路径触发的 app.quit 也先停 Sidecar；quitting 置位后二次触发直接放行。
 app.on('before-quit', (event) => {
-  if (quitting || sidecar === null) {
+  if (quitting || engineHost === null || !engineHost.hasSidecar()) {
     return
   }
   event.preventDefault()

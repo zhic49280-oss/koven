@@ -3,6 +3,7 @@
 import type { JSX } from 'react'
 import { LOCALE_LABELS, SUPPORTED_LOCALES, useI18n } from '@/i18n'
 import type { Locale } from '@/i18n/types'
+import { EngineSection } from './EnginePanel'
 import { SectionHead } from './SettingsBits'
 
 export function GeneralTab(): JSX.Element {
@@ -43,6 +44,7 @@ export function GeneralTab(): JSX.Element {
           <span className="ds-cfg-soon">{t('settings.soon')}</span>
         </div>
       </section>
+      <EngineSection />
     </div>
   )
 }

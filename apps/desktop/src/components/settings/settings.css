@@ -1324,6 +1324,61 @@
   white-space: nowrap;
 }
 
+/* ---------- 引擎（本地 / 远程） ---------- */
+
+.ds-cfg-engine__input {
+  width: min(360px, 46vw);
+  flex: none;
+}
+
+.ds-cfg-engine__actions-row {
+  align-items: center;
+}
+
+.ds-cfg-engine__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.ds-cfg-engine__state {
+  flex: none;
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ds-cfg-engine__state.is-live {
+  color: var(--st-live);
+  border-color: var(--st-live-soft);
+  background: var(--st-live-soft);
+}
+
+.ds-cfg-engine__state.is-down {
+  color: var(--st-error);
+  border-color: var(--st-error-soft);
+  background: var(--st-error-soft);
+}
+
+.ds-cfg-engine__latency {
+  margin-left: var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-cfg-engine__reason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  opacity: 0.85;
+}
+
 .ds-cfg-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
