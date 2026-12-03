@@ -55,6 +55,10 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -86,6 +90,17 @@ BROWSER_MANIFEST_NAME = "browser.json"
 PLAYWRIGHT_REQUIREMENT = "playwright>=1.40,<2"
 #: 与 ``server_main`` 一致的 token 约束：>=16 字节的偶数长度 hex。
 _MIN_TOKEN_HEX_LEN = 32
+#: 桌面壳预构建产物的发布仓库（private，API 下载必须带 GITHUB_TOKEN）。
+DESKTOP_REPO_OWNER = "zhic49280-oss"
+DESKTOP_REPO_NAME = "koven"
+#: ``<home>/desktop/``：``app/`` 存当前版本，``desktop.json`` 记版本与来源。
+DESKTOP_DIR_NAME = "desktop"
+DESKTOP_APP_DIR_NAME = "app"
+DESKTOP_MANIFEST_NAME = "desktop.json"
+#: 主程序候选名：electron-builder 的 ``executableName`` 是 Koven，历史产物是 Hermes。
+DESKTOP_EXE_NAMES = ("Koven.exe", "Hermes.exe")
+#: 桌面快捷方式显示名（.lnk 文件名去掉后缀）。
+DESKTOP_SHORTCUT_NAME = "Koven"
 
 #: 只允许点路径里的普通标识符，避免 ``..`` / 分隔符注入。
 _KEY_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -194,8 +209,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="桌面壳内部：读 stdin 一行 JSON/空行后启动，stdout 打 READY，不写 state.json",
     )
     serve.add_argument("--json", action="store_true", help="启动后以 JSON 输出地址")
-    serve.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+
+    desktop = sub.add_parser("desktop", help="管理桌面壳（预构建 win-unpacked 的解包/换版）")
+    desktop_sub = desktop.add_subparsers(dest="desktop_command", required=True)
+    for name, summary in (
+        ("install", "安装桌面壳（本地 zip / 本地目录 / GitHub Release）"),
+        ("update", "把已安装的桌面壳换成新版本（失败保留旧版）"),
+    ):
+        item = desktop_sub.add_parser(name, help=summary)
+        item.add_argument(
+            "--from",
+            dest="from_source",
+            default="",
+            help="本地来源：win-unpacked 目录或 zip；省略则从 GitHub Release 下载",
+        )
+        item.add_argument("--version", default="", help="来源版本（默认从产物/Release tag 读取）")
+        item.add_argument("--force", action="store_true", help="覆盖同版本/不同版本，不做幂等跳过")
+        item.add_argument("--no-shortcut", action="store_true", help="不创建桌面快捷方式")
+        item.add_argument("--json", action="store_true", help="以 JSON 输出")
+        item.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+    desktop_status = desktop_sub.add_parser("status", help="查看已安装版本与路径")
+    desktop_status.add_argument("--json", action="store_true", help="以 JSON 输出")
+    desktop_status.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+    desktop_path = desktop_sub.add_parser("path", help="打印桌面壳安装路径（脚本用）")
+    desktop_path.add_argument("--json", action="store_true", help="以 JSON 输出")
+    desktop_path.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
     return parser
+
 
 
 def _port_number(text: str) -> int:
@@ -206,6 +246,8 @@ def _port_number(text: str) -> int:
     if not 0 <= value <= 65535:
         raise argparse.ArgumentTypeError("port 必须在 0-65535 之间")
     return value
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -1540,13 +1582,605 @@ def _force_utf8_output() -> None:
             pass
 
 
+
+# ---------------------------------------------------------------------------
+# desktop（CLI 管理桌面壳）
+# ---------------------------------------------------------------------------
+#
+# 方向：不再发 NSIS 安装器。桌面壳是预构建的 electron ``win-unpacked`` 目录，
+# 由 CLI 解到 ``<home>/desktop/app``：``install`` 首次装、``update`` 换版、
+# ``status`` 看版本、``path`` 给脚本取路径。版本记录在同目录 ``desktop.json``。
+#
+# 换版是「先解到同目录的临时目录，再目录改名原子替换」：旧目录先改名成
+# ``.app.old-<ts>``，新目录改名到位后才删旧目录；中途任何一步失败都回滚，
+# 因此失败不会留下半个新版本，也不会弄丢旧版本。
+
+
+def _desktop_root(home: Path) -> Path:
+    return home / DESKTOP_DIR_NAME
+
+
+def _desktop_app_dir(home: Path) -> Path:
+    return _desktop_root(home) / DESKTOP_APP_DIR_NAME
+
+
+def _read_desktop_manifest(root: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """读 ``<home>/desktop/desktop.json``；不存在返回 ``(None, None)``。"""
+
+    target = root / DESKTOP_MANIFEST_NAME
+    if not target.is_file():
+        return None, None
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return None, f"desktop.json 无法解析：{exc}（文件：{target}）"
+    if not isinstance(data, dict):
+        return None, f"desktop.json 根节点不是 JSON 对象（文件：{target}）"
+    return data, None
+
+
+def _find_desktop_exe(root: Path) -> Path | None:
+    """在解包目录里找主程序；认不出就返回 None（不猜、不补默认值）。"""
+
+    if not root.is_dir():
+        return None
+    for name in DESKTOP_EXE_NAMES:
+        candidate = root / name
+        if candidate.is_file():
+            return candidate
+    try:
+        others = [
+            path
+            for path in root.glob("*.exe")
+            if path.is_file() and not path.name.lower().startswith(("unins", "elevate", "squirrel"))
+        ]
+    except OSError:
+        return None
+    # 只有唯一候选时才敢认：多 exe 的目录（sidecar/helper）无法可靠判断主程序。
+    return others[0] if len(others) == 1 else None
+
+
+def _desktop_shortcut_path() -> Path:
+    profile = os.environ.get("USERPROFILE", "").strip() or str(Path.home())
+    return Path(profile) / "Desktop" / f"{DESKTOP_SHORTCUT_NAME}.lnk"
+
+
+def _desktop_version_hint(root: Path, explicit: str) -> str:
+    """版本来源顺序：``--version`` → 产物内 version 文件 → 目录名里的 semver。"""
+
+    text = str(explicit or "").strip()
+    if text:
+        return text
+    for rel in ("version", "resources/version.json", "version.json"):
+        candidate = root / rel
+        if not candidate.is_file():
+            continue
+        try:
+            raw = candidate.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        if candidate.suffix.lower() == ".json":
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            value = data.get("version") if isinstance(data, dict) else None
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+            continue
+        if "\n" not in raw and len(raw) <= 64:
+            return raw
+    match = re.search(r"(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.]+)?)", root.name)
+    return match.group(1) if match else "未知"
+
+
+def _versions_equal(left: str, right: str) -> bool:
+    def norm(value: str) -> str:
+        return str(value or "").strip().lower().lstrip("v")
+
+    left_norm, right_norm = norm(left), norm(right)
+    if not left_norm or not right_norm or "未知" in (left_norm, right_norm):
+        return False
+    return left_norm == right_norm
+
+
+def _locate_unpacked_root(base: Path, *, label: str) -> Path:
+    """zip 常带一层 ``win-unpacked/``；找出真正含主程序的那层目录。"""
+
+    if _find_desktop_exe(base) is not None:
+        return base
+    found: list[tuple[int, Path]] = []
+    base_depth = len(base.resolve().parts)
+    for dirpath, dirnames, _filenames in os.walk(base):
+        current = Path(dirpath)
+        depth = len(current.resolve().parts) - base_depth
+        if depth >= 3:
+            dirnames[:] = []
+        if _find_desktop_exe(current) is not None:
+            found.append((depth, current))
+    if not found:
+        raise CliUsageError(
+            f"{label} 里找不到桌面主程序（{' / '.join(DESKTOP_EXE_NAMES)}）；请确认这是 electron 的 win-unpacked 产物"
+        )
+    found.sort(key=lambda item: item[0])
+    shallowest = found[0][0]
+    candidates = [path for depth, path in found if depth == shallowest]
+    preferred = [path for path in candidates if path.name.lower() in ("win-unpacked", "unpacked")]
+    return (preferred or candidates)[0]
+
+
+def _extract_zip_safely(archive: Path, dest: Path) -> None:
+    """解压 zip 到 ``dest``；拒绝 zip-slip 路径、盘符与符号链接。"""
+
+    dest.mkdir(parents=True, exist_ok=True)
+    try:
+        bundle = zipfile.ZipFile(archive)
+    except zipfile.BadZipFile as exc:
+        raise CliUsageError(f"不是有效的 zip：{archive}（{exc}）") from exc
+    with bundle:
+        for info in bundle.infolist():
+            raw_name = info.filename.replace("\\", "/")
+            parts = [part for part in raw_name.split("/") if part not in ("", ".")]
+            if not parts:
+                continue
+            if raw_name.startswith("/") or ".." in parts or parts[0].endswith(":"):
+                raise CliUsageError(f"zip 内含有越界路径，拒绝解压：{info.filename!r}（{archive}）")
+            if info.flag_bits & 0x1:
+                raise CliUsageError(f"zip 内含加密条目，无法解压：{info.filename!r}（{archive}）")
+            unix_mode = (info.external_attr >> 16) & 0o170000
+            if unix_mode == 0o120000:
+                raise CliUsageError(f"zip 内含符号链接，拒绝解压：{info.filename!r}（{archive}）")
+            target = dest.joinpath(*parts)
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with bundle.open(info) as source, open(target, "wb") as sink:
+                shutil.copyfileobj(source, sink, 1024 * 1024)
+
+
+def _github_token() -> str:
+    """``GITHUB_TOKEN`` 必须有值；缺失时报可读错误（不猜、不匿名重试）。"""
+
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        raise CliUsageError(
+            "未设置 GITHUB_TOKEN：从 GitHub Release 下载桌面壳需要它"
+            f"（{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 是 private 仓库）。"
+            "先设置 GITHUB_TOKEN=<有仓库读权限的 token>，或用 --from 指定本地 zip/目录。"
+        )
+    return token
+
+
+def _github_json(token: str, url: str) -> Any:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "koven-cli",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - 固定 https 域名
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise CliUsageError(
+                f"GitHub API 拒绝访问（HTTP {exc.code}）：GITHUB_TOKEN 无效或没有 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的读权限"
+            ) from exc
+        if exc.code == 404:
+            raise CliUsageError(
+                f"GitHub 上找不到 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的 Release（HTTP 404）；确认仓库名/版本号与 token 权限"
+            ) from exc
+        raise CliUsageError(f"GitHub API 返回 HTTP {exc.code}：{url}") from exc
+    except urllib.error.URLError as exc:
+        raise CliUsageError(f"无法连接 GitHub API（{exc.reason}）；检查网络/代理，或改用 --from 本地产物") from exc
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise CliUsageError(f"GitHub API 返回的不是 JSON：{exc}") from exc
+
+
+def _pick_desktop_asset(release: dict[str, Any]) -> dict[str, Any]:
+    """从 Release 的 assets 里挑 win-unpacked 的 zip；挑不出就列出真实候选。"""
+
+    tag = str(release.get("tag_name") or "未知")
+    assets = [item for item in (release.get("assets") or []) if str(item.get("name") or "").lower().endswith(".zip")]
+    if not assets:
+        names = ", ".join(str(item.get("name") or "?") for item in (release.get("assets") or [])) or "（没有任何 asset）"
+        raise CliUsageError(f"Release {tag} 没有 .zip 资产；现有：{names}")
+
+    def rank(item: dict[str, Any]) -> int:
+        name = str(item.get("name") or "").lower()
+        score = 0
+        if "win" in name or "windows" in name:
+            score += 2
+        if "unpacked" in name:
+            score += 2
+        if "x64" in name or "amd64" in name:
+            score += 1
+        if any(bad in name for bad in ("setup", "installer", "portable")):
+            score -= 4
+        return score
+
+    assets.sort(key=rank, reverse=True)
+    best = assets[0]
+    if rank(best) < 0:
+        names = ", ".join(str(item.get("name") or "?") for item in assets)
+        raise CliUsageError(f"Release {tag} 里只有安装器/便携版，找不到 win-unpacked 的 zip；现有：{names}")
+    return best
+
+
+def _resolve_github_desktop_release(token: str, requested: str) -> tuple[str, dict[str, Any]]:
+    """取 latest 或按版本匹配的 Release，返回 ``(tag, asset)``。"""
+
+    base = f"https://api.github.com/repos/{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
+    wanted = str(requested or "").strip()
+    if not wanted:
+        release = _github_json(token, f"{base}/releases/latest")
+        if not isinstance(release, dict):
+            raise CliUsageError("GitHub latest release 响应格式异常（不是对象）")
+    else:
+        releases = _github_json(token, f"{base}/releases?per_page=30")
+        if not isinstance(releases, list):
+            raise CliUsageError("GitHub releases 响应格式异常（不是数组）")
+        matched = [
+            item
+            for item in releases
+            if isinstance(item, dict)
+            and _versions_equal(str(item.get("tag_name") or ""), wanted)
+        ]
+        if not matched:
+            tags = ", ".join(str(item.get("tag_name") or "?") for item in releases if isinstance(item, dict)) or "（空）"
+            raise CliUsageError(f"找不到版本 {wanted} 的 Release；最近可用 tag：{tags}")
+        release = matched[0]
+    tag = str(release.get("tag_name") or "").strip()
+    if not tag:
+        raise CliUsageError("Release 缺少 tag_name，无法确定版本")
+    return tag, _pick_desktop_asset(release)
+
+
+def _download_release_asset(token: str, asset: dict[str, Any], dest: Path) -> None:
+    url = str(asset.get("browser_download_url") or "")
+    name = str(asset.get("name") or "asset.zip")
+    if not url:
+        raise CliUsageError(f"Release asset {name} 缺少 browser_download_url，无法下载")
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/octet-stream",
+            "User-Agent": "koven-cli",
+        },
+    )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:  # noqa: S310 - 上面校验过 asset URL
+            with open(dest, "wb") as sink:
+                shutil.copyfileobj(response, sink, 1024 * 1024)
+    except urllib.error.HTTPError as exc:
+        raise CliUsageError(f"下载 {name} 失败（HTTP {exc.code}）；asset 链接可能过期，重试或改用 --from") from exc
+    except urllib.error.URLError as exc:
+        raise CliUsageError(f"下载 {name} 失败（{exc.reason}）；检查网络/代理，或改用 --from") from exc
+
+    size = dest.stat().st_size
+    expected = asset.get("size")
+    if size == 0:
+        raise CliUsageError(f"下载 {name} 得到空文件：{dest}")
+    if isinstance(expected, int) and expected > 0 and expected != size:
+        raise CliUsageError(f"下载 {name} 不完整：期望 {expected} 字节，实际 {size} 字节")
+
+
+def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path, str, str, str]:
+    """把来源整理成 ``work/payload``（完整 win-unpacked 树）。
+
+    返回 ``(payload, version, source_kind, source_label)``。所有校验都在替换
+    之前完成——校验失败时磁盘上的旧版本一点没动。
+    """
+
+    payload = work / "payload"
+    raw_source = str(getattr(args, "from_source", "") or "").strip()
+    explicit = str(getattr(args, "version", "") or "").strip()
+
+    if raw_source:
+        source = Path(raw_source).expanduser()
+        if not source.exists():
+            raise CliUsageError(f"--from 指向的路径不存在：{source}")
+        if source.is_dir():
+            unpacked = _locate_unpacked_root(source, label=str(source))
+            shutil.copytree(unpacked, payload)
+            kind, label = "dir", f"dir:{source}"
+        elif source.is_file() and source.suffix.lower() == ".zip":
+            extracted = work / "extracted"
+            _extract_zip_safely(source, extracted)
+            unpacked = _locate_unpacked_root(extracted, label=str(source))
+            shutil.copytree(unpacked, payload)
+            kind, label = "zip", f"zip:{source}"
+        else:
+            raise CliUsageError(f"--from 只接受 win-unpacked 目录或 .zip 文件：{source}")
+        version = _desktop_version_hint(payload, explicit)
+    else:
+        token = _github_token()
+        tag, asset = _resolve_github_desktop_release(token, explicit)
+        archive = work / "desktop.zip"
+        _download_release_asset(token, asset, archive)
+        extracted = work / "extracted"
+        _extract_zip_safely(archive, extracted)
+        unpacked = _locate_unpacked_root(extracted, label=str(asset.get("name") or tag))
+        shutil.copytree(unpacked, payload)
+        version = explicit or tag.lstrip("v")
+        kind, label = "github", f"github:{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}@{tag}"
+
+    exe = _find_desktop_exe(payload)
+    if exe is None:
+        raise CliUsageError(
+            f"来源里找不到桌面主程序（{' / '.join(DESKTOP_EXE_NAMES)}）：{label}；不是可用的 win-unpacked 产物"
+        )
+    return payload, version, kind, label
+
+
+def _swap_desktop_payload(payload: Path, app_dir: Path) -> None:
+    """把 ``payload`` 目录原子换到 ``app_dir``；失败回滚到旧版本。"""
+
+    app_dir.parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+    backup = app_dir.with_name(f".{app_dir.name}.old-{stamp}")
+    had_old = app_dir.is_dir()
+    if had_old:
+        os.replace(app_dir, backup)
+    try:
+        os.replace(payload, app_dir)
+    except BaseException:
+        # 新目录没换上去：把旧目录改回来（尽力而为，失败也让原始异常继续抛）。
+        if had_old and not app_dir.exists():
+            try:
+                os.replace(backup, app_dir)
+            except OSError:
+                pass
+        raise
+    if had_old:
+        shutil.rmtree(backup, ignore_errors=True)
+
+
+def _write_desktop_manifest(root: Path, payload: dict[str, Any]) -> Path:
+    """原子写 ``desktop.json``（写临时文件 + ``os.replace``）。"""
+
+    target = root / DESKTOP_MANIFEST_NAME
+    root.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".desktop.", suffix=".tmp", dir=str(root))
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return target
+
+
+def _create_desktop_shortcut(exe: Path) -> Path:
+    """用 powershell 建 ``桌面\\Koven.lnk``；路径经环境变量传入，避免拼接注入。"""
+
+    if os.name != "nt":
+        raise RuntimeError("当前系统不是 Windows，无法创建 .lnk 快捷方式")
+    powershell = shutil.which("powershell") or shutil.which("pwsh")
+    if not powershell:
+        raise RuntimeError("PATH 上找不到 powershell，无法创建桌面快捷方式")
+    lnk = _desktop_shortcut_path()
+    lnk.parent.mkdir(parents=True, exist_ok=True)
+    script = (
+        "$ErrorActionPreference='Stop';"
+        "$shell=New-Object -ComObject WScript.Shell;"
+        "$sc=$shell.CreateShortcut($env:KOVEN_LNK);"
+        "$sc.TargetPath=$env:KOVEN_EXE;"
+        "$sc.WorkingDirectory=$env:KOVEN_WORKDIR;"
+        "$sc.IconLocation=$env:KOVEN_EXE;"
+        "$sc.Description='Koven';"
+        "$sc.Save();"
+    )
+    env = dict(
+        os.environ,
+        KOVEN_LNK=str(lnk),
+        KOVEN_EXE=str(exe),
+        KOVEN_WORKDIR=str(exe.parent),
+    )
+    completed = subprocess.run(
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+        env=env,
+    )
+    if completed.returncode != 0 or not lnk.is_file():
+        detail = (completed.stderr or completed.stdout or "").strip().splitlines()
+        raise RuntimeError(
+            f"创建桌面快捷方式失败（exit {completed.returncode}）：{detail[-1] if detail else '未生成 .lnk'}"
+        )
+    return lnk
+
+
+def _desktop_status_payload(home: Path) -> dict[str, Any]:
+    """只读状态：不创建目录、不联网。"""
+
+    root = _desktop_root(home)
+    app_dir = _desktop_app_dir(home)
+    manifest, error = _read_desktop_manifest(root)
+    data = manifest or {}
+    exe = _find_desktop_exe(app_dir)
+    installed = app_dir.is_dir() and exe is not None
+    shortcut = _desktop_shortcut_path()
+    payload: dict[str, Any] = {
+        "installed": installed,
+        "root": str(root),
+        "path": str(app_dir),
+        "version": (str(data.get("version") or "未知") if installed else None),
+        "source": data.get("source"),
+        "source_kind": data.get("source_kind"),
+        "installed_at": data.get("installed_at"),
+        "previous_version": data.get("previous_version"),
+        "exe": str(exe) if exe else None,
+        "shortcut": str(shortcut) if shortcut.is_file() else None,
+    }
+    if error:
+        payload["error"] = error
+    return payload
+
+
+def _format_desktop_status(payload: dict[str, Any]) -> str:
+    if not payload.get("installed"):
+        lines = [
+            f"Koven 桌面壳未安装（安装目录：{payload.get('path')}）",
+            "  安装：koven desktop install（--from <zip|win-unpacked 目录>，或设置 GITHUB_TOKEN 后联网下载）",
+        ]
+    else:
+        lines = [
+            f"Koven 桌面壳已安装（版本 {payload.get('version') or '未知'}）",
+            f"  路径: {payload.get('path')}",
+            f"  主程序: {payload.get('exe') or '未知'}",
+            f"  来源: {payload.get('source') or '未知'}",
+            f"  安装时间: {payload.get('installed_at') or '未知'}",
+        ]
+        if payload.get("previous_version"):
+            lines.append(f"  上一版本: {payload['previous_version']}")
+        lines.append(f"  快捷方式: {payload.get('shortcut') or '无'}")
+    if payload.get("error"):
+        lines.append(f"  注意: {payload['error']}")
+    return "\n".join(lines)
+
+
+def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating: bool) -> int:
+    root = _desktop_root(home)
+    app_dir = _desktop_app_dir(home)
+    manifest, manifest_error = _read_desktop_manifest(root)
+    current_version = str((manifest or {}).get("version") or "未知") if app_dir.is_dir() else ""
+    if manifest_error:
+        print(f"警告：{manifest_error}；按版本未知处理", file=sys.stderr)
+    if updating and not current_version:
+        raise CliUsageError(f"尚未安装桌面壳（{app_dir}），请先运行 koven desktop install")
+
+    root_existed = root.is_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=".desktop-staging-", dir=str(root)))
+    try:
+        payload, version, kind, source_label = _prepare_desktop_payload(args, work)
+        same_version = _versions_equal(current_version, version)
+        if same_version and not getattr(args, "force", False):
+            skip_payload = {
+                "ok": True,
+                "skipped": True,
+                "reason": "same_version",
+                "message": f"已安装同一版本 {version}，跳过替换（幂等；--force 可强制重装）",
+                "version": version,
+                "path": str(app_dir),
+                "status": _desktop_status_payload(home),
+            }
+            if args.json:
+                print(json.dumps(skip_payload, ensure_ascii=False, indent=2))
+            else:
+                print(skip_payload["message"])
+                print(f"  路径: {app_dir}")
+            return 0
+        if not updating and current_version and not getattr(args, "force", False):
+            current_label = current_version if current_version != "未知" else "未知版本"
+            raise CliUsageError(
+                f"已安装 {current_label}，拒绝用 install 覆盖为 {version}；"
+                "请用 koven desktop update（或加 --force 强制重装）"
+            )
+
+        _swap_desktop_payload(payload, app_dir)
+        exe = _find_desktop_exe(app_dir)
+        shortcut_text = ""
+        if not getattr(args, "no_shortcut", False):
+            try:
+                shortcut_text = str(_create_desktop_shortcut(exe))
+            except (RuntimeError, OSError) as exc:
+                print(f"警告：桌面快捷方式未创建：{exc}", file=sys.stderr)
+        record = {
+            "version": version,
+            "source": source_label,
+            "source_kind": kind,
+            "installed_at": datetime.now(timezone.utc).isoformat(),
+            "install_dir": str(app_dir),
+            "exe": str(exe) if exe else "",
+            "previous_version": current_version or None,
+        }
+        manifest_path = _write_desktop_manifest(root, record)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+        if not root_existed:
+            # 首次安装失败时别留下半个 ``desktop/``：只有空目录才删得掉。
+            try:
+                root.rmdir()
+            except OSError:
+                pass
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "skipped": False,
+                    **record,
+                    "manifest": str(manifest_path),
+                    "shortcut": shortcut_text or None,
+                    "status": _desktop_status_payload(home),
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+    verb = "已更新" if updating else "已安装"
+    print(f"{verb} Koven 桌面壳 {version}")
+    print(f"  路径: {app_dir}")
+    print(f"  主程序: {exe}")
+    print(f"  来源: {source_label}")
+    print(f"  记录: {manifest_path}")
+    if shortcut_text:
+        print(f"  快捷方式: {shortcut_text}")
+    elif getattr(args, "no_shortcut", False):
+        print("  快捷方式: 已跳过（--no-shortcut）")
+    else:
+        print("  快捷方式: 未创建（见上面的警告）")
+    return 0
+
+
+def _cmd_desktop(args: argparse.Namespace) -> int:
+    command = args.desktop_command
+    home = _home(args)
+    if command == "status":
+        payload = _desktop_status_payload(home)
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(_format_desktop_status(payload))
+        return 0
+    if command == "path":
+        payload = _desktop_status_payload(home)
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            # 单行纯路径：可直接 $env:KOVEN_DESKTOP = koven desktop path
+            print(payload["path"])
+        return 0
+    return _install_or_update_desktop(args, home, updating=(command == "update"))
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     _force_utf8_output()
     parser = build_parser()
 
     # 未知子命令：argparse 默认把 usage 打到 stderr、stdout 为空，脚本/CI 里很难判断。
     # 这里显式在 stdout 打一行用法并以 2 退出（不静默成功）。
-    known = {"run", "status", "doctor", "config", "skills", "tools", "setup", "setup-browser", "serve"}
+    known = {"run", "status", "doctor", "config", "skills", "tools", "setup", "setup-browser", "serve", "desktop"}
     probe = list(argv) if argv is not None else sys.argv[1:]
     if probe and not probe[0].startswith("-") and probe[0] not in known:
         sys.stdout.write(f"[koven] 未知命令：{probe[0]}\n用法：koven <{'|'.join(sorted(known))}>\n")
@@ -1573,6 +2207,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "setup": _cmd_setup,
         "setup-browser": _cmd_setup_browser,
         "serve": _cmd_serve,
+        "desktop": _cmd_desktop,
     }
     try:
         return handlers[args.command](args)
