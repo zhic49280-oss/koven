@@ -24,10 +24,10 @@ if __name__ == "__main__":
 
         raise SystemExit(mcp_main(sys.argv[2:]))
 
-    # 同一个二进制兼作 CLI：`koven status/doctor/config/skills/serve/run` 走 cli，
-    # 其余（无参数或内部参数）仍进 server_main（stdin 握手 / 网关模式）。
-    CLI_COMMANDS = {"run", "status", "doctor", "config", "skills", "serve"}
-    if len(sys.argv) > 1 and sys.argv[1] in CLI_COMMANDS:
+    # 同一个二进制兼作 CLI：任何**非 `-` 开头**的首参数都交给 cli。
+    # 这样未知子命令也会得到「[koven] 未知命令 + 用法 + exit 2」，
+    # 而不是掉进 server_main 去等 stdin 握手（那会以握手超时 2 退出、且什么都不打印）。
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
         from dev_swarm.cli import main as cli_main
 
         raise SystemExit(cli_main(sys.argv[1:]))
