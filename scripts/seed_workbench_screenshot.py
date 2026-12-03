@@ -221,7 +221,9 @@ def main() -> int:
             "base_url": "https://api.deepseek.com/v1",
             "default_model": "deepseek-chat",
             "models": ["deepseek-chat", "deepseek-reasoner"],
-        }
+        },
+        # 仅用于证据图的假 Key：界面只显示掩码 + DPAPI 徽章，明文不会出现在截图里。
+        "sk-demo-0000000000000000",
     )
     store.create(
         {
@@ -231,7 +233,8 @@ def main() -> int:
             "base_url": "https://api.anthropic.com",
             "default_model": "claude-sonnet-4-5",
             "models": ["claude-sonnet-4-5", "claude-opus-4-1"],
-        }
+        },
+        "sk-ant-demo-000000000000",
     )
     store.create(
         {

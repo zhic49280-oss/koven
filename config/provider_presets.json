@@ -6,7 +6,8 @@
     { "id": "cn", "label": "国内" },
     { "id": "global", "label": "国际" },
     { "id": "gateway", "label": "网关" },
-    { "id": "local", "label": "本地" }
+    { "id": "local", "label": "本地" },
+    { "id": "custom", "label": "自定义" }
   ],
   "presets": [
     {
@@ -347,6 +348,35 @@
       "key_label": "这个端点不需要密钥",
       "local": true,
       "notes": "模型名替换成你 vllm serve 的模型"
+    },
+    {
+      "id": "xiaomi-plan",
+      "name": "小米 MiMo 套餐",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "requires_url": true,
+      "models": ["mimo-v2.6-pro", "mimo-v2.6-flash"],
+      "api_key_prefix": "",
+      "docs_url": "https://mimo.mi.com/docs",
+      "key_label": "粘贴小米 MiMo 套餐密钥",
+      "local": false,
+      "key_header": "api-key",
+      "notes": "套餐端点随账户区域不同，必须填控制台给出的 base_url（需确认）"
+    },
+    {
+      "id": "custom",
+      "name": "自定义提供方",
+      "group": "custom",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "requires_url": true,
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "",
+      "key_label": "粘贴自定义提供方密钥",
+      "local": false,
+      "notes": "不是预设：协议、名称、端点与模型都由你填写"
     }
   ]
 }

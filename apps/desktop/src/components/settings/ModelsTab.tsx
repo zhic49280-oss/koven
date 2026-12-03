@@ -5,15 +5,44 @@ import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import {
   applyImport,
+  createProviderFromPreset,
   fetchImportSources,
+  fetchProviderPresets,
   fetchProviders,
   testProvider,
   updateProvider,
 } from './settingsApi'
-import type { ImportSource, ProviderRecord, ProviderTestResult } from './settingsApi'
-import { providerTestBadge, summarizeImportSources } from './settingsModel'
+import type {
+  ImportSource,
+  PresetCreateResult,
+  ProviderPresetRecord,
+  ProviderRecord,
+  ProviderTestResult,
+} from './settingsApi'
+import {
+  filterPresets,
+  initialPresetDraft,
+  mergeProvider,
+  presetAlreadyAdded,
+  presetBlockReason,
+  protocolLabelKey,
+  providerHost,
+  providerTestBadge,
+  sortPresetsForUi,
+  summarizeImportSources,
+} from './settingsModel'
+import type { PresetDraft, PresetGroupFilter } from './settingsModel'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
+
+const GROUP_FILTERS: readonly PresetGroupFilter[] = [
+  'all',
+  'cn',
+  'global',
+  'gateway',
+  'local',
+  'custom',
+]
 
 export interface ProviderCardProps {
   provider: ProviderRecord
@@ -22,8 +51,10 @@ export interface ProviderCardProps {
   toggling: boolean
   onTest: () => void
   onToggle: (next: boolean) => void
+  onSetDefault?: () => void
 }
 
+/** 一行 Provider：名称/协议 · Base URL · 模型数 · 密钥掩码 · 状态点 · 操作。 */
 export function ProviderCard({
   provider,
   test,
@@ -31,52 +62,55 @@ export function ProviderCard({
   toggling,
   onTest,
   onToggle,
+  onSetDefault,
 }: ProviderCardProps): JSX.Element {
   const t = useT()
   const badge = providerTestBadge(test)
   const statusKey = testing ? 'settings.provider.testing' : badge.statusKey
   return (
-    <article className="ds-provider-card ds-cfg-provider" data-provider-id={provider.id}>
-      <div className="ds-cfg-provider__id">
-        <span className="ds-cfg-provider__name">{provider.name}</span>
-        <span className="ds-cfg-chip ds-cfg-chip--mono">{provider.type}</span>
-        <span className={`ds-cfg-status ds-cfg-status--${testing ? 'idle' : badge.tone}`}>
-          {t(statusKey as never)}
-          {badge.tone === 'ok' && !testing ? ` · ${badge.detail}` : ''}
-          {badge.tone === 'fail' && !testing ? ` · ${badge.detail}` : ''}
+    <article className="ds-cfg-table__row" role="row" data-provider-id={provider.id}>
+      <div className="ds-cfg-table__id" role="cell">
+        <span className="ds-cfg-table__name">{provider.name}</span>
+        <span className="ds-cfg-chip ds-cfg-chip--mono">
+          {t(protocolLabelKey(provider.type) as never)}
         </span>
       </div>
-
-      <div className="ds-cfg-provider__fields">
-        <div className="ds-cfg-field">
-          <span className="ds-cfg-field__k">Base URL</span>
-          <span className="ds-cfg-field__v" title={provider.base_url}>
-            {provider.base_url || '—'}
-          </span>
-        </div>
-        <div className="ds-cfg-field">
-          <span className="ds-cfg-field__k">{t('settings.provider.model')}</span>
-          <span className="ds-cfg-field__v">{provider.default_model || '—'}</span>
-        </div>
-        <div className="ds-cfg-field">
-          <span className="ds-cfg-field__k">{t('settings.provider.key')}</span>
-          <span className={`ds-cfg-field__v ${provider.has_key ? 'is-ok' : 'is-muted'}`}>
-            {provider.has_key ? t('settings.provider.keyConfigured') : t('settings.provider.keyMissing')}
-          </span>
-        </div>
-        <div className="ds-cfg-provider__models">
-          <span className="ds-cfg-field__k">{t('settings.provider.modelsCount', { count: provider.models.length })}</span>
-          {provider.models.slice(0, 4).map((model) => (
-            <span key={model} className="ds-cfg-chip ds-cfg-chip--mono">
-              {model}
+      <span className="ds-cfg-table__url" role="cell" title={provider.base_url}>
+        {provider.base_url || '—'}
+      </span>
+      <span className="ds-cfg-table__count" role="cell" title={provider.models.join(', ')}>
+        {provider.models.length}
+      </span>
+      <div className="ds-cfg-table__key" role="cell">
+        {provider.has_key ? (
+          <>
+            <span className="ds-cfg-mask" title={t('settings.provider.keyConfigured')}>
+              ••••••••
             </span>
-          ))}
-        </div>
+            <span className="ds-cfg-tag">{t('settings.provider.encrypted')}</span>
+          </>
+        ) : (
+          <span className="ds-cfg-field__v is-muted">{t('settings.provider.keyMissing')}</span>
+        )}
       </div>
-
-      <div className="ds-cfg-provider__acts">
+      <div className="ds-cfg-table__status" role="cell">
+        <span className={`ds-cfg-status ds-cfg-status--${testing ? 'idle' : badge.tone}`}>
+          {t(statusKey as never)}
+          {badge.tone !== 'idle' && !testing ? ` · ${badge.detail}` : ''}
+        </span>
+      </div>
+      <div className="ds-cfg-table__acts" role="cell">
         <button type="button" className="ds-cfg-btn" onClick={onTest} disabled={testing}>
           {testing ? t('settings.provider.testing') : t('settings.provider.test')}
+        </button>
+        <button
+          type="button"
+          className="ds-cfg-btn"
+          disabled
+          title={t('settings.provider.setDefaultUnavailable')}
+          onClick={onSetDefault}
+        >
+          {t('settings.provider.setDefault')}
         </button>
         <Switch
           checked={provider.enabled}
@@ -86,6 +120,467 @@ export function ProviderCard({
         />
       </div>
     </article>
+  )
+}
+
+export interface ProviderTableProps {
+  providers: readonly ProviderRecord[]
+  tests: Record<string, ProviderTestResult | null>
+  testingId: string | null
+  togglingId: string | null
+  onTest: (provider: ProviderRecord) => void
+  onToggle: (provider: ProviderRecord, next: boolean) => void
+  onSetDefault?: (provider: ProviderRecord) => void
+}
+
+export function ProviderTable({
+  providers,
+  tests,
+  testingId,
+  togglingId,
+  onTest,
+  onToggle,
+  onSetDefault,
+}: ProviderTableProps): JSX.Element {
+  const t = useT()
+  return (
+    <div className="ds-cfg-table" role="table" aria-label={t('settings.provider.title')}>
+      <div className="ds-cfg-table__head" role="row">
+        <span role="columnheader">{t('settings.provider.colName')}</span>
+        <span role="columnheader">{t('settings.provider.colBaseUrl')}</span>
+        <span role="columnheader">{t('settings.provider.colModels')}</span>
+        <span role="columnheader">{t('settings.provider.colKey')}</span>
+        <span role="columnheader">{t('settings.provider.colStatus')}</span>
+        <span role="columnheader">{t('settings.provider.colActions')}</span>
+      </div>
+      {providers.length === 0 ? <p className="ds-cfg-empty">{t('settings.provider.none')}</p> : null}
+      {providers.map((provider) => (
+        <ProviderCard
+          key={provider.id}
+          provider={provider}
+          test={tests[provider.id] ?? null}
+          testing={testingId === provider.id}
+          toggling={togglingId === provider.id}
+          onTest={() => onTest(provider)}
+          onToggle={(next) => onToggle(provider, next)}
+          onSetDefault={onSetDefault === undefined ? undefined : () => onSetDefault(provider)}
+        />
+      ))}
+    </div>
+  )
+}
+
+export interface PresetPanelProps {
+  presets: readonly ProviderPresetRecord[]
+  providers: readonly ProviderRecord[]
+  busyId: string | null
+  error: UiError | null
+  notice: string | null
+  onSave: (preset: ProviderPresetRecord, draft: PresetDraft, apiKey: string) => void
+  /** 测试注入的初始状态（运行时由组件自己管理）。 */
+  initialQuery?: string
+  initialGroup?: PresetGroupFilter
+  initialExpandedId?: string
+}
+
+/**
+ * 就地展开的预设列表：搜索 + 分组 chips + 行内 Key + 单开 accordion。
+ *
+ * 状态点只看真实 Provider 列表（「已添加」）；保存按钮的可用性只看必填字段，
+ * 真正的错误码由后端返回后原样显示，前端不猜也不乐观置为可用。
+ */
+export function PresetPanel({
+  presets,
+  providers,
+  busyId,
+  error,
+  notice,
+  onSave,
+  initialQuery,
+  initialGroup,
+  initialExpandedId,
+}: PresetPanelProps): JSX.Element {
+  const t = useT()
+  const [query, setQuery] = useState(initialQuery ?? '')
+  const [group, setGroup] = useState<PresetGroupFilter>(initialGroup ?? 'all')
+  const [expandedId, setExpandedId] = useState<string | null>(initialExpandedId ?? null)
+  const [keys, setKeys] = useState<Record<string, string>>({})
+  const [drafts, setDrafts] = useState<Record<string, PresetDraft>>({})
+
+  const ordered = sortPresetsForUi(presets)
+  const visible = filterPresets(ordered, query, group)
+
+  const draftOf = (preset: ProviderPresetRecord): PresetDraft =>
+    drafts[preset.id] ?? initialPresetDraft(preset)
+
+  const updateDraft = (preset: ProviderPresetRecord, patch: Partial<PresetDraft>): void => {
+    setDrafts((current) => ({
+      ...current,
+      [preset.id]: { ...(current[preset.id] ?? initialPresetDraft(preset)), ...patch },
+    }))
+  }
+
+  const setKey = (preset: ProviderPresetRecord, value: string): void => {
+    setKeys((current) => ({ ...current, [preset.id]: value }))
+  }
+
+  return (
+    <div className="ds-cfg-preset-panel" data-preset-panel="1">
+      <div className="ds-cfg-preset-toolbar">
+        <input
+          className="ds-cfg-input ds-cfg-preset-search"
+          type="search"
+          value={query}
+          aria-label={t('settings.preset.search')}
+          placeholder={t('settings.preset.search')}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <div className="ds-cfg-preset-groups" role="group" aria-label={t('settings.preset.title')}>
+          {GROUP_FILTERS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`ds-cfg-choice${group === item ? ' is-active' : ''}`}
+              aria-pressed={group === item}
+              data-preset-group={item}
+              onClick={() => setGroup(item)}
+            >
+              {t(`settings.preset.group.${item}` as never)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ErrorBanner error={error} />
+      {notice !== null ? <p className="ds-cfg-notice">{notice}</p> : null}
+
+      <div className="ds-cfg-preset-list ds-cfg-scroll" role="list">
+        {visible.length === 0 ? <p className="ds-cfg-empty">{t('settings.preset.noMatch')}</p> : null}
+        {visible.map((preset) => {
+          const added = presetAlreadyAdded(preset, providers)
+          const draft = draftOf(preset)
+          const apiKey = keys[preset.id] ?? ''
+          const blocked = presetBlockReason(preset, draft, apiKey)
+          const open = expandedId === preset.id
+          const isCustom = preset.group === 'custom'
+          return (
+            <div
+              key={preset.id}
+              role="listitem"
+              data-preset-id={preset.id}
+              className={`ds-cfg-preset-item${isCustom ? ' is-custom' : ''}${open ? ' is-open' : ''}`}
+            >
+              <div className="ds-cfg-preset-row">
+                <button
+                  type="button"
+                  className="ds-cfg-preset-row__head"
+                  aria-expanded={open}
+                  aria-label={t('settings.preset.expand', { name: preset.name })}
+                  onClick={() => setExpandedId(open ? null : preset.id)}
+                >
+                  <span className={`ds-cfg-dot${added ? ' is-ok' : ''}`} aria-hidden="true" />
+                  <span className="ds-cfg-preset-row__name">{preset.name}</span>
+                  <span className="ds-cfg-chip ds-cfg-chip--mono">
+                    {t(protocolLabelKey(preset.protocol) as never)}
+                  </span>
+                  {preset.local ? (
+                    <span className="ds-cfg-tag">{t('settings.preset.localBadge')}</span>
+                  ) : null}
+                  {isCustom ? (
+                    <span className="ds-cfg-tag is-top">{t('settings.preset.customBadge')}</span>
+                  ) : null}
+                  <span className={`ds-cfg-preset-row__state${added ? ' is-ok' : ''}`}>
+                    {added ? t('settings.preset.status.added') : t('settings.preset.status.missing')}
+                  </span>
+                </button>
+                <div className="ds-cfg-preset-row__key">
+                  {preset.local ? (
+                    <span className="ds-cfg-preset-row__nokey">{t('settings.preset.noKey')}</span>
+                  ) : (
+                    <input
+                      className="ds-cfg-input ds-cfg-input--mono"
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={apiKey}
+                      placeholder={preset.key_label}
+                      aria-label={preset.key_label}
+                      data-preset-key={preset.id}
+                      onChange={(event) => setKey(preset, event.target.value)}
+                    />
+                  )}
+                </div>
+              </div>
+
+              {open ? (
+                <div className="ds-cfg-preset-expand">
+                  <div className="ds-cfg-preset-fields">
+                    <label className="ds-cfg-field">
+                      <span className="ds-cfg-field__k">{t('settings.preset.baseUrl')}</span>
+                      <input
+                        className="ds-cfg-input ds-cfg-input--mono"
+                        value={draft.base_url}
+                        placeholder={t('settings.preset.baseUrlPlaceholder')}
+                        aria-required={preset.requires_url}
+                        data-preset-base-url={preset.id}
+                        onChange={(event) => updateDraft(preset, { base_url: event.target.value })}
+                      />
+                    </label>
+                    <label className="ds-cfg-field">
+                      <span className="ds-cfg-field__k">{t('settings.preset.model')}</span>
+                      <input
+                        className="ds-cfg-input ds-cfg-input--mono"
+                        value={draft.model}
+                        placeholder={t('settings.preset.modelPlaceholder')}
+                        data-preset-model={preset.id}
+                        onChange={(event) => updateDraft(preset, { model: event.target.value })}
+                      />
+                    </label>
+                    {isCustom ? (
+                      <>
+                        <label className="ds-cfg-field">
+                          <span className="ds-cfg-field__k">{t('settings.preset.name')}</span>
+                          <input
+                            className="ds-cfg-input"
+                            value={draft.name}
+                            data-preset-name={preset.id}
+                            onChange={(event) => updateDraft(preset, { name: event.target.value })}
+                          />
+                        </label>
+                        <label className="ds-cfg-field">
+                          <span className="ds-cfg-field__k">{t('settings.preset.protocol')}</span>
+                          <select
+                            className="ds-cfg-select"
+                            value={draft.protocol}
+                            data-preset-protocol={preset.id}
+                            onChange={(event) =>
+                              updateDraft(preset, { protocol: event.target.value })
+                            }
+                          >
+                            <option value="openai_compatible">
+                              {t('settings.preset.protocol.openai')}
+                            </option>
+                            <option value="anthropic">
+                              {t('settings.preset.protocol.anthropic')}
+                            </option>
+                            <option value="gemini">{t('settings.preset.protocol.gemini')}</option>
+                          </select>
+                        </label>
+                      </>
+                    ) : null}
+                  </div>
+
+                  <div className="ds-cfg-preset-acts">
+                    {preset.docs_url.length > 0 ? (
+                      <a
+                        className="ds-cfg-link"
+                        href={preset.docs_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t('settings.preset.getKey')}
+                      </a>
+                    ) : null}
+                    {blocked !== null ? (
+                      <span className="ds-cfg-preset-reason">
+                        {t(`settings.preset.reason.${blocked}` as never)}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ds-cfg-btn ds-cfg-btn--primary"
+                      disabled={blocked !== null || busyId === preset.id}
+                      data-preset-save={preset.id}
+                      onClick={() => onSave(preset, draft, apiKey)}
+                    >
+                      {busyId === preset.id ? t('settings.preset.saving') : t('settings.preset.save')}
+                    </button>
+                  </div>
+                  {preset.notes.length > 0 ? (
+                    <p className="ds-cfg-preset-note">{preset.notes}</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export interface ProviderToolRowProps {
+  count: number
+  presetOpen: boolean
+  importOpen: boolean
+  onTogglePresets: () => void
+  onToggleImport: () => void
+  onRefresh: () => void
+}
+
+/** 顶部工具行：Providers N + 添加供应商 + 从本机 CLI 注册引入。 */
+export function ProviderToolRow({
+  count,
+  presetOpen,
+  importOpen,
+  onTogglePresets,
+  onToggleImport,
+  onRefresh,
+}: ProviderToolRowProps): JSX.Element {
+  const t = useT()
+  return (
+    <div className="ds-cfg-toolrow">
+      <div className="ds-cfg-toolrow__title">
+        <h2>{t('settings.provider.providersTitle')}</h2>
+        <span className="ds-cfg-count">{count}</span>
+        <span className="ds-cfg-hint">{t('settings.provider.hint')}</span>
+      </div>
+      <div className="ds-cfg-toolrow__acts">
+        <button
+          type="button"
+          className={`ds-cfg-btn${presetOpen ? ' ds-cfg-btn--primary' : ''}`}
+          aria-expanded={presetOpen}
+          data-action="toggle-presets"
+          onClick={onTogglePresets}
+        >
+          {t('settings.provider.add')}
+        </button>
+        <button
+          type="button"
+          className={`ds-cfg-btn${importOpen ? ' ds-cfg-btn--primary' : ''}`}
+          aria-expanded={importOpen}
+          data-action="toggle-import"
+          onClick={onToggleImport}
+        >
+          {t('settings.provider.importEntry')}
+        </button>
+        <button type="button" className="ds-cfg-btn" onClick={onRefresh}>
+          {t('settings.refresh')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export interface ConnectionTestPanelProps {
+  providers: readonly ProviderRecord[]
+  tests: Record<string, ProviderTestResult | null>
+  testingId: string | null
+  onTest: (provider: ProviderRecord) => void
+}
+
+/** 连接测试：成功卡只看真实 latency_ms，失败卡原样显示 status_code / error_code。 */
+export function ConnectionTestPanel({
+  providers,
+  tests,
+  testingId,
+  onTest,
+}: ConnectionTestPanelProps): JSX.Element {
+  const t = useT()
+  return (
+    <section className="ds-cfg-sec ds-cfg-sec--diag" aria-label={t('settings.provider.diag')}>
+      <SectionHead
+        eyebrow={t('settings.provider.eyebrow')}
+        title={t('settings.provider.diag')}
+        hint={t('settings.provider.diagHint')}
+      />
+      <div className="ds-cfg-diag-grid">
+        {providers.length === 0 ? (
+          <p className="ds-cfg-empty">{t('settings.provider.diagNone')}</p>
+        ) : null}
+        {providers.map((provider) => {
+          const result = tests[provider.id] ?? null
+          const tone = result === null ? 'idle' : result.ok ? 'ok' : 'fail'
+          const failureCode =
+            result === null
+              ? ''
+              : result.error_code ||
+                (result.status_code === null ? 'FAILED' : `HTTP_${result.status_code}`)
+          return (
+            <article
+              key={provider.id}
+              className={`ds-cfg-diag-card is-${tone}`}
+              data-diag-provider={provider.id}
+            >
+              <header className="ds-cfg-diag-card__head">
+                <span className="ds-cfg-diag-card__ico" aria-hidden="true">
+                  {tone === 'ok' ? '✓' : tone === 'fail' ? '✕' : '–'}
+                </span>
+                <div className="ds-cfg-diag-card__titles">
+                  <b>
+                    {result === null
+                      ? t('settings.provider.untested')
+                      : result.ok
+                        ? t('settings.provider.diagOkTitle', { ms: result.latency_ms })
+                        : t('settings.provider.diagFailTitle', {
+                            status: result.status_code ?? 0,
+                          })}
+                  </b>
+                  <span>
+                    {provider.name} · {providerHost(provider.base_url)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="ds-cfg-btn"
+                  disabled={testingId === provider.id}
+                  onClick={() => onTest(provider)}
+                >
+                  {testingId === provider.id
+                    ? t('settings.provider.testing')
+                    : t('settings.provider.retest')}
+                </button>
+              </header>
+              <div className="ds-cfg-diag-card__body">
+                {result === null ? (
+                  <p className="ds-cfg-preset-note">{t('settings.provider.diagNever')}</p>
+                ) : result.ok ? (
+                  <>
+                    <div className="ds-cfg-diag-row">
+                      <span className="ds-cfg-diag-row__k">
+                        {t('settings.provider.diagAvailable')}
+                      </span>
+                      <span className="ds-cfg-diag-row__v">
+                        {t('settings.provider.diagModels', { count: provider.models.length })}
+                      </span>
+                    </div>
+                    <div className="ds-cfg-diag-row">
+                      <span className="ds-cfg-diag-row__k">{t('settings.provider.diagProbe')}</span>
+                      <span className="ds-cfg-diag-row__v">
+                        {result.model || provider.default_model}
+                      </span>
+                    </div>
+                    <div className="ds-cfg-diag-row">
+                      <span className="ds-cfg-diag-row__k">
+                        {t('settings.provider.diagProtocol')}
+                      </span>
+                      <span className="ds-cfg-diag-row__v">
+                        {t(protocolLabelKey(provider.type) as never)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="ds-cfg-diag-row">
+                      <span className="ds-cfg-diag-row__k">
+                        {t('settings.provider.diagResponse')}
+                      </span>
+                      <span className="ds-cfg-diag-row__v">
+                        {`HTTP ${result.status_code ?? '—'} · ${failureCode}`}
+                      </span>
+                    </div>
+                    <div className="ds-cfg-diag-row">
+                      <span className="ds-cfg-diag-row__k">{t('settings.provider.diagVerdict')}</span>
+                      <span className="ds-cfg-diag-row__v is-wrap">{result.message}</span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 
@@ -194,6 +689,12 @@ export default function ModelsTab(): JSX.Element {
   const [importError, setImportError] = useState<UiError | null>(null)
   const [importBusy, setImportBusy] = useState<string | null>(null)
   const [importNotice, setImportNotice] = useState<string | null>(null)
+  const [presets, setPresets] = useState<ProviderPresetRecord[] | null>(null)
+  const [presetOpen, setPresetOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [presetError, setPresetError] = useState<UiError | null>(null)
+  const [presetBusyId, setPresetBusyId] = useState<string | null>(null)
+  const [presetNotice, setPresetNotice] = useState<string | null>(null)
 
   const loadProviders = useCallback(async (): Promise<void> => {
     setError(null)
@@ -202,6 +703,17 @@ export default function ModelsTab(): JSX.Element {
     } catch (caught) {
       setProviders([])
       setError(toUiError(caught))
+    }
+  }, [])
+
+  const loadPresets = useCallback(async (): Promise<void> => {
+    setPresetError(null)
+    try {
+      const catalog = await fetchProviderPresets()
+      setPresets(catalog.presets)
+    } catch (caught) {
+      setPresets([])
+      setPresetError(toUiError(caught))
     }
   }, [])
 
@@ -216,8 +728,9 @@ export default function ModelsTab(): JSX.Element {
 
   useEffect(() => {
     void loadProviders()
+    void loadPresets()
     void loadSources()
-  }, [loadProviders, loadSources])
+  }, [loadProviders, loadPresets, loadSources])
 
   const handleTest = async (provider: ProviderRecord): Promise<void> => {
     setTestingId(provider.id)
@@ -257,6 +770,35 @@ export default function ModelsTab(): JSX.Element {
     }
   }
 
+  const handleSavePreset = async (
+    preset: ProviderPresetRecord,
+    draft: PresetDraft,
+    apiKey: string
+  ): Promise<void> => {
+    setPresetBusyId(preset.id)
+    setPresetError(null)
+    setPresetNotice(null)
+    try {
+      const created: PresetCreateResult = await createProviderFromPreset({
+        preset_id: preset.id,
+        api_key: preset.local ? undefined : apiKey.trim(),
+        base_url: draft.base_url.trim(),
+        model: draft.model.trim(),
+        name: preset.group === 'custom' ? draft.name.trim() : undefined,
+        protocol: preset.group === 'custom' ? draft.protocol : undefined,
+      })
+      setProviders((current) => mergeProvider(current ?? [], created.provider))
+      setTests((current) => ({ ...current, [created.provider.id]: created.test }))
+      setPresetNotice(t('settings.preset.addedNotice', { name: created.provider.name }))
+    } catch (caught) {
+      // 401 / 400 / 404 一律原样展示后端 detail.code / message，不做乐观成功。
+      setPresetNotice(null)
+      setPresetError(toUiError(caught))
+    } finally {
+      setPresetBusyId(null)
+    }
+  }
+
   const handleImport = async (sourceId: string, itemIds: string[]): Promise<void> => {
     setImportBusy(sourceId)
     setImportError(null)
@@ -275,48 +817,65 @@ export default function ModelsTab(): JSX.Element {
   const list = providers ?? []
   return (
     <div className="ds-cfg-page ds-cfg-page--models">
-      <section className="ds-cfg-sec ds-cfg-sec--grow" aria-label={t('settings.provider.title')}>
-        <SectionHead
-          eyebrow={t('settings.provider.eyebrow')}
-          title={t('settings.provider.title')}
-          count={String(list.length)}
-          hint={t('settings.provider.hint')}
-          actions={
-            <button type="button" className="ds-cfg-btn" onClick={() => void loadProviders()}>
-              {t('settings.refresh')}
-            </button>
-          }
-        />
-        <ErrorBanner error={error} />
-        <div className="ds-cfg-provider-list ds-cfg-scroll">
-          {providers === null ? <p className="ds-cfg-empty">{t('common.loading')}</p> : null}
-          {providers !== null && list.length === 0 ? (
-            <p className="ds-cfg-empty">{t('settings.provider.none')}</p>
-          ) : null}
-          {list.map((provider) => (
-            <ProviderCard
-              key={provider.id}
-              provider={provider}
-              test={tests[provider.id] ?? null}
-              testing={testingId === provider.id}
-              toggling={togglingId === provider.id}
-              onTest={() => void handleTest(provider)}
-              onToggle={(next) => void handleToggle(provider, next)}
+      <ProviderToolRow
+        count={list.length}
+        presetOpen={presetOpen}
+        importOpen={importOpen}
+        onTogglePresets={() => setPresetOpen((current) => !current)}
+        onToggleImport={() => setImportOpen((current) => !current)}
+        onRefresh={() => void loadProviders()}
+      />
+
+      {presetOpen ? (
+        <section className="ds-cfg-sec ds-cfg-sec--presets" aria-label={t('settings.preset.title')}>
+          {presets === null ? (
+            <p className="ds-cfg-empty">{t('common.loading')}</p>
+          ) : (
+            <PresetPanel
+              presets={presets}
+              providers={list}
+              busyId={presetBusyId}
+              error={presetError}
+              notice={presetNotice}
+              onSave={(preset, draft, apiKey) => void handleSavePreset(preset, draft, apiKey)}
             />
-          ))}
-        </div>
+          )}
+        </section>
+      ) : null}
 
-
+      <section
+        className="ds-cfg-sec ds-cfg-sec--grow ds-cfg-sec--providers"
+        aria-label={t('settings.provider.title')}
+      >
+        <ErrorBanner error={error} />
+        <ProviderTable
+          providers={list}
+          tests={tests}
+          testingId={testingId}
+          togglingId={togglingId}
+          onTest={(provider) => void handleTest(provider)}
+          onToggle={(provider, next) => void handleToggle(provider, next)}
+          onSetDefault={() => undefined}
+        />
       </section>
 
-      <ImportPanel
-        sources={sources}
-        busy={importBusy}
-        notice={importNotice}
-        error={importError}
-        onRefresh={() => void loadSources()}
-        onApply={(sourceId, itemIds) => void handleImport(sourceId, itemIds)}
+      <ConnectionTestPanel
+        providers={list}
+        tests={tests}
+        testingId={testingId}
+        onTest={(provider) => void handleTest(provider)}
       />
+
+      {importOpen ? (
+        <ImportPanel
+          sources={sources}
+          busy={importBusy}
+          notice={importNotice}
+          error={importError}
+          onRefresh={() => void loadSources()}
+          onApply={(sourceId, itemIds) => void handleImport(sourceId, itemIds)}
+        />
+      ) : null}
     </div>
   )
 }

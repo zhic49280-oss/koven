@@ -528,7 +528,7 @@ async function runSmokeScreenshot(): Promise<void> {
     }
     await delay(600)
     const targets = [
-      { tab: 'models', file: 'p4-06-config-models.png', ready: '.ds-cfg-provider', index: 1 },
+      { tab: 'models', file: 'p4-06-config-models.png', ready: '.ds-cfg-table__row', index: 1 },
       { tab: 'roles', file: 'p4-06-config-roles.png', ready: '.ds-role-card', index: 2 },
       { tab: 'extensions', file: 'p4-06-config-extensions.png', ready: '.ds-ext-card', index: 3 }
     ] as const
@@ -561,11 +561,86 @@ async function runSmokeScreenshot(): Promise<void> {
       configShots.push(`docs/design/od/screenshots/${target.file}`)
     }
 
+    // B-D1b：模型页预设列表证据图（表格 / 展开 / 自定义入口）。
+    const presetShots: string[] = []
+    const modelsTab = await win.webContents.executeJavaScript(`(() => {
+      const tabs = document.querySelectorAll('.ds-settings__tabs [role="tab"]')
+      const entry = tabs[1]
+      if (entry instanceof HTMLElement) entry.click()
+      return true
+    })()`)
+    if (!modelsTab) {
+      throw new Error('models tab could not be selected for B-D1b screenshots')
+    }
+    const modelsReady = await waitForSelector(
+      win,
+      '.ds-settings[data-settings-tab="models"] .ds-cfg-table__row',
+      12_000
+    )
+    if (!modelsReady) {
+      throw new Error('models table rendered no provider rows within 12s')
+    }
+    const resetScroll = `(() => {
+      const page = document.querySelector('.ds-cfg-page--models')
+      if (page instanceof HTMLElement) page.scrollTop = 0
+      const list = document.querySelector('.ds-cfg-preset-list')
+      if (list instanceof HTMLElement) list.scrollTop = 0
+      return true
+    })()`
+    await win.webContents.executeJavaScript(resetScroll)
+    await delay(500)
+    const tableShot = await win.webContents.capturePage()
+    const tablePath = join(screenshotsDir, 'b-d1b-models-table.png')
+    writeFileSync(tablePath, tableShot.resize({ width: 1440, height: 900 }).toPNG())
+    presetShots.push('docs/design/od/screenshots/b-d1b-models-table.png')
+
+    await win.webContents.executeJavaScript(`(() => {
+      const toggle = document.querySelector('[data-action="toggle-presets"]')
+      if (toggle instanceof HTMLElement) toggle.click()
+      return true
+    })()`)
+    const presetReady = await waitForSelector(win, '.ds-cfg-preset-item[data-preset-id="deepseek"]', 8_000)
+    if (!presetReady) {
+      throw new Error('preset list rendered no deepseek row within 8s')
+    }
+    await win.webContents.executeJavaScript(`(() => {
+      const head = document.querySelector('[data-preset-id="deepseek"] .ds-cfg-preset-row__head')
+      if (head instanceof HTMLElement) head.click()
+      return true
+    })()`)
+    const expandedReady = await waitForSelector(win, '[data-preset-id="deepseek"] .ds-cfg-preset-expand', 5_000)
+    if (!expandedReady) {
+      throw new Error('deepseek preset did not expand within 5s')
+    }
+    await win.webContents.executeJavaScript(resetScroll)
+    await delay(500)
+    const expandedShot = await win.webContents.capturePage()
+    const expandedPath = join(screenshotsDir, 'b-d1b-preset-expanded.png')
+    writeFileSync(expandedPath, expandedShot.resize({ width: 1440, height: 900 }).toPNG())
+    presetShots.push('docs/design/od/screenshots/b-d1b-preset-expanded.png')
+
+    await win.webContents.executeJavaScript(`(() => {
+      const head = document.querySelector('[data-preset-id="custom"] .ds-cfg-preset-row__head')
+      if (head instanceof HTMLElement) head.click()
+      return true
+    })()`)
+    const customReady = await waitForSelector(win, '[data-preset-id="custom"] .ds-cfg-preset-expand', 5_000)
+    if (!customReady) {
+      throw new Error('custom preset did not expand within 5s')
+    }
+    await win.webContents.executeJavaScript(resetScroll)
+    await delay(400)
+    const customShot = await win.webContents.capturePage()
+    const customPath = join(screenshotsDir, 'b-d1b-preset-custom.png')
+    writeFileSync(customPath, customShot.resize({ width: 1440, height: 900 }).toPNG())
+    presetShots.push('docs/design/od/screenshots/b-d1b-preset-custom.png')
+
     console.log(
       JSON.stringify({
         screenshot: 'docs/design/od/screenshots/p4-03-shell.png',
         workbench: 'docs/design/od/screenshots/p4-04b-workbench.png',
         configScreenshots: configShots,
+        presetScreenshots: presetShots,
         workbenchRendered: ready,
         titlebarHeight: metrics.titlebarHeight,
         overlayReservedPx: metrics.overlayReservedPx,

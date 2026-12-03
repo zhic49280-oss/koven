@@ -8,6 +8,8 @@
 import type {
   ImportSource,
   McpCatalogEntry,
+  ProviderPresetRecord,
+  ProviderRecord,
   ProviderTestResult,
   RoleProfileRecord,
 } from './settingsApi'
@@ -248,4 +250,116 @@ export function summarizeImportSources(sources: readonly ImportSource[]): Import
 
 export function selectedImportItems(source: ImportSource | null): string[] {
   return source === null ? [] : source.items.map((item) => item.id)
+}
+
+/* ---------------------------------------------------------------------------
+   预设目录（od-04「添加供应商」就地列表）
+   ------------------------------------------------------------------------- */
+
+/** 分组 chip 顺序：全部 + 后端五组（``custom`` 是自定义入口，不是厂商）。 */
+export const PRESET_GROUP_FILTERS = ['all', 'cn', 'global', 'gateway', 'local', 'custom'] as const
+export type PresetGroupFilter = (typeof PRESET_GROUP_FILTERS)[number]
+
+/** 协议 → i18n 文案 key；只在界面显示，不参与请求。 */
+export const PRESET_PROTOCOL_OPTIONS: ReadonlyArray<{ id: string; labelKey: string }> = [
+  { id: 'openai_compatible', labelKey: 'settings.preset.protocol.openai' },
+  { id: 'anthropic', labelKey: 'settings.preset.protocol.anthropic' },
+  { id: 'gemini', labelKey: 'settings.preset.protocol.gemini' },
+]
+
+export function protocolLabelKey(protocol: string): string {
+  const match = PRESET_PROTOCOL_OPTIONS.find((option) => option.id === protocol)
+  return match === undefined ? 'settings.preset.protocol.openai' : match.labelKey
+}
+
+/** 自定义入口永远置顶；其余保持后端文件顺序（不按字母重排，避免每次刷新跳动）。 */
+export function sortPresetsForUi(presets: readonly ProviderPresetRecord[]): ProviderPresetRecord[] {
+  const custom = presets.filter((preset) => preset.group === 'custom')
+  return [...custom, ...presets.filter((preset) => preset.group !== 'custom')]
+}
+
+/** 搜索命中名称 / id / 端点 / 模型名；分组是硬过滤。 */
+export function filterPresets(
+  presets: readonly ProviderPresetRecord[],
+  query: string,
+  group: PresetGroupFilter
+): ProviderPresetRecord[] {
+  const needle = query.trim().toLowerCase()
+  return presets.filter((preset) => {
+    if (group !== 'all' && preset.group !== group) {
+      return false
+    }
+    if (needle.length === 0) {
+      return true
+    }
+    const haystack = [preset.id, preset.name, preset.base_url, ...preset.models]
+    return haystack.some((value) => value.toLowerCase().includes(needle))
+  })
+}
+
+/** 「已添加」只看真实 Provider 列表；``custom`` 每次都是新条目，不能算已添加。 */
+export function presetAlreadyAdded(
+  preset: ProviderPresetRecord,
+  providers: readonly ProviderRecord[]
+): boolean {
+  if (preset.group === 'custom') {
+    return false
+  }
+  return providers.some((provider) => provider.id === preset.id)
+}
+
+export interface PresetDraft {
+  base_url: string
+  model: string
+  name: string
+  protocol: string
+}
+
+/** 展开时预填：``requires_url`` 的端点必须留空并让用户填。 */
+export function initialPresetDraft(preset: ProviderPresetRecord): PresetDraft {
+  return {
+    base_url: preset.requires_url ? '' : preset.base_url,
+    model: preset.models[0] ?? '',
+    name: preset.name,
+    protocol: preset.protocol,
+  }
+}
+
+export type PresetBlockReason = 'BASE_URL_REQUIRED' | 'MODEL_REQUIRED' | 'API_KEY_REQUIRED'
+
+/**
+ * 保存前的前端必填判断。
+ *
+ * 只做「明显缺字段」的拦截，真正的校验仍在后端（错误码原样回显）；这样本地
+ * 无密钥 / 无端点时按钮就是灰的，不会先发一次必然失败的请求。
+ */
+export function presetBlockReason(
+  preset: ProviderPresetRecord,
+  draft: PresetDraft,
+  apiKey: string
+): PresetBlockReason | null {
+  if (draft.base_url.trim().length === 0) {
+    return 'BASE_URL_REQUIRED'
+  }
+  if (preset.group === 'custom' && draft.model.trim().length === 0) {
+    return 'MODEL_REQUIRED'
+  }
+  if (!preset.local && apiKey.trim().length === 0) {
+    return 'API_KEY_REQUIRED'
+  }
+  return null
+}
+
+/** 保存成功后把新 Provider 并入列表（同 id 去重，保持后端返回顺序）。 */
+export function mergeProvider(
+  providers: readonly ProviderRecord[],
+  created: ProviderRecord
+): ProviderRecord[] {
+  const without = providers.filter((provider) => provider.id !== created.id)
+  return [...without, created]
+}
+
+/** 连接测试卡/表格里显示的 host（去掉协议与路径）。 */
+export function providerHost(baseUrl: string): string {
+  return baseUrl.replace(/^https?:\/\//, '').replace(/\/.*$/, '') || '—'
 }
