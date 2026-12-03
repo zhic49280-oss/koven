@@ -209,6 +209,44 @@ async def test_429_backoff_then_success_records_two_rows(db: SwarmDB) -> None:
     await gateway.aclose()
 
 
+
+async def test_transport_error_resets_pool_before_retry(db: SwarmDB) -> None:
+    """传输层错误后必须换新连接：否则退避重试一直打在同一条死 keep-alive 上。
+
+    实测（P5-02 真实闭环）：worker 连续 3 次各 ~100ms 全败，
+    卡被标 NETWORK_TIMEOUT；根因是连接池复用了对端已关闭的连接。
+    """
+    state = {"calls": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        state["calls"] += 1
+        if state["calls"] == 1:
+            raise httpx.LocalProtocolError("stale keep-alive")
+        return httpx.Response(200, content=sse_body(OPENAI_TEXT_EVENTS))
+
+    created: list[httpx.AsyncClient] = []
+
+    def factory() -> httpx.AsyncClient:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        created.append(client)
+        return client
+
+    async def fake_sleep(delay: float) -> None:
+        await asyncio.sleep(0)
+
+    gateway = LLMGateway(
+        [provider()],
+        http_client_factory=factory,
+        recorder=db.add_llm_request,
+        sleep=fake_sleep,
+    )
+    chunks = await collect(gateway)
+    assert "".join(c.text for c in chunks if c.kind == "text") == "pong"
+    assert len(created) == 2, "传输层错误后应重建客户端（连接池换新）"
+    rows = db.list_llm_requests(SESSION)
+    assert [row["error_code"] for row in rows] == ["NETWORK_TIMEOUT", ""]
+    await gateway.aclose()
+
 async def test_5xx_exhaustion_falls_back_and_emits_event(db: SwarmDB) -> None:
     handler = sequence_handler([httpx.Response(503, json={"error": "down"}) for _ in range(3)]
                                + [httpx.Response(200, content=sse_body(OPENAI_TEXT_EVENTS))])

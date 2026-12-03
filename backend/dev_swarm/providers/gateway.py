@@ -21,8 +21,12 @@ from .adapters.anthropic_adapter import AnthropicAdapter
 from .adapters.gemini_adapter import GeminiAdapter
 from .adapters.openai_compat import OpenAICompatAdapter
 from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
+
 from .types import CHUNK_USAGE, NormalizedChunk, ProviderConfig, TokenUsage
 from .vault import SecretVault
+
+#: 传输层错误：重试前必须换新连接，否则会一直打在同一条死 keep-alive 上。
+_TRANSPORT_CODES = frozenset({LLMErrorCode.NETWORK_TIMEOUT})
 
 __all__ = ["LLMGateway", "LLMRequestSink", "DEFAULT_BACKOFF_S"]
 
@@ -43,6 +47,7 @@ class LLMGateway:
         *,
         vault: SecretVault | None = None,
         http_client: httpx.AsyncClient | None = None,
+        http_client_factory: Callable[[], httpx.AsyncClient] | None = None,
         recorder: LLMRequestSink | Callable[..., Any] | None = None,
         emit: Callable[[str, dict[str, Any]], Any] | None = None,
         cost_sink: Callable[..., Any] | None = None,
@@ -53,6 +58,7 @@ class LLMGateway:
         self._providers = [p for p in providers if p.id]
         self._vault = vault
         self._client = http_client
+        self._client_factory = http_client_factory
         self._recorder = recorder
         self._emit = emit
         self._cost_sink = cost_sink
@@ -104,13 +110,23 @@ class LLMGateway:
 
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
-            self._client = httpx.AsyncClient()
+            factory = self._client_factory
+            self._client = factory() if factory is not None else httpx.AsyncClient()
         return self._client
 
     async def aclose(self) -> None:
         if self._client is not None:
             await self._client.aclose()
             self._client = None
+
+    async def _reset_http(self) -> None:
+        """丢弃连接池：传输层错误后重试必须换新连接。
+
+        httpx 的连接池会复用 keep-alive 连接；对端已关闭时，后续请求在
+        ``LocalProtocolError``/``RemoteProtocolError`` 上立刻失败，退避重试
+        仍打在同一条死连接上（实测 3 次各 ~100ms 全败，卡被标 NETWORK_TIMEOUT）。
+        """
+        await self.aclose()
 
     def _adapter(self, cfg: Mapping[str, Any]) -> Any:
         kind = str(cfg.get("type") or "openai").lower()
@@ -185,9 +201,12 @@ class LLMGateway:
         last_error: LLMError | None = None
         fallback_used = False
         while True:
-            adapter = self._adapter(cfg)
             produced = False
             for attempt in range(1, self._max_attempts + 1):
+                # 每次 attempt 重新取 adapter：传输层错误会丢弃连接池，
+                # 旧 adapter 持有的 client 已被关闭，复用会直接报
+                # RuntimeError("Cannot send a request, as the client has been closed.")
+                adapter = self._adapter(cfg)
                 usage = TokenUsage()
                 started = time.perf_counter()
                 try:
@@ -237,6 +256,8 @@ class LLMGateway:
                     if produced or exc.code not in RETRYABLE_CODES:
                         raise last_error from exc
                     if attempt < self._max_attempts:
+                        if exc.code in _TRANSPORT_CODES:
+                            await self._reset_http()
                         delay = self._backoff[min(attempt - 1, len(self._backoff) - 1)]
                         await self._sleep(delay)
                     continue

@@ -31,7 +31,15 @@ import httpx
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND = REPO_ROOT / "backend"
 E2E_DOD_PYTHON = "E:/vscode/dev-swarm-desktop/backend/.venv/Scripts/python.exe"
+#: DoD 用一次性断言，不跑 pytest：worktree 嵌在项目树内时 pytest 的 rootdir 发现
+#: 会把上层仓库一起收集，实测 120s/600s 都跑不完（P5-02 真实闭环踩过）。
+E2E_DOD_CMD = (
+    f'"{E2E_DOD_PYTHON}" -c "from greet import greet; assert greet() == \'hello world\'; print(\'greet-ok\')"'
+)
 TMP_ROOT = REPO_ROOT / ".tmp" / "p5-02-real"
+#: 临时 git 仓库必须放在项目树外：否则 pytest 的 rootdir 会向上发现
+#: dev-swarm-desktop 的配置，把整个仓库收集进去（实测 120s/600s 都跑不完）。
+E2E_REPO_ROOT = Path(os.environ.get("P5_02_REPO", "E:/ds-tmp/p5-02-repo"))
 #: Sidecar 数据根：worktree 路径有 90 字符上限（WORKTREE_PATH_TOO_LONG），
 #: 长的 worktree 检出目录放不下，所以数据根单独放在同盘的短目录（仍是 E 盘，不碰 C:）。
 HOME_ROOT = Path(os.environ.get("P5_02_HOME", "E:/ds-tmp/p5-02-home"))
@@ -327,7 +335,7 @@ class MockLLM:
         if "devswarm_lock_contract" not in names and run_id:
             args = {
                 "run_id": run_id,
-                "contract_md": f"## Contract - 只改 greet.py 与 tests/test_greet.py；DoD: {E2E_DOD_PYTHON} -m pytest -q",
+                "contract_md": f"## Contract - 只改 greet.py 与 tests/test_greet.py；DoD: {E2E_DOD_CMD}（只跑这一条，不要跑全仓库测试）",
                 "cards": [
                     {
                         "role": "backend",
@@ -366,7 +374,7 @@ class MockLLM:
                     {
                         "id": "call_test",
                         "name": "run_command",
-                        "arguments": json.dumps({"command": f"{E2E_DOD_PYTHON} -m pytest -q"}),
+                        "arguments": json.dumps({"command": E2E_DOD_CMD}),
                     },
                 ],
             }
@@ -376,7 +384,7 @@ class MockLLM:
                 "devswarm_submit_card_result",
                 {
                     "status": "done",
-                    "summary": "greet() 已返回 hello world；python -m pytest -q 通过。",
+                    "summary": "greet() 已返回 hello world；DoD 断言通过。",
                     "evidence_ids": evidence[:4],
                 },
             )
@@ -384,14 +392,14 @@ class MockLLM:
 
     def _verifier(self, messages, names) -> dict[str, Any]:
         if "run_command" not in names:
-            return self._call("run_command", {"command": f"{E2E_DOD_PYTHON} -m pytest -q"})
+            return self._call("run_command", {"command": E2E_DOD_CMD})
         if "devswarm_submit_card_result" not in names:
             evidence = sorted(set(re.findall(r"ev-[0-9a-zA-Z]{4,}", self._tool_text(messages))))
             return self._call(
                 "devswarm_submit_card_result",
                 {
                     "status": "done",
-                    "summary": "白纸重跑 python -m pytest -q 通过。",
+                    "summary": "白纸重跑 DoD 断言通过。",
                     "evidence_ids": evidence[:4],
                 },
             )
@@ -523,7 +531,7 @@ GOAL = chr(10).join(
         "严格按顺序调用工具（不要写代码、不要跑命令）：",
         "1) devswarm_init_run(goal=同上, mode='collab')；",
         "2) devswarm_lock_contract(run_id, contract_md='## Contract - 只改 greet.py 与 tests/test_greet.py；"
-        f"DoD: {E2E_DOD_PYTHON} -m pytest -q', cards=[{{role:'backend', title:'greet returns hello world', "
+        f"DoD: {E2E_DOD_CMD}（只跑这一条，不要跑全仓库测试）', cards=[{{role:'backend', title:'greet returns hello world', "
         "goal:'把 greet() 返回值改成 hello world 并让 tests/test_greet.py 通过', "
         "ownership:['greet.py','tests/**']}])；",
         "3) devswarm_dispatch_wave(run_id)；",
@@ -681,7 +689,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"[provider] base_url={base_url} model={model} budget={args.budget}", flush=True)
 
     home = HOME_ROOT
-    repo = TMP_ROOT / "repo"
+    repo = E2E_REPO_ROOT
     if home.exists():
         shutil.rmtree(home, ignore_errors=True)
     home.mkdir(parents=True, exist_ok=True)
