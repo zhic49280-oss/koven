@@ -87,3 +87,28 @@ Linux VPS                         你的 Windows 桌面
 4. **网关模式**（1 天）：显式 host/port/token、`gateway/state.json`、自启脚本；
 5. **桌面远程模式**（0.5 天）：设置里切「本地/远程」，跳过 spawn；
 6. **VPS 验证**（半天）：`pipx install` + `koven serve` + 桌面远程连过去跑一轮真活。
+
+## 六、安装形态（用户 2026-12-03 明确）
+
+**CLI 是主产物，桌面是壳。**
+
+```
+# 主安装（Windows / Linux 同一条）
+pipx install "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend"
+# 或 uv tool install ...
+koven serve          # 起引擎（网关）
+koven status         # 看状态
+```
+
+桌面端安装包（Windows NSIS）只负责两件事：
+1. 查 `koven` 是否已存在（PATH / `%LOCALAPPDATA%\Koven\bin`）；
+2. **不存在就把 CLI 装上**（随包带 wheel + 内置 Python，离线可装），然后只做 UI，连 localhost 的引擎。
+
+Linux 永远不需要桌面端：`pipx install` → `koven serve` → 你本机桌面填远程地址即可。
+
+因此仓库里需要有：
+
+- `backend/pyproject.toml` 的 `[project.scripts] koven = "dev_swarm.cli:main"`（当前缺失）；
+- `koven serve|status|config|doctor|skills` 子命令（当前只有 `run`）；
+- 安装包构建时把 wheel 一起打进去，供「本机没装 CLI」时静默安装；
+- `koven serve --host/--port/--token-file`（当前 sidecar 只 bind 127.0.0.1 随机端口）。
