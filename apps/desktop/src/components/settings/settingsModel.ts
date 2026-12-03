@@ -308,6 +308,21 @@ export function presetAlreadyAdded(
   return providers.some((provider) => provider.id === preset.id)
 }
 
+/** 保存成功后（预设刚变成「已添加」）清掉输入缓存里的密钥，避免密码点与状态徽章重复。 */
+export function clearAddedPresetKeys(
+  keys: Record<string, string>,
+  newlyAdded: readonly string[]
+): Record<string, string> {
+  if (!newlyAdded.some((id) => id in keys)) {
+    return keys
+  }
+  const next = { ...keys }
+  for (const id of newlyAdded) {
+    delete next[id]
+  }
+  return next
+}
+
 export interface PresetDraft {
   base_url: string
   model: string

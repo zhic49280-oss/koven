@@ -1,5 +1,5 @@
 /**
- * 左栏（P4-04）：项目切换器 + 同项目多会话列表 + 新建/Fork + 底部设置入口。
+ * 左栏（P4-04）：项目切换器 + 同项目多会话列表 + 新建/Fork + 底部连接状态。
  *
  * 「新建对话」默认**点一下即建**（高频动作，不再弹表单）：由 App 注入的
  * `onQuickCreateSession` 负责发请求并把新会话切到前台；旧对话框降级为
@@ -40,7 +40,6 @@ export interface SidebarProps {
   onQuickCreateSession: (project: Project) => void
   /** 高级新建里初始化了 git：上层重新拉 git-status 与项目列表。 */
   onGitInitialized: () => void
-  onOpenSettings: () => void
   onError: (message: string) => void
 }
 
@@ -64,7 +63,6 @@ export default function Sidebar({
   onSessionCreated,
   onQuickCreateSession,
   onGitInitialized,
-  onOpenSettings,
   onError,
 }: SidebarProps): JSX.Element {
   const t = useT()
@@ -136,19 +134,6 @@ export default function Sidebar({
       />
 
       <div className="ds-left-footer">
-        <button type="button" className="ds-settings-entry" onClick={onOpenSettings} data-testid="settings-entry">
-          <span className="ds-settings-glyph" aria-hidden="true">
-            ⚙
-          </span>
-          <span className="ds-settings-body">
-            <span className="ds-settings-title">{t('sidebar.settings')}</span>
-            <span className="ds-settings-sub">{t('sidebar.settingsHint')}</span>
-          </span>
-          <span className="ds-settings-arrow" aria-hidden="true">
-            ›
-          </span>
-        </button>
-
         <div className="ds-sysbar">
           <span className={`ds-engine ds-engine--${engineState}`}>
             <span className="ds-engine-dot" aria-hidden="true" />

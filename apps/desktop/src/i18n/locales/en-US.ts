@@ -122,8 +122,6 @@ export const enUS: Record<MessageKey, string> = {
 
   // Sidebar
   'sidebar.adding': 'Choosing…',
-  'sidebar.settings': 'Settings',
-  'sidebar.settingsHint': 'Models · Roles · Skills',
   'sidebar.currentBranch': 'Current branch',
   'sidebar.dirty': 'You have unsaved changes',
   'sidebar.clean': 'No unsaved changes',
@@ -621,11 +619,12 @@ export const enUS: Record<MessageKey, string> = {
   'settings.preset.protocol.anthropic': 'Anthropic',
   'settings.preset.protocol.gemini': 'Gemini',
   'settings.preset.getKey': 'Get a key from the vendor console',
+  'settings.preset.update': 'Update and test',
   'settings.preset.save': 'Test and save',
   'settings.preset.saving': 'Saving and testing…',
   'settings.preset.expand': 'Expand {name}',
   'settings.preset.noMatch': 'No matching provider',
-  'settings.preset.addedNotice': '{name} added. Status follows the test result just returned.',
+  'settings.preset.addedNotice': '{name} added',
   'settings.preset.reason.BASE_URL_REQUIRED': 'Fill the endpoint before saving',
   'settings.preset.reason.MODEL_REQUIRED': 'Fill the model name before saving',
   'settings.preset.reason.API_KEY_REQUIRED': 'Paste the key before saving',

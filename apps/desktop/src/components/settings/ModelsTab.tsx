@@ -1,6 +1,6 @@
 /** 配置中心 · 模型与供应商（od-04）。 */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import {
@@ -21,6 +21,7 @@ import type {
 } from './settingsApi'
 import {
   applyPresetVariant,
+  clearAddedPresetKeys,
   filterPresets,
   initialPresetDraft,
   mergeProvider,
@@ -38,6 +39,15 @@ import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 
 const GROUP_FILTERS: readonly PresetGroupFilter[] = ['all', 'cn', 'global', 'local', 'custom']
+
+/** 保存成功的结论只停留 6 秒；横幅不长期占位。 */
+export const PRESET_NOTICE_MS = 6000
+
+/** 启动一次性消失计时器，返回清理函数（卸载或新提示时取消上一次计时）。 */
+export function scheduleNoticeClear(dismiss: () => void, ms = PRESET_NOTICE_MS): () => void {
+  const timer = setTimeout(dismiss, ms)
+  return () => clearTimeout(timer)
+}
 
 export interface ProviderCardProps {
   provider: ProviderRecord
@@ -202,6 +212,25 @@ export function PresetPanel({
   const [expandedId, setExpandedId] = useState<string | null>(initialExpandedId ?? null)
   const [keys, setKeys] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, PresetDraft>>({})
+
+  // 保存成功后预设行会挂上「已添加」；此时清掉刚输入的密钥，避免输入框里残留一串
+  // 密码点与「已添加」重复表达同一状态（用户仍可重新输入以替换密钥）。
+  const addedIds = presets
+    .filter((preset) => presetAlreadyAdded(preset, providers))
+    .map((preset) => preset.id)
+  const addedSignature = addedIds.join('|')
+  const previousAdded = useRef<Set<string>>(new Set(addedIds))
+  useEffect(() => {
+    const current = new Set(addedSignature.length === 0 ? [] : addedSignature.split('|'))
+    const newlyAdded = [...current].filter((id) => !previousAdded.current.has(id))
+    previousAdded.current = current
+    if (newlyAdded.length === 0) {
+      return
+    }
+    setKeys((currentKeys: Record<string, string>) =>
+      clearAddedPresetKeys(currentKeys, newlyAdded)
+    )
+  }, [addedSignature])
 
   const ordered = sortPresetsForUi(presets)
   const visible = filterPresets(ordered, query, group)
@@ -412,7 +441,11 @@ export function PresetPanel({
                       data-preset-save={preset.id}
                       onClick={() => onSave(preset, draft, apiKey)}
                     >
-                      {busyId === preset.id ? t('settings.preset.saving') : t('settings.preset.save')}
+                      {busyId === preset.id
+                        ? t('settings.preset.saving')
+                        : added
+                          ? t('settings.preset.update')
+                          : t('settings.preset.save')}
                     </button>
                   </div>
                   {preset.notes.length > 0 ? (
@@ -750,6 +783,16 @@ export default function ModelsTab(): JSX.Element {
     void loadPresets()
     void loadSources()
   }, [loadProviders, loadPresets, loadSources])
+
+  // 保存成功的结论只留 6 秒，随后自动收起；新提示会重置计时。
+  useEffect(() => {
+    if (presetNotice === null) {
+      return undefined
+    }
+    return scheduleNoticeClear(() => {
+      setPresetNotice(null)
+    })
+  }, [presetNotice])
 
   const handleTest = async (provider: ProviderRecord): Promise<void> => {
     setTestingId(provider.id)

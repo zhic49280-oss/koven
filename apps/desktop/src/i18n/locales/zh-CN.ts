@@ -122,8 +122,6 @@ export const zhCN = {
 
   // 左栏
   'sidebar.adding': '正在选择…',
-  'sidebar.settings': '设置',
-  'sidebar.settingsHint': '模型 · 角色 · 技能',
   'sidebar.currentBranch': '当前分支',
   'sidebar.dirty': '有未保存的改动',
   'sidebar.clean': '没有未保存的改动',
@@ -620,11 +618,12 @@ export const zhCN = {
   'settings.preset.protocol.anthropic': 'Anthropic',
   'settings.preset.protocol.gemini': 'Gemini',
   'settings.preset.getKey': '去官方控制台获取密钥',
+  'settings.preset.update': '更新并测试',
   'settings.preset.save': '测试并保存',
   'settings.preset.saving': '正在保存并测试…',
   'settings.preset.expand': '展开 {name}',
   'settings.preset.noMatch': '没有匹配的提供方',
-  'settings.preset.addedNotice': '已添加 {name}，状态以刚返回的测试结果为准。',
+  'settings.preset.addedNotice': '{name} 已添加',
   'settings.preset.reason.BASE_URL_REQUIRED': '先填端点才能保存',
   'settings.preset.reason.MODEL_REQUIRED': '先填模型名才能保存',
   'settings.preset.reason.API_KEY_REQUIRED': '先贴密钥才能保存',

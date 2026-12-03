@@ -532,9 +532,6 @@ export default function App(): JSX.Element {
             onSessionCreated={adoptSession}
             onQuickCreateSession={handleQuickCreateSession}
             onGitInitialized={refreshAfterGitInit}
-            onOpenSettings={() => {
-              settingsStore.open('models')
-            }}
             onError={reportError}
           />
 

@@ -1254,68 +1254,6 @@ button {
   color: var(--ds-text);
 }
 
-/* --- 左栏底部设置入口 --------------------------------------------------- */
-
-.ds-settings-entry {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--card-pad-sm);
-  border: var(--card-border);
-  border-radius: var(--card-r);
-  background: var(--card-bg);
-  text-align: left;
-}
-
-.ds-settings-entry:hover {
-  border-color: var(--ds-accent);
-}
-
-.ds-settings-glyph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-2);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-body);
-}
-
-.ds-settings-body {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.ds-settings-title {
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.ds-settings-sub {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
-}
-
-.ds-settings-arrow {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-title);
-}
-
-.ds-sysbar-meta {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-}
-
 /* --- 中栏健康条 --------------------------------------------------------- */
 
 .ds-pill-mono {
