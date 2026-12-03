@@ -492,7 +492,9 @@ def main(argv: list[str] | None = None) -> int:
         not in [entry.rstrip("\\").lower() for entry in entries_after_uninstall],
         "卸载后 PATH 不含 <安装目录>\\bin",
     )
-    check(removed_after_uninstall == [str(bin_dir)], "PATH 只删除我们这一段")
+    # before 已剔除我们那一段，所以卸载后不应再少任何条目；
+    # 「我们那段被清掉」由上一行检查覆盖。
+    check(removed_after_uninstall == [], "PATH 只删除我们这一段")
     check(added_after_uninstall == [], "卸载未改动用户其他条目")
 
     # 卸载器在 Temp 里的副本需要一瞬；等它结束再取最终快照。
