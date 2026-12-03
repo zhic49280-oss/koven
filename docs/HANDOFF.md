@@ -90,7 +90,7 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 | 任务 | 分支 | worktree |
 |---|---|---|
 | `P5-02` 真实 LLM 闭环 | `hermes-subagent/subagent-sa-0-14b0a3ac` | `.worktrees/subagent-sa-0-14b0a3ac`<br>**已 WIP 提交 `1cf17ce`**：`scripts/e2e_real_llm.py`(770) + `api/swarm_service.py`(591) + `api/turns.py`(117) + `test_turns_api.py`(403) + `worker_loop`/`openai_compat`/`skill_loader` 改动。**未验证、未跑真实 LLM**，合并前先跑 `pytest` 与一次 ≤12 请求的真跑 |
-| `P5-04` 安装包 + devswarm 命令 | `hermes-subagent/subagent-sa-1-2de6646f` | `.worktrees/subagent-sa-1-2de6646f`<br>**已 WIP 提交 `441fb10`**：`electron-builder.yml` + `build/installer.nsh` + `build/devswarm.cmd.in` + `scripts/{build_installer,verify_installer,make_icon}.py` + `sidecar.ts` 资源路径 + `package.json`。**未实测打包/装/卸**，合并前必须先真打一次包并跑 `verify_installer.py` |
+| `P5-04` 安装包 + devswarm 命令 | `hermes-subagent/subagent-sa-1-2de6646f` | `.worktrees/subagent-sa-1-2de6646f`<br>**已 WIP 提交 `441fb10`**：`electron-builder.yml` + `build/installer.nsh` + `build/devswarm.cmd.in` + `scripts/{build_installer,verify_installer,make_icon}.py` + `sidecar.ts` 资源路径 + `package.json`。**未实测打包/装/卸**，合并前必须先真打一次包并跑 `verify_installer.py`。**（历史记录：`installer.nsh` 与 `verify_installer.py` 已在 `414b752` 删除，产物改为 dir + zip）** |
 | `B-D1b` 预设提供方 UI | `hermes-subagent/subagent-sa-0-cee539b1` | `.worktrees/subagent-sa-0-cee539b1`<br>**已 WIP 提交 `4ea1e0d`**：26 条预设 + `providers/presets.py`(212 行) + `from-preset` 端点(+46 行)。**尚未做**：前端列表 UI、测试、`xiaomi` 拆成 plan/direct 两条、`custom` 自定义项。**勿直接合并**——合并前先补这四项并跑全量 |
 | OAuth 统一引擎 | `hermes-subagent/subagent-sa-0-4d734a5f` | `.worktrees/subagent-sa-0-4d734a5f`（已跑完，等收结果） |
 

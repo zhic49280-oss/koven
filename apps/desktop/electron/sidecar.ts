@@ -87,13 +87,13 @@ export interface SidecarHandle {
   diagnostics(): SidecarDiagnostics
 }
 
-/** 运行形态：安装包内（bundled exe）、开发态（源码 + venv Python）或已装 CLI。 */
+/** 运行形态：过渡期的随包 sidecar（bundled exe）、开发态（源码 + venv Python）或已装 CLI。 */
 export type SidecarLaunchMode = 'bundled' | 'development' | 'cli'
 
 /** 解析后的启动计划；`resolveSidecarLaunch()` 可脱离 Electron 单测。 */
 export interface SidecarLaunch {
   mode: SidecarLaunchMode
-  /** 实际 exec 的路径（开发态是 python.exe，安装态是 sidecar.exe 或 koven）。 */
+  /** 实际 exec 的路径（开发态是 python.exe，打包态是 koven CLI 或过渡期的 sidecar.exe）。 */
   command: string
   /** 开发态是 `['-m', 'dev_swarm.server_main']`；CLI 是 `serve --stdio-handshake`；bundled 为空。 */
   args: string[]
@@ -290,7 +290,7 @@ export interface LocalEngineResolution {
   installCommand: string | null
 }
 
-/** 用户级 CLI venv 里的 koven 可执行文件（与 installer.nsh 的布局一致）。 */
+/** 用户级 CLI venv 里的 koven 可执行文件（与 autoInstallCli 建 venv 的布局一致）。 */
 export function userCliPath(localAppData: string, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'win32') {
     return join(localAppData, 'Koven', 'cli', 'Scripts', 'koven.exe')
@@ -365,7 +365,7 @@ function firstNonEmpty(...values: readonly (string | null | undefined)[]): strin
  * 顺序（卡片 §3 规定，不要随意调整）：
  * 1. `KOVEN_CLI` 环境变量（显式覆盖，指向文件不存在时忽略并说明原因）；
  * 2. PATH 上的 `koven`（pipx / uv tool / 手工安装的 console script）；
- * 3. 用户目录 `<localAppData>/Koven/cli/Scripts/koven.exe`（安装器的 venv）；
+ * 3. 用户目录 `<localAppData>/Koven/cli/Scripts/koven.exe`（CLI 自动安装建的 venv）；
  * 4. 过渡期：`<resources>/sidecar/sidecar.exe`（旧 bundled sidecar）；
  * 5. 都没有 → `missing`，带可复制的安装命令。
  */
@@ -401,7 +401,7 @@ export function resolveLocalEngine(options: LocalEngineOptions = {}): LocalEngin
     }
   }
 
-  // 3) 安装器建的独立 venv（不依赖 PATH 是否已刷新）。
+  // 3) CLI 自动安装建的独立 venv（不依赖 PATH 是否已刷新）。
   if (localAppData !== null) {
     const userCli = userCliPath(localAppData, platform)
     if (existsSync(userCli)) {
@@ -1000,7 +1000,7 @@ export async function startSidecar(options: SidecarOptions = {}): Promise<Sideca
 // 失败链：pipx install git+ssh → 随包 wheel 建用户 venv → 写 CLI-INSTALL.txt。
 // 设计约束：
 // - 任何一步失败都**不让桌面壳起不来**，只记录原因并写提示文件；
-// - 绝不修改系统/用户 PATH（安装器的 PATH 逻辑另有一套），也绝不覆盖用户已有的 koven；
+// - 绝不修改系统/用户 PATH，也绝不覆盖用户已有的 koven；
 // - 只用 spawn 调外部命令，token 不参与这条链路。
 // ---------------------------------------------------------------------------
 
@@ -1060,7 +1060,7 @@ const PIPX_TIMEOUT_MS = 15 * 60_000
 const VENV_TIMEOUT_MS = 3 * 60_000
 const PIP_TIMEOUT_MS = 15 * 60_000
 
-/** backend 的 requires-python；`py -3` 默认可能是 3.10，必须真跑检查（同 installer.nsh）。 */
+/** backend 的 requires-python；`py -3` 默认可能是 3.10，必须真跑检查（范围同 backend/pyproject.toml）。 */
 const PYTHON_VERSION_PROBE =
   'import sys; sys.exit(0 if (3,11) <= sys.version_info < (3,14) else 1)'
 

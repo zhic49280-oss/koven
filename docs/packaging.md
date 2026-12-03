@@ -232,20 +232,23 @@ target（无 nsis/portable/extraResources/extraFiles）；`release.yml` 保留�
 * `config/mcp_catalog.json` 的 `web-search` 条目尚未进入 UI 精选目录（P4-01 范围）。
 * `/health` 的真实路由是 `/api/v1/health`（Bearer 豁免）；验收里说的「/health 200」请按
   此路径核对。
-* P5-04 需要把 `sidecar/`、`bin/rg.exe` 作为 `extraResources` 打进 NSIS/Portable 包，
-  并让 Electron `sidecar.ts` 的默认解释器指向 `resources/sidecar/sidecar.exe`
-  （当前开发态默认 `backend/.venv/Scripts/python.exe`，可用 `DEVSWARM_PYTHON` 覆盖）。
+* 打包后**没有**自动的「解压 → 启动」冒烟：`build_installer.py` 只断言
+  `win-unpacked/Koven.exe` 存在、zip 回读含该 exe、`release-manifest.json` 记了 sha256；
+  要验「解出来能跑」得手工解 zip，再以 `DEVSWARM_SMOKE=1` 启动 `Koven.exe`
+  （本地引擎来自用户机已装的 `koven` CLI，见 `sidecar.ts` 的解析顺序）。
 
-## 安装后的两级校验
+## 打包后的校验
 
-| 脚本 | 证明什么 | 何时跑 |
+| 脚本 / 步骤 | 证明什么 | 何时跑 |
 |---|---|---|
-| `scripts/verify_installer.py` | 装/启/查/卸全链路 + PATH 与 Temp 零污染 | 每次打包后 |
-| `scripts/verify_clean_room.py` | 安装后的应用**不依赖宿主机的 Python / Node / npm / dev 环境变量**（PATH 只留 System32，清空 PYTHON*/NODE*/DEVSWARM*/ELECTRON_RUN_AS_NODE，全新 TEMP 与数据目录） | 每次打包后 |
+| `scripts/check_cli_bundle.py` | 发布链路自检：wheel 可装、`electron-builder.yml` 只出 `dir`、wheel → electron-builder → zip 的顺序与 zip 命名、`_pick_desktop_asset` 选中桌面 zip | 打包前 / CI 门禁 |
+| `scripts/build_installer.py` 内置断言 | `win-unpacked/Koven.exe` 存在、zip 回读含该 exe、`release-manifest.json` 的路径 / 字节 / sha256 | 每次打包 |
 | `scripts/verify_clean_install.ps1` | 真·干净机器（新本地账户 / 另一台机器 / CI windows-latest） | 发版前人工 |
 
-`verify_clean_room.py` 是自动化替代，不覆盖：注册表首次写入、缺 VC++ 运行时、中文用户名路径、杀软拦截。
-真机差异仍需 `verify_clean_install.ps1`。
+旧的 `scripts/verify_installer.py` / `scripts/verify_clean_room.py` 按 `*setup.exe` 找产物，
+在 `414b752`（桌面产物改为 `win-unpacked` 目录 + zip）之后永远失败，且不在任何门禁里，
+已删除。装/卸链路要复验时走 `koven desktop install` 手工验证；真机差异仍需
+`verify_clean_install.ps1`。
 
 ### 冒烟约定
 

@@ -357,7 +357,7 @@ tools: { web_search: true, browser: true, computer_use: false }
 | 后端 | `cd backend && .venv/Scripts/python.exe -m pytest -q`（基线 ≥698，只增不减） | 每阶段 |
 | 门禁 | `check_i18n.py --strict` / `check_ui_copy.py` / `check_import_layers.py` / `check_cli_bundle.py` | 每阶段 |
 | 真链路 | `scripts/e2e_resume.py`（mock 模式，0 额度） | P0 出口、P4 出口 |
-| 装机 | `build_installer.py` + `verify_installer.py` + `packaged_probe.mjs` | **全部阶段结束后一次** |
+| 装机 | `build_installer.py`（内置 `win-unpacked/Koven.exe` + zip 回读断言）→ `koven desktop install` 实装 → `DEVSWARM_SMOKE=1` 启动 `Koven.exe` | **全部阶段结束后一次** |
 | E2E | `apps/desktop/e2e/swarm_smoke.spec.ts` | 发版前一次 |
 
 新增测试清单（最低要求）：
