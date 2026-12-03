@@ -104,6 +104,12 @@ DESKTOP_REPO_NAME = "koven"
 DESKTOP_DIR_NAME = "desktop"
 DESKTOP_APP_DIR_NAME = "app"
 DESKTOP_MANIFEST_NAME = "desktop.json"
+#: ``scripts/build_installer.py`` 写进 ``win-unpacked`` 根的产物版本文件：
+#: ``{"version", "build_time", "git_sha", ...}``，随 zip 一起发。装了旧产物
+#: （没有这个文件）的机器上只能退回文件名/目录名，再没有就是「未知」。
+DESKTOP_VERSION_FILE_NAME = "koven-version.json"
+#: 版本无法确定时统一用这个字面量（不补 0、不假装某个版本）。
+DESKTOP_VERSION_UNKNOWN = "未知"
 #: 主程序候选名：electron-builder 的 ``executableName`` 是 Koven，历史产物是 Hermes。
 DESKTOP_EXE_NAMES = ("Koven.exe", "Hermes.exe")
 #: 桌面快捷方式显示名（.lnk 文件名去掉后缀）。
@@ -1675,12 +1681,79 @@ def _desktop_shortcut_path() -> Path:
     return Path(profile) / "Desktop" / f"{DESKTOP_SHORTCUT_NAME}.lnk"
 
 
-def _desktop_version_hint(root: Path, explicit: str) -> str:
-    """版本来源顺序：``--version`` → 产物内 version 文件 → 目录名里的 semver。"""
+#: 从文件名/目录名里抠 semver：``koven-desktop-0.1.0-win-x64-unpacked.zip`` → 0.1.0。
+_DESKTOP_SEMVER_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.]+)?)")
+#: 版本后面紧跟的平台/产物词不是 prerelease：``2.0.0-x64`` 的版本是 ``2.0.0``。
+_DESKTOP_PLATFORM_TOKENS = frozenset(
+    {
+        "x64",
+        "x86",
+        "arm64",
+        "ia32",
+        "win",
+        "windows",
+        "linux",
+        "mac",
+        "unpacked",
+        "portable",
+        "setup",
+        "installer",
+    }
+)
+
+
+def _read_desktop_version_file(root: Path) -> dict[str, Any]:
+    """读产物根/``resources`` 下的 ``koven-version.json``；读不到或坏了返回空 dict。
+
+    build_installer 把它写在 ``win-unpacked`` 根，解包后就在 ``app/`` 根；老产物
+    没有这个文件，此时返回空 dict，由调用方继续退到文件名解析。
+    """
+
+    for rel in (DESKTOP_VERSION_FILE_NAME, f"resources/{DESKTOP_VERSION_FILE_NAME}"):
+        candidate = root / rel
+        if not candidate.is_file():
+            continue
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _version_from_name(name: str) -> str:
+    """从来源名里取 semver（``koven-desktop-<ver>-...zip`` / 目录名）；取不到返回空串。"""
+
+    match = _DESKTOP_SEMVER_RE.search(Path(str(name)).name)
+    if not match:
+        return ""
+    value = match.group(1)
+    core, _, suffix = value.partition("-")
+    if suffix and suffix.split(".")[0].lower() in _DESKTOP_PLATFORM_TOKENS:
+        return core  # ``2.0.0-x64`` / ``2.0.0-win`` 是平台后缀，不是 prerelease
+    return value
+
+
+def _desktop_version_hint(root: Path, explicit: str, *, source_name: str = "") -> str:
+    """版本来源顺序：``--version`` → 产物 ``koven-version.json`` → 来源文件名/目录名 →
+    旧版 ``version`` / ``version.json`` 文件 → 「未知」。
+
+    ``source_name`` 是 ``--from`` 指向的 zip（或目录）名：zip 里没有版本文件时，
+    ``koven-desktop-<ver>-win-x64-unpacked.zip`` 这个名字本身就是版本证据。
+    """
 
     text = str(explicit or "").strip()
     if text:
         return text
+    if root.is_dir():
+        value = _read_desktop_version_file(root).get("version")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    for candidate_name in (source_name, root.name):
+        found = _version_from_name(candidate_name)
+        if found:
+            return found
     for rel in ("version", "resources/version.json", "version.json"):
         candidate = root / rel
         if not candidate.is_file():
@@ -1702,8 +1775,7 @@ def _desktop_version_hint(root: Path, explicit: str) -> str:
             continue
         if "\n" not in raw and len(raw) <= 64:
             return raw
-    match = re.search(r"(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.]+)?)", root.name)
-    return match.group(1) if match else "未知"
+    return DESKTOP_VERSION_UNKNOWN
 
 
 def _versions_equal(left: str, right: str) -> bool:
@@ -1711,9 +1783,33 @@ def _versions_equal(left: str, right: str) -> bool:
         return str(value or "").strip().lower().lstrip("v")
 
     left_norm, right_norm = norm(left), norm(right)
-    if not left_norm or not right_norm or "未知" in (left_norm, right_norm):
+    if not left_norm or not right_norm or DESKTOP_VERSION_UNKNOWN in (left_norm, right_norm):
         return False
     return left_norm == right_norm
+
+
+def _version_is_known(value: str) -> bool:
+    """版本是否可用于比较：空串与「未知」都不算（不拿未知硬比成同版本）。"""
+
+    text = str(value or "").strip()
+    return bool(text) and text != DESKTOP_VERSION_UNKNOWN
+
+
+def _installed_desktop_version(app_dir: Path, manifest: dict[str, Any] | None) -> str:
+    """已安装版本：``desktop.json`` 优先；记的是「未知」时读产物里的 ``koven-version.json``。
+
+    老版本 CLI 装出来的 ``desktop.json`` 里版本就是「未知」（zip 当时没带版本
+    文件），升级后的 ``status`` / ``update`` 靠这一步读出真实版本，不用重装。
+    """
+
+    recorded = str((manifest or {}).get("version") or "").strip()
+    if _version_is_known(recorded):
+        return recorded
+    if app_dir.is_dir():
+        hinted = _desktop_version_hint(app_dir, "")
+        if _version_is_known(hinted):
+            return hinted
+    return DESKTOP_VERSION_UNKNOWN
 
 
 def _locate_unpacked_root(base: Path, *, label: str) -> Path:
@@ -2168,7 +2264,8 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
             kind, label = "zip", f"zip:{source}"
         else:
             raise CliUsageError(f"--from 只接受 win-unpacked 目录或 .zip 文件：{source}")
-        version = _desktop_version_hint(payload, explicit)
+        # 版本证据顺序：产物 koven-version.json → 来源名（zip 文件名/目录名）。
+        version = _desktop_version_hint(payload, explicit, source_name=source.name)
         method = "local"
     else:
         archive, tag, method = _download_desktop_archive(explicit, work)
@@ -2176,7 +2273,10 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
         _extract_zip_safely(archive, extracted)
         unpacked = _locate_unpacked_root(extracted, label=archive.name)
         shutil.copytree(unpacked, payload)
-        version = explicit or tag.lstrip("v")
+        version = explicit or _desktop_version_hint(payload, "", source_name=archive.name)
+        if not _version_is_known(version):
+            # 产物/文件名都没版本时才用 Release tag（tag 至少是发布侧的事实）。
+            version = str(tag or "").strip().lstrip("v") or DESKTOP_VERSION_UNKNOWN
         kind, label = "github", f"github:{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}@{tag}"
 
     exe = _find_desktop_exe(payload)
@@ -2283,12 +2383,16 @@ def _desktop_status_payload(home: Path) -> dict[str, Any]:
     data = manifest or {}
     exe = _find_desktop_exe(app_dir)
     installed = app_dir.is_dir() and exe is not None
+    artifact = _read_desktop_version_file(app_dir) if installed else {}
     shortcut = _desktop_shortcut_path()
     payload: dict[str, Any] = {
         "installed": installed,
         "root": str(root),
         "path": str(app_dir),
-        "version": (str(data.get("version") or "未知") if installed else None),
+        # 版本以「装着的产物」为准：desktop.json 记成「未知」时读 app/koven-version.json。
+        "version": (_installed_desktop_version(app_dir, manifest) if installed else None),
+        "build_time": (artifact.get("build_time") or data.get("build_time")),
+        "git_sha": (artifact.get("git_sha") or data.get("git_sha")),
         "source": data.get("source"),
         "source_kind": data.get("source_kind"),
         "download_method": data.get("download_method"),
@@ -2310,12 +2414,22 @@ def _format_desktop_status(payload: dict[str, Any]) -> str:
         ]
     else:
         lines = [
-            f"Koven 桌面壳已安装（版本 {payload.get('version') or '未知'}）",
+            f"Koven 桌面壳已安装（版本 {payload.get('version') or DESKTOP_VERSION_UNKNOWN}）",
             f"  路径: {payload.get('path')}",
-            f"  主程序: {payload.get('exe') or '未知'}",
-            f"  来源: {payload.get('source') or '未知'}",
-            f"  安装时间: {payload.get('installed_at') or '未知'}",
+            f"  主程序: {payload.get('exe') or DESKTOP_VERSION_UNKNOWN}",
+            f"  来源: {payload.get('source') or DESKTOP_VERSION_UNKNOWN}",
+            f"  安装时间: {payload.get('installed_at') or DESKTOP_VERSION_UNKNOWN}",
         ]
+        build_detail = " · ".join(
+            part
+            for part in (
+                str(payload.get("build_time") or ""),
+                f"git {str(payload.get('git_sha'))[:8]}" if payload.get("git_sha") else "",
+            )
+            if part
+        )
+        if build_detail:
+            lines.append(f"  构建: {build_detail}")
         if payload.get("download_method"):
             lines.append(f"  下载方式: {_desktop_method_label(str(payload['download_method']))}")
         if payload.get("previous_version"):
@@ -2343,7 +2457,8 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
     root = _desktop_root(home)
     app_dir = _desktop_app_dir(home)
     manifest, manifest_error = _read_desktop_manifest(root)
-    current_version = str((manifest or {}).get("version") or "未知") if app_dir.is_dir() else ""
+    # 已安装版本以产物为准：desktop.json 记成「未知」的旧安装也能读出真实版本。
+    current_version = _installed_desktop_version(app_dir, manifest) if app_dir.is_dir() else ""
     if manifest_error:
         print(f"警告：{manifest_error}；按版本未知处理", file=sys.stderr)
     if updating and not current_version:
@@ -2354,8 +2469,10 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
     work = Path(tempfile.mkdtemp(prefix=".desktop-staging-", dir=str(root)))
     try:
         payload, version, kind, source_label, method = _prepare_desktop_payload(args, work)
+        force = bool(getattr(args, "force", False))
+        artifact = _read_desktop_version_file(payload)
         same_version = _versions_equal(current_version, version)
-        if same_version and not getattr(args, "force", False):
+        if same_version and not force:
             skip_payload = {
                 "ok": True,
                 "skipped": True,
@@ -2373,8 +2490,19 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                 print(f"  路径: {app_dir}")
                 print(f"  下载方式: {_desktop_method_label(method)}")
             return 0
-        if not updating and current_version and not getattr(args, "force", False):
-            current_label = current_version if current_version != "未知" else "未知版本"
+        if current_version and not force and not _version_is_known(version):
+            # 版本不可比时绝不当作「同版本」跳过，也不静默覆盖：让用户显式 --force。
+            raise CliUsageError(
+                f"新产物缺少版本信息（没有 {DESKTOP_VERSION_FILE_NAME}，来源名里也没有版本），"
+                f"无法与已安装的 {current_version} 比较；确认覆盖请加 --force"
+            )
+        if current_version and not force and not _version_is_known(current_version):
+            raise CliUsageError(
+                f"当前安装版本未知（desktop.json 与 {DESKTOP_VERSION_FILE_NAME} 都没有版本），"
+                f"无法判断是否与 {version} 同版本；确认覆盖请加 --force"
+            )
+        if not updating and current_version and not force:
+            current_label = current_version if _version_is_known(current_version) else "未知版本"
             raise CliUsageError(
                 f"已安装 {current_label}，拒绝用 install 覆盖为 {version}；"
                 "请用 koven desktop update（或加 --force 强制重装）"
@@ -2398,7 +2526,18 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
             "exe": str(exe) if exe else "",
             "previous_version": current_version or None,
         }
+        # 产物带了构建信息就一起记下来（status / 排查用），没有就不写空字段。
+        for key in ("build_time", "git_sha", "git_short"):
+            value = artifact.get(key)
+            if isinstance(value, str) and value.strip():
+                record[key] = value.strip()
         manifest_path = _write_desktop_manifest(root, record)
+        if not _version_is_known(version):
+            print(
+                f"警告：产物没有版本信息（{DESKTOP_VERSION_FILE_NAME} 与来源名都没有版本），"
+                f"desktop.json 记为「{DESKTOP_VERSION_UNKNOWN}」；之后 update 需要 --force",
+                file=sys.stderr,
+            )
     finally:
         shutil.rmtree(work, ignore_errors=True)
         if not root_existed:

@@ -12,6 +12,8 @@
 7. ``install`` 拒绝用不同版本覆盖（提示改用 update）；``update`` 成功后记
    ``previous_version``；
 8. zip 内的越界路径（``../evil.exe``）被拒绝，不落到数据根之外。
+9. 版本来源：产物 ``koven-version.json`` → zip 文件名 ``koven-desktop-<ver>-...`` →
+   「未知」；未知时不假装同版本，update 明确要求 ``--force``。
 
 所有安装都带 ``--no-shortcut``：测试不碰真实桌面，也不起 powershell。
 网络路径全部用假的 urlopen / 假 gh，不发起真实请求。
@@ -69,6 +71,37 @@ def _make_zip(archive: Path, version: str, *, wrap: str = "win-unpacked") -> Pat
 
 def _manifest(home: Path) -> dict:
     return json.loads((home / "desktop" / "desktop.json").read_text(encoding="utf-8"))
+
+
+def _write_artifact_zip(archive: Path, *, version_file: dict | None = None) -> Path:
+    """造 release 形态的 zip；``version_file`` 非空才写 ``win-unpacked/koven-version.json``。
+
+    与 ``scripts/build_installer.py`` 的产物一致：版本文件在 ``win-unpacked`` 根
+    （zip 里多一层目录），不带任何旧版 ``version`` 文本文件。
+    """
+
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+        bundle.writestr("win-unpacked/Koven.exe", b"MZ fake electron main artifact")
+        bundle.writestr("win-unpacked/resources/app.asar", b"asar-artifact")
+        if version_file is not None:
+            bundle.writestr(
+                "win-unpacked/koven-version.json",
+                json.dumps(version_file, ensure_ascii=False),
+            )
+    return archive
+
+
+def _artifact_meta(version: str, **extra: object) -> dict:
+    meta = {
+        "product": "koven-desktop",
+        "version": version,
+        "build_time": "2026-12-04T10:00:00+0800",
+        "git_sha": "0123456789abcdef0123456789abcdef01234567",
+        "git_short": "0123456",
+    }
+    meta.update(extra)
+    return meta
 
 
 def _release_payload(archive: Path, tag: str) -> dict:
@@ -571,4 +604,128 @@ def test_pick_desktop_asset_prefers_win_x64_unpacked_zip() -> None:
 
     assert picked["name"] == "koven-desktop-0.1.0-win-x64-unpacked.zip"
     assert picked["browser_download_url"] == "https://x/d"
+
+
+def test_install_reads_version_and_build_info_from_artifact_file(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """产物自带 ``koven-version.json``：版本与构建信息都来自它，不靠文件名。"""
+
+    archive = _write_artifact_zip(
+        tmp_path / "dist" / "desktop-unsigned.zip", version_file=_artifact_meta("8.3.1")
+    )
+
+    code = cli.main(["desktop", "install", "--from", str(archive), "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "8.3.1" in captured.out
+    record = _manifest(home)
+    assert record["version"] == "8.3.1"
+    assert record["build_time"] == "2026-12-04T10:00:00+0800"
+    assert record["git_sha"].startswith("0123456")
+    # 版本文件随产物落到 app/，status 不读 desktop.json 也能给出真实版本。
+    assert (home / "desktop" / "app" / "koven-version.json").is_file()
+
+    assert cli.main(["desktop", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "8.3.1" in out and "0123456" in out
+
+    assert cli.main(["desktop", "status", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["version"] == "8.3.1"
+    assert payload["build_time"] == "2026-12-04T10:00:00+0800"
+
+
+def test_install_falls_back_to_zip_filename_version(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """没有版本文件时用发布名 ``koven-desktop-<ver>-win-x64-unpacked.zip`` 里的版本。"""
+
+    archive = _write_artifact_zip(
+        tmp_path / "dist" / "koven-desktop-5.4.0-win-x64-unpacked.zip"
+    )
+
+    code = cli.main(["desktop", "install", "--from", str(archive), "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "5.4.0" in captured.out
+    assert "未知" not in captured.out and "未知" not in captured.err
+    record = _manifest(home)
+    assert record["version"] == "5.4.0"
+    assert "build_time" not in record  # 文件名只给版本，不编造构建时间
+
+
+def test_install_without_any_version_marks_unknown_and_update_requires_force(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """产物和文件名都没有版本：如实记「未知」，update 不假装同版本，必须 --force。"""
+
+    archive = _write_artifact_zip(tmp_path / "dist" / "desktop-latest.zip")
+
+    code = cli.main(["desktop", "install", "--from", str(archive), "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert cli.DESKTOP_VERSION_UNKNOWN in captured.err
+    assert "--force" in captured.err
+    assert _manifest(home)["version"] == cli.DESKTOP_VERSION_UNKNOWN
+
+    assert cli.main(["desktop", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["version"] == cli.DESKTOP_VERSION_UNKNOWN
+
+    # 重复安装同一份「无版本」产物：不可比，不能静默当同版本跳过。
+    code = cli.main(["desktop", "install", "--from", str(archive), "--no-shortcut"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--force" in captured.err
+
+    # 换成有版本的产物：当前版本未知，比较不可靠，先要求 --force。
+    new = _write_artifact_zip(tmp_path / "dist" / "koven-desktop-6.0.0-win-x64-unpacked.zip")
+    code = cli.main(["desktop", "update", "--from", str(new), "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "--force" in captured.err
+    assert _manifest(home)["version"] == cli.DESKTOP_VERSION_UNKNOWN  # 旧版没被换掉
+
+    code = cli.main(["desktop", "update", "--from", str(new), "--no-shortcut", "--force"])
+
+    assert code == 0
+    record = _manifest(home)
+    assert record["version"] == "6.0.0"
+    assert record["previous_version"] == cli.DESKTOP_VERSION_UNKNOWN
+
+
+def test_status_recovers_unknown_manifest_version_from_installed_artifact(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """旧 CLI 装出的 ``desktop.json`` 是「未知」：status/update 用产物里的真实版本。"""
+
+    archive = _write_artifact_zip(
+        tmp_path / "dist" / "desktop.zip", version_file=_artifact_meta("7.0.0")
+    )
+    assert cli.main(["desktop", "install", "--from", str(archive), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    # 模拟旧版 CLI 留下的现场：安装内容没错，只是 desktop.json 版本记成了「未知」。
+    manifest_path = home / "desktop" / "desktop.json"
+    record = _manifest(home)
+    record["version"] = cli.DESKTOP_VERSION_UNKNOWN
+    manifest_path.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+
+    assert cli.main(["desktop", "status", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["version"] == "7.0.0"
+
+    # 同版本的 update 被识别为同一版本 → 幂等跳过，不再索要 --force。
+    same = _write_artifact_zip(
+        tmp_path / "dist" / "desktop-again.zip", version_file=_artifact_meta("7.0.0")
+    )
+    code = cli.main(["desktop", "update", "--from", str(same), "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "同一版本" in captured.out
+    assert _manifest(home)["version"] == cli.DESKTOP_VERSION_UNKNOWN  # 跳过时不重写记录
 

@@ -5,6 +5,7 @@
     uv build --wheel（backend → .tmp/release/wheel）
       → electron-vite build（renderer/main/preload）
       → electron-builder --win（target: dir，产出 .tmp/release/win-unpacked/）
+      → 在 win-unpacked 根写 koven-version.json（version/build_time/git_sha）
       → 把 win-unpacked 压成 .tmp/release/koven-desktop-<ver>-win-x64-unpacked.zip
 
 产物形态：
@@ -24,7 +25,8 @@
   （TEMP/TMP/TMPDIR）。绝不把大文件丢到 ``%LOCALAPPDATA%\\Temp``。
 * 打包前自检 CLI wheel：``.tmp/release/wheel/*.whl`` 必须存在且带 ``koven``
   console script（缺了就发不出可装的 CLI）。
-* 打 zip 前自检 ``win-unpacked/Koven.exe``；打完回读 zip，确认里面真有它。
+* 打 zip 前自检 ``win-unpacked/Koven.exe``；打完回读 zip，确认里面真有它，
+  且 ``win-unpacked/koven-version.json`` 也在（否则 CLI 只能把版本记成「未知」）。
 * 输出 ``release-manifest.json``（产物路径 / 字节 / sha256 / 版本）。
 
 用法::
@@ -79,6 +81,9 @@ PACKAGE_JSON: Final[Path] = APPS_DESKTOP / "package.json"
 #: electron-builder 的目录产物（target: dir）。
 UNPACKED_DIR: Final[Path] = RELEASE_DIR / "win-unpacked"
 UNPACKED_EXE_NAME: Final[str] = "Koven.exe"
+#: 写在 ``win-unpacked`` 根的版本清单，随 zip 一起发。
+#: ``koven desktop install`` 先读它、再退到 zip 文件名；没有就只能记「未知」。
+VERSION_FILE_NAME: Final[str] = "koven-version.json"
 #: Release asset 名。``koven desktop install`` 的加分规则依赖这几个词：
 #: win(+2) / unpacked(+2) / x64(+1)，setup|installer|portable(-4)。
 ZIP_ARTIFACT_TEMPLATE: Final[str] = "koven-desktop-{version}-win-x64-unpacked.zip"
@@ -381,6 +386,72 @@ def assert_unpacked_ready() -> Path:
     return UNPACKED_DIR
 
 
+def git_metadata() -> dict[str, Any]:
+    """读仓库 HEAD 的 commit 信息；不是 git 仓库/没有 git 时留空（绝不编造哈希）。"""
+
+    record: dict[str, Any] = {
+        "git_sha": "",
+        "git_short": "",
+        "git_branch": "",
+        "git_dirty": None,
+    }
+
+    def _git(*args: str) -> str:
+        completed = subprocess.run(
+            ["git", *args],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
+        )
+        return completed.stdout.strip() if completed.returncode == 0 else ""
+
+    try:
+        record["git_sha"] = _git("rev-parse", "HEAD")
+        record["git_short"] = _git("rev-parse", "--short", "HEAD")
+        record["git_branch"] = _git("rev-parse", "--abbrev-ref", "HEAD")
+        if record["git_sha"]:
+            record["git_dirty"] = bool(_git("status", "--porcelain"))
+    except (OSError, subprocess.SubprocessError):
+        # git 缺失或超时：保留空字符串，让产物如实表示「不知道」。
+        pass
+    return record
+
+
+def display_path(path: Path) -> str:
+    """仓库内文件给相对路径，仓库外（测试临时目录）给绝对路径。"""
+
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def write_version_file(version: str) -> Path:
+    """在 ``win-unpacked`` 根写 ``koven-version.json``，压缩前先落地。
+
+    ``koven desktop install/status/update`` 都优先读这个文件：它是「装着的到底是
+    哪个版本」的最直接证据，比 zip 文件名更可靠（用户可以把 zip 改名）。
+    """
+
+    target = UNPACKED_DIR / VERSION_FILE_NAME
+    record: dict[str, Any] = {
+        "product": "koven-desktop",
+        "version": version,
+        "build_time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    }
+    record.update(git_metadata())
+    target.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    log(
+        f"版本文件：{display_path(target)}（version={version}，"
+        f"git={record['git_short'] or '未识别'}）"
+    )
+    return target
+
+
 def find_seven_zip() -> str | None:
     """找 7z：PATH 优先，再试 Windows 默认安装位置。找不到返回 ``None``。"""
     found = shutil.which("7z") or shutil.which("7za")
@@ -440,6 +511,11 @@ def zip_unpacked(version: str) -> Path:
     expected = f"{UNPACKED_DIR.name}/{UNPACKED_EXE_NAME}"
     if expected not in names:
         raise SystemExit(f"[package] zip 里没有 {expected}（koven desktop install 会认不出）：{archive}")
+    expected_version = f"{UNPACKED_DIR.name}/{VERSION_FILE_NAME}"
+    if expected_version not in names:
+        raise SystemExit(
+            f"[package] zip 里没有 {expected_version}（koven desktop install 会把版本记成「未知」）：{archive}"
+        )
     log(
         f"桌面 zip：{archive.name}（{archive.stat().st_size} bytes，"
         f"{len(names)} entries）"
@@ -486,6 +562,7 @@ def write_manifest(
         "platform": sys.platform,
         "desktop": {
             "version": desktop_version(),
+            "version_file": VERSION_FILE_NAME,
             "unpacked_dir": str(UNPACKED_DIR.relative_to(REPO_ROOT)),
             "unpacked_bytes": dir_bytes(UNPACKED_DIR),
             "unpacked_files": sum(1 for p in UNPACKED_DIR.rglob("*") if p.is_file()),
@@ -536,6 +613,8 @@ def main(argv: list[str] | None = None) -> int:
 
     run_electron_builder()
     assert_unpacked_ready()
+    # 版本文件必须在打 zip 之前写：zip 里带上它，install 才不会把版本记成「未知」。
+    write_version_file(desktop_version())
     archive = zip_unpacked(desktop_version())
 
     artifacts = collect_artifacts(archive, wheel)
