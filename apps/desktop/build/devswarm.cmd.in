@@ -1,6 +1,6 @@
 @echo off
-rem Dev Swarm Desktop CLI shim (P5-04)。安装时由 NSIS 把 %~dp0 写进 HKCU PATH。
-rem 端口/输出全在 cmd 内完成：gui 子系统的 Electron exe 不保证把 stdout 接回终端。
+rem Dev Swarm Desktop CLI shim (P5-04). NSIS adds %~dp0 to HKCU PATH.
+rem The Electron exe is a GUI binary, so all output is produced here in cmd.
 setlocal EnableExtensions
 for %%I in ("%~dp0..") do set "DEVSWARM_HOME_DIR=%%~fI"
 set "DEVSWARM_APP=%DEVSWARM_HOME_DIR%\DevSwarmDesktop.exe"

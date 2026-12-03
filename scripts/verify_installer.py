@@ -384,9 +384,9 @@ def main(argv: list[str] | None = None) -> int:
     smoke_env.pop("DEVSWARM_SIDECAR_EXE", None)
     smoke_env.pop("DEVSWARM_PYTHON", None)
     smoke = run_checked(
-        [str(app_exe), "--smoke"],
+        [str(app_exe)],
         cwd=install_dir,
-        label="启动安装后的应用（--smoke）",
+        label="启动安装后的应用（DEVSWARM_SMOKE=1）",
         timeout=240,
         env=smoke_env,
     )
