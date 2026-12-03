@@ -1,0 +1,59 @@
+appId: com.devswarm.desktop
+productName: Dev Swarm Desktop
+copyright: Copyright © 2026 Dev Swarm
+
+directories:
+  output: ../../.tmp/release
+  buildResources: build
+
+# 渲染层/主进程已由 electron-vite 打包成 out/；不把源码、测试、devDeps
+# 或整个 node_modules 塞进 asar。运行期 main/preload 只 require('electron')。
+asar: true
+npmRebuild: false
+files:
+  - out/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.ts"
+  - "!**/test/**"
+  - "!**/src/**"
+  - "!node_modules/**"
+
+# P5-03 的 --onedir 产物整目录进 resources/sidecar（含 bin/rg.exe）。
+extraResources:
+  - from: ../../.tmp/dist-runtime/sidecar
+    to: sidecar
+    filter:
+      - "**/*"
+
+# devswarm CLI shim：落到 <安装目录>\bin\devswarm.cmd（由 build_installer.py 渲染版本号）。
+extraFiles:
+  - from: ../../.tmp/cli/devswarm.cmd
+    to: bin/devswarm.cmd
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+  executableName: DevSwarmDesktop
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Dev Swarm Desktop
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  include: build/installer.nsh
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+
+portable:
+  artifactName: ${productName}-${version}-${arch}-portable.${ext}

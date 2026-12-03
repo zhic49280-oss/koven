@@ -12,14 +12,17 @@
  */
 
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  SidecarConfigError,
   SidecarCrashError,
+  bundledSidecarPath,
   parseReadyLine,
+  resolveSidecarLaunch,
   startSidecar
 } from '../electron/sidecar.ts'
 
@@ -66,6 +69,83 @@ test('parseReadyLine 只接受合法端口与 pid', () => {
   assert.equal(parseReadyLine('READY {"port": 51234, "pid": 1.5}'), null)
   assert.equal(parseReadyLine('READY not-json'), null)
   assert.equal(parseReadyLine('SIDECAR {"port": 51234, "pid": 4242}'), null)
+})
+
+test('resolveSidecarLaunch 安装态：resources/sidecar/sidecar.exe 且参数为空', () => {
+  const resources = mkdtempSync(join(TMP_ROOT, 'resources-'))
+  const sidecarDir = join(resources, 'sidecar')
+  mkdirSync(sidecarDir, { recursive: true })
+  const exe = join(sidecarDir, 'sidecar.exe')
+  writeFileSync(exe, '')
+
+  assert.equal(bundledSidecarPath(resources, 'win32'), exe)
+  const launch = resolveSidecarLaunch({
+    packaged: true,
+    resourcesPath: resources,
+    env: {},
+    repoRoot: REPO_ROOT
+  })
+  assert.equal(launch.mode, 'bundled')
+  assert.equal(launch.command, exe)
+  assert.deepEqual(launch.args, [], '冻结 sidecar 自带入口，不能再传 -m')
+  assert.equal(launch.cwd, sidecarDir)
+  assert.equal(launch.repoRoot, null)
+})
+
+test('resolveSidecarLaunch 安装态：缺 sidecar.exe 直接报配置错误', () => {
+  const resources = mkdtempSync(join(TMP_ROOT, 'resources-empty-'))
+  assert.throws(
+    () => resolveSidecarLaunch({ packaged: true, resourcesPath: resources, env: {} }),
+    (error) =>
+      error instanceof SidecarConfigError && /bundled sidecar not found/.test(error.message)
+  )
+})
+
+test('resolveSidecarLaunch 开发态：venv Python + -m dev_swarm.server_main', () => {
+  const repo = mkdtempSync(join(TMP_ROOT, 'repo-dev-'))
+  const backend = join(repo, 'backend')
+  mkdirSync(join(backend, 'dev_swarm'), { recursive: true })
+  writeFileSync(join(backend, 'dev_swarm', 'server_main.py'), '')
+  const python = join(repo, 'backend', '.venv', 'Scripts', 'python.exe')
+  mkdirSync(join(repo, 'backend', '.venv', 'Scripts'), { recursive: true })
+  writeFileSync(python, '')
+
+  const launch = resolveSidecarLaunch({ repoRoot: repo, env: {} })
+  assert.equal(launch.mode, 'development')
+  assert.equal(launch.command, python)
+  assert.deepEqual(launch.args, ['-m', 'dev_swarm.server_main'])
+  assert.equal(launch.cwd, backend)
+  assert.equal(launch.repoRoot, repo)
+})
+
+test('resolveSidecarLaunch 开发态：无 .venv 时回退 .tmp/dist-runtime/sidecar.exe', () => {
+  const repo = mkdtempSync(join(TMP_ROOT, 'repo-dist-'))
+  mkdirSync(join(repo, 'backend', 'dev_swarm'), { recursive: true })
+  writeFileSync(join(repo, 'backend', 'dev_swarm', 'server_main.py'), '')
+  const distExe = join(repo, '.tmp', 'dist-runtime', 'sidecar', 'sidecar.exe')
+  mkdirSync(join(repo, '.tmp', 'dist-runtime', 'sidecar'), { recursive: true })
+  writeFileSync(distExe, '')
+
+  const launch = resolveSidecarLaunch({ repoRoot: repo, env: {} })
+  assert.equal(launch.mode, 'bundled')
+  assert.equal(launch.command, distExe)
+  assert.deepEqual(launch.args, [])
+})
+
+test('resolveSidecarLaunch：DEVSWARM_SIDECAR_EXE 覆盖开发态', () => {
+  const repo = mkdtempSync(join(TMP_ROOT, 'repo-override-'))
+  mkdirSync(join(repo, 'backend', 'dev_swarm'), { recursive: true })
+  writeFileSync(join(repo, 'backend', 'dev_swarm', 'server_main.py'), '')
+  const exe = join(repo, 'override', 'sidecar.exe')
+  mkdirSync(join(repo, 'override'), { recursive: true })
+  writeFileSync(exe, '')
+
+  const launch = resolveSidecarLaunch({
+    repoRoot: repo,
+    env: { DEVSWARM_SIDECAR_EXE: exe }
+  })
+  assert.equal(launch.mode, 'bundled')
+  assert.equal(launch.command, exe)
 })
 
 test(
