@@ -1,0 +1,117 @@
+"""会话对话与推进 REST（P5-02 补的缺口：前端一直在打 ``POST /sessions/{id}/turns``）。
+
+路由（全部挂在 ``/api/v1``）：
+
+- ``POST /sessions/{session_id}/turns``                    发一条消息并驱动一轮 Architect；
+- ``POST /sessions/{session_id}/runs/{run_id}/advance``    机械推进（启动 verifier / 收口 Run）。
+
+语义：
+
+- **不伪造成功**：模型缺 provider / 输出被证据门禁拦下时，响应里 ``ok=false`` +
+  ``blocked``/``reason``，HTTP 仍是 200（前端要展示原因，不是网络错误）；
+- **会话忙**：同一会话并发发消息由服务层 ``asyncio.Lock`` 串行化，不并发写同一个 Run；
+- 分层：本层只做 HTTP 映射，装配在 :mod:`dev_swarm.api.swarm_service`。
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from dev_swarm.api.swarm_service import ServiceError, SwarmService
+
+__all__ = ["router"]
+
+router = APIRouter(prefix="/api/v1", tags=["turns"])
+
+
+class TurnAttachmentIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    mime: str = ""
+
+
+class TurnIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(default="", max_length=20000)
+    attachments: list[TurnAttachmentIn] = Field(default_factory=list)
+    mode: str = ""
+
+
+class TurnOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    session_id: str
+    run_id: str = ""
+    mode: str = ""
+    blocked: bool = False
+    reason: str = ""
+    rounds: int = 0
+    final_text: str = ""
+    turn_id: str = ""
+    user_turn_id: str = ""
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    elapsed_ms: int = 0
+
+
+class AdvanceOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    run_id: str
+    phase: str = ""
+    launched_verifiers: int = 0
+    completed_now: list[str] = Field(default_factory=list)
+    cards: list[dict[str, Any]] = Field(default_factory=list)
+
+
+def _service() -> SwarmService:
+    return SwarmService.instance()
+
+
+async def _run(fn: Any) -> Any:
+    try:
+        return await fn()
+    except ServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+
+
+@router.post("/sessions/{session_id}/turns", response_model=TurnOut)
+async def create_turn(session_id: str, payload: TurnIn) -> TurnOut:
+    service = _service()
+    attachments = [item.model_dump() for item in payload.attachments]
+    record = await _run(
+        lambda: service.run_turn(
+            session_id,
+            payload.content,
+            mode=payload.mode,
+            attachments=attachments,
+        )
+    )
+    return TurnOut(**record)
+
+
+@router.post("/sessions/{session_id}/runs/{run_id}/advance", response_model=AdvanceOut)
+async def advance_run(session_id: str, run_id: str) -> AdvanceOut:
+    service = _service()
+    if service.db.get_session(session_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "SESSION_NOT_FOUND", "message": f"会话 {session_id} 不存在"},
+        )
+    if service.db.get_run(session_id, run_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "RUN_NOT_FOUND", "message": f"Run {run_id} 不存在"},
+        )
+    record = await asyncio.to_thread(service.advance, session_id, run_id)
+    return AdvanceOut(**record)

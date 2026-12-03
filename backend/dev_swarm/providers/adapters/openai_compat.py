@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, AsyncIterator, Mapping, Sequence
 
 import httpx
@@ -18,7 +19,7 @@ from ..types import (
 )
 from ._sse import join_url, open_sse, parse_sse_json
 
-__all__ = ["OpenAICompatAdapter", "DEFAULT_BASE_URL"]
+__all__ = ["OpenAICompatAdapter", "DEFAULT_BASE_URL", "normalize_messages"]
 
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 
@@ -37,6 +38,59 @@ def _headers(model_cfg: Mapping[str, Any]) -> dict[str, str]:
     return headers
 
 
+#: 只有这些键是 OpenAI 兼容端点认识的（``ok`` / ``evidence_id`` 等内部字段必须剥掉，
+#: 否则真实端点会 400 ``unknown field``）。
+_OPENAI_MESSAGE_KEYS = frozenset({"role", "content", "name", "tool_call_id", "tool_calls"})
+
+
+def normalize_messages(messages: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """把内部 message 结构收敛成 OpenAI 线上格式。
+
+    AgentRuntime 内部消息比线上格式多两个字段（``ok`` / ``evidence_id``），且
+    assistant 的 ``tool_calls`` 是简化结构（``{id,name,arguments}``）。直接透传会
+    被真实端点拒绝或让工具调用参数丢失——必须在适配器边界做一次显式转换。
+    """
+
+    out: list[dict[str, Any]] = []
+    for message in messages:
+        role = str(message.get("role") or "user")
+        item: dict[str, Any] = {"role": role}
+        content = message.get("content")
+        item["content"] = "" if content is None else content
+        if role == "assistant" and message.get("tool_calls"):
+            calls: list[dict[str, Any]] = []
+            for index, call in enumerate(message["tool_calls"]):
+                if not isinstance(call, Mapping):
+                    continue
+                function = call.get("function") if isinstance(call.get("function"), Mapping) else None
+                name = str((function or {}).get("name") or call.get("name") or "")
+                raw_args = (function or {}).get("arguments", call.get("arguments", "{}"))
+                if not isinstance(raw_args, str):
+                    raw_args = json.dumps(raw_args, ensure_ascii=False)
+                calls.append(
+                    {
+                        "id": str(call.get("id") or f"call_{index}"),
+                        "type": "function",
+                        "function": {"name": name, "arguments": raw_args or "{}"},
+                    }
+                )
+            if calls:
+                item["tool_calls"] = calls
+                if not item["content"]:
+                    item["content"] = None
+        if role == "tool":
+            item["tool_call_id"] = str(message.get("tool_call_id") or message.get("call_id") or "")
+            name = str(message.get("name") or "")
+            if name:
+                item["name"] = name
+        elif role not in ("assistant",):
+            name = str(message.get("name") or "")
+            if name:
+                item["name"] = name
+        out.append({key: value for key, value in item.items() if key in _OPENAI_MESSAGE_KEYS})
+    return out
+
+
 def _payload(
     messages: Sequence[Mapping[str, Any]],
     tools: Sequence[Mapping[str, Any]] | None,
@@ -44,7 +98,7 @@ def _payload(
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": str(model_cfg.get("model") or ""),
-        "messages": [dict(message) for message in messages],
+        "messages": normalize_messages(messages),
         "stream": True,
         "stream_options": {"include_usage": True},
     }

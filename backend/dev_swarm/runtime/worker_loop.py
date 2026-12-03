@@ -609,7 +609,11 @@ class LocalWorkerLoop:
             "role": "tool",
             "tool_call_id": call.id or f"call_{call.index}",
             "name": call.name,
-            "content": str(result.content or ""),
+            "content": (
+                f"[evidence_id={result.evidence_id}]\n{result.content or ''}"
+                if result.evidence_id
+                else str(result.content or "")
+            ),
             "ok": bool(result.ok),
         }
         if result.evidence_id:
