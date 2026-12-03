@@ -411,3 +411,95 @@ export async function applyImport(sourceId: string, itemIds: string[]): Promise<
   const payload = await postJson<unknown>('/import/apply', { source_id: sourceId, item_ids: itemIds })
   return isRecord(payload) && typeof payload.count === 'number' ? payload.count : 0
 }
+
+// ---- 工具与密钥 / 账号与登录（od-09 / od-10）------------------------------
+
+/** 目录条目：只有「怎么连」，不含密钥。 */
+export interface SecretCatalogItem {
+  id: string
+  name: string
+  category: string
+  docs_url: string
+  optional: boolean
+  ref: string
+  test_kind: string
+  supported: boolean
+  note: string
+}
+
+/** 保险库状态：只有掩码与是否已配置，绝不返回明文。 */
+export interface SecretStatusItem {
+  id: string
+  configured: boolean
+  masked: string
+}
+
+export interface CliSourceEntry {
+  name: string
+  kind: string
+  expires_at: string
+}
+
+export interface CliSourceRecord {
+  source: string
+  detected: boolean
+  status: string
+  entries: CliSourceEntry[]
+}
+
+export interface OAuthProviderRecord {
+  provider: string
+  label: string
+  flow: string
+  supported: boolean
+  reason: string
+}
+
+export interface OAuthStatusRecord {
+  provider: string
+  label: string
+  flow: string
+  state: string
+  supported: boolean
+  provider_ready: boolean
+}
+
+export async function fetchSecretCatalog(signal?: AbortSignal): Promise<SecretCatalogItem[]> {
+  const data = await getJson<{ items: SecretCatalogItem[] }>('/secrets/catalog', signal)
+  return data.items ?? []
+}
+
+export async function fetchSecrets(signal?: AbortSignal): Promise<SecretStatusItem[]> {
+  const data = await getJson<{ items: SecretStatusItem[] }>('/secrets', signal)
+  return data.items ?? []
+}
+
+export async function saveSecret(id: string, value: string): Promise<void> {
+  await apiRequest<unknown>({ path: `/secrets/${encodeURIComponent(id)}`, method: 'PUT', body: { value } })
+}
+
+export async function testSecret(id: string): Promise<{ ok: boolean; latency_ms?: number; message?: string }> {
+  const raw = await postJson<Record<string, unknown>>(`/secrets/${encodeURIComponent(id)}/test`, {})
+  return {
+    ok: Boolean(raw.ok),
+    latency_ms: typeof raw.latency_ms === 'number' ? raw.latency_ms : undefined,
+    message: typeof raw.message === 'string' ? raw.message : undefined,
+  }
+}
+
+export async function fetchCliSources(signal?: AbortSignal): Promise<CliSourceRecord[]> {
+  const data = await getJson<{ sources: CliSourceRecord[] }>('/secrets/import/cli', signal)
+  return data.sources ?? []
+}
+
+export async function importCliSource(source: string): Promise<void> {
+  await postJson<unknown>('/secrets/import/cli', { source, confirm: true })
+}
+
+export async function fetchOauthProviders(signal?: AbortSignal): Promise<OAuthProviderRecord[]> {
+  return getJson<OAuthProviderRecord[]>('/oauth/providers', signal)
+}
+
+export async function fetchOauthStatus(provider: string, signal?: AbortSignal): Promise<OAuthStatusRecord> {
+  return getJson<OAuthStatusRecord>(`/oauth/${encodeURIComponent(provider)}/status`, signal)
+}

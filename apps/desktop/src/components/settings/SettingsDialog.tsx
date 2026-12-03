@@ -1,7 +1,7 @@
 /**
  * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 五页签：通用 / 模型 / 角色 / 扩展 / 关于。入口仍由标题栏齿轮与
+ * 七页签：通用 / 模型 / 工具与密钥 / 账号与登录 / 角色 / 扩展 / 关于。入口仍由标题栏齿轮与
  * `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责壳与页签路由。
  */
 
@@ -14,14 +14,18 @@ import type { SettingsTab } from '@/stores/settingsStore'
 import ExtensionsTab from './ExtensionsTab'
 import { AboutTab, GeneralTab } from './GeneralTab'
 import ModelsTab from './ModelsTab'
+import { ToolsTab } from './ToolsTab'
+import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
 import './settings.css'
 
-const TABS: readonly SettingsTab[] = ['general', 'models', 'roles', 'extensions', 'about']
+const TABS: readonly SettingsTab[] = ['general', 'models', 'tools', 'account', 'roles', 'extensions', 'about']
 
 const TAB_SUBTITLE: Record<SettingsTab, string> = {
   general: 'settings.subtitle.general',
   models: 'settings.subtitle.models',
+  tools: 'settings.subtitle.tools',
+  account: 'settings.subtitle.account',
   roles: 'settings.subtitle.roles',
   extensions: 'settings.subtitle.extensions',
   about: 'settings.subtitle.about',
@@ -57,6 +61,10 @@ export default function SettingsDialog(): JSX.Element | null {
     switch (tab) {
       case 'models':
         return <ModelsTab />
+      case 'tools':
+        return <ToolsTab />
+      case 'account':
+        return <AccountTab />
       case 'roles':
         return <RolesTab />
       case 'extensions':
