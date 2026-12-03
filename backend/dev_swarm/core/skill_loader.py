@@ -181,7 +181,21 @@ def build_worker_context(
 
     # Reserve priority budget for Card Header, Contract, and AGENTS.md before loading skills.
     hard_cap = max(1000, int(resolve_max_chars(spec.id, max_chars, budget=budget)))
-    sections: list[str] = [_clip(card_header, min(len(card_header), hard_cap // 3))]
+    # 打回反馈（Previous Rejection Feedback）在 header 末尾，按比例裁剪会先把它切掉——
+    # 而那正是成员必须修的东西。所以把它从 header 里拆出来，单独保留、绝不裁剪。
+    rejection_block = (
+        f"- **Previous Rejection Feedback (MUST verify and fix)**:\n{rejection_note}"
+        if rejection_note
+        else ""
+    )
+    header_core = card_header
+    if rejection_block and rejection_block in header_core:
+        header_core = header_core.replace(rejection_block, "").strip()
+    header_budget = max(400, hard_cap // 3 - len(rejection_block))
+    header_text = _clip(header_core, min(len(header_core), header_budget))
+    if rejection_block:
+        header_text = f"{header_text}\n\n{rejection_block}"
+    sections: list[str] = [header_text]
     used = len(sections[0]) + 4
 
     contract_clean = str(contract_md or "").strip()

@@ -93,6 +93,14 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP"):
         env.pop(key, None)
     env["PYTHONNOUSERSITE"] = "1"
+    # Windows 的 PATHEXT / SystemRoot 必须可用，否则 `cmd`、`ping` 这类无扩展名命令
+    # 在子 shell 里会"找不到命令"（实测：某些终端会把 PATHEXT 弄成只剩 .CPL）。
+    if os.name == "nt":
+        ext = env.get("PATHEXT", "")
+        if ".EXE" not in ext.upper():
+            env["PATHEXT"] = ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WSF;.PS1"
+        if not env.get("SystemRoot"):
+            env["SystemRoot"] = os.environ.get("SYSTEMROOT") or r"C:\Windows"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
 

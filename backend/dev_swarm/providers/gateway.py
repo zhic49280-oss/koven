@@ -242,6 +242,9 @@ class LLMGateway:
                     continue
                 except Exception as exc:
                     latency_ms = int((time.perf_counter() - started) * 1000)
+                    import logging
+
+                    logging.getLogger("dev_swarm.providers.gateway").exception("stream_chat failed: %s", exc)
                     code = classify(exc=exc)
                     self._record(
                         session_id=session_id, run_id=run_id, card_id=card_id,
@@ -255,7 +258,10 @@ class LLMGateway:
                         error_code=code.value,
                         attempt_no=attempt,
                     )
-                    raise LLMError(code, f"{cfg.get('provider')} 调用异常：{type(exc).__name__}") from exc
+                    raise LLMError(
+                        code,
+                        f"{cfg.get('provider')} 调用异常：{type(exc).__name__}: {exc}"[:400],
+                    ) from exc
 
             fallback_id = provider.fallback_provider_id
             fallback_model = provider.fallback_model

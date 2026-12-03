@@ -23,6 +23,8 @@
 
 from __future__ import annotations
 
+import json
+
 import asyncio
 import inspect
 import time
@@ -262,6 +264,14 @@ class ControllerLoop:
                 messages.append({"role": "system", "content": f"[wave settled] {pending.text}"})
                 turn.wakes.append(pending.text)
 
+            if round_index >= self.max_rounds:
+                # 最后一轮：明确要求收口，避免模型继续调工具把预算打满。
+                messages.append(
+                    {
+                        "role": "system",
+                        "content": "这是最后一轮：不要再调用任何工具，直接用一句话给出本轮结论。",
+                    }
+                )
             chunks, wake = await self._race_round(session_id, messages, tools, wake_key)
             for chunk in chunks:
                 self._ring.append(chunk)
@@ -274,12 +284,19 @@ class ControllerLoop:
                 messages.append({"role": "system", "content": f"[wave settled] {wake.text}"})
                 turn.wakes.append(wake.text)
                 if tool_calls:
+                    assistant_msg = self._assistant_tool_message(chunks, text)
+                    if assistant_msg is not None:
+                        messages.append(assistant_msg)
                     messages.extend(await self._execute_tools(tool_calls, turn, session_id, run_id))
                 if run_id:
                     turn.accounting = self._settle_accounting(session_id, run_id)
                 continue
 
             if tool_calls:
+                assistant_msg = self._assistant_tool_message(chunks, text)
+                if assistant_msg is not None:
+                    messages.append(assistant_msg)
+                    turn.kept_assistant_tool_calls = getattr(turn, "kept_assistant_tool_calls", 0) + 1
                 messages.extend(await self._execute_tools(tool_calls, turn, session_id, run_id))
                 if run_id:
                     turn.accounting = self._settle_accounting(session_id, run_id)
@@ -383,6 +400,27 @@ class ControllerLoop:
         async for chunk in brain.stream(session_id=session_id, messages=messages, tools=tools):
             out.append(chunk)
         return out
+
+    def _assistant_tool_message(self, chunks, text):
+        """把本轮模型发起的工具调用还原成 assistant 消息（OpenAI 兼容协议要求）。"""
+
+        calls = []
+        for chunk in chunks:
+            if not chunk.tool_name:
+                continue
+            calls.append(
+                {
+                    "id": str(chunk.call_id or ""),
+                    "type": "function",
+                    "function": {
+                        "name": chunk.tool_name,
+                        "arguments": json.dumps(dict(chunk.tool_args), ensure_ascii=False),
+                    },
+                }
+            )
+        if not calls:
+            return None
+        return {"role": "assistant", "content": text or "", "tool_calls": calls}
 
     async def _execute_tools(
         self,

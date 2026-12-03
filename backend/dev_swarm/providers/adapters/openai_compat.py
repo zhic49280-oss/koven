@@ -91,6 +91,27 @@ def normalize_messages(messages: Sequence[Mapping[str, Any]]) -> list[dict[str, 
     return out
 
 
+def _normalize_tool(tool: Mapping[str, Any]) -> dict[str, Any]:
+    """把任意工具描述统一成 OpenAI 的 ``{"type":"function","function":{...}}``。
+
+    有的调用方（``ToolSpec.to_schema``）只给 name/description/parameters；
+    严格实现（小米 MiMo）会直接 400，所以在这里补包装，而不是要求所有调用方改。
+    """
+
+    data = dict(tool)
+    if data.get("type") == "function" and isinstance(data.get("function"), Mapping):
+        return data
+    return {
+        "type": "function",
+        "function": {
+            "name": str(data.get("name") or ""),
+            "description": str(data.get("description") or ""),
+            "parameters": data.get("parameters")
+            or {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    }
+
+
 def _payload(
     messages: Sequence[Mapping[str, Any]],
     tools: Sequence[Mapping[str, Any]] | None,
@@ -103,7 +124,7 @@ def _payload(
         "stream_options": {"include_usage": True},
     }
     if tools:
-        payload["tools"] = [dict(tool) for tool in tools]
+        payload["tools"] = [_normalize_tool(tool) for tool in tools]
     if model_cfg.get("temperature") is not None:
         payload["temperature"] = float(model_cfg["temperature"])
     if model_cfg.get("max_tokens") is not None:

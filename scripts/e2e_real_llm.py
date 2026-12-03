@@ -30,6 +30,7 @@ import httpx
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND = REPO_ROOT / "backend"
+E2E_DOD_PYTHON = "E:/vscode/dev-swarm-desktop/backend/.venv/Scripts/python.exe"
 TMP_ROOT = REPO_ROOT / ".tmp" / "p5-02-real"
 #: Sidecar 数据根：worktree 路径有 90 字符上限（WORKTREE_PATH_TOO_LONG），
 #: 长的 worktree 检出目录放不下，所以数据根单独放在同盘的短目录（仍是 E 盘，不碰 C:）。
@@ -326,7 +327,7 @@ class MockLLM:
         if "devswarm_lock_contract" not in names and run_id:
             args = {
                 "run_id": run_id,
-                "contract_md": "## Contract - 只改 greet.py 与 tests/test_greet.py；DoD: python -m pytest -q",
+                "contract_md": f"## Contract - 只改 greet.py 与 tests/test_greet.py；DoD: {E2E_DOD_PYTHON} -m pytest -q",
                 "cards": [
                     {
                         "role": "backend",
@@ -365,7 +366,7 @@ class MockLLM:
                     {
                         "id": "call_test",
                         "name": "run_command",
-                        "arguments": json.dumps({"command": "python -m pytest -q"}),
+                        "arguments": json.dumps({"command": f"{E2E_DOD_PYTHON} -m pytest -q"}),
                     },
                 ],
             }
@@ -383,7 +384,7 @@ class MockLLM:
 
     def _verifier(self, messages, names) -> dict[str, Any]:
         if "run_command" not in names:
-            return self._call("run_command", {"command": "python -m pytest -q"})
+            return self._call("run_command", {"command": f"{E2E_DOD_PYTHON} -m pytest -q"})
         if "devswarm_submit_card_result" not in names:
             evidence = sorted(set(re.findall(r"ev-[0-9a-zA-Z]{4,}", self._tool_text(messages))))
             return self._call(
@@ -520,7 +521,7 @@ GOAL = chr(10).join(
         "严格按顺序调用工具（不要写代码、不要跑命令）：",
         "1) devswarm_init_run(goal=同上, mode='collab')；",
         "2) devswarm_lock_contract(run_id, contract_md='## Contract - 只改 greet.py 与 tests/test_greet.py；"
-        "DoD: python -m pytest -q', cards=[{role:'backend', title:'greet returns hello world', "
+        "DoD: {E2E_DOD_PYTHON} -m pytest -q', cards=[{role:'backend', title:'greet returns hello world', "
         "goal:'把 greet() 返回值改成 hello world 并让 tests/test_greet.py 通过', "
         "ownership:['greet.py','tests/**']}])；",
         "3) devswarm_dispatch_wave(run_id)；",

@@ -921,10 +921,13 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
 
     started = time.monotonic()
     try:
+        from dev_swarm.storage.toolchain import child_env
+
         proc = subprocess.Popen(
             argv,
             shell=False,
             cwd=str(root),
+            env=child_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

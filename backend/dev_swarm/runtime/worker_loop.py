@@ -413,6 +413,13 @@ class LocalWorkerLoop:
         except Exception as exc:  # noqa: BLE001 - 统一转成结构化失败
             status = "failed"
             error_code = _error_code(exc)
+            import logging
+
+            logging.getLogger("dev_swarm.runtime.worker_loop").exception(
+                "worker failed (code=%s): %s", error_code, exc
+            )
+            if not self.last_output:
+                self.last_output = f"worker error: {error_code} ({type(exc).__name__}: {exc})"[:2000]
             await self._abort_open_run(error_code)
         finally:
             self._sync_surface()
@@ -550,7 +557,19 @@ class LocalWorkerLoop:
         assistant: dict[str, Any] = {"role": "assistant", "content": text}
         if tool_calls:
             assistant["tool_calls"] = [
-                {"id": call.id, "name": call.name, "arguments": call.arguments} for call in tool_calls
+                {
+                    "id": call.id or f"call_{call.index}",
+                    "type": "function",
+                    "function": {
+                        "name": call.name,
+                        "arguments": (
+                            call.arguments
+                            if isinstance(call.arguments, str)
+                            else json.dumps(call.arguments, ensure_ascii=False)
+                        ),
+                    },
+                }
+                for call in tool_calls
             ]
         self.messages.append(assistant)
 

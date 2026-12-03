@@ -47,7 +47,7 @@ async def open_sse(
                 text = raw.decode("utf-8", errors="replace")
                 raise LLMError(
                     code,
-                    f"{provider} 流式请求失败",
+                    f"{provider} 流式请求失败 (HTTP {response.status_code}): {text[:300]}",
                     status_code=response.status_code,
                     provider=provider,
                     model=model,
@@ -75,6 +75,8 @@ async def _iter_data_lines(response: httpx.Response) -> AsyncIterator[str]:
         if not line.startswith("data:"):
             continue
         data = line[5:].strip()
+        if data=="[DONE]":
+            return
         if data:
             yield data
 
