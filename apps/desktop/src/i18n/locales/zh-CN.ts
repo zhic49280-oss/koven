@@ -653,4 +653,9 @@ export const zhCN = {
   'settings.account.cli.missing': '未安装',
   'settings.account.cli.unreadable': '无法读取',
   'settings.account.cli.partial': '部分可用',
+  'team.advance': '启动验收',
+  'team.merge': '合入 main',
+  'team.advanceLaunched': '已启动验收',
+  'team.advanceDone': '已推进',
+  'team.merged': '已合入',
 } as const

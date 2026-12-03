@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { ROLE_IDS } from '@/types/swarm'
-import { ApiError, fetchSessionSnapshot, postJson } from '@/api/client'
+import { ApiError, advanceRun, fetchSessionSnapshot, mergeSession, postJson } from '@/api/client'
 import { WsClient } from '@/api/wsClient'
 import type { WsConnectionState } from '@/api/wsClient'
 import { useT } from '@/i18n'
@@ -141,6 +141,7 @@ function Overview({
   error,
   sessionSelected,
   mergeQueue,
+  sessionId,
 }: {
   cards: TeamCardView[]
   members: TeamMemberView[]
@@ -150,6 +151,7 @@ function Overview({
   error: string | null
   sessionSelected: boolean
   mergeQueue: MergeQueueView[]
+  sessionId?: string
 }): JSX.Element {
   const t = useT()
 
@@ -309,7 +311,77 @@ function Overview({
         )}
       </section>
 
+      {sessionId === undefined ? null : <RunActions sessionId={sessionId} run={run} />}
+
       {mergeQueue.length > 0 ? <MergeQueueStrip items={mergeQueue} /> : null}
+    </div>
+  )
+}
+
+/** Run 级手动入口：启动验收 / 合入 main（B-D12，之前只能走 REST）。 */
+function RunActions({ sessionId, run }: { sessionId: string; run: TeamRunView | null }): JSX.Element | null {
+  const t = useT()
+  const [busy, setBusy] = useState<'advance' | 'merge' | ''>('')
+  const [notice, setNotice] = useState<string | null>(null)
+
+  if (run === null) {
+    return null
+  }
+
+  const reload = async (): Promise<void> => {
+    const snapshot = await fetchSessionSnapshot(sessionId)
+    teamStore.hydrateSnapshot(snapshot)
+  }
+
+  const advance = async (): Promise<void> => {
+    setBusy('advance')
+    setNotice(null)
+    try {
+      const result = await advanceRun(sessionId, run.id)
+      setNotice(result.launched_verifiers > 0 ? t('team.advanceLaunched') : t('team.advanceDone'))
+      await reload()
+    } catch (error) {
+      setNotice(describeError(error))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const merge = async (): Promise<void> => {
+    setBusy('merge')
+    setNotice(null)
+    try {
+      const result = await mergeSession(sessionId, run.id)
+      setNotice(result.status === 'merged' ? t('team.merged') : result.status)
+      await reload()
+    } catch (error) {
+      setNotice(describeError(error))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  return (
+    <div className="ds-run-actions">
+      <button
+        type="button"
+        className="ds-btn"
+        data-run-advance
+        disabled={busy !== '' || !['running', 'planning', 'contract_locked'].includes(run.phase)}
+        onClick={() => void advance()}
+      >
+        {t('team.advance')}
+      </button>
+      <button
+        type="button"
+        className="ds-btn"
+        data-run-merge
+        disabled={busy !== '' || run.phase !== 'completed'}
+        onClick={() => void merge()}
+      >
+        {t('team.merge')}
+      </button>
+      {notice === null ? null : <span className="ds-run-actions__note">{notice}</span>}
     </div>
   )
 }
@@ -568,6 +640,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
         <div className="ds-team-scroll">
           {tab === 'overview' ? (
             <Overview
+              sessionId={sessionId}
               cards={cards}
               members={members}
               activities={activities}

@@ -653,4 +653,9 @@ export const enUS: Record<MessageKey, string> = {
   'settings.account.cli.missing': 'Not found',
   'settings.account.cli.unreadable': 'Unreadable',
   'settings.account.cli.partial': 'Partial',
+  'team.advance': 'Run review',
+  'team.merge': 'Merge to main',
+  'team.advanceLaunched': 'Review started',
+  'team.advanceDone': 'Advanced',
+  'team.merged': 'Merged',
 }

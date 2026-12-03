@@ -341,3 +341,28 @@ export interface WsTicketResponse {
 export function createWsTicket(sessionId: string, signal?: AbortSignal): Promise<WsTicketResponse> {
   return postJson<WsTicketResponse>('/auth/ws-ticket', { session_id: sessionId }, signal)
 }
+/** 手动推进 Run：启动 verifier / 收口（B-D12：界面上原来没有入口）。 */
+export async function advanceRun(
+  sessionId: string,
+  runId: string,
+  signal?: AbortSignal
+): Promise<{ ok: boolean; phase: string; launched_verifiers: number }> {
+  return postJson<{ ok: boolean; phase: string; launched_verifiers: number }>(
+    `/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/advance`,
+    {},
+    signal
+  )
+}
+
+/** 把会话 worktree 合回 base 分支。 */
+export async function mergeSession(
+  sessionId: string,
+  runId: string,
+  signal?: AbortSignal
+): Promise<{ id: number; status: string; detail?: string }> {
+  return postJson<{ id: number; status: string; detail?: string }>(
+    `/sessions/${encodeURIComponent(sessionId)}/merges`,
+    { merge_level: 'session_to_base', run_id: runId },
+    signal
+  )
+}
