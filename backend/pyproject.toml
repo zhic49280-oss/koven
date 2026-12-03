@@ -21,6 +21,9 @@ dependencies = [
   "watchfiles>=1.3,<2",
 ]
 
+[project.scripts]
+koven = "dev_swarm.cli:main"
+
 [project.optional-dependencies]
 # 可选正文提取器：``pip install -e ".[search]"`` 才安装；未装时 web_search 自动
 # 回退到 stdlib html.parser，不影响零配置搜索（05 P3-05）。
