@@ -204,7 +204,7 @@ async function createWindow(
     minWidth: 1024,
     minHeight: 720,
     show: false,
-    title: 'Dev Swarm Desktop',
+    title: 'Koven',
     titleBarStyle: 'hidden',
     titleBarOverlay: overlayOptions(),
     backgroundColor: palette.canvas,

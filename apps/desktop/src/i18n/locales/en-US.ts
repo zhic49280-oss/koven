@@ -251,7 +251,7 @@ export const enUS: Record<MessageKey, string> = {
 
   // Onboarding
   'onboarding.eyebrow': 'First time here · two steps to start',
-  'onboarding.brand': 'Dev Team Desktop',
+  'onboarding.brand': 'Koven',
   'onboarding.tagline': 'Your local AI dev team · code and data stay on this computer',
   'onboarding.step1': 'Add the code folder you are working on',
   'onboarding.step1Desc': 'The team edits a copy, never your original files.',
@@ -395,7 +395,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.back': 'Back to workbench',
   'settings.localOnly': 'Stored on this device',
   'settings.storage': 'Storage',
-  'settings.storagePath': '%LOCALAPPDATA%\\DevSwarmDesktop\\',
+  'settings.storagePath': '%LOCALAPPDATA%\\Koven\\',
   'settings.refresh': 'Refresh',
   'settings.subtitle.general': 'Language and basic preferences',
   'settings.subtitle.models': 'Keys stay on this device; the UI never shows them',
@@ -501,7 +501,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.ext.risk.high': 'High risk',
 
   'settings.about.eyebrow': 'About',
-  'settings.about.title': 'Dev Swarm Desktop',
+  'settings.about.title': 'Koven',
   'settings.about.version': 'Version',
   'settings.about.storage': 'Data location',
   'settings.about.keys': 'Key storage',

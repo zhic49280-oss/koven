@@ -94,7 +94,7 @@ def main() -> int:
     check("静默安装退出码 0", install.returncode == 0, f"exit={install.returncode}")
     check("安装目录存在", INSTALL.exists(), str(INSTALL))
 
-    app = INSTALL / "DevSwarmDesktop.exe"
+    app = INSTALL / "Koven.exe"
     sidecar = INSTALL / "resources" / "sidecar" / "sidecar.exe"
     rg = INSTALL / "resources" / "sidecar" / "bin" / "rg.exe"
     check("主程序存在", app.exists(), app.name)

@@ -279,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
     resources = install_dir / "resources"
     sidecar_exe = resources / "sidecar" / "sidecar.exe"
     bundled_rg = resources / "sidecar" / "bin" / "rg.exe"
-    app_exe = install_dir / "DevSwarmDesktop.exe"
+    app_exe = install_dir / "Koven.exe"
     check(app_exe.is_file(), f"应用 exe 存在：{app_exe.name}")
     check(sidecar_exe.is_file(), "resources/sidecar/sidecar.exe 存在")
     check(bundled_rg.is_file(), "resources/sidecar/bin/rg.exe 存在")
@@ -303,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     check(shim_path.is_file(), "安装目录含 bin/devswarm.cmd")
     if shim_path.is_file():
         shim_text = shim_path.read_text(encoding="utf-8", errors="replace")
-        check("DevSwarmDesktop.exe" in shim_text, "shim 指向随包 DevSwarmDesktop.exe")
+        check("Koven.exe" in shim_text, "shim 指向随包 Koven.exe")
         check("doctor" in shim_text and "--version" in shim_text, "shim 自带最小命令集")
 
     path_after_install = read_user_path()

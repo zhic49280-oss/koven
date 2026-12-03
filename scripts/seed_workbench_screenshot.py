@@ -3,7 +3,7 @@
 
 为什么需要：`DEVSWARM_SMOKE=3` 启动的是真实应用 + 真实本地库；空库只会截到首次引导。
 本脚本用产品自己的存储层（`AppPaths` / `SwarmDB` / `ProviderStore`）往一个
-**临时 home** 里写一段可复现的演示数据，绝不碰 `%LOCALAPPDATA%\\DevSwarmDesktop`：
+**临时 home** 里写一段可复现的演示数据，绝不碰 `%LOCALAPPDATA%\\Koven`：
 
 - 2 个项目（仓库根 + 它的 backend 目录，都是真实存在的文件夹）；
 - 3 个会话（进行中 / 受阻 / 已完成），带真实 `workspace_mode` 与分支名；

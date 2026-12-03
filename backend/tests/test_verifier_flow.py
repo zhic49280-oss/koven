@@ -292,14 +292,46 @@ async def test_settle_verifier_rejects_dev_citation_and_rolls_back(make_env: Any
         f"VERDICT: APPROVE，依据开发者证据 {dev_ev}",
         verifier_report=report,
     )
+    # 契约变更：验收员**自己已白纸复跑出证据**时，正文提到开发者证据号只记 notice，
+    # 不再打回（旧规则会让真实模型每轮都被误驳回）。只有「零自产证据」才驳回。
+    after = env.db.get_card(env.session, str(env.card["id"]))
+    assert after["status"] == "done"
+    assert after["rejections"] == 0
+
+
+async def test_settle_verifier_without_own_evidence_rejects(make_env: Any) -> None:
+    env = make_env(card_status="review")
+    dev_ev = _dev_evidence(env, command=OK_CMD, exit_code=0)
+    _submit_done(env, [dev_ev])
+    report = await env.flow.run_async(str(env.card["id"]), session_id=env.session)
+
+    class _NoOwnEvidence:
+        ok = True
+        evidence_ids: tuple[str, ...] = ()
+        failures: tuple[str, ...] = ()
+
+        @staticmethod
+        def summary() -> str:
+            return ""
+
+        @staticmethod
+        def to_dict() -> dict[str, object]:
+            return {"evidence_ids": []}
+
+    card = env.db.get_card(env.session, str(env.card["id"]))
+    _orchestrator(env)._settle_verifier(
+        env.session,
+        env.run,
+        card,
+        "succeeded",
+        f"VERDICT: APPROVE，依据开发者证据 {dev_ev}",
+        verifier_report=_NoOwnEvidence(),
+    )
     after = env.db.get_card(env.session, str(env.card["id"]))
     assert after["status"] == "develop"
-    assert after["stage"] == "develop"
     assert after["rejections"] == 1
     assert VERIFIER_CITED_DEV_EVIDENCE in after["last_rejection_reason"]
-    messages = env.db.list_messages(env.session, card_id=str(env.card["id"]), limit=200)
-    review = [m for m in messages if str(m.get("kind")) == "review_result"]
-    assert review and VERIFIER_CITED_DEV_EVIDENCE in review[-1]["body"]
+    assert report.ok is True
 
 
 async def test_settle_verifier_own_dod_passes_card_done(make_env: Any) -> None:

@@ -3,7 +3,7 @@
  *
  * 落盘位置：``<DEV_SWARM_HOME>/config/window_state.json``；
  * ``DEV_SWARM_HOME`` 未设置时与 P1-05 的 AppPaths 保持一致，默认
- * ``%LOCALAPPDATA%\\DevSwarmDesktop``（非 Windows 用等价目录）。
+ * ``%LOCALAPPDATA%\\Koven``（非 Windows 用等价目录）。
  *
  * 关键边界：多显示器拔插后旧坐标可能完全落在屏幕外，Windows 会照单全收，
  * 用户重开应用就"窗口消失"。因此恢复时必须用 ``screen.getAllDisplays()`` 的
@@ -103,19 +103,19 @@ export function resolveDevSwarmHome(
   if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA
     if (typeof localAppData === 'string' && localAppData.trim().length > 0) {
-      return join(localAppData.trim(), 'DevSwarmDesktop')
+      return join(localAppData.trim(), 'Koven')
     }
-    return join(homedir(), 'AppData', 'Local', 'DevSwarmDesktop')
+    return join(homedir(), 'AppData', 'Local', 'Koven')
   }
   if (platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support', 'DevSwarmDesktop')
+    return join(homedir(), 'Library', 'Application Support', 'Koven')
   }
   const xdg = env.XDG_DATA_HOME
   const dataHome =
     typeof xdg === 'string' && xdg.trim().length > 0
       ? xdg.trim()
       : join(homedir(), '.local', 'share')
-  return join(dataHome, 'DevSwarmDesktop')
+  return join(dataHome, 'Koven')
 }
 
 /** ``<DEV_SWARM_HOME>/config/window_state.json``。 */

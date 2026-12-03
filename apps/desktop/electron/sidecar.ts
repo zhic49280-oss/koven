@@ -320,7 +320,7 @@ function defaultLogDir(launch: SidecarLaunch): string {
     }
     const localAppData = process.env.LOCALAPPDATA?.trim()
     if (localAppData) {
-      return join(localAppData, 'DevSwarmDesktop', 'logs')
+      return join(localAppData, 'Koven', 'logs')
     }
   }
   return join(process.cwd(), 'logs')

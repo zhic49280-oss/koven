@@ -251,7 +251,7 @@ export const zhCN = {
 
   // 首次引导
   'onboarding.eyebrow': '第一次使用 · 两步就能开始',
-  'onboarding.brand': 'Dev Team Desktop',
+  'onboarding.brand': 'Koven',
   'onboarding.tagline': '本地 AI 开发团队 · 代码和数据只留在这台电脑',
   'onboarding.step1': '添加你正在写的代码文件夹',
   'onboarding.step1Desc': '团队会在副本上改代码，不会动你的原文件。',
@@ -395,7 +395,7 @@ export const zhCN = {
   'settings.back': '返回工作台',
   'settings.localOnly': '仅在本机保存',
   'settings.storage': '存储位置',
-  'settings.storagePath': '%LOCALAPPDATA%\\DevSwarmDesktop\\',
+  'settings.storagePath': '%LOCALAPPDATA%\\Koven\\',
   'settings.refresh': '刷新',
   'settings.subtitle.general': '界面语言与基础偏好',
   'settings.subtitle.models': '凭据只存本机，界面从不显示原文',
@@ -501,7 +501,7 @@ export const zhCN = {
   'settings.ext.risk.high': '高风险',
 
   'settings.about.eyebrow': '关于',
-  'settings.about.title': 'Dev Swarm Desktop',
+  'settings.about.title': 'Koven',
   'settings.about.version': '版本',
   'settings.about.storage': '数据位置',
   'settings.about.keys': '密钥保存',

@@ -3,7 +3,7 @@ rem Dev Swarm Desktop CLI shim (P5-04). NSIS adds %~dp0 to HKCU PATH.
 rem The Electron exe is a GUI binary, so all output is produced here in cmd.
 setlocal EnableExtensions
 for %%I in ("%~dp0..") do set "DEVSWARM_HOME_DIR=%%~fI"
-set "DEVSWARM_APP=%DEVSWARM_HOME_DIR%\DevSwarmDesktop.exe"
+set "DEVSWARM_APP=%DEVSWARM_HOME_DIR%\Koven.exe"
 set "DEVSWARM_SIDECAR=%DEVSWARM_HOME_DIR%\resources\sidecar\sidecar.exe"
 set "DEVSWARM_RG=%DEVSWARM_HOME_DIR%\resources\sidecar\bin\rg.exe"
 set "DEVSWARM_VERSION=@DEVSWARM_VERSION@"
@@ -31,7 +31,7 @@ echo   install dir : %DEVSWARM_HOME_DIR%
 if defined DEV_SWARM_HOME (
   echo   data dir    : %DEV_SWARM_HOME%
 ) else (
-  echo   data dir    : %LOCALAPPDATA%\DevSwarmDesktop
+  echo   data dir    : %LOCALAPPDATA%\Koven
 )
 if exist "%DEVSWARM_APP%" (
   echo   app exe     : OK  %DEVSWARM_APP%
