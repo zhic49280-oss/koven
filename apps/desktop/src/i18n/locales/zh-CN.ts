@@ -293,6 +293,8 @@ export const zhCN = {
   'team.subline': '{active} 个进行中 · {done}/{total} 已完成 · {cost}',
   'team.sublineEmpty': '0/0 · 等待任务拆解',
   'team.toolLogs': '工具日志',
+  'team.toolLogsCount': '工具日志 {count} 条',
+  'team.toolLogsHint': '工具调用条数，不是任务数',
   'team.connHint': '连接状态：{state}',
   'team.mergeQueue': '待合并队列',
   'team.conflictFiles': '冲突文件：{files}',
@@ -343,6 +345,7 @@ export const zhCN = {
   // 任务详情抽屉
   'team.cardDrawerAria': '任务 {id} 详情',
   'team.backToBoard': '返回任务板',
+  'team.backToOverview': '返回概览',
   'team.deleteHint': '暂时还不能删除任务',
   'team.closeCard': '关闭任务详情',
   'team.cardTabsAria': '任务详情页签',

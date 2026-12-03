@@ -293,6 +293,8 @@ export const enUS: Record<MessageKey, string> = {
   'team.subline': '{active} active · {done}/{total} done · {cost}',
   'team.sublineEmpty': '0/0 · waiting for tasks',
   'team.toolLogs': 'Tool log',
+  'team.toolLogsCount': '{count} tool calls',
+  'team.toolLogsHint': 'Number of tool calls, not tasks',
   'team.connHint': 'Connection: {state}',
   'team.mergeQueue': 'Merge queue',
   'team.conflictFiles': 'Conflicting files: {files}',
@@ -343,6 +345,7 @@ export const enUS: Record<MessageKey, string> = {
   // Task details drawer
   'team.cardDrawerAria': 'Task {id} details',
   'team.backToBoard': 'Back to tasks',
+  'team.backToOverview': 'Back to overview',
   'team.deleteHint': 'Deleting tasks is not available yet',
   'team.closeCard': 'Close task details',
   'team.cardTabsAria': 'Task detail tabs',

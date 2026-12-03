@@ -105,6 +105,17 @@ const STATUS_ACTIVITY: Record<RunStatus, string> = {
   idle: 'idle',
 }
 
+type TeamTab = (typeof TEAM_TABS)[number]
+
+/**
+ * 切换页签时先收起日志抽屉：抽屉是 absolute 覆盖层，不关掉的话
+ * 用户点了页签却仍停在日志上，看起来像「回不去」（P0-3）。
+ */
+function activateTab(tab: TeamTab): void {
+  teamStore.closeLogs()
+  teamStore.setTab(tab)
+}
+
 function describeError(error: unknown): string {
   if (error instanceof ApiError) {
     return `${error.code}: ${error.message}`
@@ -218,7 +229,7 @@ function Overview({
             data-testid="roster-open-members"
             title={t('team.rosterAllHint')}
             onClick={() => {
-              teamStore.setTab('members')
+              activateTab('members')
             }}
           >
             {t('roles.all')} ›
@@ -607,11 +618,14 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
             type="button"
             className="ds-team-btn ds-team-btn--sm ds-logs-entry"
             data-testid="open-tool-logs"
+            title={t('team.toolLogsHint')}
             onClick={() => {
               teamStore.openLogs(null)
             }}
           >
-            {t('team.toolLogs')} <b>{toolLogs.length}</b>
+            <span className="ds-logs-entry-label">
+              {t('team.toolLogsCount', { count: toolLogs.length })}
+            </span>
           </button>
         </div>
 
@@ -626,7 +640,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
               data-team-tab={item}
               className={tab === item ? 'is-active' : ''}
               onClick={() => {
-                teamStore.setTab(item)
+                activateTab(item)
               }}
             >
               <span>{t(TEAM_TAB_KEY[item])}</span>

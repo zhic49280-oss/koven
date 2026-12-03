@@ -160,9 +160,8 @@
 .ds-conn-reconnecting i { background: var(--ds-blocked); }
 .ds-conn-closed i { background: var(--ds-danger); }
 
-.ds-logs-entry b {
-  margin-left: 4px;
-  color: var(--ds-accent);
+.ds-logs-entry-label {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 

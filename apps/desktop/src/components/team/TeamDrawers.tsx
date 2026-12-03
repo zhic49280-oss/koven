@@ -9,7 +9,7 @@
  *   strip of native window controls at the right end of the 36px title bar.
  */
 
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { ROLE_IDS } from '@/types/swarm'
@@ -366,6 +366,36 @@ export function ToolLogsDrawer(): JSX.Element | null {
     })
   }, [logs, filter, role])
 
+  // Esc 关闭日志抽屉（P0-3）。三条边界，避免抢别人的 Esc：
+  // 1) 焦点在输入框 / 文本域 / 可编辑区时不处理（聊天与调整输入框优先）；
+  // 2) 已有别的 modal 打开时不处理（设置面板自己会关）；
+  // 3) 别的处理器已 preventDefault 时不处理。
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) {
+        return
+      }
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      ) {
+        return
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]:not([data-team-drawer])') !== null) {
+        return
+      }
+      teamStore.closeLogs()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
   if (!open) {
     return null
   }
@@ -432,14 +462,15 @@ export function ToolLogsDrawer(): JSX.Element | null {
         </button>
         <button
           type="button"
-          className="ds-team-btn ds-team-btn--ghost ds-team-btn--icon"
-          aria-label={t('team.closeLogs')}
+          className="ds-team-btn ds-team-btn--ghost ds-team-btn--sm"
+          aria-label={t('team.backToOverview')}
           data-testid="close-tool-logs"
           onClick={() => {
             teamStore.closeLogs()
+            teamStore.setTab('overview')
           }}
         >
-          ×
+          ← {t('team.backToOverview')}
         </button>
       </header>
 
