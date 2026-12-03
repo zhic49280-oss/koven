@@ -59,6 +59,8 @@ class LLMGateway:
         self._vault = vault
         self._client = http_client
         self._client_factory = http_client_factory
+        #: 外部注入的单连接（测试）无法重建，重置时保持原状。
+        self._injected_client = http_client is not None
         self._recorder = recorder
         self._emit = emit
         self._cost_sink = cost_sink
@@ -126,6 +128,8 @@ class LLMGateway:
         ``LocalProtocolError``/``RemoteProtocolError`` 上立刻失败，退避重试
         仍打在同一条死连接上（实测 3 次各 ~100ms 全败，卡被标 NETWORK_TIMEOUT）。
         """
+        if self._injected_client and self._client_factory is None:
+            return
         await self.aclose()
 
     def _adapter(self, cfg: Mapping[str, Any]) -> Any:
