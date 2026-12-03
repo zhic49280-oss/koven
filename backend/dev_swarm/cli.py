@@ -9,6 +9,8 @@
     koven skills list
     koven tools test web_search --query "python asyncio"
     koven setup                            # 一次装完：家目录布局 + 密钥迁移 + 浏览器
+    koven update                           # 一条命令：CLI 升级提示 + 桌面壳换版 + 数据备份说明
+    koven update --check                   # 只查版本/安装方式，不改任何东西
     koven setup-browser                    # 只装 Playwright/Chromium（别名）
     koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
     koven serve --stdio-handshake          # 桌面壳内部：stdin 握手 + stdout READY
@@ -35,6 +37,11 @@
 - ``setup-browser`` 用当前解释器 ``pip install playwright`` 后把 Chromium 装进
   ``<home>/runtime/browser``（``PLAYWRIGHT_BROWSERS_PATH``），并写
   ``<home>/runtime/browser.json``；失败给出可复制命令并 exit 1；
+- ``update`` 是三段式统一入口：① CLI（报当前版本、按解释器路径识别 pipx / uv tool /
+  源码安装，只打印建议升级命令，**不自动执行**）；② 桌面壳（复用 ``desktop update``，
+  失败只影响退出码，后面照常输出）；③ 数据与配置（数据根、``config.yaml`` /
+  ``config.yaml.bak`` / ``config/secrets.dpapi.bak`` 的真实路径）。``--check`` 只读
+  不执行，``--desktop-only`` 跳过 CLI 段；桌面壳未安装时提示先 ``desktop install``；
 - ``serve`` 现在只做「参数解析 + 安全校验 + 最小可运行监听」：非回环 host 必须
   带 ``--token-file``，否则 exit 2。完整的网关生命周期（自启、远程模式）后续卡片再做。
   ``--stdio-handshake`` 是桌面壳的私有入口：读 stdin 一行后启动、只打 READY，
@@ -101,6 +108,9 @@ DESKTOP_MANIFEST_NAME = "desktop.json"
 DESKTOP_EXE_NAMES = ("Koven.exe", "Hermes.exe")
 #: 桌面快捷方式显示名（.lnk 文件名去掉后缀）。
 DESKTOP_SHORTCUT_NAME = "Koven"
+#: ``koven update`` 里 CLI 自身的发行版名（pipx / uv tool / pip 升级命令都用它）。
+#: 只打印建议命令，**绝不自动执行** pip/pipx/uv——升级 CLI 的权限归用户。
+CLI_DIST_NAME = "dev-swarm-backend"
 
 #: 只允许点路径里的普通标识符，避免 ``..`` / 分隔符注入。
 _KEY_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -234,6 +244,22 @@ def build_parser() -> argparse.ArgumentParser:
     desktop_path = desktop_sub.add_parser("path", help="打印桌面壳安装路径（脚本用）")
     desktop_path.add_argument("--json", action="store_true", help="以 JSON 输出")
     desktop_path.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+
+    update = sub.add_parser("update", help="统一更新：CLI 升级提示 + 桌面壳换版 + 数据备份说明")
+    update.add_argument("--check", action="store_true", help="只检查版本与安装方式，不执行任何更新")
+    update.add_argument(
+        "--desktop-only", action="store_true", help="跳过 CLI 升级提示，只处理桌面壳"
+    )
+    update.add_argument(
+        "--from",
+        dest="from_source",
+        default="",
+        help="桌面壳来源：win-unpacked 目录或 zip；省略则从 GitHub Release 下载",
+    )
+    update.add_argument("--version", default="", help="桌面壳版本（默认从产物/Release tag 读取）")
+    update.add_argument("--force", action="store_true", help="覆盖同版本/不同版本，不做幂等跳过")
+    update.add_argument("--no-shortcut", action="store_true", help="不创建桌面快捷方式")
+    update.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
     return parser
 
 
@@ -2082,7 +2108,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                 "path": str(app_dir),
                 "status": _desktop_status_payload(home),
             }
-            if args.json:
+            if getattr(args, "json", False):
                 print(json.dumps(skip_payload, ensure_ascii=False, indent=2))
             else:
                 print(skip_payload["message"])
@@ -2122,7 +2148,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
             except OSError:
                 pass
 
-    if args.json:
+    if getattr(args, "json", False):
         print(
             json.dumps(
                 {
@@ -2174,13 +2200,167 @@ def _cmd_desktop(args: argparse.Namespace) -> int:
     return _install_or_update_desktop(args, home, updating=(command == "update"))
 
 
+# ---------------------------------------------------------------------------
+# update（一条命令：CLI 提示 + 桌面壳 + 数据与配置）
+# ---------------------------------------------------------------------------
+
+
+def _detect_cli_install(
+    executable: Optional[str] = None, environ: Optional[dict[str, str]] = None
+) -> tuple[str, str]:
+    """识别当前解释器里 ``koven`` 的安装方式，返回 ``(kind, 中文说明)``。
+
+    只读解释器路径与环境变量，**不跑子进程、不联网**——``koven update --check``
+    必须零副作用。``kind`` 取值：``pipx`` / ``uv`` / ``source`` / ``pip``。
+    """
+
+    exe = Path(executable or sys.executable)
+    env = os.environ if environ is None else environ
+    try:
+        resolved = exe.resolve()
+    except OSError:  # pragma: no cover - 解释器路径异常时退回未解析版本
+        resolved = exe
+    lowered = [part.lower() for part in resolved.parts]
+
+    def _under(root_text: str) -> bool:
+        text = str(root_text or "").strip()
+        if not text:
+            return False
+        try:
+            return resolved.is_relative_to(Path(text).expanduser().resolve())
+        except (OSError, ValueError):
+            return False
+
+    # pipx：解释器在 ``~/.local/pipx/venvs/<pkg>/Scripts`` 下；PIPX_HOME 可自定义根。
+    if ("pipx" in lowered and "venvs" in lowered) or _under(
+        str(Path(env.get("PIPX_HOME", "") or "") / "venvs") if env.get("PIPX_HOME") else ""
+    ):
+        return "pipx", f"pipx（解释器：{resolved}）"
+    # uv tool：默认 ``~/.local/share/uv/tools/<pkg>``（Windows 在 %APPDATA%\\uv\\tools）。
+    if ("uv" in lowered and "tools" in lowered) or _under(env.get("UV_TOOL_DIR", "")):
+        return "uv", f"uv tool（解释器：{resolved}）"
+    # 源码树里直接跑（仓库 venv / python -m dev_swarm.cli）：升级靠 git pull + 重装。
+    module_root = Path(__file__).resolve().parent
+    if (module_root.parent / "pyproject.toml").is_file() and "site-packages" not in lowered:
+        return "source", f"源码/可编辑安装（模块目录：{module_root}）"
+    return "pip", f"pip（解释器：{resolved}）"
+
+
+def _cli_upgrade_hint(kind: str) -> str:
+    """按安装方式给出建议升级命令；只是文本，绝不执行。"""
+
+    if kind == "pipx":
+        return f"pipx upgrade {CLI_DIST_NAME}"
+    if kind == "uv":
+        return f"uv tool upgrade {CLI_DIST_NAME}"
+    if kind == "source":
+        return "git pull && python -m pip install -e backend"
+    return f"python -m pip install --upgrade {CLI_DIST_NAME}"
+
+
+def _format_cli_update_section(*, skipped: bool) -> list[str]:
+    """第 1 段：CLI 版本与建议升级命令（``--desktop-only`` 时只留一行）。"""
+
+    if skipped:
+        return ["CLI", "  已跳过（--desktop-only：只处理桌面壳）"]
+    kind, detail = _detect_cli_install()
+    return [
+        "CLI",
+        f"  当前版本: {__version__}（{detail}）",
+        f"  建议升级: {_cli_upgrade_hint(kind)}",
+        "  说明: 本命令只打印建议，不自动执行 pip/pipx/uv。",
+    ]
+
+
+def _format_desktop_check_section(home: Path) -> list[str]:
+    """``--check`` 的桌面壳段：只读状态 + 下一步命令，不发起更新/下载。"""
+
+    payload = _desktop_status_payload(home)
+    if payload.get("installed"):
+        return [
+            "桌面壳",
+            f"  已安装版本: {payload.get('version') or '未知'}",
+            f"  路径: {payload.get('path')}",
+            "  更新: koven update（或 koven desktop update --from <zip|win-unpacked 目录>）",
+        ]
+    return [
+        "桌面壳",
+        f"  未安装（{payload.get('path')}）",
+        "  安装: koven desktop install --from <zip|win-unpacked 目录>",
+    ]
+
+
+def _format_data_update_section(home: Path) -> list[str]:
+    """第 3 段：数据根与备份位置——更新前后都能照着找回现场。"""
+
+    config = home / CONFIG_YAML_NAME
+    return [
+        "数据与配置",
+        f"  数据根: {home}",
+        f"  配置文件: {config}",
+        f"  配置备份: {config}.bak（koven config set 覆盖前自动生成）",
+        f"  旧密钥备份: {home / 'config' / 'secrets.dpapi.bak'}（DPAPI 迁移成功后留下）",
+        "  更新不改动数据根；回滚配置时把 .bak 复制回 config.yaml 即可。",
+    ]
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    """``koven update``：CLI 提示 → 桌面壳换版 → 数据/备份说明，三段始终都打。
+
+    原则：**任何一段失败都不吞掉其余输出**，只用退出码表达结果（桌面壳失败
+    不阻止数据段；``--check`` 恒 exit 0）。升级 CLI 本身交给 pipx/uv/pip，
+    本命令只提示命令，绝不代跑安装。
+    """
+
+    home = _home(args)
+    check = bool(getattr(args, "check", False))
+    print("Koven 更新检查（--check：只检查，不执行）" if check else "Koven 更新")
+
+    for line in _format_cli_update_section(skipped=bool(getattr(args, "desktop_only", False))):
+        print(line)
+
+    desktop_code = 0
+    if check:
+        for line in _format_desktop_check_section(home):
+            print(line)
+    else:
+        print("桌面壳")
+        try:
+            # 复用 desktop update：校验→暂存→原子换版→写 desktop.json，失败保留旧版。
+            desktop_code = _install_or_update_desktop(args, home, updating=True)
+        except CliUsageError as exc:
+            print(f"  未更新: {exc}")
+            desktop_code = 2
+        except KeyboardInterrupt:
+            raise
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"  更新失败: {type(exc).__name__}: {exc}")
+            desktop_code = 1
+
+    for line in _format_data_update_section(home):
+        print(line)
+    return desktop_code
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     _force_utf8_output()
     parser = build_parser()
 
     # 未知子命令：argparse 默认把 usage 打到 stderr、stdout 为空，脚本/CI 里很难判断。
     # 这里显式在 stdout 打一行用法并以 2 退出（不静默成功）。
-    known = {"run", "status", "doctor", "config", "skills", "tools", "setup", "setup-browser", "serve", "desktop"}
+    known = {
+        "run",
+        "status",
+        "doctor",
+        "config",
+        "skills",
+        "tools",
+        "setup",
+        "setup-browser",
+        "serve",
+        "desktop",
+        "update",
+    }
     probe = list(argv) if argv is not None else sys.argv[1:]
     if probe and not probe[0].startswith("-") and probe[0] not in known:
         sys.stdout.write(f"[koven] 未知命令：{probe[0]}\n用法：koven <{'|'.join(sorted(known))}>\n")
@@ -2208,6 +2388,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "setup-browser": _cmd_setup_browser,
         "serve": _cmd_serve,
         "desktop": _cmd_desktop,
+        "update": _cmd_update,
     }
     try:
         return handlers[args.command](args)
