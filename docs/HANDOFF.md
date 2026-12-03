@@ -124,3 +124,14 @@ git merge --no-edit hermes-subagent/<branch>
   - `od-09` 工具与密钥（搜索源 / 代码托管 / 多模态分类，掩码 + 测试连接）
   - `od-10` 账号与登录（OAuth 各厂商状态、CLI 导入、`risk_note`）
 - 生成约束：一次一张、`agent=hermes` + `model=default`、共享 `tokens.css` 只读、1440×900、出图后量 `scrollWidth/Height`。
+
+## 11. 打包/安装验证踩过的坑（P5-04）
+
+1. **`ELECTRON_RUN_AS_NODE=1` 泄漏**（本会话里就有，来自其它 MCP 配置）：electron.exe 会当普通 node 跑，
+   表现是「装好后双击 0.2s 退出、`--version` 输出 Node 版本、未知参数报 bad option」。
+   验证脚本必须 `env.pop("ELECTRON_RUN_AS_NODE")`；`devswarm open` 也先 `set "ELECTRON_RUN_AS_NODE="` 再启动。
+2. **NSIS 把 warning 当错误**：自定义 `installer.nsh` 里未调用的函数触发 6010 → `nsis.warningsAsErrors: false`。
+3. **shim 里不能写中文 `rem`**：cmd 会把截断后的残句当命令执行，stderr 出现乱码报错；注释一律 ASCII。
+4. **uv 构建的 Python 在 Windows 上 `platform.machine()` 返回空串**：ripgrep 拉取会误判平台，
+   回退到 `PROCESSOR_ARCHITECTURE` 并接受空串。
+5. **安装后应用的冒烟不能传 `--smoke`**：打包版 Electron 判 bad option，只能靠 `DEVSWARM_SMOKE=1` 环境变量。

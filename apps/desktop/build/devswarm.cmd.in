@@ -62,6 +62,8 @@ if not exist "%DEVSWARM_APP%" (
   echo [devswarm] app exe not found: %DEVSWARM_APP% 1>&2
   exit /b 1
 )
+rem Clear the leaked flag: with it set, electron runs as plain node and exits.
+set "ELECTRON_RUN_AS_NODE="
 start "" "%DEVSWARM_APP%"
 exit /b 0
 
