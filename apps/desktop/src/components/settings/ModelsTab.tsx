@@ -423,7 +423,7 @@ export function PresetPanel({
                     </button>
                   </div>
                   {preset.notes.length > 0 ? (
-                    <p className="ds-cfg-preset-note">{preset.notes}</p>
+                    <p className="ds-cfg-preset-note" title={preset.notes} hidden aria-hidden="true" />
                   ) : null}
                 </div>
               ) : null}
