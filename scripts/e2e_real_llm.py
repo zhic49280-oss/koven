@@ -509,12 +509,26 @@ def setup_project(client: httpx.Client, repo: Path, provider: Mapping[str, Any])
 
     payload = dict(provider)
     response = client.post("/api/v1/providers", json=payload)
-    if response.status_code not in (200, 201):
+    if response.status_code == 409:
+        # 幂等：同一 provider id 已存在时复用（复跑常见）。
+        pass
+    elif response.status_code not in (200, 201):
         raise SystemExit(f"FAIL: providers -> {response.status_code} {response.text}")
     response = client.post("/api/v1/projects", json={"root_path": str(repo)})
-    if response.status_code not in (200, 201):
+    if response.status_code == 409 and "PROJECT_EXISTS" in response.text:
+        # 复跑友好：同一路径已注册时直接复用，不把「已有项目」当成失败。
+        items = client.get("/api/v1/projects").json()
+        wanted = str(repo).lower()
+        project = next(
+            (item for item in items if str(item.get("root_path", "")).lower() == wanted),
+            None,
+        )
+        if project is None:
+            raise SystemExit(f"FAIL: projects 409 但列表里找不到 {repo}")
+    elif response.status_code not in (200, 201):
         raise SystemExit(f"FAIL: projects -> {response.status_code} {response.text}")
-    project = response.json()
+    else:
+        project = response.json()
     response = client.post(
         f"/api/v1/projects/{project['id']}/sessions",
         json={"title": "p5-02 real llm", "workspace_mode": "isolated_worktree", "base_branch": "main"},
@@ -705,6 +719,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             base_url=sidecar.base_url,
             headers={"Authorization": f"Bearer {sidecar.token}"},
             timeout=600.0,
+            # 本机回环绝不走代理：本机 HTTP_PROXY 指向 mihomo，
+            # 代理会以 502 Bad Gateway 回应 127.0.0.1 的请求（实测踩过）。
+            trust_env=False,
         )
         health = client.get("/api/v1/health")
         if health.status_code != 200:
