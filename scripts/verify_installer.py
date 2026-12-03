@@ -392,11 +392,9 @@ def main(argv: list[str] | None = None) -> int:
     log(f"koven no-such-command → exit {unknown_result.returncode}")
     check(unknown_result.returncode == 2, "未知命令 exit 2（不静默成功）")
     # argparse 把 usage 打到 stderr；两处都收，避免因流不同误判。
-    check(
-        ("usage" in (unknown_result.stdout or "").lower())
-        or ("usage" in (unknown_result.stderr or "").lower()),
-        "未知命令打印用法",
-    )
+    combined = f"{unknown_result.stdout or ''}\n{unknown_result.stderr or ''}".lower()
+    # CLI 输出是中文（「用法：koven ...」），旧断言只认英文 usage；两种都接受。
+    check(("用法" in combined) or ("usage" in combined), "未知命令打印用法")
 
     # ---- 2. 启动安装后的 exe：DEVSWARM_SMOKE=1 → /api/v1/health ----
     smoke_env = os.environ.copy()
