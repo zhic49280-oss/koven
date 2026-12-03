@@ -103,6 +103,9 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
             env["SystemRoot"] = os.environ.get("SYSTEMROOT") or r"C:\Windows"
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    # 工作区里不需要 __pycache__：它会作为未跟踪文件进入证据门禁的变更集，
+    # 让「只改 ownership 内文件」的卡片凭空违规（E2E / 真实成员都会踩）。
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
 
     dirs = runtime_dirs()
     prefix: list[str] = []

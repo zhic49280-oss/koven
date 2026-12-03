@@ -31,6 +31,7 @@ import type { ProviderSummary } from './components/onboarding/onboardingApi'
 import Sidebar from './components/sidebar/Sidebar'
 import { fetchProjectGitStatus, forkSwarmSession, pickAndAddProject } from './components/sidebar/sidebarApi'
 import type { ForkOptions } from './components/sidebar/sidebarApi'
+import { settingsStore, useSettings } from './stores/settingsStore'
 import TeamPanel from './components/team/TeamPanel'
 import { ApiError, fetchSessionSnapshot, listProjects, listSessions } from './api/client'
 import { WsClient } from './api/wsClient'
@@ -113,6 +114,8 @@ export default function App(): JSX.Element {
   const memory = useWorkspace(selectMemory)
   const loading = useWorkspace(selectLoading)
   const lastError = useWorkspace(selectLastError)
+  const settings = useSettings()
+  const settingsWasOpen = useRef(false)
 
   const [boot, setBoot] = useState<BootState>('connecting')
   const [providers, setProviders] = useState<ProviderSummary[] | null>(null)
@@ -177,6 +180,40 @@ export default function App(): JSX.Element {
       controller.abort()
     }
   }, [])
+
+  // 配置中心关闭后重取项目/Provider：用户刚在「模型」页添加的供应商必须
+  // 立刻解除空态（P5-02 E2E 也依赖这条真实刷新路径，不做假状态）。
+  useEffect(() => {
+    if (settings.open) {
+      settingsWasOpen.current = true
+      return
+    }
+    if (!settingsWasOpen.current) {
+      return
+    }
+    settingsWasOpen.current = false
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const [list, providerList] = await Promise.all([
+          listProjects(controller.signal),
+          listProviders(undefined, controller.signal).catch(() => null),
+        ])
+        if (controller.signal.aborted) {
+          return
+        }
+        workspaceStore.setProjects(list)
+        setProviders(providerList)
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          workspaceStore.setError(describeError(error, t))
+        }
+      }
+    })()
+    return () => {
+      controller.abort()
+    }
+  }, [settings.open, t])
 
   // 切换项目 → 拉会话；首个会话自动选中（空列表保持空态）。
   useEffect(() => {
@@ -395,7 +432,7 @@ export default function App(): JSX.Element {
           addingProject={addingProject}
           onAddProject={handleAddProject}
           onOpenSettings={() => {
-            setNotice(t('app.settingsSoon'))
+            settingsStore.open('models')
           }}
         />
       ) : (
@@ -423,7 +460,7 @@ export default function App(): JSX.Element {
             }}
             onSessionCreated={adoptSession}
             onOpenSettings={() => {
-              setNotice(t('app.settingsSoon'))
+              settingsStore.open('models')
             }}
             onError={reportError}
           />

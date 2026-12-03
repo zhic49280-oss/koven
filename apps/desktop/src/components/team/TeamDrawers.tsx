@@ -374,6 +374,7 @@ export function ToolLogsDrawer(): JSX.Element | null {
     <aside
       className="ds-team-drawer ds-logs-drawer"
       data-team-drawer="logs"
+      data-testid="tool-logs-drawer"
       data-drawer-scope="panel-body"
       role="dialog"
       aria-modal="true"
@@ -433,6 +434,7 @@ export function ToolLogsDrawer(): JSX.Element | null {
           type="button"
           className="ds-team-btn ds-team-btn--ghost ds-team-btn--icon"
           aria-label={t('team.closeLogs')}
+          data-testid="close-tool-logs"
           onClick={() => {
             teamStore.closeLogs()
           }}

@@ -911,6 +911,9 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
     start_new_session = False
     if os.name == "nt":
         creationflags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        # GUI 宿主（Electron）没有控制台：不显示窗口 + 不继承 sidecar 的 stdin
+        # 管道，否则 cmd/powershell 可能阻塞在控制台/标准输入上直到超时。
+        creationflags |= getattr(subprocess, "CREATE_NO_WINDOW", 0)
     else:  # pragma: no cover - 非 Windows 分支
         start_new_session = True
 
@@ -928,6 +931,7 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
             shell=False,
             cwd=str(root),
             env=child_env(),
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

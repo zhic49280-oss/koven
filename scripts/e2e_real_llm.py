@@ -586,7 +586,7 @@ def flow(
     def developer_settled() -> dict[str, Any] | None:
         snap = snapshot(client, session_id)
         card = find_card(snap, worker_role="developer")
-        if card and str(card.get("status")) in {"review", "done", "blocked", "interrupted"}:
+        if card and str(card.get("status")) in {"review", "blocked", "interrupted"}:
             return card
         return None
 
@@ -640,6 +640,10 @@ def advance_and_verify(client: httpx.Client, reporter: Reporter, budget: Budget,
     if response.status_code != 200:
         raise SystemExit(f"FAIL: advance#2 -> {response.status_code} {response.text[:800]}")
     second = response.json()
+    deadline = time.time() + 30
+    while second.get("phase") != "completed" and time.time() < deadline:
+        time.sleep(0.5)
+        second = client.post(f"/api/v1/sessions/{session_id}/runs/{run_id}/advance").json()
     reporter.step("5. advance -> 收口 Run", started, f"phase={second['phase']}")
     print(f"[advance#2] {json.dumps(second, ensure_ascii=False)[:800]}", flush=True)
     if second["phase"] != "completed":
@@ -681,9 +685,44 @@ def evidence_count(db_path: Path, session_id: str) -> int:
         conn.close()
 
 
+def start_mock_llm() -> tuple[subprocess.Popen[str], str]:
+    """起 apps/desktop/e2e/fixtures/mock_llm_server.py，返回 (进程, base_url)。"""
+
+    fixture = REPO_ROOT / "apps" / "desktop" / "e2e" / "fixtures" / "mock_llm_server.py"
+    if not fixture.is_file():
+        raise SystemExit(f"FAIL: mock fixture 不存在：{fixture}")
+    proc = subprocess.Popen(
+        [sys.executable, str(fixture), "--host", "127.0.0.1", "--port", "0"],
+        stdout=subprocess.PIPE,
+        stderr=None,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(os.environ, PYTHONUTF8="1"),
+    )
+    assert proc.stdout is not None
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        line = proc.stdout.readline()
+        if not line:
+            break
+        text = line.strip()
+        if text.startswith("MOCK_LLM_READY "):
+            payload = json.loads(text[len("MOCK_LLM_READY ") :])
+            return proc, f"http://127.0.0.1:{int(payload['port'])}/v1"
+    proc.kill()
+    raise SystemExit("FAIL: mock LLM 未在 20s 内 READY")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="P5-02 真实 LLM 闭环冒烟")
     parser.add_argument("--model", default="", help="默认取 xiaomi.env 的 XIAOMI_MODEL")
+    parser.add_argument(
+        "--mode",
+        choices=("real", "mock"),
+        default="real",
+        help="real=真实端点；mock=本机确定性 mock LLM（0 真实额度）",
+    )
     parser.add_argument("--budget", type=int, default=REQUEST_BUDGET)
     parser.add_argument("--secrets", default="", help="xiaomi.env 路径（默认 .tmp/secrets/xiaomi.env）")
     parser.add_argument("--keep", action="store_true", help="失败时不关闭 sidecar（排障用）")
@@ -695,12 +734,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     reporter = Reporter()
-    secrets = read_secret_env(args.secrets)
-    key = secrets["XIAOMI_API_KEY"]
-    base_url = secrets.get("XIAOMI_BASE_URL") or "https://api.xiaomimimo.com/v1"
-    model = args.model or secrets.get("XIAOMI_MODEL") or "mimo-v2.6-flash"
-    print(f"[secret] key={mask(key)} source={secrets['_source']}", flush=True)
-    print(f"[provider] base_url={base_url} model={model} budget={args.budget}", flush=True)
+    if args.mode == "mock":
+        # 0 真实额度：不读任何密钥文件，Provider 指向本机 mock。
+        key = "sk-mock"
+        base_url = ""
+        model = args.model or "devswarm-mock"
+        print(f"[secret] key={mask(key)} source=mock-local", flush=True)
+    else:
+        secrets = read_secret_env(args.secrets)
+        key = secrets["XIAOMI_API_KEY"]
+        base_url = secrets.get("XIAOMI_BASE_URL") or "https://api.xiaomimimo.com/v1"
+        model = args.model or secrets.get("XIAOMI_MODEL") or "mimo-v2.6-flash"
+        print(f"[secret] key={mask(key)} source={secrets['_source']}", flush=True)
+    print(f"[provider] base_url={base_url or '(mock)'} model={model} budget={args.budget}", flush=True)
 
     home = HOME_ROOT
     repo = E2E_REPO_ROOT
@@ -710,8 +756,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     prepare_repo(repo)
 
     sidecar = Sidecar(home)
+    mock_proc: subprocess.Popen[str] | None = None
     exit_code = 0
     try:
+        if args.mode == "mock":
+            # 让 run_command 的 `python` 命中当前 venv（里面的 pytest 才是 DoD 依赖）；
+            # cmd.exe 在本机 GUI/无控制台环境下比 Store 版 pwsh 稳定，避免假 timeout。
+            os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")
+            os.environ["DEVSWARM_SHELL"] = "cmd"
+            mock_proc, base_url = start_mock_llm()
+            print(f"[mock] base_url={base_url} pid={mock_proc.pid}", flush=True)
+            budget_limit = 10_000
+        else:
+            budget_limit = args.budget
         started = time.perf_counter()
         sidecar.start()
         reporter.step("0. sidecar READY", started, f"port={sidecar.port} pid={sidecar.proc.pid}")
@@ -727,8 +784,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if health.status_code != 200:
             raise SystemExit(f"FAIL: health -> {health.status_code} {health.text}")
         provider = {
-            "id": "xiaomi",
-            "name": "Xiaomi MiMo",
+            "id": "mock" if args.mode == "mock" else "xiaomi",
+            "name": "Mock LLM" if args.mode == "mock" else "Xiaomi MiMo",
             "type": "openai",
             "base_url": base_url,
             "default_model": model,
@@ -742,11 +799,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         reporter.step("0b. provider/project/session", started, f"session={session_id}")
 
         if args.dry_run:
-            used = Budget(home / "db" / "swarm.db", session_id, limit=args.budget).used()
-            print(f"[dry-run] setup ok, llm_requests={used}/{args.budget}", flush=True)
+            used = Budget(home / "db" / "swarm.db", session_id, limit=budget_limit).used()
+            print(f"[dry-run] setup ok, llm_requests={used}/{budget_limit}", flush=True)
             reporter.data = {"session_id": session_id, "project_id": project_id, "llm_requests": used}
             return 0
-        budget = Budget(home / "db" / "swarm.db", session_id, limit=args.budget)
+        budget = Budget(home / "db" / "swarm.db", session_id, limit=budget_limit)
         report = flow(client, reporter, budget, session_id, repo)
         verified = advance_and_verify(client, reporter, budget, session_id, report["run_id"])
         merged = merge_to_base(client, reporter, repo, session_id, report["run_id"])
@@ -765,14 +822,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("FAIL: 没有任何 evidence_records（证据门禁不可能通过）")
         if not all(card["status"] == "done" for card in cards):
             raise SystemExit(f"FAIL: 仍有卡片不是 done：{cards}")
-        print(f"[llm_requests] FINAL {used}/{args.budget}", flush=True)
+        print(f"[llm_requests] FINAL {used}/{budget_limit}", flush=True)
         print(f"[tokens] {json.dumps(tokens)}", flush=True)
         reporter.data = {
             "session_id": session_id,
             "run_id": report["run_id"],
             "cards": cards,
             "llm_requests": used,
-            "budget": args.budget,
+            "budget": budget_limit,
             "tokens": tokens,
             "merge_status": merged.get("status"),
             "merged_commit": merged.get("merged_commit_sha"),
@@ -787,6 +844,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[FAIL] {exc}", flush=True)
         exit_code = 2
     finally:
+        if mock_proc is not None:
+            mock_proc.kill()
+            mock_proc.wait(timeout=10)
         if exit_code == 0 or not args.keep:
             code = sidecar.stop()
             print(f"[sidecar] exit={code}", flush=True)

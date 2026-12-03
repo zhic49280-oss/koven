@@ -65,7 +65,7 @@ export default function MemoryInspectorDrawer({
               })}
             </span>
           </div>
-          <button type="button" className="ds-icon-btn" onClick={onClose} aria-label={t('common.close')}>
+          <button type="button" className="ds-icon-btn" onClick={onClose} aria-label={t('common.close')} data-testid="memory-close">
             ×
           </button>
         </header>

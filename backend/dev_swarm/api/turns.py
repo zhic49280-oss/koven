@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -113,5 +112,7 @@ async def advance_run(session_id: str, run_id: str) -> AdvanceOut:
             status_code=404,
             detail={"code": "RUN_NOT_FOUND", "message": f"Run {run_id} 不存在"},
         )
-    record = await asyncio.to_thread(service.advance, session_id, run_id)
+    # advance 会 asyncio.ensure_future 启动 verifier：必须在事件循环线程执行，
+    # 放进 to_thread 会抛 "There is no current event loop in thread"。
+    record = service.advance(session_id, run_id)
     return AdvanceOut(**record)

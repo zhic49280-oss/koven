@@ -84,6 +84,7 @@ export default function NewSessionDialog({
           value={title}
           maxLength={200}
           placeholder={t('form.titlePlaceholder')}
+          data-testid="new-session-title"
           onChange={(event) => {
             setTitle(event.target.value)
           }}
@@ -95,6 +96,7 @@ export default function NewSessionDialog({
         <select
           className="ds-input-text"
           value={mode}
+          data-testid="new-session-mode"
           onChange={(event) => {
             setMode(event.target.value === 'isolated_worktree' ? 'isolated_worktree' : 'readonly_head')
           }}
@@ -112,7 +114,7 @@ export default function NewSessionDialog({
         <button type="button" className="ds-btn-quiet" onClick={onClose}>
           {t('common.cancel')}
         </button>
-        <button type="submit" className="ds-btn-primary" disabled={busy || project === null}>
+        <button type="submit" className="ds-btn-primary" disabled={busy || project === null} data-testid="new-session-submit">
           {busy ? t('form.creating') : t('empty.newChat')}
         </button>
       </div>
