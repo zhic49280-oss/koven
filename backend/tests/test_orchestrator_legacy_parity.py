@@ -76,10 +76,12 @@ def _collect_source_tests(body: list[ast.stmt]) -> list[str]:
 
 
 def _source_test_names() -> list[str]:
-    assert REF_SOURCE.is_file(), (
-        f"参考仓源文件不存在：{REF_SOURCE}。"
-        "本机应保持 E:/vscode/hermes-dev-swarm 只读可用，或用 DEV_SWARM_REF_REPO 指定。"
-    )
+    if not REF_SOURCE.is_file():
+        # CI 上没有那份参考仓副本：跳过而不是失败，避免把「环境缺件」误报成回归。
+        pytest.skip(
+            f"参考仓源文件不存在：{REF_SOURCE}（本机应有 E:/vscode/hermes-dev-swarm，"
+            "或用 DEV_SWARM_REF_REPO 指定）"
+        )
     tree = ast.parse(REF_SOURCE.read_text(encoding="utf-8"))
     return _collect_source_tests(tree.body)
 

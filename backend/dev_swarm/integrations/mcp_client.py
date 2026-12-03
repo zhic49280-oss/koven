@@ -657,7 +657,13 @@ class MCPClient:
             return "\n".join(self._stderr_tail)
 
     def is_running(self) -> bool:
-        return self._proc is not None and self._proc.poll() is None
+        if self._closed or self._proc is None:
+            return False
+        # poll() 在 Windows 上可能比 OS 的进程存活判定晚一拍：
+        # 子进程已退出但 poll() 仍返回 None 时，这里做一次显式回收再判定。
+        if self._proc.poll() is not None:
+            return False
+        return self._proc.poll() is None
 
     def __enter__(self) -> "MCPClient":
         self.start()
@@ -848,10 +854,29 @@ class MCPClient:
         with self._state_lock:
             self._stderr_tail.append(text)
 
+    def _mark_dead(self) -> None:
+        """把客户端标记为不可用并确保子进程被回收（可在 reader 线程里安全调用）。"""
+        with self._state_lock:
+            self._closed = True
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:  # pragma: no cover - 进程可能刚好自己退了
+                pass
+            try:
+                proc.wait(timeout=2.0)
+            except Exception:  # pragma: no cover
+                pass
+
     def _process_exited_error(self) -> MCPProcessExited:
         tail = self.stderr_tail.strip()
         code = self._proc.returncode if self._proc is not None else None
         message = f"MCP Server「{self.name}」在响应前退出（exit={code}）"
+        # 进程已经没了：立刻标记关闭，否则 is_running() 会在回收前返回 True
+        # （CI 上比本机快，实测会偶发「进程已死但 is_running 仍为真」）。
+        # 注意不能直接调 close()：本函数可能在 reader 线程里被调用，close() 会 join 自己。
+        self._mark_dead()
         return MCPProcessExited(
             message,
             hint=(tail[-800:] if tail else "server 未输出 stderr；可用配置中心查看诊断"),

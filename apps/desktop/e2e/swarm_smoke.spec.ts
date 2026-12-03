@@ -252,6 +252,8 @@ test('offline swarm smoke: onboarding → swarm run → merge → drawers → fo
     await expect(page.locator('.ds-cfg-diag-card.is-ok').first()).toBeVisible({ timeout: 60_000 })
     await shoot(page, 'e2e-provider-config.png')
     await page.getByTestId('settings-close').click()
+    // 只断言 workbench 不够：设置弹窗是覆盖层，workbench 在它后面一直可见。
+    await expect(page.locator('.ds-settings-scrim')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('.ds-workbench')).toBeVisible({ timeout: 60_000 })
 
     // 3. 新建 isolated_worktree 会话（真 git worktree）

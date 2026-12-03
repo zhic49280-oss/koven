@@ -25,6 +25,8 @@ jobs:
         run: |
           uv venv backend/.venv --python 3.11
           uv pip install --python backend/.venv/Scripts/python.exe -e "backend[dev,search]"
+      - name: 拉取 ripgrep（search_code 的 rg 引擎依赖）
+        run: backend/.venv/Scripts/python.exe scripts/fetch_ripgrep.py
       - name: 后端全量
         working-directory: backend
         run: .venv/Scripts/python.exe -m pytest -q
