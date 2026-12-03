@@ -141,6 +141,10 @@ def main() -> int:
         un = subprocess.run([str(uninstaller), "/S"], capture_output=True, text=True, timeout=600)
         time.sleep(2)
         check("卸载退出码 0", un.returncode == 0, f"exit={un.returncode}")
+        # NSIS 静默卸载是异步收尾，目录常在 2s 后才消失；轮询最多 20s 再判定。
+        deadline = time.time() + 20
+        while INSTALL.exists() and time.time() < deadline:
+            time.sleep(0.5)
         check("卸载后安装目录消失", not INSTALL.exists(), str(INSTALL))
 
     failed = [c for c in checks if not c["ok"]]
