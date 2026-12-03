@@ -1853,3 +1853,29 @@
     display: none;
   }
 }
+
+/* 提供方品牌图标：离线真图 / 两字缩写兜底，表格行与预设行共用。 */
+.ds-cfg-logo {
+  display: inline-block;
+  flex: 0 0 auto;
+  object-fit: contain;
+  vertical-align: middle;
+  border-radius: var(--ds-radius-sm);
+}
+
+.ds-cfg-logo--mono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+
+.ds-cfg-preset-variants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

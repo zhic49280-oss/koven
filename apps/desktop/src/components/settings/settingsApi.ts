@@ -30,6 +30,17 @@ export interface ProviderTestResult {
   message: string
 }
 
+/** 一种计费形态（按量付费 / 订阅）；同一厂商两 variant 的 base_url 不同。 */
+export interface PresetVariantRecord {
+  id: string
+  label: string
+  billing: string
+  base_url: string
+  models: string[]
+  docs_url: string
+  requires_url: boolean
+}
+
 /** 静态预设：只描述「怎么连」，不含密钥（`api_key_prefix` 只是格式提示）。 */
 export interface ProviderPresetRecord {
   id: string
@@ -45,6 +56,7 @@ export interface ProviderPresetRecord {
   notes: string
   requires_url: boolean
   key_header: string
+  variants: PresetVariantRecord[]
 }
 
 export interface PresetGroupRecord {
@@ -323,6 +335,17 @@ export function toPresetCatalog(payload: unknown): PresetCatalogRecord {
       notes: asString(row.notes),
       requires_url: asBoolean(row.requires_url),
       key_header: asString(row.key_header),
+      variants: Array.isArray(row.variants)
+        ? row.variants.filter(isRecord).map((variant) => ({
+            id: asString(variant.id),
+            label: asString(variant.label, asString(variant.id)),
+            billing: asString(variant.billing, 'payg'),
+            base_url: asString(variant.base_url),
+            models: asStringList(variant.models),
+            docs_url: asString(variant.docs_url),
+            requires_url: asBoolean(variant.requires_url),
+          }))
+        : [],
     })),
   }
 }

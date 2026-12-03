@@ -24,6 +24,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dev_swarm.api.app import create_app
+from dev_swarm.providers.presets import PresetError, get_preset, load_presets
 from dev_swarm.runtime import handshake
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -66,11 +67,11 @@ def _detail(response) -> dict:  # noqa: ANN001 - httpx.Response
     return body["detail"]
 
 
-def test_preset_catalog_has_28_entries_and_custom_group(client: TestClient) -> None:
+def test_preset_catalog_has_100_plus_entries_and_custom_group(client: TestClient) -> None:
     body = _presets(client)
     ids = [preset["id"] for preset in body["presets"]]
-    assert len(ids) == 28
-    assert len(set(ids)) == 28
+    assert 100 <= len(ids) <= 130, len(ids)
+    assert len(set(ids)) == len(ids)
     assert {"deepseek", "xiaomi-plan", "custom", "ollama"} <= set(ids)
     assert [group["id"] for group in body["groups"]] == [
         "cn",
@@ -101,6 +102,91 @@ def test_preset_payload_exposes_requires_url_and_never_a_secret(client: TestClie
     for preset in body["presets"]:
         assert "api_key" not in preset
         assert "secret" not in preset
+
+
+def test_preset_catalog_carries_billing_variants_with_distinct_endpoints(
+    client: TestClient,
+) -> None:
+    body = _presets(client)
+    zhipu = next(preset for preset in body["presets"] if preset["id"] == "zhipu")
+    variants = {variant["id"]: variant for variant in zhipu["variants"]}
+    assert set(variants) == {"payg", "coding-plan"}
+    assert variants["payg"]["billing"] == "payg"
+    assert variants["coding-plan"]["billing"] == "plan"
+    assert (
+        variants["payg"]["base_url"]
+        != variants["coding-plan"]["base_url"]
+        == "https://open.bigmodel.cn/api/coding/paas/v4"
+    )
+
+    # 小米 Token Plan 端点确实随账户而定：只能留空 + requires_url，不许编。
+    xiaomi = next(preset for preset in body["presets"] if preset["id"] == "xiaomi")
+    plan = next(variant for variant in xiaomi["variants"] if variant["billing"] == "plan")
+    assert plan["requires_url"] is True
+    assert plan["base_url"] == ""
+
+    # 旧条目没有 variants 字段请求里也应出现空数组（前端无需判 undefined）。
+    deepseek = next(preset for preset in body["presets"] if preset["id"] == "deepseek")
+    assert deepseek["variants"] == []
+
+
+def test_from_preset_uses_variant_base_url(client: TestClient) -> None:
+    """选中订阅 variant 时，落库的 base_url 必须与按量付费不同。"""
+    for variant_id, expected in (
+        ("payg", "https://open.bigmodel.cn/api/paas/v4"),
+        ("coding-plan", "https://open.bigmodel.cn/api/coding/paas/v4"),
+    ):
+        preset = get_preset("zhipu")
+        variant = preset.variant(variant_id)
+        assert variant is not None
+        base_url = variant.base_url or CLOSED_URL
+        response = client.post(
+            f"{API}/providers/from-preset",
+            json={
+                "preset_id": "zhipu",
+                "name": f"Zhipu {variant_id}",
+                "base_url": base_url,
+                "api_key": "test-zhipu-key",
+            },
+            headers=AUTH,
+        )
+        assert response.status_code == 201, response.text
+        provider = response.json()["provider"]
+        assert provider["base_url"] == expected
+        # 每轮都清掉，避免第二次 409。
+        client.delete(f"{API}/providers/{provider['id']}", headers=AUTH)
+
+
+def test_invalid_variant_is_rejected(tmp_path: Path) -> None:
+    """variants 的 base_url 同样不许编：空且未标 requires_url 直接报错。"""
+    document = {
+        "presets": [
+            {
+                "id": "bad-vendor",
+                "name": "Bad Vendor",
+                "group": "cn",
+                "protocol": "openai_compatible",
+                "base_url": "https://api.example.com/v1",
+                "models": ["m"],
+                "variants": [
+                    {"id": "payg", "billing": "payg", "base_url": ""},
+                ],
+            }
+        ]
+    }
+    target = tmp_path / "presets.json"
+    target.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(PresetError) as caught:
+        load_presets(target)
+    assert "base_url" in str(caught.value)
+
+    document["presets"][0]["variants"][0]["base_url"] = "https://api.example.com/v1"
+    document["presets"][0]["variants"][0]["billing"] = "free"
+    target.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(PresetError) as caught:
+        load_presets(target)
+    assert "billing" in str(caught.value)
 
 
 def test_xiaomi_plan_without_base_url_is_rejected(client: TestClient) -> None:

@@ -71,6 +71,19 @@ class ProviderOut(BaseModel):
     has_key: bool
 
 
+class PresetVariantOut(BaseModel):
+    """一种计费形态（按量付费 / 订阅）；两 variant 的 base_url 不同。"""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    label: str
+    billing: str
+    base_url: str
+    models: list[str] = Field(default_factory=list)
+    docs_url: str = ""
+    requires_url: bool = False
+
+
 class ProviderPresetOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
@@ -86,6 +99,7 @@ class ProviderPresetOut(BaseModel):
     notes: str = ""
     requires_url: bool = False
     key_header: str = ""
+    variants: list[PresetVariantOut] = Field(default_factory=list)
 
 
 class PresetGroupOut(BaseModel):
@@ -208,7 +222,7 @@ def _unique_provider_id(existing: set[str], base: str) -> str:
 
 @router.get("/providers/presets", response_model=ProviderPresetsOut)
 async def list_provider_presets() -> ProviderPresetsOut:
-    """28 条静态预设（含 ``custom`` 自定义入口）；不含任何密钥。"""
+    """静态预设目录（100+ 条，含 ``custom`` 自定义入口）；不含任何密钥。"""
 
     try:
         catalog = await asyncio.to_thread(load_presets)
