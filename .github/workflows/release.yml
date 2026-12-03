@@ -40,7 +40,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/pyproject.toml
 
-      # 构建 venv 只用来跑仓库脚本（PyInstaller/sidecar 已不再需要）。
+      # 构建 venv 只用来跑仓库脚本（build_installer / check_cli_bundle；sidecar 已删除）。
       - name: 构建 venv（Python 3.11）
         run: |
           uv venv .tmp/build-venv --python 3.11
