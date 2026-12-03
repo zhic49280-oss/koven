@@ -25,6 +25,11 @@ const AUTHORIZED_ROLES: Record<string, string[]> = {
   'web-search': ['researcher', 'docs'],
 }
 
+/** 随包分发的 Python server 不下载外部包，界面标「已内置」。 */
+export function isBuiltinExtension(entry: McpCatalogEntry): boolean {
+  return entry.category === 'builtin' || entry.requires === 'python'
+}
+
 export function curateExtensions(catalog: readonly McpCatalogEntry[]): McpCatalogEntry[] {
   const picked: McpCatalogEntry[] = []
   for (const id of CURATED_EXTENSION_IDS) {
@@ -70,6 +75,9 @@ export function ExtensionCard({
         <span className={`ds-cfg-tag is-risk-${entry.risk_level}`}>
           {t(`settings.ext.risk.${entry.risk_level}` as never)}
         </span>
+        {isBuiltinExtension(entry) ? (
+          <span className="ds-cfg-chip">{t('settings.ext.builtin')}</span>
+        ) : null}
         <span className="ds-cfg-chip ds-cfg-chip--mono">{entry.requires}</span>
       </div>
       <p className="ds-ext-card__desc">{entry.description}</p>

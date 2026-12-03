@@ -79,6 +79,7 @@ const CATALOG: McpCatalogEntry[] = [
     args: [],
     requires: 'npx',
     risk_level: 'medium',
+    category: 'browser',
     installed: false,
     requires_confirm: false,
     runtime_available: true,

@@ -118,6 +118,12 @@ class SecretService:
     def set(self, secret_id: str, value: object) -> dict[str, Any]:
         """写入 DPAPI 保险库；返回状态（掩码），**不返回明文**。"""
         entry = self.entry(secret_id)
+        if not entry.takes_key:
+            raise SecretServiceError(
+                "SECRET_NOT_WRITABLE",
+                f"「{entry.name}」走订阅或本机登录态，不接受密钥",
+                400,
+            )
         cleaned = self._clean_value(value)
         try:
             self.vault.set(entry.ref, cleaned)

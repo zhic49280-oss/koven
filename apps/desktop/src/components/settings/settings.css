@@ -1432,6 +1432,21 @@
   background: var(--ds-surface-1);
 }
 
+/* 工具与密钥：5 列（名称 / 测试方式 / 密钥或来源 / 状态 / 操作） */
+.ds-cfg-table--tools .ds-cfg-table__row,
+.ds-cfg-table--tools .ds-cfg-table__head {
+  grid-template-columns:
+    minmax(180px, 1.25fr) minmax(88px, 0.7fr) minmax(150px, 1.6fr)
+    minmax(104px, 0.9fr) 228px;
+}
+
+.ds-cfg-table__status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
 .ds-cfg-table__id {
   display: flex;
   align-items: center;

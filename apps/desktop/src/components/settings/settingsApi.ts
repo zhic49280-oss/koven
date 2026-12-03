@@ -103,6 +103,7 @@ export interface McpCatalogEntry {
   args: string[]
   requires: string
   risk_level: string
+  category: string
   installed: boolean
   requires_confirm: boolean
   runtime_available: boolean
@@ -257,6 +258,7 @@ export function toCatalog(payload: unknown): McpCatalogPayload {
       args: asStringList(row.args),
       requires: asString(row.requires),
       risk_level: asString(row.risk_level, 'medium'),
+      category: asString(row.category, 'general'),
       installed: asBoolean(row.installed),
       requires_confirm: asBoolean(row.requires_confirm),
       runtime_available: asBoolean(row.runtime_available),
@@ -425,6 +427,10 @@ export interface SecretCatalogItem {
   test_kind: string
   supported: boolean
   note: string
+  /** 能力来源：直接 Key / 已付费订阅 / 本机 CLI 登录态。 */
+  via: string
+  /** 该来源用到的模型或产品名（图像条目据此归组）。 */
+  provider_hint: string
 }
 
 /** 保险库状态：只有掩码与是否已配置，绝不返回明文。 */
@@ -466,7 +472,11 @@ export interface OAuthStatusRecord {
 
 export async function fetchSecretCatalog(signal?: AbortSignal): Promise<SecretCatalogItem[]> {
   const data = await getJson<{ items: SecretCatalogItem[] }>('/secrets/catalog', signal)
-  return data.items ?? []
+  return (data.items ?? []).map((item) => ({
+    ...item,
+    via: item.via || 'api_key',
+    provider_hint: item.provider_hint ?? '',
+  }))
 }
 
 export async function fetchSecrets(signal?: AbortSignal): Promise<SecretStatusItem[]> {

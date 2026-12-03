@@ -1,8 +1,9 @@
 """密钥目录（``config/secrets_catalog.json``）的只读加载与校验。
 
 **目录是静态元数据**：每项只有 ``id / name / category / docs_url / optional /
-ref / test_kind``（外加可选 ``test_url`` / ``test_method`` / 头与请求体），
-**永远不含密钥本体**；密钥只存在 DPAPI 保险库里，按 ``ref`` 取用。
+ref / test_kind``（外加可选 ``test_url`` / ``test_method`` / 头与请求体，以及
+``via`` / ``provider_hint``），**永远不含密钥本体**；密钥只存在 DPAPI 保险库里，
+按 ``ref`` 取用。
 
 设计约束（``docs/design/08_providers_secrets_and_tools.md`` §2.3 / §3）：
 
@@ -33,6 +34,7 @@ __all__ = [
     "CatalogEntry",
     "CatalogError",
     "TEST_KINDS",
+    "VIA_KINDS",
     "catalog_path",
     "get_entry",
     "load_catalog",
@@ -50,6 +52,9 @@ TEST_KINDS: Final[tuple[str, ...]] = (
     "unsupported",
 )
 CATEGORIES: Final[tuple[str, ...]] = ("model", "search", "code", "media", "other")
+#: 能力来源：直接 API Key / 已付费订阅的登录态 / 本机 CLI 登录态。
+#: 订阅与 CLI 条目没有可写入的 Key，界面据此隐藏密钥输入框。
+VIA_KINDS: Final[tuple[str, ...]] = ("api_key", "subscription", "cli")
 
 
 class CatalogError(RuntimeError):
@@ -74,11 +79,18 @@ class CatalogEntry:
     test_headers: dict[str, str] = field(default_factory=dict)
     test_body: dict[str, Any] | None = None
     note: str = ""
+    via: str = "api_key"
+    provider_hint: str = ""
 
     @property
     def supported(self) -> bool:
         """是否有可执行的连通性测试。"""
         return self.test_kind != "unsupported"
+
+    @property
+    def takes_key(self) -> bool:
+        """只有 ``api_key`` 条目需要用户填密钥；订阅/CLI 条目走已有登录态。"""
+        return self.via == "api_key"
 
     def to_dict(self) -> dict[str, Any]:
         """供 REST 返回的元数据（**不含任何密钥**）。"""
@@ -92,6 +104,8 @@ class CatalogEntry:
             "test_kind": self.test_kind,
             "supported": self.supported,
             "note": self.note,
+            "via": self.via,
+            "provider_hint": self.provider_hint,
         }
 
     @classmethod
@@ -110,6 +124,9 @@ class CatalogEntry:
         category = str(raw.get("category") or "other").strip()
         if category not in CATEGORIES:
             raise CatalogError(f"目录项 {entry_id} 的 category 必须是 {CATEGORIES}")
+        via = str(raw.get("via") or "api_key").strip()
+        if via not in VIA_KINDS:
+            raise CatalogError(f"目录项 {entry_id} 的 via 必须是 {VIA_KINDS}")
         headers_raw = raw.get("test_headers") or {}
         body_raw = raw.get("test_body")
         if body_raw is not None and not isinstance(body_raw, Mapping):
@@ -131,6 +148,8 @@ class CatalogEntry:
             else {},
             test_body=dict(body_raw) if isinstance(body_raw, Mapping) else None,
             note=str(raw.get("note") or ""),
+            via=via,
+            provider_hint=str(raw.get("provider_hint") or ""),
         )
 
 
