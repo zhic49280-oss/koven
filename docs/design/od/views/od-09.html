@@ -411,7 +411,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
           </button>
           <div class="ov-titles">
             <h1>工具与密钥</h1>
-            <p>9 个工具 · 4 个已存密钥 · 1 个测试失败 · 凭据只存本机，界面只回显掩码</p>
+            <p>9 个工具 · 4 个已存密钥 · 1 个失败</p>
           </div>
           <div class="ov-acts">
             <span class="sec-pill">
@@ -428,9 +428,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             <div class="sec-head">
               <h2 id="gSearchTitle">搜索源</h2>
               <span class="sec-count">4</span>
-              <span class="sec-hint">按生效顺序回退</span>
             </div>
-            <p class="sec-desc">Agent 联网检索时按当前生效顺序尝试，前一个失败自动落到下一个；延迟与 HTTP 码来自最近一次真实探测。</p>
 
             <div class="tl-wrap">
               <table class="tl-table">
@@ -452,7 +450,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#d97706" aria-hidden="true">FC</span>
-                        <span class="tool-txt"><b>Firecrawl</b><em>托管抓取 · Markdown</em></span>
+                        <span class="tool-txt"><b>Firecrawl</b></span>
                         <span class="eff-badge">当前生效</span>
                       </div>
                     </td>
@@ -489,7 +487,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#2563eb" aria-hidden="true">EX</span>
-                        <span class="tool-txt"><b>Exa</b><em>神经搜索 · 语义召回</em></span>
+                        <span class="tool-txt"><b>Exa</b></span>
                         <span class="eff-badge" hidden>当前生效</span>
                       </div>
                     </td>
@@ -526,7 +524,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#ea580c" aria-hidden="true">BR</span>
-                        <span class="tool-txt"><b>Brave Search</b><em>独立索引 · 搜索 API</em></span>
+                        <span class="tool-txt"><b>Brave Search</b></span>
                         <span class="eff-badge" hidden>当前生效</span>
                       </div>
                     </td>
@@ -559,7 +557,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#d97706" aria-hidden="true">IN</span>
-                        <span class="tool-txt"><b>内置免密钥</b><em>本机抓取 · 无需账号</em></span>
+                        <span class="tool-txt"><b>内置免密钥</b></span>
                         <span class="eff-badge" hidden>当前生效</span>
                       </div>
                     </td>
@@ -599,9 +597,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             <div class="sec-head">
               <h2 id="gRepoTitle">代码托管</h2>
               <span class="sec-count">2</span>
-              <span class="sec-hint">只申请仓库读写</span>
             </div>
-            <p class="sec-desc">读 issue、拉分支与开 PR 使用的访问令牌；HTTPS Token 与 SSH 私钥分开保存，互不复用。</p>
 
             <div class="tl-wrap">
               <table class="tl-table">
@@ -623,7 +619,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#24292f" aria-hidden="true">GH</span>
-                        <span class="tool-txt"><b>GitHub</b><em>HTTPS Token · 细粒度</em></span>
+                        <span class="tool-txt"><b>GitHub</b></span>
                       </div>
                     </td>
                     <td>
@@ -659,7 +655,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#e24329" aria-hidden="true">GL</span>
-                        <span class="tool-txt"><b>GitLab</b><em>代码托管 · OAuth</em></span>
+                        <span class="tool-txt"><b>GitLab</b></span>
                       </div>
                     </td>
                     <td>
@@ -697,9 +693,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             <div class="sec-head">
               <h2 id="gMmtTitle">多模态</h2>
               <span class="sec-count">3</span>
-              <span class="sec-hint">本地优先 · 云端回退</span>
             </div>
-            <p class="sec-desc">语音与图像先走本机模型；云端接口限流时保留本地回退，不阻塞主流程。</p>
 
             <div class="tl-wrap">
               <table class="tl-table">
@@ -721,7 +715,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#0f766e" aria-hidden="true">WH</span>
-                        <span class="tool-txt"><b>Whisper 语音识别</b><em>STT · 本地模型</em></span>
+                        <span class="tool-txt"><b>Whisper 语音识别</b></span>
                       </div>
                     </td>
                     <td>
@@ -754,7 +748,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#6d28d9" aria-hidden="true">TT</span>
-                        <span class="tool-txt"><b>TTS 语音合成</b><em>语音合成 · 云端</em></span>
+                        <span class="tool-txt"><b>TTS 语音合成</b></span>
                       </div>
                     </td>
                     <td>
@@ -790,7 +784,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                     <td>
                       <div class="tool-name">
                         <span class="tool-ico" style="--tint:#0284c7" aria-hidden="true">VS</span>
-                        <span class="tool-txt"><b>Vision 图像理解</b><em>多模态 · 截图理解</em></span>
+                        <span class="tool-txt"><b>Vision 图像理解</b></span>
                       </div>
                     </td>
                     <td>
@@ -838,13 +832,13 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             </button>
             <div class="eff-menu" id="effMenu" role="listbox" aria-label="选择生效搜索源" hidden>
               <button class="eff-opt" type="button" role="option" data-pick="firecrawl" aria-selected="true">
-                <span class="tick" aria-hidden="true">✓</span><b>Firecrawl</b><em>486 ms</em>
+                <span class="tick" aria-hidden="true">✓</span><b>Firecrawl</b>
               </button>
               <button class="eff-opt" type="button" role="option" data-pick="exa" aria-selected="false">
-                <span class="tick" aria-hidden="true">✓</span><b>Exa</b><em>612 ms</em>
+                <span class="tick" aria-hidden="true">✓</span><b>Exa</b>
               </button>
               <button class="eff-opt" type="button" role="option" data-pick="brave" aria-selected="false" disabled>
-                <span class="tick" aria-hidden="true">✓</span><b>Brave Search</b><em>未配置</em>
+                <span class="tick" aria-hidden="true">✓</span><b>Brave Search</b>
               </button>
             </div>
           </div>
@@ -952,7 +946,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
     var head = document.querySelector(".ov-titles p");
     if (head) {
       head.textContent = rows.length + " 个工具 · " + configured + " 个已存密钥 · " +
-        (failed ? failed + " 个测试失败" : "全部通过") + " · 凭据只存本机，界面只回显掩码";
+        (failed ? failed + " 个测试失败" : "全部通过") + "";
     }
   }
 

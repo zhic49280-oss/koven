@@ -418,7 +418,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
           </button>
           <div class="ov-titles">
             <h1>登录与账号</h1>
-            <p>11 个账号 · 7 个已登录 · 1 个即将过期 · 1 个验证失败 · 2 个未登录</p>
+            <p>11 个账号 · 7 已登录 · 1 即将过期 · 1 失败</p>
           </div>
           <div class="ov-acts">
             <span class="sec-pill">
@@ -434,8 +434,8 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.9l5 1.9v4.1c0 3-2 5.1-5 6.2-3-1.1-5-3.2-5-6.2V3.8z"/><path d="M5.9 7.9l1.5 1.5 2.8-3"/></svg>
           </span>
           <b>只用官方客户端登录，密钥与 OTP 不进入聊天</b>
-          <span class="why">Koven 只保存回环换回的令牌，不代管密码与验证码。</span>
-          <span class="right">授权页在系统浏览器打开 · 回环接收一次性 code</span>
+          <span class="why">只保存令牌，不存密码。</span>
+          <span class="right">在系统浏览器完成授权</span>
         </div>
 
         <div class="ov-scroll">
@@ -445,7 +445,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             <div class="ac-head">
               <h2 id="gOauthTitle">订阅登录</h2>
               <span class="ac-count">4</span>
-              <span class="ac-hint">OAuth 回环 · 用订阅额度</span>
+              <span class="ac-hint">订阅额度</span>
             </div>
 
             <div class="ac-rows">
@@ -455,7 +455,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="08:41 刷新" data-sub="12 分钟前">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#4f46e5" aria-hidden="true">NP</span>
-                  <span class="ac-txt"><b>Nous Portal</b><em>订阅登录 · OAuth 回环</em></span>
+                  <span class="ac-txt"><b>Nous Portal</b></span>
                   <span class="ac-type">订阅</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -475,10 +475,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default">设为默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  订阅登录会用你的订阅额度，不另外计费；令牌续期在后台完成，不需要再输密码。
-                </p>
               </article>
 
               <article class="ac-row" data-account-row data-account-id="qwen" data-account-kind="oauth" data-account-state="expiring"
@@ -486,7 +482,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="21:40 到期" data-sub="剩 4 小时 12 分">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#615ced" aria-hidden="true">QW</span>
-                  <span class="ac-txt"><b>Qwen Code</b><em>订阅登录 · OAuth 回环</em></span>
+                  <span class="ac-txt"><b>Qwen Code</b></span>
                   <span class="ac-type">订阅</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -508,7 +504,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 </div>
                 <p class="ac-note risk">
                   <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M6 1.6l4.6 8.2H1.4z"/><path d="M6 4.9v2"/><path d="M6 8.1v.2"/></svg>
-                  到期后该账号自动转为未登录，正在进行的 Wave 会改用默认模型继续，不中断任务。
+                  到期后自动切默认模型。
                 </p>
               </article>
 
@@ -517,7 +513,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="07:55 刷新" data-sub="58 分钟前">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#0f172a" aria-hidden="true">CX</span>
-                  <span class="ac-txt"><b>Codex</b><em>订阅登录 · 官方客户端授权</em></span>
+                  <span class="ac-txt"><b>Codex</b></span>
                   <span class="ac-type">订阅</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -537,10 +533,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default">设为默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  走 OpenAI 订阅额度，不单独计费；与 Codex CLI 的本机登录态分开保存，互不覆盖。
-                </p>
               </article>
 
               <article class="ac-row is-default" data-account-row data-account-id="claude" data-account-kind="oauth" data-account-state="signed"
@@ -548,7 +540,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="09:02 刷新" data-sub="今天">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#c2410c" aria-hidden="true">CL</span>
-                  <span class="ac-txt"><b>Claude</b><em>订阅登录 · 官方客户端授权</em></span>
+                  <span class="ac-txt"><b>Claude</b></span>
                   <span class="ac-type">订阅</span>
                   <span class="ac-def">当前默认</span>
                 </div>
@@ -568,10 +560,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default" disabled>当前默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  订阅登录只借用订阅授权，不消耗 API 额度；席位不足时自动回落到 API Key 账号。
-                </p>
               </article>
 
             </div>
@@ -582,7 +570,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             <div class="ac-head">
               <h2 id="gCliTitle">CLI 登录态导入</h2>
               <span class="ac-count">4</span>
-              <span class="ac-hint">只读本机凭证 · 不复制密钥</span>
+              <span class="ac-hint">只读本机凭证</span>
             </div>
 
             <div class="ac-rows">
@@ -592,7 +580,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="09:12 读取" data-sub="本机凭证">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#c2410c" aria-hidden="true">CC</span>
-                  <span class="ac-txt"><b>Claude Code</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-txt"><b>Claude Code</b></span>
                   <span class="ac-type">CLI</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -612,10 +600,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default">设为默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  CLI 登录态以你的本地凭证运行，Koven 只读取不代管；CLI 内退出后这里同步失效。
-                </p>
               </article>
 
               <article class="ac-row" data-account-row data-account-id="codex-cli" data-account-kind="cli" data-account-state="failed"
@@ -625,7 +609,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="08:58 失败" data-sub="需重新登录">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#334155" aria-hidden="true">CD</span>
-                  <span class="ac-txt"><b>Codex CLI</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-txt"><b>Codex CLI</b></span>
                   <span class="ac-type">CLI</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -648,7 +632,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 </div>
                 <p class="ac-note risk">
                   <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M6 1.6l4.6 8.2H1.4z"/><path d="M6 4.9v2"/><path d="M6 8.1v.2"/></svg>
-                  本机令牌已被吊销，Koven 不会自动重试；请在终端重新登录 CLI 后再导入一次。
+                  令牌已吊销，重新登录后再导入。
                 </p>
               </article>
 
@@ -657,7 +641,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="08:20 刷新" data-sub="CLI 自动">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#615ced" aria-hidden="true">Q+</span>
-                  <span class="ac-txt"><b>Qwen CLI</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-txt"><b>Qwen CLI</b></span>
                   <span class="ac-type">CLI</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -677,10 +661,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default">设为默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  以本机 oauth.json 运行，刷新由 CLI 自己完成；Koven 每次启动只做一次只读校验。
-                </p>
               </article>
 
               <article class="ac-row" data-account-row data-account-id="opencode" data-account-kind="cli" data-account-state="unsigned"
@@ -690,7 +670,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="—" data-sub="未安装或未登录">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#0891b2" aria-hidden="true">OC</span>
-                  <span class="ac-txt"><b>OpenCode</b><em>CLI 登录态 · 本机读取</em></span>
+                  <span class="ac-txt"><b>OpenCode</b></span>
                   <span class="ac-type">CLI</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -710,10 +690,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn prime" type="button" data-account-import>导入本机登录</button>
                   <button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  未找到 OpenCode 的本地凭证；先在终端完成 CLI 登录，再点导入即可挂到本页。
-                </p>
               </article>
 
             </div>
@@ -734,7 +710,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="06:00 校验" data-sub="每日">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#ff6900" aria-hidden="true">MI</span>
-                  <span class="ac-txt"><b>小米 MiMo</b><em>API Key · 提供方直连</em></span>
+                  <span class="ac-txt"><b>小米 MiMo</b></span>
                   <span class="ac-type">API</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -754,10 +730,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default">设为默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  与提供方页共用同一条记录，这里只读摘要；换密钥请到「模型 / 提供方与密钥」。
-                </p>
               </article>
 
               <article class="ac-row" data-account-row data-account-id="deepseek" data-account-kind="apikey" data-account-state="signed"
@@ -765,7 +737,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="06:00 校验" data-sub="每日">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#4d6bfe" aria-hidden="true">DS</span>
-                  <span class="ac-txt"><b>DeepSeek</b><em>API Key · 提供方直连</em></span>
+                  <span class="ac-txt"><b>DeepSeek</b></span>
                   <span class="ac-type">API</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -785,10 +757,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn" type="button" data-act="default">设为默认</button>
                   <button class="ds-btn" type="button" data-account-signout>退出</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  与提供方页共用同一个 Key，改一处两边同步；默认模型回退时优先落到这里。
-                </p>
               </article>
 
               <article class="ac-row" data-account-row data-account-id="moonshot" data-account-kind="apikey" data-account-state="unsigned"
@@ -796,7 +764,7 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                 data-time="—" data-sub="未设置">
                 <div class="ac-name">
                   <span class="ac-ico" style="--tint:#111827" aria-hidden="true">MS</span>
-                  <span class="ac-txt"><b>Moonshot</b><em>API Key · 提供方直连</em></span>
+                  <span class="ac-txt"><b>Moonshot</b></span>
                   <span class="ac-type">API</span>
                   <span class="ac-def" hidden>当前默认</span>
                 </div>
@@ -816,10 +784,6 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
                   <button class="ds-btn prime" type="button" data-act="provider">去填写密钥</button>
                   <button class="ds-btn" type="button" data-act="default" disabled>设为默认</button>
                 </div>
-                <p class="ac-note">
-                  <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="6" cy="6" r="4.6"/><path d="M6 5.4v3"/><path d="M6 3.7v.2"/></svg>
-                  尚未写入密钥；密钥只存本机 DPAPI，界面只回显掩码，也不会写进聊天记录。
-                </p>
               </article>
 
             </div>
@@ -841,16 +805,16 @@ dialog.tdlg::backdrop { background: rgba(15, 23, 42, .38); backdrop-filter: blur
             </button>
             <div class="def-menu" id="defMenu" role="listbox" aria-label="选择默认模型来源" hidden>
               <button class="def-opt" type="button" role="option" data-pick="claude" aria-selected="true">
-                <span class="tick" aria-hidden="true">✓</span><b>Claude · Sonnet 4.6</b><em>订阅</em>
+                <span class="tick" aria-hidden="true">✓</span><b>Claude · Sonnet 4.6</b>
               </button>
               <button class="def-opt" type="button" role="option" data-pick="codex" aria-selected="false">
-                <span class="tick" aria-hidden="true">✓</span><b>Codex · 订阅默认</b><em>订阅</em>
+                <span class="tick" aria-hidden="true">✓</span><b>Codex · 订阅默认</b>
               </button>
               <button class="def-opt" type="button" role="option" data-pick="qwen" aria-selected="false">
-                <span class="tick" aria-hidden="true">✓</span><b>Qwen Code · Coder</b><em>订阅</em>
+                <span class="tick" aria-hidden="true">✓</span><b>Qwen Code · Coder</b>
               </button>
               <button class="def-opt" type="button" role="option" data-pick="deepseek" aria-selected="false">
-                <span class="tick" aria-hidden="true">✓</span><b>DeepSeek · V3.2</b><em>API Key</em>
+                <span class="tick" aria-hidden="true">✓</span><b>DeepSeek · V3.2</b>
               </button>
             </div>
           </div>
