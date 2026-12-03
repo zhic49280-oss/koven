@@ -1,8 +1,8 @@
-"""本地数据目录规范化：``%LOCALAPPDATA%\\DevSwarmDesktop\\`` 或 ``DEV_SWARM_HOME``。
+"""本地数据目录规范化：``%LOCALAPPDATA%\\Koven\\`` 或 ``DEV_SWARM_HOME``。
 
 设计约束（05 P1-05 / 01 §4.8）：
 
-- 默认根为 ``%LOCALAPPDATA%\\DevSwarmDesktop``；只要 ``DEV_SWARM_HOME`` 非空，
+- 默认根为 ``%LOCALAPPDATA%\\Koven``；只要 ``DEV_SWARM_HOME`` 非空，
   就**完全**以它为准（测试、便携版、多环境隔离都靠它）；
 - 一次性幂等创建 ``config/ db/ skills/ attachments/ wt/ snapshots/ cache/ logs/``；
 - 所有派生路径都必须先 ``resolve()`` 再确认仍在根内，``..``、绝对路径、路径分隔符
@@ -25,7 +25,7 @@ __all__ = [
     "default_home",
 ]
 
-DEFAULT_APP_DIR_NAME: Final = "DevSwarmDesktop"
+DEFAULT_APP_DIR_NAME: Final = "Koven"
 #: 启动时幂等创建的固定子目录（顺序即创建顺序）。
 MANAGED_DIRS: Final[tuple[str, ...]] = (
     "config",
@@ -51,7 +51,7 @@ class PathEscapeError(ValueError):
 def default_home() -> Path:
     """返回未显式传 root 时的数据根。
 
-    优先级：``DEV_SWARM_HOME``（非空白）→ ``%LOCALAPPDATA%\\DevSwarmDesktop``
+    优先级：``DEV_SWARM_HOME``（非空白）→ ``%LOCALAPPDATA%\\Koven``
     → ``~/AppData/Local/DevSwarmDesktop``（Windows 环境变量缺失时的兜底）。
     非 Windows 且存在 ``XDG_DATA_HOME`` 时使用 ``$XDG_DATA_HOME/DevSwarmDesktop``。
     """

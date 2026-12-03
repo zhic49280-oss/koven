@@ -24,6 +24,14 @@ if __name__ == "__main__":
 
         raise SystemExit(mcp_main(sys.argv[2:]))
 
+    # 同一个二进制兼作 CLI：`koven status/doctor/config/skills/serve/run` 走 cli，
+    # 其余（无参数或内部参数）仍进 server_main（stdin 握手 / 网关模式）。
+    CLI_COMMANDS = {"run", "status", "doctor", "config", "skills", "serve"}
+    if len(sys.argv) > 1 and sys.argv[1] in CLI_COMMANDS:
+        from dev_swarm.cli import main as cli_main
+
+        raise SystemExit(cli_main(sys.argv[1:]))
+
     from dev_swarm.server_main import main
 
     raise SystemExit(main(sys.argv))

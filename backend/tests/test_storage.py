@@ -105,7 +105,7 @@ def test_default_root_falls_back_to_localappdata(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("LOCALAPPDATA", str(base))
     try:
         paths = AppPaths()
-        assert paths.root == (base / "DevSwarmDesktop").resolve()
+        assert paths.root == (base / "Koven").resolve()
         assert paths.logs_dir.is_dir()
     finally:
         shutil.rmtree(base, ignore_errors=True)
