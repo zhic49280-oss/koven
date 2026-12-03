@@ -193,3 +193,19 @@ saved / venv）、`ripgrep`、`excludes`、`core_dependency_notes`、`smoke`（R
 * P5-04 需要把 `sidecar/`、`bin/rg.exe` 作为 `extraResources` 打进 NSIS/Portable 包，
   并让 Electron `sidecar.ts` 的默认解释器指向 `resources/sidecar/sidecar.exe`
   （当前开发态默认 `backend/.venv/Scripts/python.exe`，可用 `DEVSWARM_PYTHON` 覆盖）。
+
+## 安装后的两级校验
+
+| 脚本 | 证明什么 | 何时跑 |
+|---|---|---|
+| `scripts/verify_installer.py` | 装/启/查/卸全链路 + PATH 与 Temp 零污染 | 每次打包后 |
+| `scripts/verify_clean_room.py` | 安装后的应用**不依赖宿主机的 Python / Node / npm / dev 环境变量**（PATH 只留 System32，清空 PYTHON*/NODE*/DEVSWARM*/ELECTRON_RUN_AS_NODE，全新 TEMP 与数据目录） | 每次打包后 |
+| `scripts/verify_clean_install.ps1` | 真·干净机器（新本地账户 / 另一台机器 / CI windows-latest） | 发版前人工 |
+
+`verify_clean_room.py` 是自动化替代，不覆盖：注册表首次写入、缺 VC++ 运行时、中文用户名路径、杀软拦截。
+真机差异仍需 `verify_clean_install.ps1`。
+
+### 冒烟约定
+
+- 安装后的 exe **不要**传 `--smoke`（打包版 Electron 判 bad option），只用环境变量 `DEVSWARM_SMOKE=1`。
+- 启动前必须剔除 `ELECTRON_RUN_AS_NODE`，否则 electron 会当 node 跑：秒退、`--version` 输出 Node 版本。
