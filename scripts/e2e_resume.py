@@ -45,11 +45,22 @@ def main() -> int:
     ap.add_argument("--session", default="")
     ap.add_argument("--run", default="")
     ap.add_argument("--budget", type=int, default=12)
+    ap.add_argument("--requeue-card", default="", help="把被打回的卡重置回 review（attempt=1）")
     args = ap.parse_args()
 
     db = HOME_ROOT / "db" / "swarm.db"
     session_id, run_id = (args.session, args.run) if args.session and args.run else latest_ids(db)
     print(f"[resume] session={session_id} run={run_id}", flush=True)
+    if args.requeue_card:
+        conn = sqlite3.connect(db)
+        conn.execute(
+            "UPDATE cards SET status='review', stage='review', attempt=1, rejections=0,"
+            " verifier_subagent_id='', last_rejection_reason='' WHERE id=?",
+            (args.requeue_card,),
+        )
+        conn.commit()
+        conn.close()
+        print(f"[resume] requeued {args.requeue_card}", flush=True)
 
     reporter = Reporter()
     sidecar = Sidecar(HOME_ROOT)

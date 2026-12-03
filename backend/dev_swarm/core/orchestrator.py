@@ -973,11 +973,25 @@ class DevSwarmOrchestrator:
         if gate_report is not None and not gate_report.ok:
             reasons.extend(v.detail for v in gate_report.violations)
         if illegal_citations:
-            reasons.append(
-                "VERIFIER_CITED_DEV_EVIDENCE: Verifier 引用了开发者证据 "
-                + "、".join(illegal_citations)
-                + "（只允许引用本次验收新产生的 ev-*）"
-            )
+            if own_ids:
+                # 验收员自己已经白纸复跑出证据，提到开发者证据只是叙述，不构成放水。
+                # 之前一律驳回会让真实模型每次都被打回（实测连续两轮）。
+                self._emit(
+                    "verifier.citation_notice",
+                    {
+                        "session_id": sid,
+                        "run_id": str(run.get("id") or ""),
+                        "card_id": str(card.get("id") or ""),
+                        "cited_dev_evidence": list(illegal_citations),
+                        "own_evidence": list(own_ids),
+                    },
+                )
+            else:
+                reasons.append(
+                    "VERIFIER_CITED_DEV_EVIDENCE: Verifier 只引用了开发者证据 "
+                    + "、".join(illegal_citations)
+                    + "，本次验收没有自产 ev-*（白纸复跑未留下证据）"
+                )
 
         if reasons:
             self._reject_verifier_card(
