@@ -49,6 +49,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from dev_swarm.core.db import tool_call_from_log
 from dev_swarm.core.guards import is_destructive_command
 from dev_swarm.roles.profiles import (
     WRITE_FORBIDDEN_ROLES,
@@ -351,6 +352,9 @@ class ToolSandbox:
 
         name = str(getattr(invocation, "tool_name", "") or "").strip()
         args = dict(getattr(invocation, "arguments", {}) or {})
+        # 模型给的调用号：worker 侧由 worker_loop 从 provider 分片里还原。
+        # 父会话 chat_turns 的去重与前端配对都靠它，必须原样往下传。
+        call_id = str(getattr(invocation, "call_id", "") or "").strip()
         started = time.perf_counter()
 
         if name not in self._allowed_names:
@@ -362,13 +366,21 @@ class ToolSandbox:
                 "写/执行类工具对只读角色物理不可用；请派发有权限的子成员。",
                 started=started,
                 worker_id=worker_id,
+                call_id=call_id,
             )
 
         denied = await self._pre_tool_guard(name, args)
         if denied is not None:
             code, message, hint = denied
             return self._blocked(
-                name, args, code, message, hint, started=started, worker_id=worker_id
+                name,
+                args,
+                code,
+                message,
+                hint,
+                started=started,
+                worker_id=worker_id,
+                call_id=call_id,
             )
 
         rel = ""
@@ -423,6 +435,7 @@ class ToolSandbox:
                 blocked.hint,
                 started=started,
                 worker_id=worker_id,
+                call_id=call_id,
             )
 
         before = self._snapshot() if name in EXEC_TOOLS else None
@@ -443,6 +456,7 @@ class ToolSandbox:
             summary=summary,
             duration_ms=duration_ms,
             worker_id=worker_id,
+            call_id=call_id,
         )
         return result
 
@@ -878,6 +892,7 @@ class ToolSandbox:
         *,
         started: float,
         worker_id: str = "",
+        call_id: str = "",
     ) -> ToolExecutionResult:
         content = f"[{code}] {message}" + (f"\n提示：{hint}" if hint else "")
         self._log(
@@ -887,6 +902,7 @@ class ToolSandbox:
             summary=content,
             duration_ms=int((time.perf_counter() - started) * 1000),
             worker_id=worker_id,
+            call_id=call_id,
         )
         return ToolExecutionResult(
             tool_name=name,
@@ -912,11 +928,12 @@ class ToolSandbox:
         summary: str,
         duration_ms: int,
         worker_id: str = "",
+        call_id: str = "",
     ) -> None:
         if self._db is None:
             return
         try:
-            self._db.log_tool_execution(
+            row = self._db.log_tool_execution(
                 session_id=self._session_id,
                 actor_role=self._role,
                 tool_name=name,
@@ -928,5 +945,17 @@ class ToolSandbox:
                 status=status,
                 duration_ms=int(duration_ms),
             )
-        except Exception:  # noqa: BLE001 - 审计写失败不得改变工具结果
+            # 父会话对话流：把这次 worker 工具调用并入本轮 chat_turns。
+            # 内存里的实时工具日志刷新即失，只有落库才能在页面重载后撑住
+            # 「停止后改动仍保留」等提示；这里失败绝不改变工具结果。
+            if row:
+                record = tool_call_from_log(row)
+                if call_id:
+                    record["call_id"] = call_id
+                self._db.append_run_tool_calls(
+                    session_id=self._session_id,
+                    run_id=self._run_id,
+                    calls=[record],
+                )
+        except Exception:  # noqa: BLE001 - 审计/回写失败不得改变工具结果
             return

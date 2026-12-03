@@ -657,8 +657,12 @@ async def test_snapshot_returns_summaries_without_full_turn_bodies(
     assert all(len(turn["excerpt"]) <= 120 for turn in turns)
     assert all(set(turn) == {"seq", "role", "excerpt", "truncated"} for turn in turns)
     assert turns[-1]["truncated"] is True
-    assert "超长正文" * 60 not in response.text, "不得包含完整 chat_turns 正文"
-    assert "超长正文" * 61 not in response.text
+    # `turns` 是摘要（≤120 字），但 `messages` 按设计就是 chat_turns 全文（对话流渲染用），
+    # 所以「不得出现完整正文」只能约束摘要，不能对整个响应体断言。
+    assert all("超长正文" * 60 not in turn["excerpt"] for turn in turns)
+    messages = payload.get("messages") or []
+    assert messages, "messages 应是 chat_turns 全文"
+    assert any("超长正文" in str(item.get("content") or "") for item in messages)
 
     anchors = payload["anchors"]
     assert (anchors["fresh"], anchors["stale"], anchors["missing"], anchors["total"]) == (1, 1, 1, 3)

@@ -45,6 +45,8 @@ __all__ = [
     "SwarmDB",
     "compute_card_counts",
     "enrich_run_live_state",
+    "tool_call_dedupe_key",
+    "tool_call_from_log",
 ]
 
 
@@ -74,6 +76,56 @@ def _json_loads(raw: Any, default: Any) -> Any:
         return json.loads(raw)
     except (TypeError, ValueError):
         return default
+
+
+def tool_call_dedupe_key(call: Mapping[str, Any]) -> str:
+    """``chat_turns.tool_calls_json`` 条目的去重键。
+
+    规则：``call_id`` 优先；带 ``worker_id`` 时按子代理隔离，避免不同 worker
+    各自从 ``call_1`` 编号时互相吞掉。没有 ``call_id`` 的旧条目返回空串，
+    调用方据此跳过比较（它们本来就不会被重复写入）。
+    """
+
+    call_id = str(call.get("call_id") or call.get("id") or "").strip()
+    if not call_id:
+        return ""
+    worker_id = str(call.get("worker_id") or "").strip()
+    return f"{worker_id}|{call_id}" if worker_id else call_id
+
+
+def tool_call_from_log(row: Mapping[str, Any]) -> dict[str, Any]:
+    """``tool_execution_logs`` 行 → ``chat_turns.tool_calls_json`` 契约条目。
+
+    字段与 controller 自己写入的条目保持一致（``name`` / ``args`` / ``ok`` /
+    ``error``），额外带 ``call_id``（去重必需）与 ``worker_id`` / ``card_id``
+    （归属，前端与排障都用得上）。模型没给 ``call_id`` 时用日志主键合成
+    ``log:<id>``，保证同一行永远得到同一个键。
+    """
+
+    status = str(row.get("status") or "ok")
+    ok = status == "ok"
+    call_id = str(row.get("call_id") or "").strip()
+    log_id = row.get("id")
+    if not call_id and log_id is not None:
+        call_id = f"log:{log_id}"
+    entry: dict[str, Any] = {
+        "call_id": call_id,
+        "name": str(row.get("tool_name") or ""),
+        "args": dict(row.get("args") or {}),
+        "ok": ok,
+        # 与 controller 的 ``_call_error`` 同一语义：失败原因必须能排障。
+        "error": "" if ok else str(row.get("result_summary") or "")[:600],
+    }
+    worker_id = str(row.get("subagent_id") or "").strip()
+    if worker_id:
+        entry["worker_id"] = worker_id
+    card_id = str(row.get("card_id") or "").strip()
+    if card_id:
+        entry["card_id"] = card_id
+    if not ok:
+        # 前端优先读 ``status``，blocked/error 要区分开。
+        entry["status"] = status
+    return entry
 
 
 def require_session_id(session_id: Any) -> str:
@@ -2178,6 +2230,105 @@ class SwarmDB:
             data["args"] = _json_loads(data.pop("args_json", "{}"), {})
             out.append(data)
         return out
+
+    def pending_run_tool_calls(self, session_id: str, run_id: str) -> list[dict[str, Any]]:
+        """本 Run 里**尚未写进任何 chat turn** 的子代理工具调用。
+
+        worker 比 controller 先跑完时，实时追加找不到本轮 turn；``_persist_turn``
+        收尾时用这里把漏掉的调用补进本轮。去重跨本 Run 的全部 turn，因此同一
+        调用不会被后续轮次重复追加。
+        """
+
+        sid = require_session_id(session_id)
+        rid = str(run_id or "").strip()
+        if not rid:
+            return []
+        with self._lock:
+            conn = self._get_conn()
+            turn_rows = conn.execute(
+                "SELECT tool_calls_json FROM chat_turns WHERE session_id = ? AND run_id = ?",
+                (sid, rid),
+            ).fetchall()
+            log_rows = conn.execute(
+                "SELECT * FROM tool_execution_logs WHERE session_id = ? AND run_id = ? ORDER BY id ASC",
+                (sid, rid),
+            ).fetchall()
+        seen: set[str] = set()
+        for row in turn_rows:
+            for call in _json_loads(row["tool_calls_json"], []):
+                key = tool_call_dedupe_key(call) if isinstance(call, Mapping) else ""
+                if key:
+                    seen.add(key)
+        out: list[dict[str, Any]] = []
+        for row in log_rows:
+            data = dict(row)
+            data["args"] = _json_loads(data.pop("args_json", "{}"), {})
+            entry = tool_call_from_log(data)
+            key = tool_call_dedupe_key(entry)
+            if key and key in seen:
+                continue
+            if key:
+                seen.add(key)
+            out.append(entry)
+        return out
+
+    def append_run_tool_calls(
+        self,
+        *,
+        session_id: str,
+        run_id: str,
+        calls: Iterable[Mapping[str, Any]],
+    ) -> Optional[dict[str, Any]]:
+        """把子代理工具调用实时并入本 Run 最近一条 architect turn。
+
+        找不到本轮 turn（worker 比 controller 先跑完）时返回 ``None``，由
+        :meth:`pending_run_tool_calls` 在 ``_persist_turn`` 时补写；两条路径共用
+        ``call_id`` 去重规则，所以不会写重。``run_id`` 为空（chat 内委派，没有
+        Run 归属）时直接跳过，不污染 chat 轮。
+        """
+
+        sid = require_session_id(session_id)
+        rid = str(run_id or "").strip()
+        incoming = [dict(call) for call in (calls or []) if isinstance(call, Mapping)]
+        if not rid or not incoming:
+            return None
+        with self.tx() as conn:
+            rows = conn.execute(
+                "SELECT * FROM chat_turns WHERE session_id = ? AND run_id = ? ORDER BY seq ASC",
+                (sid, rid),
+            ).fetchall()
+            if not rows:
+                return None
+            target = next(
+                (row for row in reversed(rows) if str(row["role"]) == "architect"), None
+            )
+            if target is None:
+                return None
+            seen: set[str] = set()
+            for row in rows:
+                for call in _json_loads(row["tool_calls_json"], []):
+                    key = tool_call_dedupe_key(call) if isinstance(call, Mapping) else ""
+                    if key:
+                        seen.add(key)
+            additions: list[dict[str, Any]] = []
+            for call in incoming:
+                key = tool_call_dedupe_key(call)
+                if key and key in seen:
+                    continue
+                if key:
+                    seen.add(key)
+                additions.append(call)
+            if not additions:
+                return self._turn(target)
+            merged = _json_loads(target["tool_calls_json"], []) + additions
+            conn.execute(
+                "UPDATE chat_turns SET tool_calls_json = ? WHERE id = ?",
+                (_json_dumps(merged), target["id"]),
+            )
+            updated = conn.execute(
+                "SELECT * FROM chat_turns WHERE id = ?", (target["id"],)
+            ).fetchone()
+        return self._turn(updated)
 
     def add_cost_entry(
         self,

@@ -555,22 +555,30 @@ class ControllerLoop:
         )
         # 本轮回复本身也占用上下文：token_count = 会话水位 + 本轮新增文本估算。
         watermark = measured + estimate_text(turn.final_text)
+        tool_calls = [
+            {
+                "name": call["name"],
+                "args": call["args"],
+                "ok": call["ok"],
+                # 失败原因必须落库：否则事后只能看到 ok=false，无法排障。
+                "error": _call_error(call),
+            }
+            for call in turn.tool_calls
+        ]
+        # 子代理（worker）的工具调用不在 controller 的 turn.tool_calls 里，但执行时
+        # 已经落进 tool_execution_logs。按 call_id 补进本轮，页面重载后
+        # 「停止后改动仍保留在工作区」提示仍能从 chat_turns.tool_calls_json 读出。
+        try:
+            tool_calls.extend(self.db.pending_run_tool_calls(session_id, run_id))
+        except Exception:  # noqa: BLE001 - 补写失败不能阻断本轮结论落库
+            pass
         record = self.db.add_chat_turn(
             session_id=session_id,
             run_id=run_id,
             role="architect",
             content=turn.final_text,
             token_count=int(watermark),
-            tool_calls=[
-                {
-                    "name": call["name"],
-                    "args": call["args"],
-                    "ok": call["ok"],
-                    # 失败原因必须落库：否则事后只能看到 ok=false，无法排障。
-                    "error": _call_error(call),
-                }
-                for call in turn.tool_calls
-            ],
+            tool_calls=tool_calls,
         )
         turn.turn_id = str(record.get("id") or "")
         turn.token_watermark = int(watermark)
