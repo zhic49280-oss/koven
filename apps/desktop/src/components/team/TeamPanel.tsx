@@ -428,11 +428,31 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
         }
       })
 
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleSnapshot = (): void => {
+      if (refreshTimer !== null) {
+        return
+      }
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null
+        void fetchSessionSnapshot(current)
+          .then((snapshot) => {
+            if (alive) {
+              teamStore.hydrateSnapshot(snapshot)
+            }
+          })
+          .catch(() => undefined)
+      }, 400)
+    }
+
     const client = new WsClient({
       sessionId: current,
       sinceSeq: teamStore.getState().lastSeq,
       onEvent: (event) => {
         teamStore.ingestEvent(event)
+        // 卡片 / 波次 / 成本都是快照派生的，事件只带增量；任何事件后合并刷新一次，
+        // 否则新建的卡永远不会进入看板（applyCardUpdate 只更新已存在的卡）。
+        scheduleSnapshot()
       },
       onSnapshotRequired: async () => {
         const snapshot = await fetchSessionSnapshot(current)
@@ -449,6 +469,10 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
 
     return () => {
       alive = false
+      if (refreshTimer !== null) {
+        clearTimeout(refreshTimer)
+        refreshTimer = null
+      }
       client.dispose()
     }
   }, [sessionId])
@@ -510,6 +534,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
           <button
             type="button"
             className="ds-team-btn ds-team-btn--sm ds-logs-entry"
+            data-testid="open-tool-logs"
             onClick={() => {
               teamStore.openLogs(null)
             }}

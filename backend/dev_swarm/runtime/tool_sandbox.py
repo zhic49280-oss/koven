@@ -677,8 +677,46 @@ class ToolSandbox:
         except Exception:  # noqa: BLE001 - 锚点失败不改变工具本身的成败
             return {}
 
+    def _default_evidence_sink(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+        """把 run_command 的真实执行结果落 evidence_records（worker 默认 sink）。"""
+
+        data = dict(payload or {})
+        attempt = 1
+        if self._card_id:
+            try:
+                card = self._db.get_card(self._session_id, self._card_id) or {}
+                attempt = max(1, int(card.get("attempt") or 1))
+            except Exception:  # noqa: BLE001 - 卡片读不到按 attempt=1
+                attempt = 1
+        output = f"{data.get('stdout_tail') or ''}\n{data.get('stderr_tail') or ''}".strip()
+        return self._db.add_evidence(
+            session_id=self._session_id,
+            run_id=self._run_id,
+            card_id=self._card_id,
+            actor_role=self._role,
+            kind=str(data.get("kind") or "command"),
+            command=str(data.get("command") or ""),
+            cwd=str(data.get("cwd") or ""),
+            exit_code=int(data["exit_code"]) if data.get("exit_code") is not None else None,
+            output_excerpt=output[-4000:],
+            output_sha256=hashlib.sha256(
+                json.dumps(data, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+            ).hexdigest(),
+            files_touched=[],
+            attempt=attempt,
+        )
+
     def _build_context(self) -> ToolContext:
         extras = dict(self._extras)
+        if self._db is not None:
+            # swarm_tools（submit_card_result / pin_memory 等）通过 ctx.extras['db']
+            # 落库；组合根注入的 db 必须在这里下传，否则真实 Worker 交卷恒 DB_UNAVAILABLE。
+            extras.setdefault("db", self._db)
+        evidence_sink = self._evidence_sink
+        if evidence_sink is None and self._db is not None:
+            # Worker 没有像 verifier_flow 那样显式注入 sink；不补这一层时
+            # run_command 永远拿不到 ev-*，证据门禁必然 DOD_NOT_RUN。
+            evidence_sink = self._default_evidence_sink
         extras.setdefault("anchor_writer", self._anchor_writer)
         if self._event_bus is not None:
             extras.setdefault("event_bus", self._event_bus)
@@ -691,7 +729,7 @@ class ToolSandbox:
             card_id=self._card_id,
             role=self._role,
             ownership=self._ownership,
-            evidence_sink=self._evidence_sink,
+            evidence_sink=evidence_sink,
             cancel_token=self._cancel_token,
             extras=extras,
         )
