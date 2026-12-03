@@ -53,6 +53,9 @@ nsis:
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   include: build/installer.nsh
+  # 自定义 nsh 里的辅助函数未全部被调用时 NSIS 会报 warning 6010，
+  # 新版 electron-builder 默认把 warning 当错误，这里显式关闭。
+  warningsAsErrors: false
   artifactName: ${productName}-${version}-${arch}-setup.${ext}
 
 portable:
