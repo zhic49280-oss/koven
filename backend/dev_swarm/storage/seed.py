@@ -32,6 +32,10 @@ SEEDED_FILES: Final[tuple[str, ...]] = (
 def bundled_config_dir() -> Path:
     """内置配置目录：冻结点在 ``_MEIPASS/config``，源码运行在仓库 ``config/``。"""
 
+    # pip 安装（无 _MEIPASS、无仓库布局）时用包内副本
+    packaged = Path(__file__).resolve().parents[1] / "config"
+    if packaged.is_dir() and any(packaged.glob("*.json")):
+        return packaged
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         candidate = Path(str(meipass)) / "config"

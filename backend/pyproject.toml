@@ -38,6 +38,8 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
+# 包内非 Python 文件（dev_swarm/config/*.json、role_skills、skills）由 hatchling 默认打进 wheel，
+# 不需要 force-include（加了反而会「同一路径重复写入」报错）。
 packages = ["dev_swarm"]
 
 [tool.pytest.ini_options]
