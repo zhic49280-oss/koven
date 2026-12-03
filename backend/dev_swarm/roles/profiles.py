@@ -315,7 +315,10 @@ _DEFAULT_PROFILE_DATA: Final[dict[str, dict[str, Any]]] = {
         "timeout_seconds": 900,
         "max_turns": 50,
         "skill_budget_chars": 48_000,
-        "tool_overrides": {},
+        #: 审查员只审不改：写/删类工具默认关闭（仍保留 run_command 跑测试与只读检查）。
+        #: 这是产品红线的**默认值**，仍可在角色档案里显式改回；要绝对禁止需进
+        #: WRITE_FORBIDDEN_ROLES，但那会连 run_command 一起裁掉，审查就没法跑测试了。
+        "tool_overrides": {"write_file": False, "edit_file": False, "delete_file": False},
         "spawn_key": None,
         "accent": "#dc2626",
     },
