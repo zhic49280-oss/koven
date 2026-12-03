@@ -125,6 +125,8 @@ def run_cmd(argv: list[str], env: dict[str, str]) -> subprocess.CompletedProcess
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=120,
     )
 
@@ -344,11 +346,12 @@ def main(argv: list[str] | None = None) -> int:
     report["cli"]["version"] = {
         "exit_code": version_result.returncode,
         "stdout": version_result.stdout.strip(),
-        "stderr": version_result.stderr.strip(),
+        "stderr": (version_result.stderr or "").strip(),
     }
-    log(f"devswarm --version → {version_result.stdout.strip()!r} (exit {version_result.returncode})")
+    version_out = (version_result.stdout or "").strip()
+    log(f"devswarm --version → {version_out!r} (exit {version_result.returncode})")
     check(version_result.returncode == 0, "devswarm --version 退出码 0")
-    check(version_result.stdout.strip() == f"devswarm {package_version}", "devswarm --version 输出真实版本")
+    check(version_out == f"devswarm {package_version}", "devswarm --version 输出真实版本")
 
     doctor_result = run_cmd(["devswarm", "doctor"], fresh_env)
     doctor_output = doctor_result.stdout
