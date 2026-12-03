@@ -53,7 +53,7 @@
 | `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=dev-swarm-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8b`（把卡片交给已登录的 `hermes` CLI 执行，我们用证据门禁验收）而不是冒用 `hermes-cli` |
 | `B-D11` | `researcher` 角色档案禁止 `run_command`（`WRITE_FORBIDDEN`），而证据门禁只认命令证据 | researcher 卡**永远无法合法交卷**，E2E 只能跑 architect → backend → verifier | 给只读角色开放「只读白名单命令」（`git log`/`grep`/`cat`）或引入 `read_evidence` 类型证据（阅读即证据），不放开写 |
 | `B-D12` | advance / merges 在渲染层没有 UI 控件 | 用户只能靠自动推进，无法手动「启动验收 / 合入」 | 在 Wave 检查点面板加 `启动验收`、在卡详情加 `合入 main`，都走既有 REST |
-| `B-D13` | 看板卡的 `evidenceCount` 恒为 0 | 证据门禁与 ToolLogs 都证明真实执行了，卡片上仍显示「依据 0」 | snapshot 回填 `evidence_records` 计数（按 card_id + attempt） |
+| `B-D13` | 看板卡的 `evidenceCount` 恒为 0 | 证据门禁与 ToolLogs 都证明真实执行了，卡片上仍显示「依据 0」 | snapshot 回填 `evidence_records` 计数（按 card_id + attempt） | **已修复并验证 2026-12-03**：`evidence_counts(session, run_id)` 聚合正常（实测 `{'card-b54932': 5}`），E2E 看板截图显示卡上「依据 1」，不再是 0 |
 | `B-D14` | `test_auth_ws.py` 在全量跑时偶发 `concurrent.futures.TimeoutError` | 实测：单文件连跑 12 次全过；**空载全量连跑 2 次 698/698 全过**（159s / 164s）；此前 3 次失败都发生在后台同时有 NSIS 打包/前端构建的时候（耗时 168s+）。异常来自 starlette `TestClient` 的 portal（`Future.result()`），属**负载下的超时敏感**，不是逻辑错误 | 低优先。要彻底免疫：WS 用例改用 `httpx` + 自建 ASGI 传输，或把这些用例排到全量末尾单独进程跑；在此之前，跑全量前先确保没有并行打包任务 |
 
 
