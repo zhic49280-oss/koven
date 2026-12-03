@@ -73,3 +73,4 @@
 3. **第二轮**：`B-B1` + `B-B2`（先有真实跑通和评测集，后面所有优化才有依据）。
 4. **第三轮**：`B-A4`、`B-A5`、`B-A6`、`B-B3`、`B-D6`。
 5. **上线前**：`B-B4`、`B-B5`、`B-B6`、`B-D7`。
+| `B-D15` | Linux 端完全没有产物：Electron 只打了 win x64（nsis/portable），sidecar 是 PyInstaller `--onedir` 的 Windows 版，`rg.exe`/PATH shim(`bin\koven.cmd`) 也都是 Windows 专属 | 新加坡 VPS（Ubuntu 24.04）想装就跑不起来 | 1) `electron-builder.yml` 加 `linux` target（AppImage + deb）；2) sidecar 在 Linux 上用同一份 `build_sidecar.py` 重打；3) `fetch_ripgrep.py` 支持 linux-x64 静态包；4) PATH shim 换成 `/usr/local/bin/koven` 软链或 deb 的 `/usr/bin`；5) CI 用 ubuntu-latest 出包 |

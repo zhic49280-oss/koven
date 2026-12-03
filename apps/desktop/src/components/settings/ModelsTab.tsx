@@ -522,8 +522,8 @@ export function ConnectionTestPanel({
               data-diag-provider={provider.id}
             >
               <header className="ds-cfg-diag-card__head">
-                <span className="ds-cfg-diag-card__ico" aria-hidden="true">
-                  {tone === 'ok' ? '✓' : tone === 'fail' ? '✕' : '–'}
+                <span className={`ds-cfg-diag-card__ico is-${tone}`} aria-hidden="true">
+                  <ProviderLogo id={provider.id} size={18} />
                 </span>
                 <div className="ds-cfg-diag-card__titles">
                   <b>
