@@ -943,4 +943,7 @@ export const zhCN = {
   'settings.configFile.field.gatewayPort': '网关端口',
   'settings.configFile.search.builtin': '内置抓取',
   'settings.configFile.search.browser': '浏览器抓取',
+
+  // 停止运行后的说明：设计上不回滚已改文件。
+  'chat.runSummary.stoppedFilesRetained': '已停止。改过的文件保留在工作区，不会自动恢复',
 } as const

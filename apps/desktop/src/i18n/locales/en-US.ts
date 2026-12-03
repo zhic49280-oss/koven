@@ -945,4 +945,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.configFile.field.gatewayPort': 'Gateway port',
   'settings.configFile.search.builtin': 'Built-in fetch',
   'settings.configFile.search.browser': 'Browser fetch',
+
+  // Explains stop semantics: changed files are intentionally not rolled back.
+  'chat.runSummary.stoppedFilesRetained': 'Stopped. Changed files remain in the workspace and will not be restored automatically',
 }

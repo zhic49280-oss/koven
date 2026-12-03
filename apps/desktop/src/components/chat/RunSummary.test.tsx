@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
 import type { SnapshotRun } from '@/api/client'
-import type { Card } from '@/types/swarm'
+import type { Card, ChatTurn } from '@/types/swarm'
 import RunSummary, { selectFinishedRun, summarizeRun, terminalPhaseOf } from './RunSummary'
 
 function makeCard(overrides: Record<string, unknown> = {}): Card {
@@ -44,6 +44,19 @@ function makeRun(overrides: Record<string, unknown> = {}): SnapshotRun {
 
 function wave(cards: Card[]) {
   return [{ wave: 1, status: 'done', advance_claimed: false, created_at: 1, updated_at: 2, cards }]
+}
+
+function makeTurn(overrides: Record<string, unknown> = {}): ChatTurn {
+  return {
+    id: 't1',
+    session_id: 's1',
+    run_id: 'r1',
+    seq: 1,
+    role: 'architect',
+    content: '',
+    created_at: 1,
+    ...overrides,
+  } as ChatTurn
 }
 
 describe('terminalPhaseOf / selectFinishedRun', () => {
@@ -190,5 +203,66 @@ describe('RunSummary 渲染', () => {
 
   it('还在跑的 run 不渲染结果卡', () => {
     expect(renderMarkup(<RunSummary run={makeRun({ phase: 'running' })} />)).toBe('')
+  })
+
+  it('停止后本轮有写操作：显示「文件保留在工作区」说明', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })}
+        messages={[makeTurn({ tool_calls_json: [{ name: 'edit_file' }] })]}
+      />
+    )
+    expect(html).toContain('本轮已结束 · 被停止')
+    expect(html).toContain('data-testid="run-summary-retained"')
+    expect(html).toContain('已停止。改过的文件保留在工作区，不会自动恢复')
+  })
+
+  it('停止后只有读/查（纯对话）：不显示保留说明', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })}
+        messages={[
+          makeTurn({ tool_calls_json: [{ name: 'read_file' }, { name: 'web_search' }] }),
+        ]}
+      />
+    )
+    expect(html).toContain('本轮已结束 · 被停止')
+    expect(html).not.toContain('data-testid="run-summary-retained"')
+    expect(html).not.toContain('已停止。改过的文件保留在工作区，不会自动恢复')
+  })
+
+  it('worker 的写操作按本轮卡片归属：属于本轮才显示', () => {
+    const run = makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })
+    const owned = renderMarkup(
+      <RunSummary run={run} toolLogs={[{ tool: 'write_file', cardId: 'c1' }]} />
+    )
+    expect(owned).toContain('data-testid="run-summary-retained"')
+
+    const foreign = renderMarkup(
+      <RunSummary run={run} toolLogs={[{ tool: 'write_file', cardId: 'other-card' }]} />
+    )
+    expect(foreign).not.toContain('data-testid="run-summary-retained"')
+  })
+
+  it('别的轮次的写操作不算本轮：run_id 不匹配就不显示', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })}
+        messages={[
+          makeTurn({ run_id: 'r2', tool_calls_json: [{ name: 'delete_file' }] }),
+        ]}
+      />
+    )
+    expect(html).not.toContain('data-testid="run-summary-retained"')
+  })
+
+  it('正常完成的一轮即使有写操作，也不显示停止说明', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({ phase: 'completed', waves: wave([makeCard({ id: 'c1' })]) })}
+        messages={[makeTurn({ tool_calls_json: [{ name: 'run_command' }] })]}
+      />
+    )
+    expect(html).not.toContain('data-testid="run-summary-retained"')
   })
 })

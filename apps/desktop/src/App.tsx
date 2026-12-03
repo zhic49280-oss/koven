@@ -617,7 +617,9 @@ export default function App(): JSX.Element {
               onForkWave={handleWaveFork}
             />
 
-            {finishedRun !== null ? <RunSummary run={finishedRun} /> : null}
+            {finishedRun !== null ? (
+              <RunSummary run={finishedRun} messages={messages} />
+            ) : null}
 
             <Composer
               projectId={activeProjectId}

@@ -13,9 +13,11 @@
 import { useMemo } from 'react'
 import type { JSX } from 'react'
 import type { SnapshotRun } from '@/api/client'
-import type { Card } from '@/types/swarm'
+import type { Card, ChatTurn } from '@/types/swarm'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
+import { isWorkspaceWriteTool, toolNameOf } from './toolSummary'
+import { selectToolLogs, useTeam } from '@/stores/teamStore'
 
 export const TERMINAL_PHASES = ['completed', 'interrupted', 'blocked', 'failed'] as const
 export type TerminalPhase = (typeof TERMINAL_PHASES)[number]
@@ -200,6 +202,53 @@ export interface RunSummaryData {
   errorReason: string | null
 }
 
+/** 实时工具日志的最小形状（`ToolLogView` 结构兼容，测试只需给这两个字段）。 */
+export interface RoundToolLog {
+  tool: string
+  cardId: string | null
+}
+
+const EMPTY_MESSAGES: readonly ChatTurn[] = []
+
+/**
+ * 本轮是否真的产生过写操作（写/改/删文件或跑命令）。
+ *
+ * 两个来源都只认「属于本轮」的记录，宁可漏报也不把别的轮次算进来：
+ * - `chat_turns`：只看 `run_id` 与本轮相同的 turn 的 `tool_calls_json`；
+ * - 实时工具日志：只看 `cardId` 属于本轮卡片的条目（worker 的写操作走这里）。
+ * 归属缺失一律不算。
+ */
+export function runHasWorkspaceWrites(
+  run: SnapshotRun,
+  messages: readonly ChatTurn[],
+  toolLogs: readonly RoundToolLog[]
+): boolean {
+  const runId = String(run.id ?? '')
+  if (runId.length > 0) {
+    for (const turn of messages) {
+      if (String(turn.run_id ?? '') !== runId) {
+        continue
+      }
+      for (const call of turn.tool_calls_json ?? []) {
+        if (isWorkspaceWriteTool(toolNameOf(call))) {
+          return true
+        }
+      }
+    }
+  }
+
+  const cardIds = new Set(cardsOf(run).map((card) => String(card.id)))
+  for (const log of toolLogs) {
+    if (log.cardId === null || !cardIds.has(String(log.cardId))) {
+      continue
+    }
+    if (isWorkspaceWriteTool(log.tool)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function summarizeRun(run: SnapshotRun): RunSummaryData | null {
   const phase = terminalPhaseOf(run.phase)
   if (phase === null) {
@@ -221,19 +270,36 @@ export function summarizeRun(run: SnapshotRun): RunSummaryData | null {
 
 export interface RunSummaryProps {
   run: SnapshotRun
+  /** 会话对话流：只取 `run_id` 与本轮相同的 turn 的 `tool_calls_json`。 */
+  messages?: readonly ChatTurn[]
+  /** 覆盖实时工具日志来源（测试用）；缺省读团队 store 里本会话的真实日志。 */
+  toolLogs?: readonly RoundToolLog[]
 }
 
 /**
  * 结果卡本体。非终态 run 直接不渲染（调用方也可用 `selectFinishedRun` 先过滤）。
  */
-export default function RunSummary({ run }: RunSummaryProps): JSX.Element | null {
+export default function RunSummary({
+  run,
+  messages = EMPTY_MESSAGES,
+  toolLogs,
+}: RunSummaryProps): JSX.Element | null {
   const t = useT()
+  // 只在本轮结束后才挂载：在这里订阅实时工具日志，避免整棵 App 随工具事件重渲染。
+  const liveToolLogs = useTeam(selectToolLogs)
+  const effectiveToolLogs = toolLogs ?? liveToolLogs
   const data = useMemo(() => summarizeRun(run), [run])
+  // 停止后是否要说明「文件还在」：只有本轮真的写过才说，纯对话保持安静。
+  const hasWrites = useMemo(
+    () => runHasWorkspaceWrites(run, messages, effectiveToolLogs),
+    [run, messages, effectiveToolLogs]
+  )
   if (data === null) {
     return null
   }
   const phaseLabel = t(PHASE_KEYS[data.phase])
   const hasError = data.errorCode !== null || data.errorReason !== null
+  const showRetained = data.phase === 'interrupted' && hasWrites
   return (
     <div className="ds-run-summary-slot">
       <section
@@ -251,6 +317,12 @@ export default function RunSummary({ run }: RunSummaryProps): JSX.Element | null
         <p className="ds-run-summary__conclusion" data-testid="run-summary-conclusion">
           {data.conclusion ?? t('chat.runSummary.noSummary')}
         </p>
+
+        {showRetained ? (
+          <p className="ds-run-summary__retained" data-testid="run-summary-retained" role="status">
+            {t('chat.runSummary.stoppedFilesRetained')}
+          </p>
+        ) : null}
 
         {hasError ? (
           <p className="ds-run-summary__error" data-testid="run-summary-error">

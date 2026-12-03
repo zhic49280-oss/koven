@@ -71,6 +71,33 @@ export function groupOfTool(name: string): ToolGroup {
   return GROUP_BY_TOOL[canonicalToolName(name)] ?? 'other'
 }
 
+/**
+ * 「会改动工作区」的工具：写 / 改 / 删文件，以及跑命令（命令也可能写文件）。
+ * 只有这几类才属于「停止后文件已保留」需要提醒的写操作；读、查、联网不算。
+ */
+export const WORKSPACE_WRITE_TOOLS: ReadonlySet<string> = new Set([
+  'write_file',
+  'edit_file',
+  'delete_file',
+  'run_command',
+])
+
+/** 工具名是否为工作区写操作（未知 / 空名一律 false，不猜）。 */
+export function isWorkspaceWriteTool(name: string): boolean {
+  return WORKSPACE_WRITE_TOOLS.has(canonicalToolName(name))
+}
+
+/** `tool_calls_json` 行的工具名：兼容后端 `name` 与旧名 `tool_name` / `tool`。 */
+export function toolNameOf(row: Record<string, unknown>): string {
+  for (const key of ['name', 'tool_name', 'tool']) {
+    const value = row[key]
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return value.trim()
+    }
+  }
+  return ''
+}
+
 /** 后端时间戳是 Unix 秒（float），渲染层是毫秒；与 sidebar/format.ts 同一套判定。 */
 function toMillis(value: number): number {
   return value > 0 && value < 1_000_000_000_000 ? value * 1000 : value

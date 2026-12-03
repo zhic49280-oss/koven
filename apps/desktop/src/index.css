@@ -1793,6 +1793,16 @@ button {
   word-break: break-word;
 }
 
+.ds-run-summary__retained {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: 6px;
+  background: var(--ds-surface-1);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
 .ds-run-summary__row,
 .ds-run-summary__error {
   display: flex;
