@@ -23,12 +23,24 @@ import type {
   EngineTestResult,
 } from '../shared/engine'
 import { readEngineConfig, writeEngineConfig } from './engine_config'
-import type { SidecarHandle } from './sidecar'
+import { SidecarConfigError } from './sidecar'
+import type { SidecarEngineSource, SidecarHandle } from './sidecar'
 
 export interface EngineRuntime {
   baseUrl: string
   token: string
   mode: EngineMode
+}
+
+/**
+ * EngineStatus 的本地扩展：`source` 记录本地引擎实际用的是哪一种可执行文件。
+ *
+ * 为什么不改 `shared/engine.ts`：渲染层共用那份 `EngineStatus`，新增可选字段属于
+ * 结构兼容的扩展，先由主进程这一侧落地，UI 想展示时再按需读取。
+ */
+export type EngineStatusWithSource = EngineStatus & {
+  /** 本地引擎解析来源（env / path / user-cli / bundled / development）；远程或未启动为 null。 */
+  source?: SidecarEngineSource | null
 }
 
 export interface EngineHostOptions {
@@ -60,7 +72,7 @@ function errorMessage(error: unknown): string {
 export class EngineHost {
   private readonly options: EngineHostOptions
   private config: EngineConfig
-  private status: EngineStatus
+  private status: EngineStatusWithSource
   private runtime: EngineRuntime | null = null
   private handle: SidecarHandle | null = null
 
@@ -73,6 +85,7 @@ export class EngineHost {
       baseUrl: '',
       error: 'engine not started',
       errorCode: 'ENGINE_NOT_STARTED',
+      source: null,
     }
   }
 
@@ -129,14 +142,21 @@ export class EngineHost {
 
   private fail(mode: EngineMode, errorCode: string, error: string): EngineStatus {
     this.runtime = null
-    this.status = { mode, connected: false, baseUrl: '', error, errorCode }
+    this.status = { mode, connected: false, baseUrl: '', error, errorCode, source: null }
     return this.status
   }
 
   private async apply(config: EngineConfig): Promise<EngineStatus> {
     await this.stop()
     this.config = { ...config }
-    this.status = { mode: config.mode, connected: false, baseUrl: '', error: null, errorCode: null }
+    this.status = {
+      mode: config.mode,
+      connected: false,
+      baseUrl: '',
+      error: null,
+      errorCode: null,
+      source: null,
+    }
 
     if (config.mode === 'remote') {
       const problem = engineConfigProblem(config)
@@ -150,7 +170,14 @@ export class EngineHost {
         return this.fail('remote', 'ENGINE_UNREACHABLE', `remote engine unreachable: ${result.message}`)
       }
       this.runtime = { baseUrl: config.url, token: config.token, mode: 'remote' }
-      this.status = { mode: 'remote', connected: true, baseUrl: config.url, error: null, errorCode: null }
+      this.status = {
+        mode: 'remote',
+        connected: true,
+        baseUrl: config.url,
+        error: null,
+        errorCode: null,
+        source: null,
+      }
       this.options.log?.(`remote engine ready at ${config.url}`)
       return this.status
     }
@@ -158,13 +185,26 @@ export class EngineHost {
     try {
       const handle = await this.options.startSidecar()
       this.handle = handle
+      const source = handle.source ?? null
       this.runtime = { baseUrl: handle.baseUrl, token: handle.token, mode: 'local' }
-      this.status = { mode: 'local', connected: true, baseUrl: handle.baseUrl, error: null, errorCode: null }
-      this.options.log?.('local sidecar ready')
+      this.status = {
+        mode: 'local',
+        connected: true,
+        baseUrl: handle.baseUrl,
+        error: null,
+        errorCode: null,
+        source,
+      }
+      this.options.log?.(`local engine ready (source=${source ?? 'unknown'})`)
     } catch (error) {
       const message = errorMessage(error)
-      this.options.log?.(`local sidecar failed: ${message}`)
-      return this.fail('local', 'ENGINE_START_FAILED', message)
+      this.options.log?.(`local engine failed: ${message}`)
+      // 缺 CLI 时把可复制的安装指引透传给渲染层；其余失败仍是 ENGINE_START_FAILED。
+      const errorCode =
+        error instanceof SidecarConfigError && error.errorCode !== ''
+          ? error.errorCode
+          : 'ENGINE_START_FAILED'
+      return this.fail('local', errorCode, message)
     }
     return this.status
   }

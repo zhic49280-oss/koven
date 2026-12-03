@@ -6,7 +6,7 @@
  * 依赖以参数注入（默认用真实 client），便于 node 单测断言「点了到底发了什么」。
  */
 
-import { getJson, postJson } from '@/api/client'
+import { apiRequest, getJson, postJson } from '@/api/client'
 import type { Project, ProjectGitStatus, SwarmSession, WorkspaceMode } from '@/types/swarm'
 
 /** 与 `postJson` 同签名；单测可注入记录器。 */
@@ -17,22 +17,25 @@ export type GetJson = <T>(path: string, signal?: AbortSignal) => Promise<T>
 
 export interface CreateSessionInput {
   title: string
-  /** 只暴露 Git 写隔离与只读两种；plain 项目由调用方降级为只读。 */
-  workspaceMode: Extract<WorkspaceMode, 'isolated_worktree' | 'readonly_head'>
+  /**
+   * 会话级隔离方式已成历史：后端默认 `agent_mode=chat`（迁移 v10）。
+   * 字段保留为可选仅为兼容旧调用，传了也不会下发。
+   */
+  workspaceMode?: Extract<WorkspaceMode, 'isolated_worktree' | 'readonly_head'>
   baseBranch?: string
 }
 
 export interface SessionCreateBody {
   title: string
-  workspace_mode: string
   base_branch: string
+  /** 可选：仅在调用方显式指定运行模式时下发，默认交给后端（chat）。 */
+  agent_mode?: 'chat' | 'collab'
 }
 
-/** 纯函数：会话创建请求体（默认分支留空 → 后端取项目 default_base_branch）。 */
+/** 纯函数：会话创建请求体（不再下发 workspace_mode，默认分支留空 → 后端取项目 default_base_branch）。 */
 export function buildCreateSessionBody(input: CreateSessionInput): SessionCreateBody {
   return {
     title: input.title.trim(),
-    workspace_mode: input.workspaceMode,
     base_branch: (input.baseBranch ?? '').trim(),
   }
 }
@@ -55,10 +58,13 @@ export async function createSwarmSession(
  * 为什么不用弹窗里的表单：新建会话是高频动作，每次都填标题/选模式会把
  * 「想开始干活」拖成三步。标题先给一个通用占位（新对话），用户改不改都行。
  */
+/**
+ * 「点一下就建」的默认输入：只给标题，运行模式交给后端默认（chat）。
+ */
 export function buildQuickSessionInput(project: Project, title: string): CreateSessionInput {
+  void project
   return {
     title: title.trim(),
-    workspaceMode: project.vcs_type === 'git' ? 'isolated_worktree' : 'readonly_head',
   }
 }
 
@@ -164,4 +170,89 @@ export async function pickAndAddProject(
     return null
   }
   return deps.addProject(selected.trim())
+}
+
+/* ---------------------------------------------------------------------------
+      会话模式（chat / collab）：展示 + 内联切换。
+
+   后端 `SessionCreate.agent_mode` 默认 `chat`；`PATCH /sessions/{id}` 接受
+   `{ agent_mode }`。这里不新增 client.ts 端点，复用唯一请求入口 `apiRequest`。
+   ------------------------------------------------------------------------- */
+
+/** 会话运行模式：`chat` 普通对话（默认），`collab` 多智能体协作。 */
+export type SessionAgentMode = 'chat' | 'collab'
+
+/**
+ * 带 `agent_mode` 的会话视图。
+ *
+ * `types/swarm.ts` 的 `SwarmSession` 镜像目前还没有该字段（由后端 SessionOut
+ * 的镜像卡补），这里用窄化读取兜底，缺字段时按后端默认 `chat` 处理。
+ */
+export type AgentModeSession = SwarmSession & { agent_mode?: SessionAgentMode }
+
+/** PATCH 便捷函数的签名；`client.ts` 只导出 GET/POST，这里按需补一条。 */
+export type PatchJson = <T>(path: string, body: unknown, signal?: AbortSignal) => Promise<T>
+
+const patchJson: PatchJson = <T,>(path: string, body: unknown, signal?: AbortSignal) =>
+  apiRequest<T>({ method: 'PATCH', path, body, signal })
+
+/** 读会话模式：缺字段 / 未知值一律按 `chat`，不擅自把会话当团队模式。 */
+export function sessionAgentMode(session: SwarmSession | null): SessionAgentMode {
+  if (session === null) {
+    return 'chat'
+  }
+  const raw = (session as AgentModeSession).agent_mode
+  return raw === 'collab' ? 'collab' : 'chat'
+}
+
+/** 交替往返：对话 ↔ 团队。 */
+export function toggleAgentMode(mode: SessionAgentMode): SessionAgentMode {
+  return mode === 'collab' ? 'chat' : 'collab'
+}
+
+/**
+ * `PATCH /sessions/{id}`：只提交 `agent_mode`，不覆盖 title/status/archived。
+ * 返回后端回写后的会话（含真实 agent_mode）。
+ */
+export async function setSessionAgentMode(
+  sessionId: string,
+  mode: SessionAgentMode,
+  patch: PatchJson = patchJson
+): Promise<SwarmSession> {
+  return patch<SwarmSession>(`/sessions/${encodeURIComponent(sessionId)}`, { agent_mode: mode })
+}
+
+export interface AgentModeSwitchHandlers {
+  /** 请求发出前立即把界面切到新模式（乐观更新）。 */
+  onOptimistic: (mode: SessionAgentMode) => void
+  /** 请求失败时恢复到切换前（回滚）。 */
+  onRollback: () => void
+}
+
+export interface AgentModeSwitchResult {
+  ok: boolean
+  /** 失败原因原样带回，调用方决定怎么展示。 */
+  error: unknown
+}
+
+/**
+ * 乐观切换编排：先 `onOptimistic`，再等后端确认；失败必须 `onRollback`。
+ *
+ * 抽成纯编排是为了能在 node 单测里断言「失败一定回滚」——渲染层没有 jsdom，
+ * SSR markup 测不了点击后的时序。
+ */
+export async function commitAgentModeSwitch(
+  sessionId: string,
+  mode: SessionAgentMode,
+  handlers: AgentModeSwitchHandlers,
+  patch: (sessionId: string, mode: SessionAgentMode) => Promise<unknown> = setSessionAgentMode
+): Promise<AgentModeSwitchResult> {
+  handlers.onOptimistic(mode)
+  try {
+    await patch(sessionId, mode)
+    return { ok: true, error: null }
+  } catch (error) {
+    handlers.onRollback()
+    return { ok: false, error }
+  }
 }

@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from dev_swarm.integrations import search_registry
+from dev_swarm.integrations.browser_runtime import get_browser_adapters
 from dev_swarm.integrations.web_search import (
     DEFAULT_MAX_CHARS,
     DEFAULT_MAX_RESULTS,
@@ -99,19 +100,27 @@ class ApiErrorDetail(BaseModel):
 
 
 def _build_default_router() -> WebSearchRouter:
-    """生产工厂：DPAPI 凭据 + 注册表优先级（选中的主源排最前）。"""
+    """生产工厂：DPAPI 凭据 + 注册表优先级（选中的主源排最前）。
+
+    Playwright 浏览器档在这里注入：``get_browser_adapters`` 只做依赖探测与轻量
+    构造，**未装 playwright 时返回 ``(None, None)`` 并记 warning**，路由器照常
+    工作（browser 档在结构化轨迹里记 ``BROWSER_UNAVAILABLE``），绝不阻断启动。
+    """
 
     paths = AppPaths()
     vault = get_search_vault()
     config = ConfigStore(paths).read("search.json")
     enabled = config.get("enabled")
     priority = search_registry.chain(vault, config)
+    browser_search, browser_fetch = get_browser_adapters()
     return WebSearchRouter(
         vault=vault,
         priority=tuple(priority),
         enabled={str(k): bool(v) for k, v in enabled.items()}
         if isinstance(enabled, dict)
         else None,
+        browser_search=browser_search,
+        browser_fetch=browser_fetch,
     )
 
 

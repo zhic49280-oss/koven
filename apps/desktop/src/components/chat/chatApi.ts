@@ -6,7 +6,7 @@
  * 保存附件引用（id/mime/size），**绝不把 Base64 塞进 turn 文本**。
  */
 
-import { apiRequest, postJson, resolveRuntime } from '@/api/client'
+import { apiRequest, getJson, postJson, resolveRuntime } from '@/api/client'
 import type { RuntimeInfo } from '@/api/client'
 
 export interface AttachmentRef {
@@ -64,6 +64,57 @@ export async function sendTurn(
   post: PostJson = postJson
 ): Promise<unknown> {
   return post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/turns`, body)
+}
+
+/* ------------------------------ 供应商 / 模型 ----------------------------- */
+
+/**
+ * 输入区模型下拉只需要这几个字段；后端 `ProviderOut` 还会带 base_url 等，
+ * 这里刻意收窄，避免把密钥相关的元数据带进聊天渲染层。
+ */
+export interface ProviderSummary {
+  id: string
+  name: string
+  default_model: string
+  models: string[]
+  enabled: boolean
+}
+
+function asString(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+function asStringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/**
+ * 兼容两种响应形状：后端当前直接返回数组，旧版/网关包装可能返回
+ * `{ providers: [...] }`。非法条目直接跳过，不让一行坏数据拖垮整个下拉。
+ */
+export function parseProviders(payload: unknown): ProviderSummary[] {
+  const rows = Array.isArray(payload)
+    ? payload
+    : isRecord(payload) && Array.isArray(payload.providers)
+      ? payload.providers
+      : []
+  return rows.filter(isRecord).map((row) => ({
+    id: asString(row.id),
+    name: asString(row.name, asString(row.id)),
+    default_model: asString(row.default_model),
+    models: asStringList(row.models),
+    enabled: row.enabled !== false,
+  }))
+}
+
+export type GetJson = <T>(path: string, signal?: AbortSignal) => Promise<T>
+
+/** `GET /providers`：输入区模型下拉的数据源（只读，不含密钥）。 */
+export async function fetchProviders(
+  get: GetJson = getJson,
+  signal?: AbortSignal
+): Promise<ProviderSummary[]> {
+  return parseProviders(await get<unknown>('/providers', signal))
 }
 
 /** `POST /sessions/{id}/reground`：重读锚点、重算哈希（StaleContextBanner 一键校准）。 */

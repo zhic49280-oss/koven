@@ -106,7 +106,6 @@ def test_catalog_covers_required_items_and_is_valid() -> None:
         "github",
         "fal",
         "elevenlabs",
-        "brv",
         "hindsight",
     } <= ids
     assert all(entry.test_kind in catalog_mod.TEST_KINDS for entry in entries)
@@ -279,7 +278,7 @@ def test_test_endpoint_returns_real_status_code_via_api(client: TestClient, vaul
 
 
 def test_test_endpoint_unsupported_is_explicit(client: TestClient) -> None:
-    response = client.post("/api/v1/secrets/brv/test", headers=AUTH)
+    response = client.post("/api/v1/secrets/hindsight/test", headers=AUTH)
     assert response.status_code == 200
     assert response.json()["supported"] is False
     assert response.json()["ok"] is False

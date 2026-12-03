@@ -168,6 +168,35 @@ _CARD_WRITABLE = {
 }
 
 _BOARD_KINDS = {item.value for item in BoardMessageKind}
+
+#: ``board_messages.status`` 状态机（多智能体通讯设计 §3.2）：
+#: ``queued → delivered → working → done / failed / timeout / cancelled``。
+#: 不做「合法跃迁表」硬校验：超时后再补做（``timeout → done``）是真实存在
+#: 的路径，把状态机写死反而会逼调用方绕库。
+_BOARD_STATUSES = {
+    "queued",
+    "delivered",
+    "working",
+    "done",
+    "failed",
+    "timeout",
+    "cancelled",
+}
+
+#: 未收口状态：投递语义里「还需要有人处理」的三种。
+BOARD_OPEN_STATUSES = ("queued", "delivered", "working")
+
+#: ``requires_reply=1`` 但调用方没给 ``deadline_at`` 时的兜底等待窗口（秒）。
+#: 设计 §3.2 要求「handoff 默认 10 分钟，question 默认 5 分钟」，其余按 5 分钟；
+#: 兜底是必要的：``deadline_at=0`` 等于「永不超时」，会让任务静静卡住。
+_DEFAULT_REPLY_WINDOW_SECONDS = {
+    "handoff": 600.0,
+    "review_request": 600.0,
+    "question": 300.0,
+    "block": 300.0,
+}
+_DEFAULT_REPLY_WINDOW_FALLBACK = 300.0
+
 _MEMORY_CATEGORIES = {"pinned_fact", "decision", "open_question", "evidence_ledger"}
 
 #: ``merge_queue`` 可写列白名单（P2-06）：状态机只允许这些字段被更新。
@@ -215,6 +244,8 @@ _PROJECT_WRITABLE = {
 _SESSION_WRITABLE = {
     "title",
     "status",
+    "agent_mode",
+    "workspace_path",
     "workspace_mode",
     "worktree_path",
     "session_branch",
@@ -325,6 +356,9 @@ class SwarmDB:
         data["attachments"] = _json_loads(data.pop("attachments_json", "[]"), [])
         data["evidence_refs"] = _json_loads(data.pop("evidence_refs_json", "[]"), [])
         data["meta"] = _json_loads(data.pop("meta_json", "{}"), {})
+        # SQLite 只有 INTEGER：投递语义的两个布尔列统一水合成 bool，
+        # 否则调用方会写出 ``if message["requires_reply"] == True`` 这种隐患。
+        data["requires_reply"] = bool(data.get("requires_reply", 0) or 0)
         return data
 
     @staticmethod
@@ -334,6 +368,8 @@ class SwarmDB:
         data = dict(row)
         data["attachments"] = _json_loads(data.pop("attachments_json", "[]"), [])
         data["tool_calls"] = _json_loads(data.pop("tool_calls_json", "[]"), [])
+        # 旧行 / 未传片段时列值为空串，统一返回空列表，避免调用方分支判断。
+        data["segments"] = _json_loads(data.pop("segments_json", ""), [])
         return data
 
     @staticmethod
@@ -455,6 +491,8 @@ class SwarmDB:
         project_id: str,
         title: str,
         workspace_mode: str = "isolated_worktree",
+        agent_mode: str = "chat",
+        workspace_path: str = "",
         worktree_path: str = "",
         session_branch: str = "",
         base_branch: str = "main",
@@ -471,16 +509,19 @@ class SwarmDB:
             conn.execute(
                 """
                 INSERT INTO swarm_sessions (
-                    id, project_id, title, workspace_mode, worktree_path, session_branch,
-                    base_branch, base_commit_sha, head_commit_sha, parent_session_id,
-                    forked_from_turn_id, forked_from_wave, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    id, project_id, title, workspace_mode, agent_mode, workspace_path,
+                    worktree_path, session_branch, base_branch, base_commit_sha,
+                    head_commit_sha, parent_session_id, forked_from_turn_id,
+                    forked_from_wave, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     sid,
                     project_id,
                     title,
                     workspace_mode,
+                    agent_mode,
+                    workspace_path,
                     worktree_path,
                     session_branch,
                     base_branch,
@@ -949,7 +990,19 @@ class SwarmDB:
         attachments: Optional[list[dict[str, Any]]] = None,
         evidence_refs: Optional[list[str]] = None,
         meta: Optional[dict[str, Any]] = None,
+        correlation_id: str = "",
+        requires_reply: bool = False,
+        deadline_at: Optional[float] = None,
+        priority: str = "normal",
+        status: str = "queued",
     ) -> dict[str, Any]:
+        """写入一条协作板消息（含投递信封，设计 §3.1/§3.2）。
+
+        新增参数全部带默认值——旧的单收件人/无截止调用方式行为不变：
+        ``correlation_id=""``、``requires_reply=False``、``deadline_at=0``、
+        ``priority="normal"``、``status="queued"``，因此既不会进待办队列，
+        也不会被超时扫描命中。
+        """
         sid = require_session_id(session_id)
         clean_author = str(author or "").strip()
         clean_kind = str(kind or "").strip()
@@ -962,6 +1015,21 @@ class SwarmDB:
             raise ValueError("board_messages.body 必填")
         if len(clean_body) > 2000:
             raise ValueError("board_messages.body 超过 2000 字符预算（06 §3.7）")
+        clean_status = str(status or "").strip() or "queued"
+        if clean_status not in _BOARD_STATUSES:
+            raise ValueError(f"非法 board status：{clean_status!r}（见设计 §3.2）")
+        clean_priority = str(priority or "").strip() or "normal"
+        clean_correlation = str(correlation_id or "").strip()
+        needs_reply = bool(requires_reply)
+        deadline = float(deadline_at) if deadline_at is not None else 0.0
+        if deadline < 0:
+            raise ValueError("deadline_at 不能为负；0 表示不设截止")
+        if needs_reply and deadline <= 0:
+            # 设计 §3.2「deadline 必填」：调用方漏填时按 kind 兜底，
+            # 否则 requires_reply 的行永远不会超时，任务就静静卡住了。
+            deadline = _now() + _DEFAULT_REPLY_WINDOW_SECONDS.get(
+                clean_kind, _DEFAULT_REPLY_WINDOW_FALLBACK
+            )
         thread = str(thread_id or card_id or "session").strip() or "session"
         ts = _now()
         with self.tx() as conn:
@@ -978,8 +1046,9 @@ class SwarmDB:
                 """
                 INSERT INTO board_messages (
                     session_id, run_id, card_id, thread_id, author, to_roles, kind,
-                    reply_to_seq, body, attachments_json, evidence_refs_json, meta_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reply_to_seq, body, attachments_json, evidence_refs_json, meta_json,
+                    correlation_id, requires_reply, deadline_at, priority, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     sid,
@@ -994,11 +1063,143 @@ class SwarmDB:
                     _json_dumps(attachments or []),
                     _json_dumps(evidence_refs or []),
                     _json_dumps(meta or {}),
+                    clean_correlation,
+                    1 if needs_reply else 0,
+                    deadline,
+                    clean_priority,
+                    clean_status,
                     ts,
                 ),
             )
             row = conn.execute("SELECT * FROM board_messages WHERE seq = ?", (cur.lastrowid,)).fetchone()
         return self._message(row) or {}
+
+    def get_message(self, session_id: str, seq: int) -> Optional[dict[str, Any]]:
+        """按会话 + ``seq`` 取单条消息（跨会话必须取不到，对应 API 的 404）。"""
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM board_messages WHERE session_id = ? AND seq = ?",
+                    (sid, int(seq)),
+                )
+                .fetchone()
+            )
+        return self._message(row)
+
+    def update_message_status(
+        self,
+        session_id: str,
+        seq: int,
+        status: str,
+        *,
+        expected_status: str | Iterable[str] | None = None,
+    ) -> Optional[dict[str, Any]]:
+        """推进单条消息的投递状态，返回最新行（含 ``changed`` 布尔）。
+
+        - ``status`` 必须是设计 §3.2 的七个取值之一，否则 ``ValueError``；
+        - ``expected_status`` 提供 CAS 语义：只有当前状态落在期望集合内才改，
+          否则原样返回当前行并置 ``changed=False``。超时扫描靠它抢单，
+          多个扫描器同时跑也只会有一次真正「标 timeout」并升级；
+        - 重复设成同一状态是幂等操作（返回 ``changed=False``，不报错）。
+        """
+        sid = require_session_id(session_id)
+        clean_status = str(status or "").strip()
+        if clean_status not in _BOARD_STATUSES:
+            raise ValueError(f"非法 board status：{clean_status!r}（见设计 §3.2）")
+        expected: tuple[str, ...] | None = None
+        if expected_status is not None:
+            if isinstance(expected_status, str):
+                expected = (expected_status,)
+            else:
+                expected = tuple(str(item) for item in expected_status)
+            unknown = [item for item in expected if item not in _BOARD_STATUSES]
+            if unknown:
+                raise ValueError(f"非法 expected_status：{unknown!r}")
+        with self.tx() as conn:
+            row = conn.execute(
+                "SELECT * FROM board_messages WHERE session_id = ? AND seq = ?",
+                (sid, int(seq)),
+            ).fetchone()
+            if row is None:
+                return None
+            current = str(row["status"] or "")
+            if expected is not None and current not in expected:
+                changed = False
+            elif current == clean_status:
+                # 值没变就是没改：CAS 抢单方靠这个布尔判断「是不是我抢到的」，
+                # 不能把「UPDATE 命中一行」当成「状态发生了变化」。
+                changed = False
+            else:
+                conn.execute(
+                    "UPDATE board_messages SET status = ? WHERE session_id = ? AND seq = ?",
+                    (clean_status, sid, int(seq)),
+                )
+                changed = True
+                row = conn.execute(
+                    "SELECT * FROM board_messages WHERE session_id = ? AND seq = ?",
+                    (sid, int(seq)),
+                ).fetchone()
+        message = self._message(row)
+        if message is not None:
+            message["changed"] = changed
+        return message
+
+    def list_pending_messages(
+        self, session_id: str, now: Optional[float] = None
+    ) -> list[dict[str, Any]]:
+        """本会话「等回复」的待办消息（``requires_reply=1`` 且状态未收口）。
+
+        只返回 ``queued/delivered/working``：已 done/failed/timeout/cancelled 的
+        不再算待办。过期的不剔除（它仍然需要有人处理），而是给每条打
+        ``overdue`` 标记，并按「有截止的在前、截止早的在前」排序，UI 直接照抄。
+        """
+        sid = require_session_id(session_id)
+        ts = float(now if now is not None else _now())
+        placeholders = ", ".join("?" for _ in BOARD_OPEN_STATUSES)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    f"SELECT * FROM board_messages WHERE session_id = ? AND requires_reply = 1 "
+                    f"AND status IN ({placeholders}) "
+                    "ORDER BY CASE WHEN deadline_at > 0 THEN 0 ELSE 1 END, "
+                    "deadline_at ASC, seq ASC",
+                    (sid, *BOARD_OPEN_STATUSES),
+                )
+                .fetchall()
+            )
+        pending: list[dict[str, Any]] = []
+        for row in rows:
+            message = self._message(row) or {}
+            deadline = float(message.get("deadline_at") or 0.0)
+            message["overdue"] = bool(deadline > 0 and deadline <= ts)
+            pending.append(message)
+        return pending
+
+    def list_overdue_messages(self, now: Optional[float] = None) -> list[dict[str, Any]]:
+        """全库超时消息（跨会话，供扫描任务；``session_id`` 过滤由调用方做）。
+
+        命中条件：``requires_reply=1``、``deadline_at > 0`` 且已到期、状态仍是
+        ``queued/delivered/working``。``deadline_at=0`` 的历史行永远是「无截止」，
+        不会被这条查询批量误升级。按 ``deadline_at`` 升序（最老的先处理）。
+        """
+        ts = float(now if now is not None else _now())
+        placeholders = ", ".join("?" for _ in BOARD_OPEN_STATUSES)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM board_messages WHERE requires_reply = 1 "
+                    "AND deadline_at > 0 AND deadline_at <= ? "
+                    f"AND status IN ({placeholders}) "
+                    "ORDER BY deadline_at ASC, seq ASC",
+                    (ts, *BOARD_OPEN_STATUSES),
+                )
+                .fetchall()
+            )
+        return [self._message(row) or {} for row in rows]
 
     def list_messages(
         self,
@@ -1006,6 +1207,7 @@ class SwarmDB:
         *,
         thread_id: str = "",
         card_id: str = "",
+        correlation_id: str = "",
         since_seq: int = 0,
         limit: int = 200,
     ) -> list[dict[str, Any]]:
@@ -1018,6 +1220,9 @@ class SwarmDB:
         if card_id:
             sql += " AND card_id = ?"
             params.append(card_id)
+        if correlation_id:
+            sql += " AND correlation_id = ?"
+            params.append(correlation_id)
         sql += " ORDER BY seq ASC LIMIT ?"
         params.append(int(limit))
         with self._lock:
@@ -1033,12 +1238,16 @@ class SwarmDB:
         run_id: str = "",
         attachments: Optional[list[dict[str, Any]]] = None,
         tool_calls: Optional[list[dict[str, Any]]] = None,
+        segments: Optional[list[dict[str, Any]]] = None,
         token_count: int = 0,
         turn_id: str | None = None,
     ) -> dict[str, Any]:
         sid = require_session_id(session_id)
         tid = turn_id or _new_id("turn", 6)
         ts = _now()
+        # 不传 segments 时写入空串，与迁移默认值一致：旧调用方保持旧格式，
+        # 读取时统一解析成 []；显式传 [] 则落 "[]"，可区分「明确无片段」。
+        segments_json = "" if segments is None else _json_dumps(segments)
         with self.tx() as conn:
             seq_row = conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM chat_turns WHERE session_id = ?",
@@ -1049,8 +1258,8 @@ class SwarmDB:
                 """
                 INSERT INTO chat_turns (
                     id, session_id, run_id, seq, role, content, attachments_json,
-                    tool_calls_json, token_count, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    tool_calls_json, segments_json, token_count, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     tid,
@@ -1061,6 +1270,7 @@ class SwarmDB:
                     content,
                     _json_dumps(attachments or []),
                     _json_dumps(tool_calls or []),
+                    segments_json,
                     int(token_count),
                     ts,
                 ),

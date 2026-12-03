@@ -138,9 +138,23 @@ function cardEvidenceCount(card: Card): number {
   return 0
 }
 
+/** 解析后端返回的 JSON 字符串字段（v8 的 `summary_json` 就是字符串）。失败返回 null。 */
+function parseJsonRecord(value: unknown): UnknownRecord | null {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return null
+  }
+  try {
+    return asRecord(JSON.parse(value))
+  } catch {
+    return null
+  }
+}
+
 function runConclusion(run: SnapshotRun): string | null {
   const record = run as unknown as UnknownRecord
-  const direct = readText(record, SUMMARY_KEYS)
+  // 后端 `list_runs` 返回的是 `summary_json`（JSON 文本）：不解析的话结论行永远是空的。
+  const summary = parseJsonRecord(record.summary_json)
+  const direct = readText(record, SUMMARY_KEYS) ?? readText(summary, SUMMARY_KEYS)
   if (direct !== null) {
     return direct
   }

@@ -7,21 +7,38 @@
     koven config get model.default
     koven config set model.default gpt-5
     koven skills list
+    koven tools test web_search --query "python asyncio"
+    koven setup                            # 一次装完：家目录布局 + 密钥迁移 + 浏览器
+    koven setup-browser                    # 只装 Playwright/Chromium（别名）
     koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
+    koven serve --stdio-handshake          # 桌面壳内部：stdin 握手 + stdout READY
     python -m dev_swarm.cli run --mode batch --project E:/repo --items items.json
 
 行为约定：
 
 - ``status`` 读 ``<home>/gateway/state.json``，再按 state 里的 host/port 探
   ``GET /api/v1/health``；没有 state 文件时**正常退出**并明确说「未运行」；
-- ``doctor`` 逐项自检（目录可写、内置配置、``.env``、rg、git、端口），
+- ``doctor`` 逐项自检（目录可写、内置配置、``config.yaml``、``.env``、rg、git、端口），
   只输出 ``[OK]``/``[FAIL]``，任何异常都降级成一行 FAIL，不抛 traceback；
-- ``config get/set`` 读写 ``<home>/config.yaml``（点路径）；**密钥类 key 一律拒绝**，
-  ``.env`` 内容永不打印；
+- ``config get/set`` 读写 ``<home>/config.yaml``（点路径，与引擎共用
+  ``storage.app_config``）；**密钥类 key 一律拒绝**，``.env`` 内容永不打印；``get``
+  保持零副作用（不建目录/不播种），``set`` 才落盘；
+- ``serve`` / ``doctor`` 启动前统一走 ``storage.bootstrap.bootstrap``（家目录 →
+  ``.env`` 白名单注入 → DPAPI 迁移 → ``AppConfig``），并从 ``SwarmService.configure``
+  注入组合根；只有 ``config.yaml`` **语法**错才拒绝启动；
 - ``skills list`` 同时列出用户 ``<home>/skills`` 与包内置 skills 的真实路径；
+- ``tools test`` 直接用工具注册表（builtin/web/swarm 的 ``SPECS`` + ``execute``）跑
+  单个工具并打印 ``ok/content/meta`` 的 JSON，**不经过模型**；未知工具 exit 2；
+- ``setup`` 一次装完：``storage.layout.ensure_layout`` 建家目录（config.yaml /
+  AGENTS.md / memories…）+ ``storage.migration.migrate_dpapi_to_env`` 迁移旧密钥
+  （best-effort，失败只警告）+ 浏览器运行时；``setup-browser`` 是只装浏览器的别名；
+- ``setup-browser`` 用当前解释器 ``pip install playwright`` 后把 Chromium 装进
+  ``<home>/runtime/browser``（``PLAYWRIGHT_BROWSERS_PATH``），并写
+  ``<home>/runtime/browser.json``；失败给出可复制命令并 exit 1；
 - ``serve`` 现在只做「参数解析 + 安全校验 + 最小可运行监听」：非回环 host 必须
-  带 ``--token-file``，否则 exit 2。完整的网关生命周期（自启、远程模式）后续卡片再做，
-  因此这里刻意复用 ``create_app`` 而不改 ``server_main`` 的 stdin 握手逻辑；
+  带 ``--token-file``，否则 exit 2。完整的网关生命周期（自启、远程模式）后续卡片再做。
+  ``--stdio-handshake`` 是桌面壳的私有入口：读 stdin 一行后启动、只打 READY，
+  **不写 state.json**；不带该参数且没有 ``DEV_SWARM_GATEWAY`` 时保持旧的 CLI serve 行为；
 - ``run``（batch）保持原行为：``--dry-run`` 不需模型 Key，真实执行缺 provider 时
   ``BATCH_PROVIDER_MISSING`` + exit 2（**不伪造成功率**）。
 """
@@ -38,7 +55,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -61,19 +77,15 @@ CONFIG_YAML_NAME = "config.yaml"
 DOCTOR_CONFIG_FILES = ("provider_presets.json", "secrets_catalog.json", "mcp_catalog.json")
 #: ``serve`` 默认端口（``status`` 端口占用探测也用它）。
 DEFAULT_GATEWAY_PORT = 8765
+#: Playwright 浏览器运行时归属 CLI（split §6）：装进 ``<home>/runtime/browser``，
+#: 清单写 ``<home>/runtime/browser.json``；桌面端不再打包浏览器。
+RUNTIME_DIRNAME = "runtime"
+BROWSER_DIRNAME = "browser"
+BROWSER_MANIFEST_NAME = "browser.json"
+#: 自装依赖必须带上界（与本仓 pyproject 的「禁止无上界」规则一致）。
+PLAYWRIGHT_REQUIREMENT = "playwright>=1.40,<2"
 #: 与 ``server_main`` 一致的 token 约束：>=16 字节的偶数长度 hex。
 _MIN_TOKEN_HEX_LEN = 32
-
-_CONFIG_SKELETON = """\
-# Koven 引擎配置（`koven config get/set` 读写；密钥请放 .env，不要写这里）
-model:
-  default: ""
-gateway:
-  host: 127.0.0.1
-  port: 8765
-logging:
-  level: info
-"""
 
 #: 只允许点路径里的普通标识符，避免 ``..`` / 分隔符注入。
 _KEY_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -136,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     status.add_argument("--json", action="store_true", help="以 JSON 输出")
     status.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
 
-    doctor = sub.add_parser("doctor", help="自检：目录、配置、.env、rg、git、端口")
+    doctor = sub.add_parser("doctor", help="自检：目录、配置、家目录文件、rg、git、端口、浏览器")
     doctor.add_argument("--json", action="store_true", help="以 JSON 输出")
     doctor.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
 
@@ -156,10 +168,31 @@ def build_parser() -> argparse.ArgumentParser:
     skills_list.add_argument("--json", action="store_true", help="以 JSON 输出")
     skills_list.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
 
+    tools = sub.add_parser("tools", help="工具调试：直接跑注册表，不经过模型")
+    tools_sub = tools.add_subparsers(dest="tools_command", required=True)
+    tools_test = tools_sub.add_parser("test", help="跑单个工具并打印 ok/content/meta 的 JSON")
+    tools_test.add_argument("name", help="工具名（如 web_search / web_fetch / read_file）")
+    tools_test.add_argument("--query", default="", help="搜索类工具的 query 参数")
+    tools_test.add_argument("--url", default="", help="抓取类工具的 url 参数")
+    tools_test.add_argument("--json", action="store_true", help="单行 JSON（便于脚本管道）")
+
+    setup = sub.add_parser("setup", help="一次装完：家目录布局 + 密钥迁移 + 浏览器运行时")
+    setup.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+
+    setup_browser = sub.add_parser(
+        "setup-browser", help="只装浏览器：Playwright + Chromium 到 <home>/runtime/browser"
+    )
+    setup_browser.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+
     serve = sub.add_parser("serve", help="起本地/远程引擎（HTTP+WS）")
     serve.add_argument("--host", default="127.0.0.1", help="监听地址（非回环时必须带 --token-file）")
     serve.add_argument("--port", type=_port_number, default=0, help="监听端口（0 = 内核分配）")
     serve.add_argument("--token-file", default="", help="Bearer token 文件（>=32 位 hex）")
+    serve.add_argument(
+        "--stdio-handshake",
+        action="store_true",
+        help="桌面壳内部：读 stdin 一行 JSON/空行后启动，stdout 打 READY，不写 state.json",
+    )
     serve.add_argument("--json", action="store_true", help="启动后以 JSON 输出地址")
     serve.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
     return parser
@@ -199,46 +232,28 @@ def _load_yaml_module() -> Any:
     return yaml
 
 
-def _load_config(home: Path, *, create: bool = True) -> tuple[dict[str, Any], Path]:
-    """读 ``<home>/config.yaml``；``create=True`` 时没有文件就用默认骨架创建。"""
+def _config_file_data(home: Path) -> tuple[dict[str, Any], Path]:
+    """只读解析 ``<home>/config.yaml``（与引擎共用 ``storage.app_config`` 的解析器）。
 
-    yaml = _load_yaml_module()
-    target = home / CONFIG_YAML_NAME
+    **零副作用**：不建目录、不播种、不补默认值——``config get`` 必须反映用户真正写了
+    什么，只读命令也不得改动家目录。
+    """
+
+    from dev_swarm.storage.app_config import config_path, parse_config_text  # noqa: PLC0415
+
+    target = config_path(AppPaths(home, create=False))
     if not target.is_file():
-        if not create:
-            return {}, target
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(_CONFIG_SKELETON, encoding="utf-8")
-    try:
-        data = yaml.safe_load(target.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-        raise ValueError(f"读取 {target} 失败：{exc}") from exc
-    if data is None:
-        data = {}
-    if not isinstance(data, dict):
-        raise ValueError(f"{target} 的根节点必须是映射（YAML mapping），实际是 {type(data).__name__}")
-    return data, target
+        return {}, target
+    text = target.read_text(encoding="utf-8")
+    return parse_config_text(text, source=str(target)), target
 
 
-def _write_config(home: Path, data: dict[str, Any]) -> Path:
-    """原子写回 ``config.yaml``（同目录临时文件 + ``os.replace``）。"""
+def _write_config_value(home: Path, data: dict[str, Any]) -> Path:
+    """校验后原子写回同一份 ``config.yaml``（``.bak`` 备份由 storage 层负责）。"""
 
-    yaml = _load_yaml_module()
-    target = home / CONFIG_YAML_NAME
-    target.parent.mkdir(parents=True, exist_ok=True)
-    payload = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
-    fd, tmp_name = tempfile.mkstemp(prefix=".config.", suffix=".tmp", dir=str(target.parent))
-    tmp = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, target)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-    return target
+    from dev_swarm.storage.app_config import write_config  # noqa: PLC0415
+
+    return write_config(AppPaths(home), data)
 
 
 def _split_key(key: str) -> list[str]:
@@ -258,28 +273,6 @@ def _split_key(key: str) -> list[str]:
                 f"拒绝访问密钥相关配置：{key!r}（密钥只放 .env，CLI 永不读取/打印）"
             )
     return segments
-
-
-def _get_nested(data: dict[str, Any], segments: Sequence[str]) -> Any:
-    current: Any = data
-    for segment in segments:
-        if not isinstance(current, dict) or segment not in current:
-            raise KeyError(segment)
-        current = current[segment]
-    return current
-
-
-def _set_nested(data: dict[str, Any], segments: Sequence[str], value: Any) -> None:
-    current: dict[str, Any] = data
-    for segment in segments[:-1]:
-        child = current.get(segment)
-        if child is None:
-            child = {}
-            current[segment] = child
-        elif not isinstance(child, dict):
-            raise ValueError(f"无法写入：{segment} 当前不是映射（值是 {type(child).__name__}）")
-        current = child
-    current[segments[-1]] = value
 
 
 def _parse_cli_value(raw: str) -> Any:
@@ -514,6 +507,34 @@ def _run_check(checks: list[dict[str, Any]], name: str, func: Any) -> None:
     _check(checks, name, bool(ok), str(detail))
 
 
+def _bootstrap_cli(home: Path, *, label: str = "启动装配") -> Any | None:
+    """CLI 侧启动链：家目录 → ``.env`` 白名单注入 → DPAPI 迁移 → ``AppConfig``。
+
+    返回 :class:`BootstrapResult`；``config.yaml`` **语法**错返回 ``None``（调用方拒绝
+    启动）。其余失败只往 stderr 打一行可读警告，不阻断命令。
+    """
+
+    from dev_swarm.storage.app_config import ConfigError  # noqa: PLC0415
+    from dev_swarm.storage.bootstrap import bootstrap  # noqa: PLC0415
+
+    def warn(text: str) -> None:
+        print(f"警告（{label}）：{text}", file=sys.stderr)
+
+    try:
+        result = bootstrap(AppPaths(home), warn=warn)
+    except ConfigError as exc:
+        print(f"错误：config.yaml 语法错误，拒绝启动：{exc}", file=sys.stderr)
+        return None
+    for warning in result.env.get("warnings") or []:
+        print(f"警告（.env）：{warning}", file=sys.stderr)
+    if result.created:
+        print(
+            f"已初始化家目录：新建 {len(result.created)} 项（{', '.join(result.created)}）",
+            file=sys.stderr,
+        )
+    return result
+
+
 def _check_data_dir(home: Path) -> tuple[bool, str]:
     paths = AppPaths(home, create=True)
     probe = paths.cache_dir / ".doctor-write-probe"
@@ -530,11 +551,75 @@ def _check_config_files(home: Path) -> tuple[bool, str]:
     return True, f"{config_dir}（{len(DOCTOR_CONFIG_FILES)} 个内置 JSON 齐全）"
 
 
+def _check_config_yaml(home: Path) -> tuple[bool, str]:
+    """``config.yaml`` 是否能解析 + 几个最常被问到的生效字段（只读探查）。"""
+
+    from dev_swarm.storage.bootstrap import inspect_config  # noqa: PLC0415
+
+    info = inspect_config(AppPaths(home, create=False))
+    if not info.get("ok"):
+        return False, f"{info.get('path')}：{info.get('error')}"
+    fields = info.get("fields") or {}
+    detail = "、".join(f"{key}={value}" for key, value in fields.items())
+    return True, f"{info.get('path')}（{detail}）"
+
+
 def _check_env_file(home: Path) -> tuple[bool, str]:
     target = home / ".env"
     if target.is_file():
         return True, f"{target}（存在；内容不会被读取或打印）"
     return False, f"{target} 不存在（离线/本地模型可忽略；在线模型需要配置密钥）"
+
+
+def _browser_paths(home: Path) -> tuple[Path, Path]:
+    """浏览器落盘位置：``<home>/runtime/browser`` 与 ``<home>/runtime/browser.json``。"""
+
+    runtime = home / RUNTIME_DIRNAME
+    return runtime / BROWSER_DIRNAME, runtime / BROWSER_MANIFEST_NAME
+
+
+def _check_home_files(home: Path) -> tuple[bool, str]:
+    """家目录关键文件：config.yaml 必需；.env / AGENTS.md / memories 按需生成。
+
+    为什么不把四项都判 FAIL：离线/本地模型不需要 ``.env``，家目录 ``AGENTS.md``
+    与 ``memories`` 也在首次使用时才创建；把它们判红会让 doctor 永远红。
+    """
+
+    config_path = home / CONFIG_YAML_NAME
+    optional = {
+        ".env": home / ".env",
+        "AGENTS.md": home / "AGENTS.md",
+        "memories": home / "memories",
+    }
+
+    def mark(path: Path) -> str:
+        return "有" if path.exists() else "缺"
+
+    detail = f"config.yaml={mark(config_path)}" + "".join(
+        f"、{name}={mark(path)}" for name, path in optional.items()
+    )
+    if not config_path.is_file():
+        return False, f"{detail}（config.yaml 缺失：执行 `koven config set` 或启动一次桌面端会自动创建）"
+    return True, f"{detail}（必需项齐全；可选文件按需生成）"
+
+
+def _check_browser_runtime(home: Path) -> tuple[bool, str]:
+    """浏览器运行时：``runtime/browser.json`` 存在且登记的目录仍然存在。"""
+
+    browser_dir, manifest = _browser_paths(home)
+    if not manifest.is_file():
+        return False, f"{manifest} 不存在（浏览器工具不可用；执行 koven setup-browser 安装）"
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return False, f"{manifest} 无法解析：{exc}（可重新执行 koven setup-browser）"
+    if not isinstance(data, dict):
+        return False, f"{manifest} 根节点不是 JSON 对象（可重新执行 koven setup-browser）"
+    installed = Path(str(data.get("path") or browser_dir)).expanduser()
+    if not installed.is_dir():
+        return False, f"{installed} 不存在（清单还在但浏览器被删了；重新执行 koven setup-browser）"
+    version = str(data.get("version") or "未知版本")
+    return True, f"{installed}（playwright {version}）"
 
 
 def _check_ripgrep() -> tuple[bool, str]:
@@ -570,12 +655,9 @@ def _check_git() -> tuple[bool, str]:
 
 
 def _configured_gateway_port(home: Path) -> int:
-    config_path = home / CONFIG_YAML_NAME
-    if not config_path.is_file():
-        return DEFAULT_GATEWAY_PORT
     try:
-        data, _ = _load_config(home, create=False)
-    except (ValueError, CliUsageError):
+        data, _target = _config_file_data(home)
+    except (OSError, UnicodeDecodeError, ValueError):
         return DEFAULT_GATEWAY_PORT
     gateway = data.get("gateway")
     if isinstance(gateway, dict):
@@ -614,15 +696,20 @@ def _doctor_checks(home: Path) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
     _run_check(checks, "数据目录可写", lambda: _check_data_dir(home))
     _run_check(checks, "内置配置文件", lambda: _check_config_files(home))
+    _run_check(checks, "家目录文件", lambda: _check_home_files(home))
+    _run_check(checks, "config.yaml", lambda: _check_config_yaml(home))
     _run_check(checks, ".env 密钥文件", lambda: _check_env_file(home))
     _run_check(checks, "ripgrep", _check_ripgrep)
     _run_check(checks, "git", _check_git)
     _run_check(checks, "端口", lambda: _check_port(home))
+    _run_check(checks, "浏览器运行时", lambda: _check_browser_runtime(home))
     return checks
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
     home = _home(args)
+    # doctor 不是只读命令：先按启动链补齐家目录 / .env / 迁移，再逐项自检。
+    _bootstrap_cli(home, label="doctor")
     checks = _doctor_checks(home)
     failed = [row for row in checks if row["status"] != "OK"]
     payload = {
@@ -646,13 +733,29 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def _cmd_config(args: argparse.Namespace) -> int:
+    """读写 ``<home>/config.yaml`` 的点路径（与引擎同一份文件、同一个解析器）。"""
+
+    from dev_swarm.storage.app_config import (  # noqa: PLC0415 - 只有 config 命令需要
+        ConfigError,
+        ConfigPathError,
+        get_path,
+        set_path,
+    )
+
     home = _home(args)
-    segments = _split_key(args.key)
-    data, target = _load_config(home)
+    # 先做密钥类 key 拒绝与段格式校验；storage 层只负责点路径本身。
+    _split_key(args.key)
+
+    try:
+        data, target = _config_file_data(home)
+    except (OSError, UnicodeDecodeError, ConfigError) as exc:
+        print(f"读取 {home / CONFIG_YAML_NAME} 失败：{exc}", file=sys.stderr)
+        return 1
+
     if args.config_command == "get":
         try:
-            value = _get_nested(data, segments)
-        except KeyError as exc:
+            value = get_path(data, args.key)
+        except ConfigPathError:
             print(f"未设置：{args.key}", file=sys.stderr)
             print(f"配置文件：{target}", file=sys.stderr)
             return 1
@@ -660,8 +763,12 @@ def _cmd_config(args: argparse.Namespace) -> int:
         return 0
 
     value = _parse_cli_value(args.value)
-    _set_nested(data, segments, value)
-    written = _write_config(home, data)
+    try:
+        set_path(data, args.key, value)
+        written = _write_config_value(home, data)
+    except ConfigError as exc:  # 含 ConfigPathError / ConfigValidationError
+        print(f"写入 config.yaml 失败：{exc}", file=sys.stderr)
+        return 1
     print(f"已设置 {args.key} = {_dump_yaml_value(value)}（{written}）")
     return 0
 
@@ -710,6 +817,387 @@ def _cmd_skills(args: argparse.Namespace) -> int:
     print(f"{'名称':<24} {'来源':<10} 路径")
     for row in rows:
         print(f"{row['name']:<24} {row['source']:<10} {row['path']}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# tools test（直接跑注册表，不经过模型）
+# ---------------------------------------------------------------------------
+
+
+def _cmd_tools(args: argparse.Namespace) -> int:
+    """``koven tools test``：工具能不能用，最短的验证路径就是真的跑它一次。"""
+
+    from dev_swarm.tools import cli_probe  # noqa: PLC0415 - 只有该命令需要工具实现
+
+    if args.tools_command != "test":  # pragma: no cover - argparse 已限定子命令
+        raise CliUsageError(f"未知 tools 子命令：{args.tools_command}")
+    name = str(args.name or "").strip()
+    if not name:
+        raise CliUsageError('工具名不能为空（示例：koven tools test web_search --query "python asyncio"）')
+    available = cli_probe.available_tools()
+    if name not in available:
+        print(f"错误：未知工具 {name!r}", file=sys.stderr)
+        print(f"可用工具：{', '.join(available)}", file=sys.stderr)
+        return 2
+    tool_args = cli_probe.build_args(query=str(args.query or ""), url=str(args.url or ""))
+    result = asyncio.run(cli_probe.run_tool(name, tool_args, worktree=os.getcwd()))
+    payload = {
+        "tool": result.tool_name or name,
+        "ok": bool(result.ok),
+        "content": result.content,
+        "meta": dict(result.meta or {}),
+        "error_code": result.error_code,
+        "activity_kind": result.activity_kind,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, default=str))
+    else:
+        print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    # 工具自己报错（缺参数/网络失败）也必须是非零退出，否则 CI 无法据此守门。
+    return 0 if result.ok else 1
+
+
+# ---------------------------------------------------------------------------
+# setup-browser
+# ---------------------------------------------------------------------------
+
+
+def _quote_command(parts: Sequence[str]) -> str:
+    """把 argv 拼成**可直接复制**的命令。
+
+    含空格/反斜杠的参数要加引号（Windows 路径常态）；含 shell 元字符（``<`` ``>``
+    ``&`` ``|`` 等）的也要加引号——``playwright>=1.40,<2`` 直接粘进 bash/cmd 会被
+    当成重定向，第一次真机执行就踩过。
+    """
+
+    quoted: list[str] = []
+    for part in parts:
+        text = str(part)
+        needs_quote = any(ch in text for ch in ' \t\\<>&|;^"')
+        quoted.append(f'"{text}"' if needs_quote else text)
+    return " ".join(quoted)
+
+
+def _playwright_install_plan(python: str) -> list[tuple[str, list[list[str]]]]:
+    """playwright 的三条安装路径，顺序固定：pip → ensurepip+pip → uv。
+
+    uv 建的解释器常常没有 pip（本机 ``.venv`` 就是），``python -m pip`` 只会返回
+    ``No module named pip``；所以必须备好 ensurepip 与 ``uv pip`` 两条后路。
+    每条路径由若干条命令组成，全部成功才算该路径成功。
+    """
+
+    pip_install = [python, "-m", "pip", "install", PLAYWRIGHT_REQUIREMENT]
+    return [
+        ("python -m pip", [pip_install]),
+        (
+            "python -m ensurepip --upgrade 后 pip",
+            [[python, "-m", "ensurepip", "--upgrade"], pip_install],
+        ),
+        (
+            "uv pip install --python",
+            [["uv", "pip", "install", "--python", python, PLAYWRIGHT_REQUIREMENT]],
+        ),
+    ]
+
+
+def _playwright_install_commands(python: str) -> list[str]:
+    """与自动尝试顺序一一对应的三条可复制命令（全失败时一起打印给用户）。"""
+
+    pip_install = _quote_command([python, "-m", "pip", "install", PLAYWRIGHT_REQUIREMENT])
+    ensurepip = _quote_command([python, "-m", "ensurepip", "--upgrade"])
+    uv_install = _quote_command(
+        ["uv", "pip", "install", "--python", python, PLAYWRIGHT_REQUIREMENT]
+    )
+    return [pip_install, f"{ensurepip} && {pip_install}", uv_install]
+
+
+def _browser_retry_commands(python: str, browser_dir: Path) -> list[str]:
+    """失败时的可复制命令：三条装包路径 + 装 Chromium（带同一浏览器目录）。"""
+
+    chromium = _quote_command([python, "-m", "playwright", "install", "chromium"])
+    if os.name == "nt":
+        chromium = f'set "PLAYWRIGHT_BROWSERS_PATH={browser_dir}" && {chromium}'
+    else:
+        chromium = f'export PLAYWRIGHT_BROWSERS_PATH="{browser_dir}" && {chromium}'
+    return [*_playwright_install_commands(python), chromium]
+
+
+def _print_browser_recovery(python: str, browser_dir: Path) -> None:
+    print("请手动执行（可复制）：", file=sys.stderr)
+    for line in _browser_retry_commands(python, browser_dir):
+        print(f"  {line}", file=sys.stderr)
+
+
+def _run_install_step(command: Sequence[str], env: dict[str, str]) -> tuple[int, str]:
+    """执行一条安装命令：边跑边转发输出，返回 ``(退出码, 末尾错误摘要)``。
+
+    安装可能持续几分钟，必须让用户看到实时进度；同时保留末尾若干行，失败时
+    当作**真实错误原因**打印（例如无 pip 时的 ``No module named pip``），而不是
+    只给一句「安装失败」。
+    """
+
+    try:
+        process = subprocess.Popen(
+            list(command),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, f"无法执行 {command[0]}：{type(exc).__name__}: {exc}"
+    tail: deque[str] = deque(maxlen=12)
+    assert process.stdout is not None  # noqa: S101 - PIPE 已显式指定
+    try:
+        for line in process.stdout:
+            print(line.rstrip("\r\n"), flush=True)
+            if line.strip():
+                tail.append(line.strip())
+        returncode = process.wait()
+    except BaseException:
+        process.kill()
+        raise
+    summary = " / ".join(tail)[-600:] or "（命令没有任何输出）"
+    return returncode, summary
+
+
+def _install_playwright(python: str, env: dict[str, str]) -> tuple[bool, list[str]]:
+    """按 pip → ensurepip+pip → uv 顺序安装 playwright。
+
+    返回 ``(是否装好, 每条失败路径的真实错误摘要)``。全部失败时调用方负责打印
+    三条可复制命令；这里绝不把「命令跑过」当成「装好了」。
+    """
+
+    failures: list[str] = []
+    for label, steps in _playwright_install_plan(python):
+        print(f"==> 安装 playwright（{label}）", flush=True)
+        for command in steps:
+            print(f"    $ {_quote_command(command)}", flush=True)
+            returncode, summary = _run_install_step(command, env)
+            if returncode == 0:
+                continue
+            failures.append(f"{label}：{summary}")
+            print(f"    失败（退出码 {returncode}）：{summary}", file=sys.stderr)
+            break
+        else:
+            return True, failures
+    return False, failures
+
+
+def _playwright_version(python: str, env: dict[str, str]) -> str:
+    """用 ``importlib.metadata`` 读真实安装版本；读不到返回空串（不猜）。"""
+
+    probe = "import importlib.metadata as m; print(m.version('playwright'))"
+    try:
+        completed = subprocess.run(
+            [python, "-c", probe],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            env=env,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if completed.returncode != 0:
+        return ""
+    return (completed.stdout or "").strip()
+
+
+def _cmd_setup_browser(args: argparse.Namespace) -> int:
+    """用**当前解释器**装 playwright，再把 Chromium 落到 ``<home>/runtime/browser``。
+
+    playwright 包本身按「pip → ensurepip+pip → uv pip」三级兜底安装：uv 建的
+    虚拟环境通常没有 pip，只试 ``python -m pip`` 会让用户永远装不上浏览器。
+    已经装好 playwright 时直接跳过安装，只补浏览器二进制。
+    """
+
+    home = _home(args)
+    browser_dir, manifest = _browser_paths(home)
+    python = sys.executable or "python"
+    try:
+        browser_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"创建浏览器目录失败：{browser_dir}（{exc}）", file=sys.stderr)
+        return 1
+
+    env = dict(os.environ)
+    env["PLAYWRIGHT_BROWSERS_PATH"] = str(browser_dir)
+    print(f"浏览器目录：{browser_dir}（PLAYWRIGHT_BROWSERS_PATH）")
+
+    version = _playwright_version(python, env)
+    if version:
+        print(f"==> 安装 playwright：已安装（{version}），跳过", flush=True)
+    else:
+        installed, failures = _install_playwright(python, env)
+        if not installed:
+            print(
+                "失败：playwright 安装失败（pip / ensurepip / uv 三条路径都不可用）",
+                file=sys.stderr,
+            )
+            for failure in failures:
+                print(f"  - {failure}", file=sys.stderr)
+            _print_browser_recovery(python, browser_dir)
+            return 1
+        version = _playwright_version(python, env)
+        if version:
+            print(f"==> playwright 已安装：{version}", flush=True)
+        else:
+            print(
+                "警告：安装命令返回成功，但读不到 playwright 版本（继续安装 Chromium 验证）",
+                file=sys.stderr,
+            )
+
+    chromium = [python, "-m", "playwright", "install", "chromium"]
+    print(f"==> 安装 Chromium：{_quote_command(chromium)}", flush=True)
+    returncode, summary = _run_install_step(chromium, env)
+    if returncode != 0:
+        print(f"失败：安装 Chromium 退出码 {returncode}：{summary}", file=sys.stderr)
+        _print_browser_recovery(python, browser_dir)
+        return 1
+
+    # 真验证：PLAYWRIGHT_BROWSERS_PATH 下必须真的有东西，否则「装成功」是假的。
+    if not browser_dir.is_dir() or not any(browser_dir.iterdir()):
+        print(f"失败：{browser_dir} 仍是空目录（Chromium 没落到 PLAYWRIGHT_BROWSERS_PATH）", file=sys.stderr)
+        _print_browser_recovery(python, browser_dir)
+        return 1
+
+    version = _playwright_version(python, env)
+    payload = {
+        "version": version,
+        "path": str(browser_dir),
+        "installed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"写入 {manifest} 失败：{exc}", file=sys.stderr)
+        return 1
+
+    print(f"完成：Chromium 已安装到 {browser_dir}")
+    print(f"清单：{manifest}")
+    if version:
+        print(f"playwright 版本：{version}")
+    else:
+        print("提示：读不到 playwright 版本，browser.json 的 version 为空（不伪造版本号）", file=sys.stderr)
+    print(
+        "提示：运行引擎/浏览器工具时也要带 PLAYWRIGHT_BROWSERS_PATH=" f"{browser_dir}",
+        file=sys.stderr,
+    )
+    return 0
+
+
+#: 迁移结果里 ``skipped`` 码的中文解释（不认识就原样打印，不编造）。
+_MIGRATION_SKIP_REASONS = {
+    "env_exists": ".env 已存在，不覆盖用户现有密钥",
+    "no_dpapi": "没有旧 DPAPI 密钥库，无需迁移",
+    "vault_unsupported": "当前平台/环境不支持 DPAPI",
+    "no_secrets": "DPAPI 库里没有需要迁移的密钥",
+    "vault_error": "读取 DPAPI 凭据库失败",
+    "migration_incomplete": "部分密钥解密失败，本次未写入（保留旧库，下次可重试）",
+}
+
+
+def _setup_layout(home: Path) -> None:
+    """第 1 步：幂等建家目录（config.yaml / AGENTS.md / memories…）。"""
+
+    try:
+        from dev_swarm.storage.layout import ensure_layout  # noqa: PLC0415 - 只有 setup 需要
+    except ImportError:
+        print(
+            "警告：当前 CLI 不含 storage.layout，跳过家目录布局（升级到新版本后重新执行 koven setup）",
+            file=sys.stderr,
+        )
+        return
+    try:
+        created = ensure_layout(AppPaths(home))
+    except Exception as exc:  # noqa: BLE001 - 布局失败不能阻断浏览器安装
+        print(f"警告：家目录布局创建失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    if created:
+        print(f"家目录：新建 {len(created)} 项（{', '.join(created)}）")
+    else:
+        print("家目录：已是最新（幂等，不覆盖用户改动）")
+    print(f"家目录：{home}")
+
+
+def _setup_migration(home: Path) -> None:
+    """第 2 步：DPAPI → .env 一次性迁移（best-effort，任何失败都只警告）。"""
+
+    try:
+        from dev_swarm.storage.migration import migrate_dpapi_to_env  # noqa: PLC0415
+    except ImportError:
+        print("警告：当前 CLI 不含 storage.migration，跳过旧密钥迁移", file=sys.stderr)
+        return
+    try:
+        result = migrate_dpapi_to_env(AppPaths(home))
+    except Exception as exc:  # noqa: BLE001 - 迁移绝不能把安装流程搞挂
+        print(f"警告：密钥迁移失败：{type(exc).__name__}: {exc}（稍后可重跑 koven setup）", file=sys.stderr)
+        return
+    if result.get("ok"):
+        print(
+            f"密钥迁移：{result.get('migrated')} 条已写入 {result.get('env_path')}"
+            f"（旧库备份：{result.get('backup')}）"
+        )
+        return
+    skipped = str(result.get("skipped") or "unknown")
+    reason = _MIGRATION_SKIP_REASONS.get(skipped, skipped)
+    print(f"密钥迁移：跳过（{reason}）")
+
+
+def _cmd_setup(args: argparse.Namespace) -> int:
+    """``koven setup``：一次装完，不要让用户到首次用工具时才发现缺东西。
+
+    顺序固定：启动装配（家目录布局 → ``.env`` 白名单注入 → 旧密钥迁移 → ``config.yaml``）
+    → 浏览器运行时。装配每步失败只警告（都能重跑），``config.yaml`` 语法错与浏览器
+    安装失败才中止。
+    """
+
+    home = _home(args)
+    print(f"Koven 初始化（home={home}）")
+    boot = _bootstrap_cli(home, label="setup")
+    if boot is None:
+        print("初始化中止：config.yaml 语法错误，修正后重跑 koven setup", file=sys.stderr)
+        return 1
+    if boot.created:
+        print(f"家目录：新建 {len(boot.created)} 项（{', '.join(boot.created)}）")
+    else:
+        print("家目录：已是最新（幂等，不覆盖用户改动）")
+    print(f"家目录：{home}")
+
+    # ``.env`` 只报键名，绝不打印值。
+    injected = list(boot.env.get("injected") or [])
+    kept = list(boot.env.get("kept") or [])
+    ignored = list(boot.env.get("ignored") or [])
+    if injected or kept:
+        print(f".env：注入 {len(injected)} 项，沿用已有环境变量 {len(kept)} 项")
+    else:
+        print(".env：未发现可注入的键（可稍后编辑 .env 后重跑）")
+    if ignored:
+        print(f".env：{len(ignored)} 项不在白名单内，未注入（{', '.join(ignored)}）")
+
+    migration = boot.migration or {}
+    if migration.get("ok"):
+        print(f"密钥迁移：{migration.get('migrated')} 条已写入 .env（旧库备份：{migration.get('backup')}）")
+    else:
+        skipped = str(migration.get("skipped") or migration.get("error") or "unknown")
+        print(f"密钥迁移：跳过（{_MIGRATION_SKIP_REASONS.get(skipped, skipped)}）")
+
+    if boot.config_error:
+        print(f"警告：config.yaml {boot.config_error}（已用默认配置继续）", file=sys.stderr)
+
+    print("浏览器运行时：")
+    code = _cmd_setup_browser(args)
+    if code != 0:
+        print("初始化未完成：浏览器安装失败（可复制上面的命令手动执行后重跑 koven setup）", file=sys.stderr)
+        return 1
+    print("初始化完成：家目录、密钥与浏览器运行时均已就绪。")
     return 0
 
 
@@ -772,9 +1260,35 @@ def _write_state(path: Path, payload: dict[str, Any]) -> None:
         pass
 
 
+def _cmd_serve_stdio(args: argparse.Namespace) -> int:
+    """``serve --stdio-handshake``：桌面壳的私有入口，委托 ``server_main``。
+
+    这里刻意不调用 ``_validate_serve``：token 可以来自 stdin 的握手 JSON（父进程
+    现场生成），所以「非回环必须带 token」无法在解析参数阶段先验；本模式也**只**
+    允许回环地址，从根上避免裸公网。
+    """
+
+    host = str(args.host or "").strip() or "127.0.0.1"
+    if not _is_loopback(host):
+        raise CliUsageError("--stdio-handshake 只允许回环地址：桌面壳子进程不应对外监听")
+    token_file = str(getattr(args, "token_file", "") or "").strip()
+    token = _read_token_file(token_file) if token_file else None
+    from dev_swarm import server_main  # noqa: PLC0415 - 只有该模式才需要 uvicorn 依赖图
+
+    return server_main.run_stdio_handshake(host=host, port=int(args.port), token=token)
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
+    if getattr(args, "stdio_handshake", False):
+        return _cmd_serve_stdio(args)
     host, port, token, token_path = _validate_serve(args)
     home = _home(args)
+
+    # 启动链：家目录 → .env 白名单注入 → DPAPI 迁移 → AppConfig。
+    # 只有 config.yaml 语法错才在绑定端口/写 state 之前拒绝启动。
+    boot = _bootstrap_cli(home, label="serve")
+    if boot is None:
+        return 3
 
     try:
         import uvicorn  # noqa: PLC0415 - serve 才需要
@@ -783,7 +1297,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         return 3
 
     from dev_swarm.api.app import create_app  # noqa: PLC0415
+    from dev_swarm.api.swarm_service import SwarmService  # noqa: PLC0415
     from dev_swarm.runtime import handshake  # noqa: PLC0415
+
+    # 把启动期配置交给进程级组合根（首次 instance() 消费）。
+    SwarmService.configure(boot.config)
 
     if token is None:
         # 回环且未指定 token：生成一次性 token 并写入 state（仅本机用户可读），
@@ -1028,7 +1546,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     # 未知子命令：argparse 默认把 usage 打到 stderr、stdout 为空，脚本/CI 里很难判断。
     # 这里显式在 stdout 打一行用法并以 2 退出（不静默成功）。
-    known = {"run", "status", "doctor", "config", "skills", "serve"}
+    known = {"run", "status", "doctor", "config", "skills", "tools", "setup", "setup-browser", "serve"}
     probe = list(argv) if argv is not None else sys.argv[1:]
     if probe and not probe[0].startswith("-") and probe[0] not in known:
         sys.stdout.write(f"[koven] 未知命令：{probe[0]}\n用法：koven <{'|'.join(sorted(known))}>\n")
@@ -1036,8 +1554,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    # 只在需要配置的命令上播种：`status` / `config get` 必须保持只读（提前创建数据目录会让用户意外）。
-    if getattr(args, "command", "") in {"doctor", "serve", "run", "config"}:
+    # 只在需要配置的命令上播种：`status` / `config get` 必须保持只读。
+    # `config` 不播种：get 零副作用，set 由 storage.app_config.write_config 自己建文件。
+    if getattr(args, "command", "") in {"doctor", "serve", "run"}:
         try:
             from dev_swarm.storage.seed import seed_user_config
 
@@ -1050,6 +1569,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "doctor": _cmd_doctor,
         "config": _cmd_config,
         "skills": _cmd_skills,
+        "tools": _cmd_tools,
+        "setup": _cmd_setup,
+        "setup-browser": _cmd_setup_browser,
         "serve": _cmd_serve,
     }
     try:

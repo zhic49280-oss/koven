@@ -78,7 +78,7 @@ describe('EvolutionDialog', () => {
     expect(html).toContain('只改规则文本，不改代码')
     expect(html).toContain('应用')
     expect(html).toContain('先忽略')
-    expect(html).toContain('回滚')
+    expect(html).toContain('恢复原样')
   })
 
   it('双列 Diff：左列删除行红、右列新增行绿、上下文灰', () => {

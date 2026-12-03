@@ -173,6 +173,64 @@ async def test_create_turn_persists_user_and_architect_turns(
     assert gateway.closed is False
 
 
+async def test_chat_turn_persists_ordered_segments(
+    client: httpx.AsyncClient, home: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """chat 写回必须带上 harness 产出的有序片段，而不只是拼接后的正文。"""
+
+    db, _project, session = _seed(home, workspace)
+    service = SwarmService(
+        AppPaths(str(home)), db=db, gateway=ScriptedGateway([{"text": "先看结论。"}])
+    )
+    _install(monkeypatch, service)
+
+    response = await client.post(
+        f"/api/v1/sessions/{session}/turns",
+        json={"content": "列一下待办"},
+    )
+
+    assert response.status_code == 200, response.text
+    turns = db.list_turns(session)
+    assert [turn["role"] for turn in turns] == ["user", "architect"]
+    assert turns[1]["segments"] == [{"kind": "text", "text": "先看结论。"}]
+
+
+async def test_segments_write_failure_falls_back_to_legacy_format(
+    client: httpx.AsyncClient,
+    home: Path,
+    workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """片段列写失败（如旧库未迁移）只记 warning，聊天本身仍然成功。"""
+
+    db, _project, session = _seed(home, workspace)
+    original = db.add_chat_turn
+
+    def _fail_on_segments(**kwargs: Any) -> dict[str, Any]:
+        if "segments" in kwargs:
+            raise RuntimeError("segments_json 不存在")
+        return original(**kwargs)
+
+    monkeypatch.setattr(db, "add_chat_turn", _fail_on_segments)
+    service = SwarmService(
+        AppPaths(str(home)), db=db, gateway=ScriptedGateway([{"text": "照常回复。"}])
+    )
+    _install(monkeypatch, service)
+
+    with caplog.at_level("WARNING", logger="dev_swarm.api.swarm_service"):
+        response = await client.post(
+            f"/api/v1/sessions/{session}/turns", json={"content": "你好"}
+        )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["ok"] is True
+    turns = db.list_turns(session)
+    assert [turn["role"] for turn in turns] == ["user", "architect"]
+    assert turns[1]["segments"] == []  # 回退旧格式
+    assert any("segments_json" in record.message for record in caplog.records)
+
+
 async def test_turn_attachment_refs_persist_without_base64(
     client: httpx.AsyncClient, home: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

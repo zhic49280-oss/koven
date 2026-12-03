@@ -544,3 +544,423 @@ export interface OAuthStartRecord extends OAuthStatusRecord {
 export async function startOauth(provider: string): Promise<OAuthStartRecord> {
   return postJson<OAuthStartRecord>(`/oauth/${encodeURIComponent(provider)}/start`, {})
 }
+
+// ---- 家目录结构（数据目录展示与一键打开）----------------------------------
+
+/** 允许一键打开的目录（与后端 `/system/open-dir` 的白名单一一对应）。 */
+export type SystemDirKey = 'config' | 'skills' | 'logs' | 'db' | 'home'
+
+/** `GET /system/paths`：用户可见的目录清单；`seeded` 是本次补种的文件名。 */
+export interface SystemPathsRecord {
+  home: string
+  config_dir: string
+  skills_dir: string
+  logs_dir: string
+  db_dir: string
+  seeded: string[]
+}
+
+/** 只收窄字段，不臆造路径：缺字段就是空串，界面自行显示占位。 */
+export function toSystemPaths(payload: unknown): SystemPathsRecord {
+  if (!isRecord(payload)) {
+    return { home: '', config_dir: '', skills_dir: '', logs_dir: '', db_dir: '', seeded: [] }
+  }
+  return {
+    home: asString(payload.home),
+    config_dir: asString(payload.config_dir),
+    skills_dir: asString(payload.skills_dir),
+    logs_dir: asString(payload.logs_dir),
+    db_dir: asString(payload.db_dir),
+    seeded: asStringList(payload.seeded),
+  }
+}
+
+export async function fetchSystemPaths(signal?: AbortSignal): Promise<SystemPathsRecord> {
+  return toSystemPaths(await getJson<unknown>('/system/paths', signal))
+}
+
+/**
+ * 交给系统资源管理器打开目录。
+ *
+ * `which` 由类型收窄到白名单，不接受任意路径；后端仍会再校验一次。
+ * 失败时后端返回非 2xx，`apiRequest` 会抛 `ApiError`（OPEN_FAILED 等）。
+ */
+export async function openSystemDir(which: SystemDirKey): Promise<void> {
+  await postJson<unknown>('/system/open-dir', { which })
+}
+
+// ---- 扩展中心：内置能力 / MCP / 技能 / 插件 ------------------------------
+//
+// `GET /capabilities` 是四个二级页签的统一数据源；技能与插件操作各自走
+// `/skills`、`/plugins`，MCP 启停复用 `/mcp/servers/{id}`。所有返回值都先
+// 收窄再交给界面，缺字段一律用空值兜底，避免后端演进时整页崩掉。
+
+/** 一个内置能力：`disableable=false` 表示核心能力，开关必须置灰。 */
+export interface BuiltinCapabilityRecord {
+  id: string
+  name: string
+  tools: string[]
+  enabled: boolean
+  disableable: boolean
+  risk: string
+  /** 运行时是否真的可用；后端缺字段时按可用处理，避免旧版本整页报警。 */
+  available: boolean
+  degraded: boolean
+  /** 降级原因（归一化字段）：新后端的 `reason` 优先，旧字段 `degraded_reason` 兜底。 */
+  reason: string
+  /**
+   * 降级码（稳定枚举）：前端优先按它查 i18n，避免英文界面直接显示后端中文 reason。
+   * 未降级或旧后端时为 `''`；查不到对应文案时回退 `reason`。
+   */
+  code: string
+  /** 本次探测命中的全部降级码，`code` 是主因（第一项）；旧后端为空数组。 */
+  codes: string[]
+  /** 旧后端字段名，保留只为兼容；值恒等于 `reason`，界面请读 `reason`。 */
+  degraded_reason: string
+}
+
+/** MCP 条目：目录项带 `runtime`，手动安装的自定义项通常为 `null`。 */
+export interface CapabilityMcpRecord {
+  id: string
+  name: string
+  description: string
+  command: string
+  args: string[]
+  requires: string
+  risk_level: string
+  category: string
+  installed: boolean
+  enabled: boolean
+  requires_confirm: boolean
+  runtime_available: boolean | null
+  runtime: { requires: string; available: boolean; path: string; hint: string } | null
+  custom: boolean
+  cwd: string
+  source: string
+}
+
+/** 技能条目：用户技能、内置角色技能与插件技能共用这一形状。 */
+export interface CapabilitySkillRecord {
+  id: string
+  name: string
+  description: string
+  roles: string[]
+  stages: string[]
+  source: string
+  chars: number
+  enabled: boolean
+  valid: boolean
+  error: { code: string; message: string; hint: string } | null
+  path: string
+}
+
+/** 已安装插件：非法清单也会返回，界面需要展示 `error` 而不是假装正常。 */
+export interface CapabilityPluginRecord {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+  enabled: boolean
+  valid: boolean
+  error: { code: string; message: string; hint: string } | null
+  path: string
+  skills: string[]
+  prompts: string[]
+  mcp_count: number
+}
+
+export interface CapabilitiesRecord {
+  builtin: BuiltinCapabilityRecord[]
+  mcp: CapabilityMcpRecord[]
+  skills: CapabilitySkillRecord[]
+  plugins: CapabilityPluginRecord[]
+}
+
+/** `/mcp/servers` 的启停状态：目录聚合接口不带 `enabled`，这里按 id 合并。 */
+export interface McpServerStateRecord {
+  id: string
+  name: string
+  description: string
+  command: string
+  args: string[]
+  cwd: string
+  enabled: boolean
+  risk_level: string
+  source: string
+  catalog_id: string
+}
+
+function asNullableBoolean(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null
+}
+
+function toBuiltinCapability(row: Record<string, unknown>): BuiltinCapabilityRecord {
+  const rawDegraded = row.degraded
+  // 后端可能用布尔，也可能直接给一段原因字符串；两种都认。
+  const degradedFlag =
+    rawDegraded === true || (typeof rawDegraded === 'string' && rawDegraded !== '' && rawDegraded !== 'false')
+  // `available` 只在明确为 false 时才算不可用；缺字段按可用处理。
+  const explicitAvailable = typeof row.available === 'boolean' ? row.available : null
+  const available = explicitAvailable !== false
+  // 新后端返回 `reason`，旧前端读的是 `degraded_reason`；两者都接受，`reason` 优先。
+  const reason =
+    asString(row.reason) ||
+    asString(row.degraded_reason) ||
+    (typeof rawDegraded === 'string' && rawDegraded !== 'false' ? rawDegraded : '')
+  // `available` 是权威字段：明确为 true 时绝不报警（computer_use 探测通过后必须安静）；
+  // 明确为 false 即降级；旧后端没有该字段时才退回 `degraded`。
+  const degraded = explicitAvailable === null ? degradedFlag : !explicitAvailable
+  // 降级码是稳定枚举：`code` 为主因，`codes` 为全部命中；旧后端没有则留空。
+  const code = asString(row.code)
+  const codes = asStringList(row.codes)
+  return {
+    id: asString(row.id),
+    name: asString(row.name, asString(row.id)),
+    tools: asStringList(row.tools),
+    enabled: row.enabled !== false,
+    disableable: row.disableable === true,
+    risk: asString(row.risk),
+    available,
+    degraded,
+    reason,
+    code,
+    // 旧后端只有单值 `code` 时也当作全部命中，界面逻辑只需读 `codes`。
+    codes: codes.length > 0 ? codes : code !== '' ? [code] : [],
+    degraded_reason: reason,
+  }
+}
+
+export function toBuiltinCapabilities(payload: unknown): BuiltinCapabilityRecord[] {
+  return Array.isArray(payload) ? payload.filter(isRecord).map(toBuiltinCapability) : []
+}
+
+function parseMcpEntry(row: Record<string, unknown>): CapabilityMcpRecord {
+  const runtime = isRecord(row.runtime) ? row.runtime : null
+  const installed = row.installed === true
+  return {
+    id: asString(row.id),
+    name: asString(row.name, asString(row.id)),
+    description: asString(row.description),
+    command: asString(row.command),
+    args: asStringList(row.args),
+    requires: asString(row.requires, runtime === null ? '' : asString(runtime.requires)),
+    risk_level: asString(row.risk_level, 'medium'),
+    category: asString(row.category, 'general'),
+    installed,
+    // 目录接口不返回 enabled：已安装视为启用，最终由 /mcp/servers 校正。
+    enabled: installed ? row.enabled !== false : row.enabled === true,
+    requires_confirm: row.requires_confirm === true || asString(row.risk_level) === 'high',
+    runtime_available: asNullableBoolean(row.runtime_available) ?? (runtime === null ? null : runtime.available === true),
+    runtime:
+      runtime === null
+        ? null
+        : {
+            requires: asString(runtime.requires, asString(row.requires)),
+            available: runtime.available === true,
+            path: asString(runtime.path),
+            hint: asString(runtime.hint),
+          },
+    custom: row.custom === true,
+    cwd: asString(row.cwd),
+    source: asString(row.source),
+  }
+}
+
+export function toCapabilityMcp(payload: unknown): CapabilityMcpRecord[] {
+  return Array.isArray(payload) ? payload.filter(isRecord).map(parseMcpEntry) : []
+}
+
+export function toCapabilitySkills(payload: unknown): CapabilitySkillRecord[] {
+  if (!Array.isArray(payload)) {
+    return []
+  }
+  return payload.filter(isRecord).map((row) => {
+    const error = isRecord(row.error) ? row.error : null
+    return {
+      id: asString(row.id),
+      name: asString(row.name, asString(row.id)),
+      description: asString(row.description),
+      roles: asStringList(row.roles),
+      stages: asStringList(row.stages),
+      source: asString(row.source, 'user'),
+      chars: typeof row.chars === 'number' ? row.chars : 0,
+      enabled: row.enabled !== false,
+      valid: row.valid !== false,
+      error:
+        error === null
+          ? null
+          : {
+              code: asString(error.code, 'SKILL_INVALID'),
+              message: asString(error.message, '技能配置无法读取'),
+              hint: asString(error.hint),
+            },
+      path: asString(row.path),
+    }
+  })
+}
+
+export function toCapabilityPlugins(payload: unknown): CapabilityPluginRecord[] {
+  if (!Array.isArray(payload)) {
+    return []
+  }
+  return payload.filter(isRecord).map((row) => {
+    const error = isRecord(row.error) ? row.error : null
+    return {
+      id: asString(row.id),
+      name: asString(row.name, asString(row.id)),
+      version: asString(row.version),
+      description: asString(row.description),
+      author: asString(row.author),
+      enabled: row.enabled === true,
+      valid: row.valid !== false,
+      error:
+        error === null
+          ? null
+          : {
+              code: asString(error.code, 'PLUGIN_INVALID'),
+              message: asString(error.message, '插件清单无法读取'),
+              hint: asString(error.hint),
+            },
+      path: asString(row.path),
+      skills: asStringList(row.skills),
+      prompts: asStringList(row.prompts),
+      mcp_count: typeof row.mcp_count === 'number' ? row.mcp_count : 0,
+    }
+  })
+}
+
+export function toCapabilities(payload: unknown): CapabilitiesRecord {
+  if (!isRecord(payload)) {
+    return { builtin: [], mcp: [], skills: [], plugins: [] }
+  }
+  return {
+    builtin: toBuiltinCapabilities(payload.builtin),
+    mcp: toCapabilityMcp(payload.mcp),
+    skills: toCapabilitySkills(payload.skills),
+    plugins: toCapabilityPlugins(payload.plugins),
+  }
+}
+
+export function toMcpServerStates(payload: unknown): McpServerStateRecord[] {
+  const rows = isRecord(payload) && Array.isArray(payload.servers) ? payload.servers : []
+  return rows.filter(isRecord).map((row) => ({
+    id: asString(row.id),
+    name: asString(row.name, asString(row.id)),
+    description: asString(row.description),
+    command: asString(row.command),
+    args: asStringList(row.args),
+    cwd: asString(row.cwd),
+    enabled: row.enabled !== false,
+    risk_level: asString(row.risk_level, 'medium'),
+    source: asString(row.source),
+    catalog_id: asString(row.catalog_id),
+  }))
+}
+
+/** 把 `/mcp/servers` 的真实启停状态按 id 合并进 `capabilities.mcp`。 */
+export function mergeMcpServerStates(
+  entries: readonly CapabilityMcpRecord[],
+  states: readonly McpServerStateRecord[]
+): CapabilityMcpRecord[] {
+  const byId = new Map(states.map((state) => [state.id, state]))
+  return entries.map((entry) => {
+    const state = byId.get(entry.id)
+    if (state === undefined) {
+      return entry
+    }
+    return {
+      ...entry,
+      name: entry.name || state.name,
+      description: entry.description || state.description,
+      command: entry.command || state.command,
+      args: entry.args.length > 0 ? entry.args : state.args,
+      cwd: entry.cwd || state.cwd,
+      enabled: state.enabled,
+      installed: true,
+    }
+  })
+}
+
+export async function fetchCapabilities(signal?: AbortSignal): Promise<CapabilitiesRecord> {
+  const payload = toCapabilities(await getJson<unknown>('/capabilities', signal))
+  try {
+    const states = toMcpServerStates(await getJson<unknown>('/mcp/servers', signal))
+    return { ...payload, mcp: mergeMcpServerStates(payload.mcp, states) }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error
+    }
+    // 状态接口失败就退回聚合结果本身的 `installed`，不影响页面渲染。
+    return payload
+  }
+}
+
+/** 技能 id 可能带斜杠（`builtin/backend/xxx`），逐段编码但保留分隔符。 */
+function skillPath(id: string): string {
+  return id.split('/').map(encodeURIComponent).join('/')
+}
+
+export async function createUserSkill(name: string, content: string): Promise<void> {
+  await postJson<unknown>('/skills', { name, content })
+}
+
+export async function deleteUserSkill(skillId: string): Promise<void> {
+  await apiRequest<unknown>({ method: 'DELETE', path: `/skills/${skillPath(skillId)}` })
+}
+
+export async function setSkillEnabled(skillId: string, enabled: boolean): Promise<void> {
+  await postJson<unknown>(`/skills/${skillPath(skillId)}/${enabled ? 'enable' : 'disable'}`, {})
+}
+
+/** 复用 `/system/open-dir` 的技能目录白名单项。 */
+export async function openSkillsFolder(): Promise<void> {
+  await postJson<unknown>('/system/open-dir', { which: 'skills' })
+}
+
+/** 启停 MCP Server；返回服务端确认后的状态（失败会抛 ApiError）。 */
+export async function setMcpServerEnabled(
+  entry: CapabilityMcpRecord,
+  enabled: boolean
+): Promise<boolean> {
+  const payload = await apiRequest<unknown>({
+    method: 'PUT',
+    path: `/mcp/servers/${encodeURIComponent(entry.id)}`,
+    body: {
+      name: entry.name,
+      description: entry.description,
+      command: entry.command,
+      args: entry.args,
+      cwd: entry.cwd,
+      enabled,
+      risk_level: entry.risk_level,
+      // 用户已在界面确认过这次启停；高风险条目缺少该标记会被拒绝。
+      confirm: true,
+    },
+  })
+  if (isRecord(payload) && isRecord(payload.server)) {
+    return payload.server.enabled !== false
+  }
+  return enabled
+}
+
+export async function uninstallMcpServer(serverId: string): Promise<void> {
+  await apiRequest<unknown>({ method: 'DELETE', path: `/mcp/servers/${encodeURIComponent(serverId)}` })
+}
+
+/** 从本地文件夹或 zip 安装插件（后端默认安装后启用）。 */
+export async function installPlugin(path: string): Promise<void> {
+  await postJson<unknown>('/plugins/install', { path: path.trim(), enable: true })
+}
+
+export async function setPluginEnabled(pluginId: string, enabled: boolean): Promise<boolean> {
+  const payload = await postJson<unknown>(
+    `/plugins/${encodeURIComponent(pluginId)}/${enabled ? 'enable' : 'disable'}`,
+    {}
+  )
+  return isRecord(payload) ? payload.enabled !== false : enabled
+}
+
+export async function uninstallPlugin(pluginId: string): Promise<void> {
+  await apiRequest<unknown>({ method: 'DELETE', path: `/plugins/${encodeURIComponent(pluginId)}` })
+}

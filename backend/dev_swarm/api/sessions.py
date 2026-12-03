@@ -5,9 +5,10 @@
 - ``GET    /projects/{project_id}/sessions``  项目下会话列表（含归档折叠）
 - ``POST   /projects/{project_id}/sessions``  按 ``workspace_mode`` 创建会话
 - ``GET    /sessions/{session_id}``           会话详情
-- ``PATCH  /sessions/{session_id}``           重命名 / 状态 / 归档
+- ``PATCH  /sessions/{session_id}``           重命名 / 状态 / 归档 / ``agent_mode``
 - ``DELETE /sessions/{session_id}``           释放锁 → 删 Worktree → 删 DB 行
-- ``GET    /sessions/{session_id}/snapshot``  Project→Session→Run→Wave→Card + 摘要 turn
+- ``GET    /sessions/{session_id}/snapshot``  Project→Session→Run→Wave→Card + 对话全文 + 协作板
+- ``GET    /sessions/{session_id}/board``     协作板消息增量（团队面板）
 - ``POST   /sessions/{session_id}/fork``      从 turn/wave 检查点派生干净会话
 - ``POST   /sessions/{session_id}/references`` 显式声明跨会话只读摘要引用
 - ``GET    /sessions/{session_id}/references`` 引用列表（GET 时惰性校验 stale）
@@ -27,7 +28,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -57,6 +58,8 @@ class SessionOut(BaseModel):
     project_id: str
     title: str
     status: str = "active"
+    agent_mode: str = "chat"
+    workspace_path: str = ""
     workspace_mode: str = "isolated_worktree"
     worktree_path: str = ""
     session_branch: str = ""
@@ -82,6 +85,8 @@ class SessionOut(BaseModel):
             project_id=str(record["project_id"]),
             title=str(record["title"]),
             status=str(record.get("status") or "active"),
+            agent_mode=str(record.get("agent_mode") or "chat"),
+            workspace_path=str(record.get("workspace_path") or ""),
             workspace_mode=str(record.get("workspace_mode") or "isolated_worktree"),
             worktree_path=str(record.get("worktree_path") or ""),
             session_branch=str(record.get("session_branch") or ""),
@@ -116,6 +121,15 @@ class SessionCreate(BaseModel):
         default="isolated_worktree",
         description="isolated_worktree（Git 写）/ readonly_head（只读）/ direct_workspace（plain 写）",
     )
+    agent_mode: Literal["chat", "collab"] = Field(
+        default="chat",
+        description="chat（普通聊天，默认）/ collab（多智能体协作）；其他值 422",
+    )
+    workspace_path: str = Field(
+        default="",
+        description="会话工作区绝对路径；留空自动创建 <Koven 家目录>/workspaces/<session_id>",
+        max_length=1024,
+    )
     base_branch: str = Field(default="", max_length=200)
     session_branch: str = Field(default="", max_length=200)
     owner_pid: int | None = Field(default=None, description="锁持有进程 PID，缺省取 Sidecar 自身")
@@ -126,13 +140,17 @@ class SessionCreate(BaseModel):
 
 
 class SessionPatch(BaseModel):
-    """只允许改展示字段；``workspace_mode`` / worktree 创建后不可变。"""
+    """只允许改展示字段与 ``agent_mode``；``workspace_mode`` / worktree 创建后不可变。"""
 
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = Field(default=None, max_length=200)
     status: str | None = None
     archived: bool | None = None
+    agent_mode: Literal["chat", "collab"] | None = Field(
+        default=None,
+        description="切换代理模式；只允许 chat / collab，非法值返回 422",
+    )
 
 
 class SessionDeleteOut(BaseModel):
@@ -145,19 +163,78 @@ class SessionDeleteOut(BaseModel):
     worktree_path: str = ""
 
 
+class ChatTurnOut(BaseModel):
+    """``snapshot.messages`` 单条：``chat_turns`` **全文**（前端 ``ChatTurn`` 形状）。
+
+    与 ``turns``（P2-07 的 ≤120 字摘要）不同：这里给中栏对话流渲染用，必须是
+    ``role`` / ``content`` 正文 + ``attachments_json`` / ``tool_calls_json``。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    session_id: str
+    run_id: str = ""
+    seq: int = 0
+    role: str = ""
+    content: str = ""
+    attachments_json: list[dict[str, Any]] = Field(default_factory=list)
+    tool_calls_json: list[dict[str, Any]] = Field(default_factory=list)
+    token_count: int = 0
+    is_compacted: int = 0
+    compacted_group_id: str = ""
+    created_at: float = 0.0
+
+
+class BoardMessageOut(BaseModel):
+    """协作板消息（``board_messages`` 行，字段名对齐前端 ``BoardMessage``）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int = 0
+    session_id: str = ""
+    run_id: str = ""
+    card_id: str = ""
+    thread_id: str = ""
+    author: str = ""
+    to_roles: list[str] = Field(default_factory=list)
+    kind: str = "progress"
+    reply_to_seq: int | None = None
+    body: str = ""
+    attachments_json: list[dict[str, Any]] = Field(default_factory=list)
+    evidence_refs_json: list[str] = Field(default_factory=list)
+    meta_json: dict[str, Any] = Field(default_factory=dict)
+    created_at: float = 0.0
+
+
 class SessionSnapshotOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     project: dict[str, Any]
     session: dict[str, Any]
     runs: list[dict[str, Any]]
-    messages: list[dict[str, Any]]
+    # 对话历史：chat_turns 全文（不是 board_messages，也不是 turns 摘要）。
+    messages: list[ChatTurnOut] = Field(default_factory=list)
+    # 协作板：board_messages 增量（原 messages 的内容，供团队面板）；可选是为了
+    # 兼容只认 messages 的旧调用方。
+    board: list[BoardMessageOut] = Field(default_factory=list)
     since_seq: int = 0
     snapshot_seq: int = 0
     # P2-07：摘要化 turn（seq/role/≤120 字）、锚点计数、记忆四分区。
     turns: list[dict[str, Any]] = Field(default_factory=list)
     anchors: dict[str, Any] = Field(default_factory=dict)
     memory: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+
+
+class SessionBoardOut(BaseModel):
+    """``GET /sessions/{id}/board``：协作板增量 + 当前 board 游标。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str
+    since_seq: int = 0
+    snapshot_seq: int = 0
+    board: list[BoardMessageOut] = Field(default_factory=list)
 
 
 class SessionForkIn(BaseModel):
@@ -263,6 +340,8 @@ async def create_session(project_id: str, payload: SessionCreate) -> SessionOut:
                 project_id,
                 title=payload.title,
                 workspace_mode=payload.workspace_mode,
+                agent_mode=payload.agent_mode,
+                workspace_path=payload.workspace_path,
                 base_branch=payload.base_branch,
                 session_branch=payload.session_branch,
                 owner_pid=payload.owner_pid,
@@ -295,6 +374,7 @@ async def patch_session(session_id: str, payload: SessionPatch) -> SessionOut:
                 title=payload.title,
                 status=payload.status,
                 archived=payload.archived,
+                agent_mode=payload.agent_mode,
             )
         )
     except SessionError as exc:
@@ -324,6 +404,21 @@ async def session_snapshot(
     except SessionError as exc:
         raise _http_error(exc) from exc
     return SessionSnapshotOut(**payload)
+
+
+@router.get("/sessions/{session_id}/board", response_model=SessionBoardOut)
+async def session_board(
+    session_id: str,
+    since_seq: int = Query(default=0, ge=0, description="只要 seq 大于该值的 board 增量"),
+) -> SessionBoardOut:
+    """协作板消息增量（团队面板）。对话历史走 ``/snapshot`` 的 ``messages``。"""
+    try:
+        payload = await _call(
+            lambda manager: manager.board_messages(session_id, since_seq=since_seq)
+        )
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    return SessionBoardOut(**payload)
 
 
 # ---------------------------------------------------------------------------

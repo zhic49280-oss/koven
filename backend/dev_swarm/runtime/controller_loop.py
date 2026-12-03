@@ -49,6 +49,30 @@ __all__ = [
     "ControllerTurn",
 ]
 
+
+def _first_role(value: Any) -> str:
+    """``to_roles`` / ``to_role`` 统一成单个角色名（空值返回空串）。"""
+
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            text = str(item or "").strip()
+            if text:
+                return text
+    return ""
+
+
+def _call_error(call: Mapping[str, Any]) -> str:
+    """从工具调用记录里取失败原因（没有就返回空串）。"""
+
+    result = call.get("result")
+    if isinstance(result, Mapping):
+        error = result.get("error")
+        if error:
+            return str(error)[:2000]
+    return ""
+
 #: 总控可用的编排/协作工具（对应 P3-06 的 ``swarm_tools``；此处只声明契约）。
 CONTROLLER_TOOLS: tuple[dict[str, Any], ...] = (
     {"name": "devswarm_init_run", "description": "新建 Run", "parameters": {"title": "str", "goal": "str", "mode": "str"}},
@@ -485,7 +509,18 @@ class ControllerLoop:
             if name == "devswarm_card_update":
                 return {**self.orchestrator.card_update({**data, "run_id": rid}), "text": "card updated"}
             if name == "devswarm_post_message":
-                return {**self.orchestrator.post_message(session_id=session_id, run_id=rid, **data), "text": "message posted"}
+                # 工具 schema 用 body/to_roles，编排层签名是 content/to_role；
+                # 两者都接受，且 run_id 只传一次（曾因 **data 重复传参 100% TypeError）。
+                posted = self.orchestrator.post_message(
+                    session_id=session_id,
+                    run_id=rid,
+                    kind=str(data.get("kind") or "progress"),
+                    content=str(data.get("body") or data.get("content") or ""),
+                    to_role=_first_role(data.get("to_roles") if "to_roles" in data else data.get("to_role")),
+                    card_id=str(data.get("card_id") or ""),
+                    thread_id=str(data.get("thread_id") or ""),
+                )
+                return {**posted, "text": "message posted"}
             if name == "devswarm_status":
                 return {"ok": True, "status": self.orchestrator.status_text(rid), "text": self.orchestrator.status_text(rid)}
         except Exception as exc:  # noqa: BLE001 - 工具失败必须是结构化结果
@@ -527,7 +562,14 @@ class ControllerLoop:
             content=turn.final_text,
             token_count=int(watermark),
             tool_calls=[
-                {"name": call["name"], "args": call["args"], "ok": call["ok"]} for call in turn.tool_calls
+                {
+                    "name": call["name"],
+                    "args": call["args"],
+                    "ok": call["ok"],
+                    # 失败原因必须落库：否则事后只能看到 ok=false，无法排障。
+                    "error": _call_error(call),
+                }
+                for call in turn.tool_calls
             ],
         )
         turn.turn_id = str(record.get("id") or "")

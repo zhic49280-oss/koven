@@ -5,6 +5,24 @@
  * 字号没有裸像素，颜色没有硬编码 hex，卡片内边距保持 8–12px 的桌面密度。
  */
 
+/*
+ * ---------- 保留原因：模板字符串拼接的类名 ----------
+ * 下面这些修饰类在 TSX 里是「前缀 + 变量」拼出来的，静态搜索只见前缀，
+ * 删掉样式不会报任何错，只会在运行时静默失效。清理死样式时按此清单豁免：
+ *
+ *   ds-cfg-status--${tone}           → .ds-cfg-status--ok/--fail/--warn/--idle
+ *                                      （ToolsTab.tsx、AccountTab.tsx oauthStateTone、ModelsTab.tsx badge.tone）
+ *   ds-cfg-diag-card is-${tone}      → .ds-cfg-diag-card.is-ok/.is-fail
+ *                                      （ModelsTab.tsx 连接测试卡，tone ∈ idle/ok/fail）
+ *   ds-cfg-diag-card__ico is-${tone} → .ds-cfg-diag-card.is-ok/.is-fail .ds-cfg-diag-card__ico
+ *   ds-cfg-tag.is-risk-${level}      → .ds-cfg-tag.is-risk-high/--medium/--low（ExtensionsTab.tsx）
+ *   ds-role-notice is-${tone}        → .ds-role-notice.is-ok/.is-fail（RolesTab.tsx）
+ *
+ * 2026-12-03 死样式清理：ds-cfg-provider*（7 条）、ds-cfg-diag 与 ds-cfg-diag__*（6 条）、
+ * .ds-settings__close、.ds-cfg-dot.is-error，以及 @media (max-width:1180px) 里只剩 provider 的整块规则，
+ * 均已 rg 确认 0 引用后删除；现役连接测试样式是 ds-cfg-diag-card* / ds-cfg-diag-row*。
+ */
+
 .ds-settings-scrim {
   position: fixed;
   inset: 0;
@@ -93,24 +111,6 @@
   color: var(--ds-text-muted);
   font-size: var(--fs-meta);
   white-space: nowrap;
-}
-
-.ds-settings__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--row-h);
-  height: var(--row-h);
-  border-radius: var(--ds-radius-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ds-text-muted);
-  cursor: pointer;
-}
-
-.ds-settings__close:hover {
-  border-color: var(--ds-border);
-  color: var(--ds-text);
 }
 
 .ds-settings__body {
@@ -488,49 +488,11 @@
   background: var(--st-blocked);
 }
 
-.ds-cfg-dot.is-error {
-  background: var(--st-error);
-}
-
 .ds-cfg-mono {
   font-family: var(--font-mono);
 }
 
-/* ---------- providers ---------- */
-
-.ds-cfg-provider-list {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.ds-cfg-provider {
-  display: grid;
-  grid-template-columns: minmax(190px, 0.9fr) minmax(0, 1.6fr) auto;
-  gap: var(--sp-3);
-  align-items: center;
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--card-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
-}
-
-.ds-cfg-provider__id {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.ds-cfg-provider__name {
-  font-size: var(--fs-body);
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* ---------- 状态徽标 ---------- */
 
 .ds-cfg-status {
   display: inline-flex;
@@ -572,22 +534,6 @@
   color: var(--ds-text-muted);
 }
 
-.ds-cfg-provider__fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--sp-1) var(--sp-3);
-  min-width: 0;
-}
-
-.ds-cfg-provider__models {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
 .ds-cfg-field {
   min-width: 0;
 }
@@ -617,73 +563,6 @@
 
 .ds-cfg-field__v.is-muted {
   color: var(--ds-text-muted);
-}
-
-.ds-cfg-provider__acts {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--sp-2);
-}
-
-.ds-cfg-diag {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding-top: var(--sp-2);
-  border-top: 1px dashed var(--ds-border);
-}
-
-.ds-cfg-diag__head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-}
-
-.ds-cfg-diag__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-2);
-}
-
-.ds-cfg-diag__card {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-1);
-}
-
-.ds-cfg-diag__card.is-fail {
-  border-color: var(--st-error);
-  background: var(--st-error-soft);
-}
-
-.ds-cfg-diag__card.is-ok {
-  border-color: var(--st-live);
-  background: var(--st-live-soft);
-}
-
-.ds-cfg-diag__name {
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ds-cfg-diag__meta {
-  margin-left: auto;
-  min-width: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ds-cfg-switch {
@@ -1911,20 +1790,6 @@
 
 .ds-cfg-diag-card.is-fail .ds-cfg-diag-row__v {
   color: var(--st-error);
-}
-
-@media (max-width: 1180px) {
-  .ds-cfg-provider {
-    grid-template-columns: minmax(160px, 0.8fr) minmax(0, 1.4fr) auto;
-  }
-
-  .ds-cfg-provider__fields {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
-
-  .ds-cfg-provider__fields .ds-cfg-field:last-child {
-    display: none;
-  }
 }
 
 /* 提供方品牌图标：离线真图 / 两字缩写兜底，表格行与预设行共用。 */

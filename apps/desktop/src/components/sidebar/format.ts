@@ -9,13 +9,13 @@ export interface BranchChip {
   vars?: Record<string, string>
 }
 
-/** 会话分支/隔离标签（不暴露内部模式名）。 */
+/**
+ * 会话分支标签（不暴露内部模式名）。
+ * 会话级只读已移除：没有 session_branch 时返回空占位，不再区分只读/可写。
+ */
 export function sessionBranchChip(session: SwarmSession | null): BranchChip {
   if (session === null) {
     return { key: 'branch.none' }
-  }
-  if (session.workspace_mode === 'readonly_head') {
-    return { key: 'branch.readonly', vars: { branch: session.base_branch ?? 'main' } }
   }
   if (session.session_branch !== undefined && session.session_branch.length > 0) {
     return { key: 'branch.worktree', vars: { branch: session.session_branch } }

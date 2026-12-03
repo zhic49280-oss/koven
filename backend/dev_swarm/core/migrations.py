@@ -34,7 +34,10 @@ __all__ = [
     "SCHEMA_V4",
     "SCHEMA_V5",
     "SCHEMA_V6",
+    "SCHEMA_V11",
     "SCHEMA_V7",
+    "SCHEMA_V8",
+    "SCHEMA_V9",
     "SchemaVersionError",
     "apply_migrations",
     "current_version",
@@ -615,6 +618,65 @@ CREATE INDEX IF NOT EXISTS idx_anchor_events_seq
     ON anchor_events(session_id, seq);
 """
 
+# ---------------------------------------------------------------------------
+# v8：Run 收口摘要（``runs.summary_json``）
+# ---------------------------------------------------------------------------
+#: 只做增量列扩展：Run 进入 ``completed`` 时写入
+#: ``{"summary": str, "files": [str], "error_code": str}`` 的 JSON 文本。
+#: 默认 ``'{}'``（空 JSON）——历史 Run 不回填、不猜造，读到的就是空对象；
+#: 只有真发生过收口的 Run 才有内容。
+SCHEMA_V8: Final = """
+ALTER TABLE runs ADD COLUMN summary_json TEXT NOT NULL DEFAULT '{}';
+"""
+
+# ---------------------------------------------------------------------------
+# v9：协作板消息投递语义（多智能体通讯设计 §3.1/§3.2/§3.4）
+# ---------------------------------------------------------------------------
+#: 只做增量列扩展 + 一个组合索引，**不新建表**（仍是 21 张表 + 迁移/日志表）。
+#:
+#: - ``correlation_id``：一次任务从派发到交付共用同一个 id，是「至少一次投递」
+#:   的去重键（收件人按 ``correlation_id + kind`` 幂等，见 §3.4）；
+#: - ``requires_reply``：1 表示投递后进入收件人待办队列，未回则超时升级；
+#: - ``deadline_at``：Unix 秒；``0`` 表示「无截止」——扫描器只认 ``> 0`` 的行，
+#:   所以历史行（迁移前写入）默认 0，绝不会被误判成「刚过期」而批量误升级；
+#: - ``priority``：排序/加权用（设计只规定默认 ``normal``，不设 CHECK，
+#:   避免 UI 自定义优先级被旧约束挡掉）；
+#: - ``status``：``queued → delivered → working → done / failed / timeout /
+#:   cancelled``（§3.2）。历史行默认 ``queued``，但它们的
+#:   ``requires_reply=0``，不会进入待办或超时扫描。
+#:
+#: 索引 ``(session_id, status, deadline_at)`` 对应两个真实查询：
+#: 「本会话待办」按 status 过滤、「全库超时扫描」按 status + deadline 过滤。
+SCHEMA_V9: Final = """
+ALTER TABLE board_messages ADD COLUMN correlation_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE board_messages ADD COLUMN requires_reply INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE board_messages ADD COLUMN deadline_at REAL NOT NULL DEFAULT 0;
+ALTER TABLE board_messages ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal';
+ALTER TABLE board_messages ADD COLUMN status TEXT NOT NULL DEFAULT 'queued';
+
+CREATE INDEX IF NOT EXISTS idx_msgs_session_status
+    ON board_messages(session_id, status, deadline_at);
+"""
+
+# ---------------------------------------------------------------------------
+# v10：会话级 agent 模式与工作区（chat 为默认，不再有「只读会话」概念）
+# ---------------------------------------------------------------------------
+SCHEMA_V10: Final = """
+ALTER TABLE swarm_sessions ADD COLUMN agent_mode TEXT NOT NULL DEFAULT 'chat';
+ALTER TABLE swarm_sessions ADD COLUMN workspace_path TEXT NOT NULL DEFAULT '';
+"""
+
+# ---------------------------------------------------------------------------
+# v11：chat_turns 有序片段（正文与工具调用按真实顺序配对）
+# ---------------------------------------------------------------------------
+#: 旧行只存拼接后的 ``content`` 与平坦的 ``tool_calls_json``，前端无法还原
+#: 「先说了一段话 → 调工具 → 再接着说」的真实顺序。``segments_json`` 保存
+#: ``[{"kind":"text","text":...},{"kind":"tool","name":...,"call_id":...}]``，
+#: 空字符串表示旧数据 / 调用方未提供，读取时统一解析为 ``[]``；不破坏旧行。
+SCHEMA_V11: Final = """
+ALTER TABLE chat_turns ADD COLUMN segments_json TEXT NOT NULL DEFAULT '';
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -624,6 +686,10 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (5, SCHEMA_V5, "v5: llm_requests call ledger for A-010 error codes, cached tokens and cost"),
     (6, SCHEMA_V6, "v6: compaction_runs write-ahead log for A-009 prune/fold/handoff stages"),
     (7, SCHEMA_V7, "v7: anchor_events append-only stream for A-011 anchor status history"),
+    (8, SCHEMA_V8, "v8: runs.summary_json closeout summary (summary/files/error_code)"),
+    (9, SCHEMA_V9, "v9: board_messages delivery envelope (correlation/requires_reply/deadline/priority/status)"),
+    (10, SCHEMA_V10, "v10: swarm_sessions agent_mode + workspace_path for chat-first sessions"),
+    (11, SCHEMA_V11, "v11: chat_turns.segments_json ordered text/tool segments"),
 ]
 
 

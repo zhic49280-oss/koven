@@ -687,6 +687,7 @@ def test_nine_specs_have_thinking_activity_kind() -> None:
     assert names == [
         "devswarm_pin_memory",
         "devswarm_submit_card_result",
+        "devswarm_delegate",
         *COORD_TOOLS,
     ]
     for spec in swarm_tools.SPECS:

@@ -7,7 +7,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionSnapshot } from '@/api/client'
-import type { ChatTurn, Project, SwarmSession } from '@/types/swarm'
+import type { BoardMessage, ChatTurn, Project, SwarmSession } from '@/types/swarm'
 import { WorkspaceStore, workspaceStore } from './workspaceStore'
 
 const PROJECT: Project = {
@@ -88,6 +88,25 @@ describe('workspaceStore', () => {
     expect(state.cost).toEqual({ usedUsd: 0.42, budgetUsd: 5 })
     expect(state.snapshotSeq).toBe(7)
     expect(store.getState().projects).toHaveLength(1)
+  })
+
+  it('hydrateSnapshot 把 board 写入独立切片（缺省为空数组）', () => {
+    const board: BoardMessage[] = [
+      {
+        seq: 9,
+        session_id: 's1',
+        author: 'verifier',
+        body: '证据不足',
+        created_at: 3,
+      },
+    ]
+    store.hydrateSnapshot(snapshot({ board }))
+    expect(store.getState().board).toEqual(board)
+    // messages 只装对话流，不会被 board 行污染。
+    expect(store.getState().messages.map((turn) => turn.role)).toEqual(['user'])
+
+    store.hydrateSnapshot(snapshot({ board: undefined }))
+    expect(store.getState().board).toEqual([])
   })
 
   it('切换 activeSessionId 原子清空会话级切片', () => {

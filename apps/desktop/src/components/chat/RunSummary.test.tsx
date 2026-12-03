@@ -108,6 +108,18 @@ describe('summarizeRun（只汇总快照里真实存在的字段）', () => {
     expect(data?.files).toEqual([])
     expect(data?.evidenceCount).toBe(0)
   })
+
+  it('后端给的是 summary_json 字符串时也能读出结论（v8 契约）', () => {
+    const data = summarizeRun(
+      makeRun({ summary_json: JSON.stringify({ summary: '两条测试已补齐，门禁全绿', files: [] }) })
+    )
+    expect(data?.conclusion).toBe('两条测试已补齐，门禁全绿')
+  })
+
+  it('summary_json 是坏 JSON 时如实当作没有结论，不抛错', () => {
+    const data = summarizeRun(makeRun({ summary_json: '{not-json' }))
+    expect(data?.conclusion).toBeNull()
+  })
 })
 
 describe('RunSummary 渲染', () => {

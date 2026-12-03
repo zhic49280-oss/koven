@@ -13,12 +13,20 @@
 两个能力：
 
 :meth:`SwarmService.run_turn`
-    落一条 user turn → 驱动 ``ControllerLoop``（Architect + 真实 tool-calling）
-    → （成功时）由 ControllerLoop 落 architect turn。本轮只负责「Architect 这一轮」，
-    子成员在后台跑，wave 结算后由下一次 turn（或 :meth:`advance`）推进。
+    落一条 user turn → 按会话模式分流：
+
+    - **chat（默认）**：``harness.loop.run_turn`` 驱动普通聊天，工具集 = ``harness.tools``
+      的全量内置工具（含 ``devswarm_delegate``），历史取最近 20 轮 ``chat_turns``；
+      不建 Run，只写回 user + 助手两条 turn。
+    - **collab（有活跃 Run / 显式 mode）**：旧 ``ControllerLoop``（Architect +
+      真实 tool-calling），本轮只负责「Architect 这一轮」，子成员在后台跑。
 :meth:`SwarmService.advance`
     机械推进（``orchestrator.advance``）：启动 verifier / 收口 Run。等价于 UI 的
     「推进」按钮，不消耗 token。
+
+chat 内的 ``devswarm_delegate`` 工具 → :func:`dev_swarm.harness.delegation.delegate`
+→ 组合根注入的 ``LocalAgentRuntime`` 起子代理（角色档案限定工具集，默认只读），
+子代理有自己的 child session，不能递归委派。
 
 默认值注入（显式、可审计）：模型不一定记得传 ``repo_path``/``dod_commands``/
 ``ownership``，而缺任何一项都会让下游（worktree、Verifier、沙箱）直接失败。
@@ -29,12 +37,19 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import logging
 import time
 from typing import Any, AsyncIterator, Mapping, Sequence, cast
 
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.core.evidence_gate import EvidenceGate
 from dev_swarm.core.orchestrator import DevSwarmOrchestrator
+from dev_swarm.harness import delegation as delegation_module
+from dev_swarm.harness.executor import ToolExecutor
+from dev_swarm.harness.guardrails import Guardrails
+from dev_swarm.harness.loop import run_turn as run_harness_turn
+from dev_swarm.harness.types import RunPolicy, ToolCall, ToolOutcome, Turn
 from dev_swarm.providers.gateway import LLMGateway
 from dev_swarm.providers.store import ProviderStore
 from dev_swarm.providers.types import NormalizedChunk, merge_tool_calls
@@ -51,17 +66,41 @@ from dev_swarm.runtime.interfaces import SteerPayload, WorkerTaskSpec
 from dev_swarm.runtime.tool_sandbox import ToolSandbox
 from dev_swarm.runtime.verifier_flow import VerifierFlow
 from dev_swarm.schemas import WsEventEnvelope, WsEventType
+from dev_swarm.storage.app_config import AppConfig, ConfigError, load_config
 from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools import builtin_tools, swarm_tools
+from dev_swarm.tools import builtin_tools, swarm_tools, web_tools
 from dev_swarm.tools.base import ComposedExecutor
 
 __all__ = ["GatewayBrain", "ServiceError", "SwarmService"]
+
+_LOGGER = logging.getLogger(__name__)
 
 #: 会话级默认 DoD（项目未配置时兜底）；只写 pytest，避免误跑构建脚本。
 DEFAULT_DOD = "python -m pytest -q"
 
 #: ControllerLoop 单轮最多轮次（工具调用 + 收尾）；防止真实模型空转烧额度。
 MAX_CONTROLLER_ROUNDS = 6
+
+#: chat 模式回填模型的历史轮数（最近 20 轮 user/architect turn）。
+CHAT_HISTORY_TURNS = 20
+#: chat 模式单轮最多「模型 ↔ 工具」轮次（harness.loop 的 max_turns）。
+CHAT_MAX_TURNS = 8
+#: chat 工具单次超时：委派子代理可能跑几分钟，不能沿用 120s 默认值。
+CHAT_TOOL_TIMEOUT_S = 900.0
+#: chat 模式单轮成本上限（美元）。
+CHAT_MAX_COST_USD = 5.0
+
+#: 显式指定这些 mode 时继续走旧 ControllerLoop（有 Run 的协作路径）。
+_LEGACY_MODES = frozenset({"collab", "audit", "goal", "batch"})
+#: 这些 phase 的 Run 仍活跃 → 后续消息继续走 ControllerLoop。
+_ACTIVE_RUN_PHASES = frozenset({"planning", "contract_locked", "running", "verifying"})
+#: 只读委派要物理裁掉的写/执行工具（组合根按 spec.stage 判定）。
+_READONLY_DISABLED_TOOLS = frozenset(
+    spec.name
+    for module in (builtin_tools, web_tools, swarm_tools)
+    for spec in module.SPECS
+    if bool(spec.write)
+) | frozenset({"run_command", "terminal", "browser_exec", "browser"})
 
 #: ``llm_requests`` 允许写入的字段（与 ``SwarmDB.add_llm_request`` 对齐）。
 _LLM_ROW_FIELDS = frozenset(
@@ -132,6 +171,98 @@ def _tool_schemas(tools: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+class _ReadOnlyToolExecutor:
+    """``agent.allow_writes: false`` 时的写工具过滤器（包装真实执行器）。
+
+    只暴露 ``ToolSpec.write == False`` 的工具：``ToolSandbox`` 从 ``specs`` 派生工具
+    白名单，模型根本看不到 write_file/edit_file/delete_file；即使硬拼一个写工具名，
+    :meth:`execute` 也会返回 ``TOOL_FORBIDDEN``。其余工具原样委托，行为不变。
+    """
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self._specs = tuple(spec for spec in getattr(inner, "specs", ()) if not getattr(spec, "write", False))
+        self._names = {getattr(spec, "name", "") for spec in self._specs}
+        self._write_names = {
+            getattr(spec, "name", "")
+            for spec in getattr(inner, "specs", ())
+            if getattr(spec, "write", False)
+        }
+
+    @property
+    def specs(self) -> tuple[Any, ...]:
+        return self._specs
+
+    def tool_definitions(self) -> Sequence[Mapping[str, Any]]:
+        return tuple(spec.to_schema() for spec in self._specs)
+
+    def allowed_for(self, role: str) -> tuple[Any, ...]:
+        return tuple(spec for spec in self._specs if not spec.roles or role in spec.roles)
+
+    async def execute(self, ctx: Any, name: str, args: Mapping[str, Any]) -> Any:
+        if name in self._write_names:
+            from dev_swarm.runtime.interfaces import ToolExecutionResult  # noqa: PLC0415 - 只在拒绝分支需要
+
+            return ToolExecutionResult(
+                tool_name=name,
+                ok=False,
+                content=f"[TOOL_FORBIDDEN] 当前配置 agent.allow_writes=false，禁止写工具 {name}",
+                error_code="TOOL_FORBIDDEN",
+            )
+        if name not in self._names:
+            # 交给内层执行器给出统一的 TOOL_NOT_FOUND 文案。
+            return await self._inner.execute(ctx, name, args)
+        result = self._inner.execute(ctx, name, args)
+        if hasattr(result, "__await__"):
+            return await result
+        return result
+
+
+def apply_search_priority(config: Any, paths: Any = None) -> list[str]:
+    """把 ``web.search.primary`` 落成进程级搜索路由优先级（组合根职责）。
+
+    ``config.yaml`` 写的是 ``web.search.primary`` + ``web.search.order``，路由器只认
+    ``priority`` 列表：这里把 primary 提到第一位、其余按 order 去重跟随，再通过
+    ``tools.web_tools.set_default_router`` 换掉进程级默认路由器。返回 warning 列表；
+    任何失败都只降级（搜索是增强能力，不能阻断启动）。
+    """
+
+    messages: list[str] = []
+    search = getattr(getattr(config, "web", None), "search", None)
+    primary = str(getattr(search, "primary", "") or "").strip()
+    order = [str(item) for item in (getattr(search, "order", None) or []) if str(item).strip()]
+    if not primary:
+        return messages
+    priority = [primary] + [item for item in order if item != primary]
+    try:
+        from dev_swarm.integrations.web_search import WebSearchRouter  # noqa: PLC0415
+        from dev_swarm.storage.config_store import ConfigStore  # noqa: PLC0415
+        from dev_swarm.tools import web_tools  # noqa: PLC0415
+
+        enabled: Mapping[str, Any] = {}
+        try:
+            stored = ConfigStore(paths).read("search.json") or {}
+            if isinstance(stored.get("enabled"), Mapping):
+                enabled = stored["enabled"]
+        except Exception:  # noqa: BLE001 - search.json 坏了仍按 primary 排序
+            _LOGGER.debug("读取 search.json 失败，仅应用 config.yaml 的搜索优先级", exc_info=True)
+
+        vault = None
+        try:
+            from dev_swarm.providers.vault import create_default_vault  # noqa: PLC0415
+
+            vault = create_default_vault(paths)
+        except Exception:  # noqa: BLE001 - 无凭据库时零配置源（builtin/browser）仍可用
+            _LOGGER.debug("创建搜索凭据库失败，按无 Key 处理", exc_info=True)
+
+        web_tools.set_default_router(
+            WebSearchRouter.from_config({"priority": priority, "enabled": dict(enabled)}, vault=vault)
+        )
+    except Exception as exc:  # noqa: BLE001 - 搜索优先级只是增强，绝不能阻断启动
+        messages.append(f"应用 web.search.primary={primary} 失败（沿用默认搜索顺序）：{type(exc).__name__}: {exc}")
+    return messages
+
+
 class GatewayBrain:
     """``ControllerBrain`` 的生产实现：一层薄适配，把网关流翻译成总控 chunk。"""
 
@@ -193,6 +324,167 @@ class GatewayBrain:
             )
 
 
+class ChatBrain:
+    """``harness.loop.BrainStream`` 的生产适配器（普通聊天）。
+
+    与 :class:`GatewayBrain` 的区别：harness 的协议是
+    ``stream(messages, tools)``（两个位置参数），且**原样**消费网关的
+    :class:`NormalizedChunk`（``kind`` / ``text`` / ``tool_call_*`` / ``usage``
+    正好是 ``harness/loop.py`` 能解析的字段），不需要二次翻译成总控 chunk。
+    """
+
+    def __init__(
+        self,
+        gateway: LLMGateway,
+        *,
+        provider_id: str = "",
+        model: str = "",
+        max_tokens: int | None = None,
+        session_id: str = "",
+    ) -> None:
+        self.gateway = gateway
+        self.provider_id = str(provider_id or "")
+        self.model = str(model or "")
+        self.max_tokens = max_tokens
+        self.session_id = str(session_id or "")
+        self.calls = 0
+
+    async def stream(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AsyncIterator[NormalizedChunk]:
+        self.calls += 1
+        async for chunk in self.gateway.stream_chat(
+            messages,
+            list(tools) or None,
+            provider_id=self.provider_id,
+            model=self.model,
+            purpose="chat",
+            session_id=self.session_id,
+            max_tokens=self.max_tokens,
+            temperature=None,
+        ):
+            yield chunk
+
+
+class _HarnessEvents:
+    """harness 事件 → WS 总线；只发 ``WsEventType`` 认识的事件（其余静默）。
+
+    事件名对齐 ``harness/types.py``：``llm.delta`` / ``tool.started`` /
+    ``tool.completed`` / ``llm.done``。工具结果同时留在 :attr:`outcomes` 里，
+    供 ``run_turn`` 回报真实的 ``tool_calls``（不伪造 ok）。
+    """
+
+    def __init__(self, emit: Any, session_id: str, project_id: str = "") -> None:
+        self._emit = emit
+        self.session_id = str(session_id or "")
+        self.project_id = str(project_id or "")
+        self.outcomes: list[ToolOutcome] = []
+
+    def _payload(self, **extra: Any) -> dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "project_id": self.project_id,
+            "actor": "architect",
+            **extra,
+        }
+
+    def delta(self, session_id: str, text: str) -> None:  # noqa: ARG002 - 协议参数
+        if text:
+            self._emit("llm.delta", self._payload(delta=text))
+
+    def reasoning(self, session_id: str, text: str) -> None:  # noqa: ARG002
+        if text:
+            self._emit("llm.delta", self._payload(reasoning=text))
+
+    def tool_start(self, session_id: str, call: ToolCall) -> None:  # noqa: ARG002
+        self._emit("tool.started", self._payload(tool=call.name, call_id=call.id))
+
+    def tool_result(self, session_id: str, outcome: ToolOutcome) -> None:  # noqa: ARG002
+        self.outcomes.append(outcome)
+        self._emit(
+            "tool.completed",
+            self._payload(
+                tool=outcome.call.name,
+                call_id=outcome.call.id,
+                ok=bool(outcome.ok),
+                error_code=outcome.error_code,
+                duration_ms=int(outcome.duration_ms),
+            ),
+        )
+
+    def turn_end(self, session_id: str, turn: Turn) -> None:  # noqa: ARG002
+        # 中间轮（tool_calls）不发 llm.done，避免前端把「还要继续」误判成收尾。
+        if str(turn.stop_reason or "") == "tool_calls":
+            return
+        self._emit(
+            "llm.done",
+            self._payload(stop_reason=turn.stop_reason, usage=dict(turn.usage or {})),
+        )
+
+    def run_blocked(self, session_id: str, code: str, reason: str) -> None:  # noqa: ARG002
+        self._emit("llm.done", self._payload(code=code, reason=reason))
+
+
+def _fill_card(item: Any, defaults: Mapping[str, Any]) -> Any:
+    """只补缺失的 ownership（只读角色与显式声明过的卡不动）。"""
+
+    if not isinstance(item, Mapping):
+        return item
+    card = dict(item)
+    role = str(card.get("role") or "").strip().lower()
+    if not card.get("ownership") and role not in {"researcher", "security", "docs"}:
+        if defaults.get("ownership"):
+            card["ownership"] = list(defaults["ownership"])
+    return card
+
+
+def _apply_tool_defaults(name: str, args: Mapping[str, Any], defaults: Mapping[str, Any]) -> dict[str, Any]:
+    """给 ``devswarm_init_run`` / ``devswarm_lock_contract`` 补缺失字段。
+
+    供旧 ``_DefaultsControllerLoop`` 与 chat 的 harness 执行器共用，保证两条
+    路径对「模型忘传 repo_path / dod_commands / mode / ownership」的处理一致。
+    """
+
+    data = dict(args or {})
+    if name == "devswarm_init_run":
+        if not str(data.get("repo_path") or "").strip() and defaults.get("repo_path"):
+            data["repo_path"] = defaults["repo_path"]
+        if not data.get("dod_commands") and defaults.get("dod_commands"):
+            data["dod_commands"] = list(defaults["dod_commands"])
+        if not str(data.get("mode") or "").strip() and defaults.get("mode"):
+            data["mode"] = defaults["mode"]
+        # 奇偶校验：cards 若在 init_run 里给出，也按同一规则补 ownership。
+        if isinstance(data.get("cards"), list):
+            data["cards"] = [_fill_card(item, defaults) for item in data["cards"]]
+    elif name == "devswarm_lock_contract":
+        if isinstance(data.get("cards"), list):
+            data["cards"] = [_fill_card(item, defaults) for item in data["cards"]]
+        if not str(data.get("contract_md") or "").strip() and defaults.get("contract_md"):
+            data["contract_md"] = defaults["contract_md"]
+    return data
+
+
+def _applied_defaults(name: str, data: Mapping[str, Any], defaults: Mapping[str, Any]) -> list[str]:
+    """回报哪些字段真的用了默认值（不覆盖模型显式给的值）。"""
+
+    if name == "devswarm_init_run":
+        out = []
+        if defaults.get("repo_path") and str(data.get("repo_path") or "") == str(defaults["repo_path"]):
+            out.append("repo_path")
+        if defaults.get("dod_commands") and list(data.get("dod_commands") or []) == list(defaults["dod_commands"]):
+            out.append("dod_commands")
+        return out
+    if name == "devswarm_lock_contract":
+        cards = data.get("cards") or []
+        if defaults.get("ownership") and any(
+            list((card or {}).get("ownership") or []) == list(defaults["ownership"]) for card in cards
+        ):
+            return ["ownership"]
+    return []
+
+
 class _DefaultsControllerLoop(ControllerLoop):
     """只补缺失字段的总控循环（见模块 docstring 的「默认值注入」）。"""
 
@@ -208,7 +500,6 @@ class _DefaultsControllerLoop(ControllerLoop):
         session_id: str,
         run_id: str = "",
     ) -> dict[str, Any]:
-        data = dict(args or {})
         defaults: dict[str, Any] = {}
         if self.defaults_provider is not None:
             try:
@@ -216,75 +507,75 @@ class _DefaultsControllerLoop(ControllerLoop):
             except Exception:  # noqa: BLE001 - 默认值拿不到不阻断主流程
                 defaults = {}
 
-        if name == "devswarm_init_run":
-            if not str(data.get("repo_path") or "").strip() and defaults.get("repo_path"):
-                data["repo_path"] = defaults["repo_path"]
-            if not data.get("dod_commands") and defaults.get("dod_commands"):
-                data["dod_commands"] = list(defaults["dod_commands"])
-            if not str(data.get("mode") or "").strip() and defaults.get("mode"):
-                data["mode"] = defaults["mode"]
-            # 奇偶校验：cards 若在 init_run 里给出，也按同一规则补 ownership。
-            if isinstance(data.get("cards"), list):
-                data["cards"] = [self._fill_card(item, defaults) for item in data["cards"]]
-        elif name == "devswarm_lock_contract":
-            if isinstance(data.get("cards"), list):
-                data["cards"] = [self._fill_card(item, defaults) for item in data["cards"]]
-            if not str(data.get("contract_md") or "").strip() and defaults.get("contract_md"):
-                data["contract_md"] = defaults["contract_md"]
-
+        data = _apply_tool_defaults(name, args, defaults)
         result = super().dispatch_controller_tool(name, data, session_id=session_id, run_id=run_id)
         if isinstance(result, Mapping):
             result = dict(result)
-            applied = self._applied(name, data, defaults)
+            applied = _applied_defaults(name, data, defaults)
             if applied:
                 result["defaults_applied"] = applied
         return result
 
-    @staticmethod
-    def _fill_card(item: Any, defaults: Mapping[str, Any]) -> Any:
-        if not isinstance(item, Mapping):
-            return item
-        card = dict(item)
-        role = str(card.get("role") or "").strip().lower()
-        if not card.get("ownership") and role not in {"researcher", "security", "docs"}:
-            if defaults.get("ownership"):
-                card["ownership"] = list(defaults["ownership"])
-        return card
 
-    @staticmethod
-    def _applied(name: str, data: Mapping[str, Any], defaults: Mapping[str, Any]) -> list[str]:
-        if name == "devswarm_init_run":
-            out = []
-            if defaults.get("repo_path") and str(data.get("repo_path") or "") == str(defaults["repo_path"]):
-                out.append("repo_path")
-            if defaults.get("dod_commands") and list(data.get("dod_commands") or []) == list(defaults["dod_commands"]):
-                out.append("dod_commands")
-            return out
-        if name == "devswarm_lock_contract":
-            cards = data.get("cards") or []
-            if defaults.get("ownership") and any(
-                list((card or {}).get("ownership") or []) == list(defaults["ownership"]) for card in cards
-            ):
-                return ["ownership"]
-        return []
+class _ChatToolExecutor(ToolExecutor):
+    """chat 工具执行器：与旧总控共用「只补缺失字段」的默认值注入。
+
+    ToolExecutor 的默认路径会自己构造 ``ToolContext`` 并调注册表 handler；
+    这里只在其前面补一层参数默认值（``devswarm_init_run`` /
+    ``devswarm_lock_contract``），其余行为完全沿用父类（权限、并行、截断）。
+    """
+
+    def __init__(self, *, defaults_provider: Any = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._defaults_provider = defaults_provider
+
+    async def _default_dispatch(  # type: ignore[override]
+        self, call: ToolCall, *, session_id: str, policy: RunPolicy
+    ) -> Any:
+        if self._defaults_provider is not None and call.name in {
+            "devswarm_init_run",
+            "devswarm_lock_contract",
+        }:
+            try:
+                defaults = dict(self._defaults_provider(session_id) or {})
+            except Exception:  # noqa: BLE001
+                defaults = {}
+            filled = _apply_tool_defaults(call.name, dict(call.args), defaults)
+            if filled != dict(call.args):
+                call = ToolCall(id=call.id, name=call.name, args=filled)
+        return await super()._default_dispatch(call, session_id=session_id, policy=policy)
 
 
 class SwarmService:
     """进程级组合根（单例）；非线程安全，只在 uvicorn 单事件循环里使用。"""
 
     _instance: "SwarmService | None" = None
+    #: 启动期注入的 ``AppConfig``（``instance()`` 首次装配时消费，见 :meth:`configure`）。
+    _pending_config: "AppConfig | None" = None
 
     @classmethod
     def instance(cls) -> "SwarmService":
         if cls._instance is None:
-            cls._instance = cls()
+            cls._instance = cls(config=cls._pending_config)
+            cls._pending_config = None
         return cls._instance
+
+    @classmethod
+    def configure(cls, config: "AppConfig | None") -> None:
+        """组合根在 ``create_app()`` 之前注入启动期配置；即使还没建单例也生效。
+
+        为什么不在构造后改属性：服务的水位（路由/轮次/写权限）在首次访问时才装配，
+        而路由是惰性构建的，提前把配置挂到类上即可保证第一次请求就用对配置。
+        """
+
+        cls._pending_config = config
 
     @classmethod
     def reset_instance(cls) -> None:
         """测试用：丢掉单例（下次 ``instance()`` 重新装配）。"""
 
         cls._instance = None
+        cls._pending_config = None
 
     def __init__(
         self,
@@ -294,9 +585,17 @@ class SwarmService:
         gateway: Any = None,
         event_bus: Any = None,
         provider_store: Any = None,
+        config: "AppConfig | None" = None,
         max_controller_tokens: int = 2048,
+        default_agent_mode: str = "chat",
     ) -> None:
         self.paths = paths or AppPaths()
+        self.config = self._resolve_config(config)
+        if config is not None:
+            # 只有组合根显式注入配置时才改进程级搜索路由器：避免测试/第三方直接构造
+            # SwarmService 时产生全局副作用。
+            for warning in apply_search_priority(self.config, self.paths):
+                _LOGGER.warning(warning)
         self.db = db or SwarmDB(self.paths.db_path)
         self._gateway = gateway
         self._store = provider_store
@@ -308,6 +607,25 @@ class SwarmService:
         self._locks: dict[str, asyncio.Lock] = {}
         self.max_controller_tokens = int(max_controller_tokens)
         self.defaults: dict[str, dict[str, Any]] = {}
+        #: 会话没有 ``agent_mode`` 字段时的默认模式（config 注入点，默认 chat）。
+        mode = str(default_agent_mode or "").strip().lower()
+        self.default_agent_mode = mode if mode in {"chat", "collab"} else "chat"
+        self._route_warned = False
+
+    def _resolve_config(self, config: "AppConfig | None") -> "AppConfig":
+        """缺省读 ``<home>/config.yaml``；读坏时回退默认配置并告警（不阻断启动）。
+
+        语法错由入口（``server_main`` / ``cli serve``）在 bootstrap 阶段拦下；走到
+        这里仍失败说明单例是测试或第三方直接构造的，退默认值比抛栈更安全。
+        """
+
+        if config is not None:
+            return config
+        try:
+            return load_config(self.paths)
+        except ConfigError as exc:
+            _LOGGER.warning("读取 config.yaml 失败，使用默认配置：%s", exc)
+            return AppConfig()
 
     # ---------------------------------------------------------------- 配置
     def provider_store(self) -> ProviderStore:
@@ -316,15 +634,40 @@ class SwarmService:
         return self._store
 
     def _default_route(self) -> tuple[str, str]:
+        """默认模型路由：``config.yaml`` 的 ``model.provider/model.model`` 优先。
+
+        规则（可审计、不静默）：
+        - ``model.provider`` 已配置且该 provider 存在且启用 → 用它，模型取
+          ``model.model``（为空再退该 provider 的默认模型）；
+        - 配置的 provider 不可用（没配/被禁用）→ 回退第一个启用 provider，并**只告警
+          一次**，避免每轮 turn 都刷日志；
+        - 一个 provider 都没有 → 返回空串，由调用方抛 ``PROVIDER_MISSING``。
+        """
+
         try:
             configs = [cfg for cfg in self.provider_store().configs() if cfg.id and cfg.enabled]
         except Exception:  # noqa: BLE001 - 配置文件坏了按「未配置」处理
             configs = []
         if not configs:
             return "", ""
-        first = configs[0]
-        model = str(first.default_model or (first.models[0] if first.models else "") or "")
-        return str(first.id), model
+
+        want_provider = str(getattr(self.config.model, "provider", "") or "").strip()
+        want_model = str(getattr(self.config.model, "model", "") or "").strip()
+        chosen = next((cfg for cfg in configs if str(cfg.id) == want_provider), None) if want_provider else None
+        if chosen is None:
+            if want_provider and not self._route_warned:
+                self._route_warned = True
+                _LOGGER.warning(
+                    "config.yaml 的 model.provider=%s 未配置或已禁用，回退到 %s",
+                    want_provider,
+                    configs[0].id,
+                )
+            chosen = configs[0]
+            want_model = ""
+        model = want_model or str(
+            chosen.default_model or (chosen.models[0] if chosen.models else "") or ""
+        )
+        return str(chosen.id), model
 
     def gateway(self) -> Any:
         if self._gateway is None:
@@ -380,8 +723,21 @@ class SwarmService:
         return WorkerTaskSpec(**kwargs)
 
     def _executor_factory(self, spec: WorkerTaskSpec) -> ToolSandbox:
-        executor = ComposedExecutor(cast(Any, [builtin_tools, swarm_tools]))
+        executor: Any = ComposedExecutor(cast(Any, [builtin_tools, swarm_tools]))
+        if not bool(getattr(self.config.agent, "allow_writes", True)):
+            # agent.allow_writes=false：worker 侧直接看不到写工具（只读沙箱）。
+            executor = _ReadOnlyToolExecutor(executor)
         profile = default_profile(str(spec.role))
+        # 只读委派（delegation.READONLY_STAGE + 无 ownership）：物理裁掉写/执行工具，
+        # 不是调用期拒绝 —— 子代理的 schema 里根本没有它们。
+        if (
+            str(getattr(spec, "stage", "") or "") == delegation_module.READONLY_STAGE
+            and not tuple(spec.ownership_globs or ())
+        ):
+            overrides = dict(profile.tool_overrides or {})
+            for name in _READONLY_DISABLED_TOOLS:
+                overrides.setdefault(name, False)
+            profile = profile.model_copy(update={"tool_overrides": overrides})
         return ToolSandbox(
             executor,
             self.db,
@@ -444,6 +800,13 @@ class SwarmService:
     def controller(self) -> ControllerLoop:
         if self._loop is None:
             provider_id, model = self._default_route()
+            # agent.max_turns：单轮会话最大工具循环次数；非法值退回常量兜底。
+            try:
+                max_rounds = int(getattr(self.config.agent, "max_turns", MAX_CONTROLLER_ROUNDS))
+            except (TypeError, ValueError):
+                max_rounds = MAX_CONTROLLER_ROUNDS
+            if max_rounds < 1:
+                max_rounds = MAX_CONTROLLER_ROUNDS
             self._loop = _DefaultsControllerLoop(
                 self.orchestrator(),
                 self.runtime(),
@@ -452,7 +815,7 @@ class SwarmService:
                 brain=self.brain(),
                 provider_id=provider_id,
                 model=model,
-                max_rounds=MAX_CONTROLLER_ROUNDS,
+                max_rounds=max_rounds,
                 event_sink=self._emit,
                 defaults_provider=self.session_defaults,
             )
@@ -546,6 +909,191 @@ class SwarmService:
             "stopped_cards": stopped,
         }
 
+    # ---------------------------------------------------------------- 聊天模式
+    def agent_mode(self, session: Mapping[str, Any]) -> str:
+        """会话级代理模式：``session.agent_mode`` 优先，否则用构造期 config。
+
+        迁移尚未给 ``swarm_sessions`` 加列时，``session.get`` 自然回落；后续加列
+        只需让 DB 返回该字段，无需再改这里。
+        """
+
+        raw = str(session.get("agent_mode") or session.get("agentMode") or "").strip().lower()
+        if raw in {"chat", "collab"}:
+            return raw
+        return self.default_agent_mode
+
+    def has_active_run(self, session_id: str) -> bool:
+        """会话是否还有活跃 Run（决定是否继续走旧 ControllerLoop）。"""
+
+        try:
+            runs = self.db.list_runs(session_id, limit=20)
+        except Exception:  # noqa: BLE001 - 读模型失败按「无活跃 Run」处理
+            return False
+        return any(str(run.get("phase") or "") in _ACTIVE_RUN_PHASES for run in runs)
+
+    def _chat_worktree(self, session: Mapping[str, Any]) -> str:
+        """chat 工具的工作区：会话 worktree → 项目根 → 进程 cwd。"""
+
+        worktree = str(session.get("worktree_path") or "").strip()
+        if worktree:
+            return worktree
+        try:
+            project = self.db.get_project(str(session.get("project_id") or "")) or {}
+        except Exception:  # noqa: BLE001
+            project = {}
+        return str(project.get("root_path") or "").strip() or os.getcwd()
+
+    def _chat_history(self, session_id: str) -> list[dict[str, Any]]:
+        """取最近 ``CHAT_HISTORY_TURNS`` 轮 turn 转成模型 messages。
+
+        ``chat_turns`` 里助手角色沿用 ``architect``（前端角色表与既有快照依赖），
+        喂给模型时统一映射成 OpenAI 的 ``assistant``；空内容（如被拦的占位）跳过。
+        """
+
+        try:
+            rows = self.db.list_recent_turns(session_id, limit=CHAT_HISTORY_TURNS)
+        except Exception:  # noqa: BLE001 - 历史读失败不阻断本轮
+            rows = []
+        messages: list[dict[str, Any]] = []
+        for row in rows:
+            role = str(row.get("role") or "").strip().lower()
+            content = str(row.get("content") or "").strip()
+            if not content or role == "system":
+                continue
+            messages.append(
+                {"role": "assistant" if role in {"architect", "assistant"} else "user", "content": content}
+            )
+        return messages
+
+    def chat_executor(self, worktree: str, events: Any, session_id: str = "") -> ToolExecutor:
+        """chat 模式的工具执行器（用 harness 的注册表，不是 ToolSandbox）。
+
+        ``context_extras`` 把组合根能力注入工具层：DB、编排器、委派 runtime 与
+        spec 工厂。``devswarm_delegate`` 靠后两者启动 ``LocalAgentRuntime`` 子代理。
+        默认值注入与旧总控共用同一套规则（``_apply_tool_defaults``）。
+        """
+
+        return _ChatToolExecutor(
+            defaults_provider=self.session_defaults if session_id else None,
+            events=events,
+            worktree_path=str(worktree or ""),
+            timeout_s=CHAT_TOOL_TIMEOUT_S,
+            context_extras={
+                "db": self.db,
+                "orchestrator": self.orchestrator(),
+                swarm_tools.DELEGATION_RUNTIME_KEY: self.runtime(),
+                swarm_tools.DELEGATION_SPEC_FACTORY_KEY: self._spec_factory,
+            },
+        )
+
+    def _chat_policy(self, session: Mapping[str, Any]) -> RunPolicy:
+        """chat 的 RunPolicy：角色 ``main``（全量内置工具）、写权限限于会话工作区。"""
+
+        _provider, model = self._default_route()
+        return RunPolicy(
+            role="main",
+            mode="chat",
+            max_turns=CHAT_MAX_TURNS,
+            max_cost_usd=CHAT_MAX_COST_USD,
+            allow_writes=True,
+            # ``**`` = 会话工作区内任意相对路径；守卫仍会拦绝对路径/危险命令。
+            ownership=("**",),
+            model=model,
+            system_prompt=(
+                "你是 Koven 桌面端的普通聊天助手：先直接回答用户问题，"
+                "需要看代码时用只读工具，改文件前先读。\n"
+                "遇到可独立完成、耗时较长的调研/审查，可调用 devswarm_delegate "
+                "派给子代理（默认只读），不要自己逐文件穷举。\n"
+                "用中文回答，结论先写，不伪造未实际执行的结果。"
+            ),
+        )
+
+    async def _run_chat_turn(
+        self,
+        session_id: str,
+        session: Mapping[str, Any],
+        turn_user: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """普通聊天一轮：harness.loop.run_turn 驱动，不建 Run。"""
+
+        worktree = self._chat_worktree(session)
+        provider_id, model = self._default_route()
+        events = _HarnessEvents(
+            self._emit, session_id, str(session.get("project_id") or "")
+        )
+        brain = ChatBrain(
+            self.gateway(),
+            provider_id=provider_id,
+            model=model,
+            max_tokens=self.max_controller_tokens,
+            session_id=session_id,
+        )
+        executor = self.chat_executor(worktree, events, session_id)
+        policy = self._chat_policy(session)
+        guardrails = Guardrails(policy, approvals="deny")
+
+        started = time.perf_counter()
+        run_before = self._latest_run_id(session_id)
+        async with self.run_lock(session_id):
+            messages = self._chat_history(session_id)
+            turn = await run_harness_turn(
+                session_id=session_id,
+                messages=messages,
+                policy=policy,
+                brain=brain,
+                executor=executor,
+                guardrails=guardrails,
+                events=events,
+                memory=None,
+            )
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        # chat 本身不建 Run；但模型可能通过 devswarm_init_run 工具建了新的 Run，
+        # 这时把真实 run_id 回报给前端（与旧路径同一字段语义），下一条消息即转 collab。
+        run_after = self._latest_run_id(session_id)
+        created_run_id = run_after if run_after and run_after != run_before else ""
+
+        #: 多轮工具往返时 ``text`` 只是最后一轮文本；写回对话流用 ``joined_text``，
+        #: 否则用户只能看到最后一句，中间的工具结论会丢。
+        final_text = str(getattr(turn, "joined_text", "") or turn.text or "").strip()
+        if not final_text:
+            final_text = f"[{turn.stop_reason or 'error'}] 本轮没有生成正文。"
+        blocked = str(turn.stop_reason or "") in {"error", "max_turns", "guardrail"}
+        token_count = sum(int(v or 0) for v in dict(turn.usage or {}).values())
+        #: 有序片段（v11）失败不能让整轮失败：回退旧格式照样写回内容。
+        try:
+            assistant = self.db.add_chat_turn(
+                session_id=session_id,
+                role="architect",  # 前端角色表沿用 architect；喂模型时映射为 assistant
+                content=final_text,
+                token_count=token_count,
+                segments=getattr(turn, "segments", None),
+            )
+        except Exception as exc:  # noqa: BLE001 - 落库降级，不阻断本轮答复
+            _LOGGER.warning("segments 写入失败，回退旧格式：%s", exc)
+            assistant = self.db.add_chat_turn(
+                session_id=session_id,
+                role="architect",
+                content=final_text,
+                token_count=token_count,
+            )
+        return {
+            "ok": not blocked,
+            "session_id": session_id,
+            "run_id": created_run_id,
+            "mode": "chat",
+            "blocked": blocked,
+            "reason": str(turn.stop_reason or "") if blocked else "",
+            "rounds": int(turn.turn_index),
+            "final_text": final_text,
+            "turn_id": str(assistant.get("id") or ""),
+            "user_turn_id": str(turn_user.get("id") or ""),
+            "tool_calls": [
+                {"name": outcome.call.name, "ok": bool(outcome.ok)}
+                for outcome in events.outcomes
+            ],
+            "elapsed_ms": elapsed_ms,
+        }
+
     async def run_turn(
         self,
         session_id: str,
@@ -554,7 +1102,16 @@ class SwarmService:
         mode: str = "",
         attachments: Sequence[Mapping[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """落 user turn 并驱动一轮 Architect；返回本轮真实结果（不伪造 success）。"""
+        """落 user turn 并驱动一轮模型；返回本轮真实结果（不伪造 success）。
+
+        路由规则（不建 Run 的 chat 是默认路径）：
+
+        - ``mode`` 显式给 ``collab/audit/goal/batch`` → 旧 ``ControllerLoop``；
+        - ``mode='chat'`` → 普通聊天；
+        - 未给 mode：会话 ``agent_mode='collab'`` 或存在活跃 Run → 旧路径，
+          否则走 chat。这样「chat 里用 devswarm_init_run 建了 Run」之后，
+          后续消息自动回到协作总控，旧 collab 行为保持不动。
+        """
 
         text = str(content or "").strip()
         if not text:
@@ -563,9 +1120,29 @@ class SwarmService:
         if session is None:
             raise ServiceError("SESSION_NOT_FOUND", f"会话 {session_id} 不存在", 404)
 
-        # 先装配（缺 Provider/Key 时在落任何 turn 之前就失败，不留半条记录）
-        loop = self.controller()
+        requested = str(mode or "").strip().lower()
+        if requested in _LEGACY_MODES:
+            use_controller = True
+        elif requested == "chat":
+            use_controller = False
+        else:
+            use_controller = self.agent_mode(session) == "collab" or self.has_active_run(session_id)
+
         attachment_rows = [dict(item) for item in (attachments or [])]
+
+        if not use_controller:
+            # 先装配网关（缺 Provider 时在落 turn 之前失败，不留半条记录）。
+            self.gateway()
+            turn_user = self.db.add_chat_turn(
+                session_id=session_id,
+                role="user",
+                content=text,
+                attachments=attachment_rows or None,
+            )
+            return await self._run_chat_turn(session_id, session, turn_user)
+
+        # ---- 旧协作路径（有 Run / 显式 collab 模式）：完全保持原行为 ----
+        loop = self.controller()
         turn_user = self.db.add_chat_turn(
             session_id=session_id,
             role="user",

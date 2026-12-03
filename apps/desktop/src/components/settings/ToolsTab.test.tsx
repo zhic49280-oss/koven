@@ -79,7 +79,7 @@ describe('ToolRow', () => {
     const github = render(<ToolRow item={secret({ test_kind: 'github_user' })} {...handlers()} />)
     expect(github).toContain('GitHub Token')
     const none = render(<ToolRow item={secret({ test_kind: 'unsupported' })} {...handlers()} />)
-    expect(none).toContain('仅登记来源')
+    expect(none).toContain('无法测试')
   })
 
   it('shows the masked value of a configured key instead of the placeholder', () => {
@@ -123,9 +123,29 @@ describe('ToolRow', () => {
     expect(html).toContain('>订阅<')
   })
 
-  it('falls back to the monogram block when the brand has no bundled logo', () => {
-    expect(render(<ToolRow item={secret({ id: 'replicate' })} {...handlers()} />)).toContain('<img')
-    expect(render(<ToolRow item={secret({ id: 'fal' })} {...handlers()} />)).toContain(
+  it('prefers the bundled assets/tools logo, png and ico alike', () => {
+    expect(render(<ToolRow item={secret({ id: 'firecrawl' })} {...handlers()} />)).toContain(
+      'assets/tools/firecrawl.png'
+    )
+    // providers 里有 replicate.jpg，tools 里的同名 png 优先
+    expect(render(<ToolRow item={secret({ id: 'replicate' })} {...handlers()} />)).toContain(
+      'assets/tools/replicate.png'
+    )
+    expect(render(<ToolRow item={secret({ id: 'openai-image' })} {...handlers()} />)).toContain(
+      'assets/tools/openai-image.ico'
+    )
+    expect(render(<ToolRow item={secret({ id: 'gemini-image' })} {...handlers()} />)).toContain(
+      'assets/tools/gemini-image.png'
+    )
+  })
+
+  it('falls back from assets/tools to assets/providers and then to the monogram block', () => {
+    // google-image-sub 没有同名图，复用 assets/providers 的 gemini
+    expect(render(<ToolRow item={secret({ id: 'google-image-sub' })} {...handlers()} />)).toContain(
+      'assets/providers/gemini.png'
+    )
+    // brv 两级都没有品牌图，落两字缩写方块
+    expect(render(<ToolRow item={secret({ id: 'brv' })} {...handlers()} />)).toContain(
       'ds-cfg-logo--mono'
     )
   })

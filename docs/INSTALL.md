@@ -1,0 +1,414 @@
+# 安装与首次启动
+
+> 三条路线选一条，别同时装两套引擎。**CLI 是主产物，桌面只是壳**：
+> 两种装法共用同一个家目录、同一份 `config.yaml` / `.env`。
+> 安装包**不带浏览器**，Playwright 也不随包，浏览器运行时由 `koven setup-browser` 单独装。
+
+## 0. 选哪条
+
+| 你的情况 | 走哪节 | 装完得到什么 |
+|---|---|---|
+| 只要命令行 / 局域网或 VPS 网关 / 桌面连远程 | §1 只装 CLI | `koven` 命令 + 本机引擎（`koven serve`） |
+| 要图形工作台，不想碰命令行 | §2 只装桌面端 | Electron 壳；CLI 由安装器/首启自动补齐 |
+| 改代码、跑测试、打包 | §3 开发环境 | `backend/.venv` + `apps/desktop` |
+
+共同前提：Windows 10/11（桌面端）；CLI 是纯 Python，Windows / Linux 都能跑，
+需要 **Python 3.11–3.13**（`requires-python = ">=3.11,<3.14"`，3.10 和 3.14 都不行）。
+
+---
+
+## 1. 只装 CLI
+
+### 1.1 前置
+
+- Python 3.11–3.13（`pipx` / `uv` 会用其中之一）
+- Git，且对私有仓库 `github.com/zhic49280-oss/koven` 有访问权限（默认 SSH key；走 HTTPS 则要 token）
+- 联网：clone 仓库 + 从 PyPI 拉依赖；`koven setup` 还要下载 Chromium
+
+### 1.2 装
+
+pipx：
+
+```bash
+pipx install "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
+```
+
+uv：
+
+```bash
+uv tool install "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
+```
+
+两者装出的是同一个 console script `koven`（`[project.scripts] koven = "dev_swarm.cli:main"`）。
+二选一即可；升级用同一命令加 `--force` 重装，不要 pipx 和 uv tool 各装一份。
+
+仓库是私有的：URL 里的 `git+ssh://` 换成 `git+https://` 也能装，但需要能通过 HTTPS 认证。
+
+### 1.3 初始化
+
+```bash
+koven setup
+```
+
+按固定顺序做这些事：
+
+1. 建家目录（`config.yaml` / `AGENTS.md` / `memories/` …，**只补缺失，不覆盖**）；
+2. 读 `<家目录>/.env`，只注入白名单内的密钥名（已存在的环境变量优先）；
+3. 旧版 DPAPI 密钥库一次性迁移到 `.env`（`best-effort`，失败只警告）；
+4. 解析并校验 `config.yaml`（**语法**错会中止，语义校验错回退默认值继续）；
+5. 装浏览器运行时：Playwright + Chromium 落到 `<家目录>/runtime/browser`。
+
+第 5 步失败、或第 4 步遇到 `config.yaml` **语法**错，都会以 exit 1 结束；
+其余失败只打警告。只想补浏览器（不动别的）：
+
+```bash
+koven setup-browser
+```
+
+### 1.4 验收
+
+```bash
+koven --version      # 有版本号
+koven doctor         # 逐项自检，见 §5-2
+koven status         # 引擎没起时输出「未运行」并 exit 0（状态文件坏了才会非 0）
+koven serve          # 起本机引擎；Ctrl-C 停止
+```
+
+`koven serve` 的几个真实行为：
+
+- 默认监听 `127.0.0.1`，端口 0 = 由内核分配；
+- 回环启动且没给 `--token-file` 时，CLI 生成一次性 token 写进
+  `<家目录>/gateway/state.json`（写盘后尽力把文件权限收紧到 0600）；
+- 非回环监听**必须**带 `--token-file`，否则 exit 2；
+  文件内容必须是 ≥32 位、偶数长度的 hex。
+
+```bash
+koven serve --host 0.0.0.0 --port 8765 --token-file ~/.koven/token
+```
+
+> 远程模式建议配 Tailscale / SSH 隧道，不要裸公网 HTTP。
+
+### 1.5 命令面（全部子命令）
+
+`run`、`status`、`doctor`、`config get|set`、`skills list`、`tools test`、
+`setup`、`setup-browser`、`serve`。常用：
+
+```bash
+koven config get model.provider
+koven config set agent.max_turns 40
+koven skills list
+koven tools test web_search --query "python asyncio"
+```
+
+---
+
+## 2. 只装桌面端
+
+### 2.1 装
+
+从 GitHub Release 下 `Koven-<版本>-x64-setup.exe`（NSIS，可选安装目录、桌面/开始菜单
+快捷方式），或同页的 portable 版。
+
+### 2.2 CLI 是怎么被装上的
+
+桌面不打包后端，只负责把 CLI 装好，然后当它的客户端：
+
+1. **安装器**：把 `<安装目录>\bin` 加进**用户** PATH；如果机器上没有 `koven`，
+   用随包 wheel 在 `%LOCALAPPDATA%\Koven\cli` 建独立 venv 静默装 CLI。
+   这一步需要系统里有 Python 3.11–3.13；`pip install` 依赖要联网，
+   离线会失败并写 `%LOCALAPPDATA%\Koven\CLI-INSTALL.txt`（**不会**装成半坏）。
+2. **首次启动**：仍然找不到 CLI 时再兜底一次：
+   `pipx install <git+ssh spec>`（联网）→ 随包 wheel 建用户 venv → 写 `CLI-INSTALL.txt`。
+   自动安装只在**打包态**做，且同一台机器只尝试一次（有标记文件），失败会弹窗指向该文件。
+
+引擎查找顺序（前一个没有才看下一个）：
+
+```
+KOVEN_CLI 环境变量
+  → PATH 上的 koven
+  → %LOCALAPPDATA%\Koven\cli\Scripts\koven.exe
+  → 安装包里的旧 sidecar（过渡期兼容）
+```
+
+### 2.3 验收
+
+- 工作台能打开、能新建对话；
+- 命令行里 `koven --version`、`koven doctor` 有输出（与桌面共用同一套 CLI / 家目录）。
+
+### 2.4 注意
+
+- 桌面和 CLI 必须指向**同一个**家目录；不要只给桌面单独设 `DEV_SWARM_HOME`，
+  否则会出现「桌面看不到 CLI 那边配置的模型」。
+- 桌面包不带浏览器，也**不会**自动执行 `setup-browser`。要浏览器档：
+  先 `koven setup-browser`，再让引擎进程带上 `PLAYWRIGHT_BROWSERS_PATH`（见 §4.4 / §5-1）。
+- 卸载桌面**不删** `%LOCALAPPDATA%\Koven\cli`，也不删数据目录；CLI 是独立产品，可继续用。
+
+---
+
+## 3. 开发环境（源码）
+
+### 3.1 前置
+
+- Python 3.11 / 3.12（`requires-python = ">=3.11,<3.14"`）
+- [uv](https://docs.astral.sh/uv/)（后端依赖与虚拟环境）
+- Node ≥ 20（CI 固定 20；README 记录本机开发用的是 Node 24 / npm 11）
+- Git；可选 ripgrep（`rg`，没有时 `search_code` 降级为 Python 扫描）
+
+### 3.2 后端
+
+```bash
+cd backend
+uv venv --python 3.11 .venv
+uv pip install -e ".[dev]" --python .venv/Scripts/python.exe
+.venv/Scripts/python.exe -m pytest --basetemp=../.tmp/pytest
+.venv/Scripts/python.exe -m dev_swarm.cli doctor
+```
+
+Linux/macOS 把 `.venv/Scripts/python.exe` 换成 `.venv/bin/python`。
+
+### 3.3 前端
+
+```bash
+cd apps/desktop
+npm install
+npm run typecheck
+npm run dev
+```
+
+### 3.4 数据隔离
+
+`DEV_SWARM_HOME` 非空时**完全**以它为准（默认 `%LOCALAPPDATA%\Koven`）。
+跑测试、多环境、便携使用时指到独立目录，避免污染日常数据：
+
+```bash
+export DEV_SWARM_HOME=E:/dev-swarm-data
+```
+
+### 3.5 打包
+
+只在发版时做，产物落 `.tmp/release/`，见 [`packaging.md`](packaging.md)：
+
+```bash
+uv venv .tmp/build-venv --python 3.11
+uv pip install --python .tmp/build-venv/Scripts/python.exe -e backend "pyinstaller>=6.10,<7"
+.tmp/build-venv/Scripts/python.exe scripts/build_installer.py
+```
+
+E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.md)。
+
+---
+
+## 4. 家目录、`.env`、`config.yaml`
+
+### 4.1 家目录结构
+
+默认根：`DEV_SWARM_HOME` → `%LOCALAPPDATA%\Koven`（Linux/macOS 若设了
+`XDG_DATA_HOME` 则用 `$XDG_DATA_HOME/Koven`）。
+
+```text
+<home>/
+  config.yaml              用户配置（唯一可写的 YAML；改完重启引擎生效）
+  .env                     密钥（唯一可写的密钥文件；不进 config.yaml）
+  AGENTS.md                全局规则模板（播种用，见下方说明）
+  memories/
+    MEMORY.md              长期记忆模板（播种用）
+    USER.md                用户画像模板（播种用）
+  config/                  provider_presets.json / secrets_catalog.json / mcp_catalog.json
+                           （内置只读 JSON，缺了启动会自动播种）
+  db/swarm.db              SQLite 主库（会话 / 卡 / 证据 / 事件）
+  logs/backend.log         引擎日志
+  skills/                  用户技能（<name>/SKILL.md；koven skills list 会列出来）
+  skills/examples/         示例技能
+  workspaces/              会话工作区（新建会话不指定路径时自动建 workspaces/<session_id>）
+  sessions/                预留目录（当前没有写入方）
+  attachments/             附件文件根目录
+  wt/                      git worktree（<proj>/<sess>）
+  snapshots/               文件快照（<proj>/<sess>/wave_<n>）
+  cache/                   工具结果全文、网页提取全文
+  runtime/
+    browser/               Chromium（koven setup-browser 装到这里）
+    browser.json           浏览器清单（version / path / installed_at；doctor 据此判断）
+  gateway/state.json       引擎运行态（serve 写，status/doctor 读）
+  cli/                     桌面/安装器建的 CLI venv（仅桌面装法会有）
+  CLI-INSTALL.txt          CLI 自动安装失败时的可复制命令（仅桌面装法会有）
+```
+
+哪些**真的被读**：`config.yaml`、`.env`、`db/swarm.db`、`logs/`、`skills/`、
+`runtime/browser.json`、`gateway/state.json`。
+`AGENTS.md`、`memories/*.md` 目前只是播种模板：引擎读的是**项目仓库根**的
+`AGENTS.md`，家目录这两处的注入还没接线。`workspaces/`、`snapshots/`、`wt/`、
+`attachments/` 按功能用到时才写。
+
+### 4.2 `.env` 放哪、怎么写
+
+路径固定为 `<家目录>/.env`，不存在就自己新建。支持：
+
+```dotenv
+OPENAI_API_KEY=<你的 Key>
+export ANTHROPIC_API_KEY="<你的 Key>"
+DEEPSEEK_API_KEY='<你的 Key>'
+# 注释行
+```
+
+规则（按代码行为）：
+
+- 只注入**白名单**内的变量名（白名单来自 `config/secrets_catalog.json`，外加内置兜底名单）；
+  名单外的键会被忽略，`koven setup` 会打印被忽略的**键名**；
+- 空值不注入（等于没配）；
+- **已存在的环境变量优先**：先 `export` / 系统环境变量里设过的，不会被 `.env` 覆盖；
+- 只打印键名，从不打印值；
+- 旧版 DPAPI 密钥库会在 `setup` / 启动时迁移进 `.env`；`.env` 已存在则跳过，不覆盖。
+
+密钥**只能**放 `.env`。`koven config set` 会直接拒绝 `env`、`*_api_key`、`*_token`、
+`*_secret`、`*_password` 之类的键。
+
+### 4.3 `config.yaml` 能改什么（只列真正被读的）
+
+| 键 | 默认 | 实际作用 |
+|---|---|---|
+| `model.provider` | `xiaomi` | 默认模型路由用的 provider id（要存在于已配置的 provider 里，否则告警并回退到第一个启用的 provider） |
+| `model.model` | `mimo-v2.6-flash` | 上面那个 provider 下用的模型名；留空则用 provider 默认模型 |
+| `agent.max_turns` | `30` | 主会话单轮最多工具循环次数 |
+| `agent.allow_writes` | `true` | 设 `false` 后 worker 侧物理裁掉写/执行工具（只读沙箱） |
+| `web.search.primary` | `firecrawl` | 搜索首选源；合法值只有 `firecrawl` / `tavily` / `brave` / `exa` / `builtin` / `browser` |
+| `web.search.order` | 同上的完整顺序 | `primary` 提到第一位后的其余顺序（去重） |
+| `gateway.port` | `8765` | **只**影响 `koven doctor` 的端口占用检查；`koven serve` 不读它，监听端口要用 `--port` |
+
+写法限制（内置的是标准库 YAML 子集，不是完整 YAML）：
+
+- 只能空格缩进，**Tab 直接报错**；
+- 不支持锚点、多行字符串、flow mapping（`{a: 1}`）；
+- `koven config set` 会把**整个文件重写**（旧文件备份为 `config.yaml.bak`），
+  **注释会丢**；想保留注释就手工编辑。
+
+模板里其余段落（`memory`、`delegation`、`terminal`、`browser`、`web.extract`、
+`tools`、`compression`、`streaming`、`approvals`、`sessions`、`plugins`）目前只做
+schema 校验，引擎还没有读它们——改了不会改变行为，等对应功能接线。
+
+另外支持环境变量覆盖（双下划线分段、段名小写），优先级高于 `config.yaml`：
+
+```bash
+export DEV_SWARM__WEB__SEARCH__PRIMARY=builtin
+```
+
+### 4.4 可选依赖：搜索与浏览器
+
+| extra | 内容 | 不装的后果 |
+|---|---|---|
+| `search` | `trafilatura`（正文提取） | 回退 stdlib `html.parser` 提取，仍可用，质量略差 |
+| `browser` | `playwright`（Python 包） | 搜索的 browser 档、`web_extract` 的浏览器渲染不可用 |
+
+`browser` extra 只装 Python 包，**不装 Chromium**（pip 没有 post-install 钩子）。
+Chromium 必须由 `koven setup-browser` 下载，落到 `<家目录>/runtime/browser`。
+开发环境装 extra：
+
+```bash
+cd backend
+uv pip install -e ".[browser]" --python .venv/Scripts/python.exe
+uv pip install -e ".[search]"  --python .venv/Scripts/python.exe
+```
+
+引擎报浏览器不可用时，代码给出的手动修复提示是（仓库根执行）：
+`pip install -e "backend[browser]"`，然后 `koven setup-browser`。
+
+`setup-browser` 装包本身有三级兜底：`python -m pip` → `python -m ensurepip --upgrade`
+后再 pip → `uv pip install --python <当前解释器>`（uv 建的 venv 常常没有 pip）。
+三条都失败才 exit 1，并打印三条可复制命令。
+
+装完之后启动引擎要带上浏览器目录，否则 Playwright 会去自己的默认目录找：
+
+```bash
+export PLAYWRIGHT_BROWSERS_PATH="$LOCALAPPDATA/Koven/runtime/browser"
+koven serve
+```
+
+Windows cmd：`set "PLAYWRIGHT_BROWSERS_PATH=%LOCALAPPDATA%\Koven\runtime\browser"`。
+`setup-browser` 结束时会打印这一句。桌面壳当前不会替引擎设置这个变量，
+所以桌面端要用浏览器档时，把它设成用户环境变量再重启 App。
+
+---
+
+## 5. FAQ
+
+### 1) 没装 Playwright / 没装浏览器，会怎样？
+
+搜索和提取照常工作，只是少了最后一档：
+
+- 搜索仍有零配置的 `builtin` 档（DuckDuckGo HTML + `httpx`），没有 Key 也能出结果；
+- `web_extract` 仍走本地提取（`trafilatura` 或 stdlib），只是 SPA / 反爬页面抽不出正文；
+- `browser` 档被跳过，`GET /api/v1/capabilities` 里浏览器能力标 `degraded`；
+- 服务启动不受影响。
+
+要补：`koven setup-browser`，并给引擎进程设 `PLAYWRIGHT_BROWSERS_PATH`（§4.4）。
+
+### 2) `koven doctor` 的 9 项是什么？
+
+| # | 检查项 | 查什么 | FAIL 时怎么办 |
+|---|---|---|---|
+| 1 | 数据目录可写 | 建受管目录并写探针文件 | 查目录权限 / 盘符是否存在 |
+| 2 | 内置配置文件 | `<home>/config/` 下 3 个 JSON 是否齐全 | 跑一次 `koven setup` 或启动引擎会播种 |
+| 3 | 家目录文件 | `config.yaml` 必需；`.env` / `AGENTS.md` / `memories` 只显示有无 | `koven config set` 或 `koven setup` 建 `config.yaml` |
+| 4 | `config.yaml` | 能否解析 + 打印生效字段 | 按报错改语法（Tab、锚点、flow mapping 都不支持） |
+| 5 | `.env 密钥文件` | 文件是否存在（内容不读不打印） | 在线模型需要；离线/本地模型可忽略 |
+| 6 | ripgrep | 能否找到 `rg` | 没有也还能用，`search_code` 降级为 Python 扫描 |
+| 7 | git | PATH 上有没有可执行的 git | worktree / merge 需要 |
+| 8 | 端口 | `gateway.port`（默认 8765）或 state 里的端口能否 bind | 换 `koven serve --port <端口>`，或腾出该端口 |
+| 9 | 浏览器运行时 | `runtime/browser.json` 存在且登记的目录还在 | `koven setup-browser`（删过浏览器就重装） |
+
+注意：`doctor` **不是只读命令**，它会先按启动链补齐家目录 / `.env` / 密钥迁移。
+
+### 3) 为什么 doctor 有 FAIL，退出码还是 0？
+
+`doctor` 正常跑完就是 0，某一项 FAIL 也不影响退出码（参数/用法错误才是 2）。
+**看输出里的 `[FAIL]` 行，不要看退出码。** `--json` 时看 `ok` 字段和 `checks[].status`。
+
+### 4) 桌面提示「CLI 自动安装没有成功」
+
+先看 `%LOCALAPPDATA%\Koven\CLI-INSTALL.txt`，里面是失败原因 + 可复制命令。手动装：
+
+```bash
+pipx install "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
+koven doctor
+```
+
+然后重启 App。也可以设 `KOVEN_CLI` 指向已有的 `koven.exe` 让它直接用。
+自动安装同一台机器只尝试一次；装好后如果 App 还是找不到，重开终端/App 让 PATH 快照刷新。
+
+### 5) 8765 端口被占用，改 `config.yaml` 有用吗？
+
+没用。`gateway.port` 只用于 doctor 的检查；`koven serve` 的监听端口只认 `--port`
+（`--port 0` 交给内核分配）。桌面本地模式由壳自己选端口，不受这里影响。
+
+### 6) `koven config set` 之后注释全没了？
+
+正常行为：写盘会整文件重写，旧文件备份成 `config.yaml.bak`。想保留注释就手工改文件。
+
+### 7) `.env` 里配了 Key，为什么没生效？
+
+按顺序排查：
+
+1. 键名必须在白名单里（`config/secrets_catalog.json`；`koven setup` 会打印被忽略的键名）；
+2. 值不能是空；
+3. 同名环境变量已经存在时，**环境变量优先**，`.env` 不会覆盖它；
+4. 改完要重启引擎（或重跑 `koven setup`）才会重新注入。
+
+### 8) 想把数据放到别的盘？
+
+设 `DEV_SWARM_HOME`（例如 `E:\dev-swarm-data`），CLI 和桌面都要设成同一个值。
+非空时完全以它为准，不会再把数据写回 `%LOCALAPPDATA%\Koven`。
+
+### 9) 为什么有的会话是只读的？
+
+会话默认 `agent_mode=chat`；「只读」不是全局设置，是**委派子代理的属性**：
+委派阶段为只读且没有 ownership 时，子代理的 schema 里根本没有写/执行工具。
+主 agent 的写权限由 `agent.allow_writes` 控制（见 §4.3）。
+
+### 10) 浏览器装好了，工具还是说不可用？
+
+两个独立条件都要满足：
+
+1. `playwright` 能 import（`koven setup-browser` 会装；也可 `pip install -e "backend[browser]"`）；
+2. 引擎进程能找到 Chromium：设 `PLAYWRIGHT_BROWSERS_PATH=<home>/runtime/browser`，
+   或让 Playwright 默认目录（`%LOCALAPPDATA%\ms-playwright` 等）里有 chromium / chrome / msedge。
+
+`runtime/browser.json` 只用于 doctor 与能力上报，不会自动改环境变量。

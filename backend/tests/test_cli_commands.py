@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import json
+import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -117,7 +119,17 @@ def test_doctor_json_shape(home: Path, capsys: pytest.CaptureFixture[str]) -> No
     assert code == 0
     payload = json.loads(captured.out)
     names = [row["name"] for row in payload["checks"]]
-    assert names == ["数据目录可写", "内置配置文件", ".env 密钥文件", "ripgrep", "git", "端口"]
+    assert names == [
+        "数据目录可写",
+        "内置配置文件",
+        "家目录文件",
+        "config.yaml",
+        ".env 密钥文件",
+        "ripgrep",
+        "git",
+        "端口",
+        "浏览器运行时",
+    ]
     assert all(row["status"] in {"OK", "FAIL"} for row in payload["checks"])
 
 
@@ -132,13 +144,15 @@ def test_config_set_get_roundtrip(home: Path, capsys: pytest.CaptureFixture[str]
     assert "model:" in config_path.read_text(encoding="utf-8")
 
 
-def test_config_get_creates_skeleton_for_missing_key(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_config_get_does_not_create_config_on_missing(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """只读命令零副作用：缺文件时如实报「未设置」，不得顺手播种 config.yaml。"""
+
     code = cli.main(["config", "get", "gateway.port"])
 
     captured = capsys.readouterr()
-    assert code == 0
-    assert "8765" in captured.out
-    assert (home / "config.yaml").is_file()
+    assert code == 1
+    assert "未设置" in captured.err
+    assert not (home / "config.yaml").exists()
 
 
 def test_config_set_parses_yaml_scalars(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -220,3 +234,152 @@ def test_serve_rejects_bad_token_file(home: Path, capsys: pytest.CaptureFixture[
     assert code == 2
     assert "hex" in captured.err
     assert "not-a-hex-token" not in captured.err
+
+
+# ---------------------------------------------------------------------------
+# setup-browser：浏览器安装不能依赖 pip 一定存在（uv 建的 venv 就没有 pip）
+# ---------------------------------------------------------------------------
+
+
+def _stub_playwright_version(monkeypatch: pytest.MonkeyPatch, versions: list[str]) -> None:
+    """按调用顺序返回版本；空串表示「还没装」。最后一项后续调用保持不变。"""
+
+    calls = {"index": 0}
+
+    def fake(python: str, env: dict[str, str]) -> str:
+        index = min(calls["index"], len(versions) - 1)
+        calls["index"] += 1
+        return versions[index]
+
+    monkeypatch.setattr(cli, "_playwright_version", fake)
+
+
+def _stub_install_step(
+    monkeypatch: pytest.MonkeyPatch,
+    decide: Callable[[list[str]], tuple[int, str]],
+) -> list[list[str]]:
+    """替换真实子进程执行器：记录命令；Chromium 步骤在浏览器目录落一个假文件。
+
+    这样测试不会真的联网装包，且仍能验证「命令顺序 / 错误摘要 / 退出码」。
+    """
+
+    recorded: list[list[str]] = []
+
+    def fake(command: Sequence[str], env: dict[str, str]) -> tuple[int, str]:
+        argv = [str(part) for part in command]
+        recorded.append(argv)
+        if "chromium" in argv:
+            browser_dir = Path(env["PLAYWRIGHT_BROWSERS_PATH"])
+            (browser_dir / "chromium-fake.txt").write_text("fake", encoding="utf-8")
+            return 0, ""
+        return decide(argv)
+
+    monkeypatch.setattr(cli, "_run_install_step", fake)
+    return recorded
+
+
+def test_setup_browser_falls_back_to_ensurepip_when_pip_missing(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """没有 pip 时用 ensurepip 补上 pip，再装 playwright（不再直接失败）。"""
+
+    _stub_playwright_version(monkeypatch, ["", "1.50.0"])
+    pip_calls = {"count": 0}
+
+    def decide(argv: list[str]) -> tuple[int, str]:
+        if argv[1:3] == ["-m", "ensurepip"]:
+            return 0, ""
+        if argv[1:3] == ["-m", "pip"]:
+            pip_calls["count"] += 1
+            if pip_calls["count"] == 1:  # 第一次：venv 里确实没有 pip
+                return 1, "No module named pip"
+            return 0, ""  # ensurepip 之后 pip 可用
+        raise AssertionError(f"未预期的安装命令：{argv}")
+
+    recorded = _stub_install_step(monkeypatch, decide)
+    code = cli.main(["setup-browser"])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert pip_calls["count"] == 2
+    assert any(argv[1:3] == ["-m", "ensurepip"] for argv in recorded)
+    manifest = home / "runtime" / "browser.json"
+    assert manifest.is_file()
+    assert json.loads(manifest.read_text(encoding="utf-8"))["version"] == "1.50.0"
+    assert "No module named pip" in captured.err  # 真实错误摘要要留下，不吞掉
+
+
+def test_setup_browser_reports_real_errors_and_three_commands_when_all_paths_fail(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """pip / ensurepip / uv 全失败：打印三条路径的真实原因 + 三条可复制命令。"""
+
+    _stub_playwright_version(monkeypatch, [""])
+
+    def decide(argv: list[str]) -> tuple[int, str]:
+        if argv[0] == "uv":
+            return 1, "FileNotFoundError: uv 不在 PATH"
+        if argv[1:3] == ["-m", "ensurepip"]:
+            return 1, "No module named ensurepip"
+        return 1, "No module named pip"
+
+    recorded = _stub_install_step(monkeypatch, decide)
+    code = cli.main(["setup-browser"])
+
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert code == 1
+    assert len(recorded) == 3  # pip、ensurepip、uv 各试一次，不额外重试
+    assert "No module named pip" in text
+    assert "No module named ensurepip" in text
+    assert "uv 不在 PATH" in text
+    # 三条命令必须一次性全部打印，用户可以直接复制。
+    assert "-m pip install" in text
+    assert "-m ensurepip --upgrade" in text and "&&" in text
+    assert "uv pip install --python" in text
+    assert not (home / "runtime" / "browser.json").exists()
+
+
+def test_setup_browser_uses_uv_when_pip_and_ensurepip_unavailable(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pip/ensurepip 都不可用但 uv 在：用 ``uv pip install --python`` 装成功。"""
+
+    _stub_playwright_version(monkeypatch, ["", "1.51.0"])
+
+    def decide(argv: list[str]) -> tuple[int, str]:
+        if argv[0] == "uv":
+            return 0, ""
+        if argv[1:3] == ["-m", "ensurepip"]:
+            return 1, "No module named ensurepip"
+        return 1, "No module named pip"
+
+    recorded = _stub_install_step(monkeypatch, decide)
+    code = cli.main(["setup-browser"])
+
+    assert code == 0
+    uv_calls = [argv for argv in recorded if argv[0] == "uv"]
+    assert uv_calls == [
+        ["uv", "pip", "install", "--python", sys.executable, cli.PLAYWRIGHT_REQUIREMENT]
+    ]
+    assert (home / "runtime" / "browser.json").is_file()
+
+
+def test_setup_browser_skips_install_when_playwright_already_present(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """已装 playwright 时不得再跑任何安装命令，只补 Chromium。"""
+
+    _stub_playwright_version(monkeypatch, ["1.55.0"])
+
+    def decide(argv: list[str]) -> tuple[int, str]:
+        raise AssertionError(f"已安装 playwright 却仍在安装：{argv}")
+
+    recorded = _stub_install_step(monkeypatch, decide)
+    code = cli.main(["setup-browser"])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert [argv for argv in recorded if "pip" in argv] == []
+    assert any("chromium" in argv for argv in recorded)
+    assert "跳过" in captured.out

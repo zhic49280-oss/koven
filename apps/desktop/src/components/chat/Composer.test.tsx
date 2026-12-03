@@ -19,7 +19,7 @@ describe('Composer', () => {
     )
     expect(html).toContain('data-testid="composer"')
     expect(html).toContain('先选择或新建一个对话')
-    expect(html).toContain('+ 添加图片')
+    expect(html).toContain('添加附件')
     expect(html).toContain('disabled=""')
   })
 
@@ -29,6 +29,26 @@ describe('Composer', () => {
     )
     expect(html).toContain('Ctrl+V 粘贴图片')
     expect(html).toContain('data-testid="composer-send"')
+  })
+
+  it('底部左区渲染模型选择，右区渲染思考等级且默认 medium', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        onSent={() => undefined}
+        onError={() => undefined}
+        onModelChange={() => undefined}
+        onReasoningChange={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="composer-footer"')
+    expect(html).toContain('data-testid="composer-model-picker"')
+    expect(html).toContain('data-testid="composer-reasoning-low"')
+    expect(html).toContain('data-testid="composer-reasoning-medium"')
+    expect(html).toContain('data-testid="composer-reasoning-high"')
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="composer-reasoning-medium"/)
+    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="composer-reasoning-low"/)
   })
 })
 

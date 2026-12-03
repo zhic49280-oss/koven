@@ -6,6 +6,8 @@
 - ``PUT    /api/v1/mcp/servers/{id}``         覆盖更新
 - ``DELETE /api/v1/mcp/servers/{id}``         删除并清理凭据引用
 - ``POST   /api/v1/mcp/servers/{id}/test``    真实 ``initialize + tools/list``，返回工具数与延迟
+- ``POST   /api/v1/mcp/servers/{id}/enable``  启用（只改本地注册状态，**不 spawn 进程**）
+- ``POST   /api/v1/mcp/servers/{id}/disable`` 禁用（同上；列表里 ``enabled=false``）
 - ``POST   /api/v1/mcp/servers/{id}/install`` 从目录一键安装：先探测运行时 → **真连一次**
                                               → 成功才落盘；high risk 必须 ``confirm=true``
 
@@ -329,6 +331,80 @@ async def test_server(server_id: str) -> dict[str, Any]:
         raise _http_error(exc) from exc
     result["server_id"] = server_id
     return result
+
+
+@router.post("/mcp/servers/{server_id}/enable")
+async def enable_server(server_id: str) -> dict[str, Any]:
+    """启用 Server：只翻转 ``mcp_servers.json`` 里的本地注册位，不启动子进程。"""
+    return await _set_server_enabled(server_id, True)
+
+
+@router.post("/mcp/servers/{server_id}/disable")
+async def disable_server(server_id: str) -> dict[str, Any]:
+    """禁用 Server：只翻转本地注册位；``GET /mcp/servers`` 会返回 ``enabled=false``。"""
+    return await _set_server_enabled(server_id, False)
+
+
+async def _set_server_enabled(server_id: str, enabled: bool) -> dict[str, Any]:
+    """启停共用实现：幂等（状态一致则不写盘），失败全部结构化。
+
+    走 ``upsert_server`` 而不是直接改 dict：env 引用、白名单字段与时间戳都由
+    ``integrations.mcp_client`` 统一维护，避免 API 层自造半截记录。
+    """
+    try:
+        validate_server_id(server_id)
+    except MCPClientError as exc:
+        raise _http_error(exc) from exc
+
+    def work() -> dict[str, Any]:
+        record = get_server(server_id)
+        if record is None:
+            raise _not_found(server_id)
+        if bool(record.get("enabled", True)) == enabled:
+            # 幂等：重复 enable/disable 不重复写盘，也不改变 updated_at。
+            return {
+                "ok": True,
+                "id": server_id,
+                "enabled": enabled,
+                "changed": False,
+                "server": public_record(record),
+            }
+        try:
+            updated = upsert_server(
+                server_id,
+                command=record["command"],
+                args=record["args"],
+                name=record["name"],
+                description=record["description"],
+                cwd=record["cwd"],
+                enabled=enabled,
+                risk_level=record["risk_level"],
+                source=record["source"],
+                catalog_id=record.get("catalog_id", ""),
+            )
+        except OSError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=ApiErrorDetail(
+                    code="MCP_SERVER_STATE_WRITE_FAILED",
+                    message=f"写入 MCP Server 注册状态失败：{server_id}",
+                    hint="请检查配置目录权限或占用后重试",
+                ).model_dump(),
+            ) from exc
+        return {
+            "ok": True,
+            "id": server_id,
+            "enabled": enabled,
+            "changed": True,
+            "server": updated,
+        }
+
+    try:
+        return await asyncio.to_thread(work)
+    except HTTPException:
+        raise
+    except MCPClientError as exc:
+        raise _http_error(exc) from exc
 
 
 @router.post("/mcp/servers/{server_id}/install")

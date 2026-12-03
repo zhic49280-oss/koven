@@ -58,9 +58,9 @@ function renderPanel(config: EngineConfig, overrides: Partial<Parameters<typeof 
 }
 
 describe('GeneralTab · 引擎区块', () => {
-  it('默认渲染本地模式：有引擎标题、单选本地，且不显示远程输入框', () => {
+  it('默认渲染本地模式：有服务标题、单选本地，且不显示远程输入框', () => {
     const html = render(<GeneralTab />)
-    expect(html).toContain('后端引擎')
+    expect(html).toContain('本机或远程服务')
     expect(html).toContain('data-engine-mode="local"')
     expect(html).toContain('本地')
     expect(html).not.toContain('id="engine-url"')
@@ -188,7 +188,7 @@ describe('probeEngine · 真实状态码与耗时', () => {
 
     expect(result).toEqual({ ok: true, status: 200, latencyMs: 42, message: 'status=ok' })
     const [url, init] = (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]
-    expect(url).toBe('http://10.0.0.5:8000/api/v1/health')
+    expect(url).toBe('http://10.0.0.5:8000/api/v1/system/ping')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer secret-token')
   })
 

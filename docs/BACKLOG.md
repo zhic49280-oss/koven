@@ -74,3 +74,40 @@
 4. **第三轮**：`B-A4`、`B-A5`、`B-A6`、`B-B3`、`B-D6`。
 5. **上线前**：`B-B4`、`B-B5`、`B-B6`、`B-D7`。
 | `B-D15` | ~~Linux 桌面产物~~ → **改为 Linux 无头网关**（用户 2026-12-03 决定：Linux 不做桌面端） | 现状：sidecar 只 `bind(127.0.0.1, 0)` 临时端口、token 走 stdin 握手；桌面端只会 spawn 本地 sidecar，没有远程模式 | 1) `koven serve --host --port --token-file`（显式端口 + 固定 token，拒绝无 token 对外监听）；2) 桌面端加「引擎：本地 / 远程」，远程时跳过 spawn，直接把 baseUrl+token 注入渲染层；3) 安全：默认只建议 Tailscale / SSH 隧道，HTTP 不做裸公网；4) VPS 用 `pipx install` 或 venv 装 CLI（纯 Python，无 Electron） |
+
+## F. 2026-12-04 同步（追加，不改 A–E 的判断）
+
+> 写入时点为 2026-12-04。本轮是文档卡：未跑测试、未打包；下面「已交付」只以代码/迁移为准，不以本轮实测为准。
+> 详细文件清单见 `docs/HANDOFF-2026-12-03.md` §9。库版本上限现为 **10**（`backend/dev_swarm/core/migrations.py`）。
+
+### F.1 已交付（从欠账表移出，保留记录）
+
+| 项 | 交付物 |
+|---|---|
+| 迁移 v8 | `runs.summary_json`（`{summary, files, error_code}`），写入侧在 `core/orchestrator.py` / `core/batch_runner.py`；**读侧未接**（见 `docs/HANDOFF-2026-12-03.md` §9 P0-1） |
+| 迁移 v9 | 协作板投递信封五列 + `(session_id, status, deadline_at)` 索引；`core/board.py` 超时扫描 + ack 幂等 |
+| 迁移 v10 | `swarm_sessions.agent_mode`（默认 `chat`）+ `workspace_path` |
+| chat 模式默认 | `api/swarm_service.py` 按模式分流；`harness/loop.py` 多轮全文；前端删「只读 / 自动」入口 |
+| devswarm_delegate | `harness/delegation.py` + `tools/swarm_tools.py`，默认只读、禁止递归 |
+| 搜索降级链 | `integrations/web_search.py` + `integrations/browser_runtime.py`（Playwright 搜索/提取）+ `web_extract`（1..5 URL） |
+| 工具白名单 | `roles/registry.py` toolsets 映射 + `runtime/tool_sandbox.py` 二次裁切 |
+| 能力真实探测 | `api/capabilities.py`：playwright / 浏览器 / UIA 真探测，缺失给 `degraded` + 中文 reason |
+| MCP 启停 | `api/mcp.py` enable/disable + `core/plugins.py` 真写 `config/mcp_servers.json` |
+| 扩展中心四页签 | `components/settings/ExtensionsTab.tsx` + `settingsApi.ts` + 双语 key |
+| 技能 CRUD | `api/skills.py` + `core/skills_manager.py`（新建 / 删除 / 打开目录，内置只读） |
+
+### F.2 本轮新增欠账
+
+| ID | 欠账 | 现状 / 根因 | 验收方式 |
+|---|---|---|---|
+| `B-D16` | verifier 无 web 工具（待定） | `roles/registry.py` 里 verifier 的 `desired_toolsets` 只有 file / terminal / browser / devswarm，没有 `web`；只能 `browser_*` 看页面，拿不到 `web_search` / `web_extract` 的结构化信源与 `used_source` | 二选一：给 verifier 补 `web` 组，或明确「verifier 只走 browser」并写进角色边界；用一张 verifier 卡验证信源证据可审计 |
+| `B-D17` | playwright 未随包 | `backend/pyproject.toml` 无该依赖、`scripts/build_runtime.py` 不收集、`electron-builder.yml` 的 `extraResources` 只有 sidecar + wheel → 安装包里 `get_browser_adapters()` 恒为 `(None, None)`，降级链 browser 档不可用（`python -m playwright install chromium` 也救不了，因为运行时没有 playwright 包） | 决定随包或明确降级；随包需验安装后 `capabilities.browser.available=true` 且 `web_search` 的 attempts 里出现 browser 档 |
+| `B-D18` | `web_fetch` 别名残留 | 规范名已是 `web_extract`，但后端 `tools/base.py`、`schemas.py`（`ACTIVITY_KIND_BY_TOOL` / `ATOMIC_TOOL_NAMES`）、`roles/registry.py` 仍登记旧名；前端 `TranscriptFeed.tsx`、`settingsModel.ts`、`stores/teamStore.ts`、`types/swarm.ts`、i18n `tools.web_fetch` 也在用 | 定保留窗口：先把 UI 全部归一到 `web_extract`，再删后端登记；删完跑工具白名单与文案测试 |
+| `B-D19` | `.worktrees` 下测试被 vitest 误收 | 主仓 `.worktrees/` 检查时有 37 个 worktree 副本；`.gitignore` 只挡 git。`apps/desktop/vitest.config.mts` 的 include 只在 apps/desktop 为 root 时生效，仓库根无 vitest 配置/exclude，从根跑 `npx vitest` 会收进副本且缺 `@` 别名 | 根加 `exclude: ['.worktrees/**']`（或 vitest workspace 只含 apps/desktop）；验收：根跑 vitest 不出现 `.worktrees` 路径 |
+| `B-D20` | i18n 门禁不扫 `.ts` | `scripts/check_i18n.py --strict` 只 `SRC.rglob("*.tsx")`，硬编码中文在 `.ts`（toolSummary.ts / settingsModel.ts / stores）不被拦 | 扩到 `.ts` 并排除 `*.test.ts` 与 `i18n/`；先跑一次统计存量，再决定是否直接进 `--strict` |
+
+### F.3 排期增量
+
+1. **下一轮 P0**：结果卡读 `summary_json`（HANDOFF §9 P0-1）、远程引擎探鉴权端点（§5-2）。
+2. **发版前**：`B-D17`（playwright 取舍）、`B-D19`、`B-D20`，再跑 E2E 与装/启/卸复验。
+3. **可排后**：`B-D16`、`B-D18`。

@@ -35,6 +35,7 @@ LAYERS = {
     "skills": 2,  # 内置提示词资源包（仅 SKILL.md 等数据），与 core/roles 同层
     "runtime": 3,
     "tools": 3,
+    "harness": 3,  # 单 agent 主循环（loop/tools/executor/guardrails/delegation）：与 runtime 同层
     "evolution": 3,
     "api": 4,
 }

@@ -35,12 +35,18 @@ __all__ = [
 
 #: 工具名 → ``activity_kind``（与 ``schemas.ACTIVITY_KIND_BY_TOOL`` 同源语义）。
 #: 新增工具必须在这里登记，否则 :func:`activity_kind_for` 直接报错。
+#: 注意：MCP 工具（如 playwright 的 ``browser_navigate``/``browser_snapshot``）
+#: **不经过** :class:`ToolSpec` / :class:`ComposedExecutor`（``runtime`` 里没有
+#: MCP 分派路径），因此不在此登记；它们没有走这套映射的 ``activity_kind`` 消费者。
 TOOL_ACTIVITY: dict[str, str] = {
     "read_file": "reading",
     "list_dir": "reading",
     "git_inspect": "reading",
     "search_code": "searching",
     "web_search": "searching",
+    # 联网抓取工具已改名 ``web_extract``；``web_fetch`` 作为旧名继续保留，
+    # 让历史会话里的 tool_result（旧工具名）仍能取到 ``searching`` 而不是空串。
+    "web_extract": "searching",
     "web_fetch": "searching",
     "write_file": "writing",
     "edit_file": "writing",

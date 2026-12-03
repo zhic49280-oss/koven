@@ -39,6 +39,7 @@ from dev_swarm.core.mode_policy import policy_for
 from dev_swarm.runtime.interfaces import ToolExecutionResult
 from dev_swarm.schemas import BoardMessageKind, CardStatus, RunMode
 from dev_swarm.tools.base import (
+    TOOL_ACTIVITY,
     ToolContext,
     ToolError,
     ToolSpec,
@@ -61,6 +62,11 @@ _CONTENT_LIMIT = 8_000
 
 #: 编排器注入键（缺失 → ``ORCHESTRATOR_UNAVAILABLE``，绝不退化成空壳状态机）。
 ORCHESTRATOR_KEY = "orchestrator"
+#: 委派 runtime / spec 工厂注入键（chat 模式的 ``devswarm_delegate`` 用）。
+DELEGATION_RUNTIME_KEY = "delegation_runtime"
+DELEGATION_SPEC_FACTORY_KEY = "delegation_spec_factory"
+#: 委派工具回填给模型的输出预算（完整输出已由 delegation 截到 4000）。
+DELEGATE_OUTPUT_LIMIT = 1_500
 #: ``runs.mode`` 合法值（与 ``schemas.RunMode`` 同源，禁止自由文本）。
 RUN_MODES: tuple[str, ...] = tuple(mode.value for mode in RunMode)
 #: ``cards.status`` 合法值（与 ``schemas.CardStatus`` 同源）。
@@ -83,6 +89,10 @@ ALLOWED_CARD_TRANSITIONS: dict[str, frozenset[str]] = {
 JSON_OUTPUT_LIMIT = 1900
 #: 卡片摘要上限（``cards.summary`` 列能放 4000）。
 _CARD_SUMMARY_LIMIT = 4_000
+
+# ``devswarm_delegate`` 的精灵动画类型在 tools/base.py 的 TOOL_ACTIVITY 里统一登记；
+# 这里在 SPECS 构造前补一条（base.py 是公共契约文件，本批不就地改动）。
+TOOL_ACTIVITY.setdefault("devswarm_delegate", "thinking")
 
 SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
@@ -141,6 +151,37 @@ SPECS: tuple[ToolSpec, ...] = (
         roles=(),
     ),
     ToolSpec(
+        name="devswarm_delegate",
+        description=(
+            "把一个可独立执行的子任务派给子代理（按角色档案限定工具集，默认只读）。"
+            "wait=true 等它跑完返回结论；wait=false 立即返回 child_session_id。"
+            "子代理不能再派子代理。"
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "role": {
+                    "type": "string",
+                    "description": "子代理角色：researcher/security/docs/verifier/backend/frontend",
+                },
+                "task": {"type": "string", "description": "子任务描述（可独立执行、可验收）"},
+                "ownership": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "允许写入的工作区相对 glob；留空=只读（推荐只读）",
+                },
+                "wait": {
+                    "type": "boolean",
+                    "description": "true=等子代理跑完；false=后台执行并立即返回 running",
+                },
+            },
+            "required": ["role", "task"],
+            "additionalProperties": False,
+        },
+        write=False,
+        roles=(),
+    ),
+    ToolSpec(
         name="devswarm_init_run",
         description=(
             "建一个 Dev Swarm Run（可选同时落卡）。mode 只能取 audit/collab/goal/batch；"
@@ -157,6 +198,11 @@ SPECS: tuple[ToolSpec, ...] = (
                 },
                 "title": {"type": "string", "description": "可选标题；缺省取 goal 前 60 字"},
                 "repo_path": {"type": "string", "description": "可选工作仓库路径；缺省从 goal 提取或沿用配置"},
+                "dod_commands": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "可选 DoD 命令列表；缺省沿用项目默认值",
+                },
                 "cards": {
                     "type": "array",
                     "description": "可选的初始卡片（role/title/goal/ownership/depends_on/wave/stage/ui_mode）",
@@ -864,6 +910,9 @@ def _init_run(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResult:
         value = _clean_text(args, key)
         if value:
             payload[key] = value
+    dod_commands = _str_list(args.get("dod_commands"))
+    if dod_commands:
+        payload["dod_commands"] = dod_commands
     try:
         created = orch.init_run(payload)
     except ValueError as exc:
@@ -1259,6 +1308,65 @@ def _status_of_run(orch: Any, db: Any, sid: str, run: Mapping[str, Any]) -> dict
     }
 
 
+async def _delegate(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResult:
+    """``devswarm_delegate``：把任务交给 ``harness.delegation.delegate``。
+
+    依赖从 ``ctx.extras`` 注入（组合根 = ``SwarmService`` 的 chat 执行器）：
+    ``delegation_runtime``（生产 = ``LocalAgentRuntime``）、``delegation_spec_factory``、
+    ``db``。缺 runtime 时返回结构化 ``DELEGATION_UNAVAILABLE``，绝不假装跑过。
+    """
+
+    name = "devswarm_delegate"
+    # 延迟 import：harness 包 __init__ 会 import 本模块，顶层 import 会成环。
+    from dev_swarm.harness import delegation
+
+    role = _clean_text(args, "role")
+    task = _clean_text(args, "task")
+    if not role:
+        raise ToolError("MISSING_ROLE", "role 不能为空", "从 researcher/security/docs/verifier/backend/frontend 里选。")
+    if not task:
+        raise ToolError("MISSING_TASK", "task 不能为空", "写清子代理要独立完成什么、怎么验收。")
+    ownership = _str_list(args.get("ownership"))
+    wait_raw = args.get("wait", True)
+    if isinstance(wait_raw, bool):
+        wait = wait_raw
+    elif wait_raw is None:
+        wait = True
+    else:
+        wait = str(wait_raw).strip().lower() not in {"0", "false", "no", "off"}
+
+    extras = dict(ctx.extras or {})
+    result = await delegation.delegate(
+        role,
+        task,
+        tuple(ownership),
+        wait,
+        runtime=extras.get(DELEGATION_RUNTIME_KEY) or extras.get("runtime"),
+        spec_factory=extras.get(DELEGATION_SPEC_FACTORY_KEY),
+        working_directory=str(ctx.worktree_path or ""),
+        parent_session_id=str(ctx.session_id or ""),
+        project_id=str(ctx.project_id or ""),
+        db=extras.get("db"),
+    )
+    payload = result.as_dict()
+    if len(payload["output"]) > DELEGATE_OUTPUT_LIMIT:
+        payload["output"] = payload["output"][:DELEGATE_OUTPUT_LIMIT] + "\n[...truncated...]"
+    if not result.ok:
+        return _json_error(
+            name,
+            result.error_code or "DELEGATION_FAILED",
+            payload["output"] or "委派失败",
+            hint="检查 delegation runtime 是否注入、角色是否合法；不重试同一个失败调用。",
+            extra={
+                "child_session_id": payload["child_session_id"],
+                "status": payload["status"],
+                "role": payload["role"],
+                "evidence_count": payload["evidence_count"],
+            },
+        )
+    return _json_ok(name, payload)
+
+
 def _mode_writes(mode: str) -> bool:
     """写模式才强制 ownership：audit 是只读审查，本就没有写入边界。"""
 
@@ -1291,6 +1399,18 @@ async def execute(
     ctx: ToolContext, name: str, args: Mapping[str, Any]
 ) -> ToolExecutionResult:
     """只处理本模块 ``SPECS`` 里的工具名；失败只返回结构化错误。"""
+
+    # 委派是唯一的异步工具（要 await 子代理 runtime），单独分发。
+    if name == "devswarm_delegate":
+        try:
+            return await _delegate(ctx, args)
+        except ToolError as exc:
+            return _json_error(name, exc.code, exc.message, hint=exc.hint)
+        except Exception as exc:  # noqa: BLE001 - 委派异常必须结构化
+            _LOGGER.warning("委派工具 %s 未预期异常：%s", name, exc, exc_info=True)
+            return _json_error(
+                name, "DELEGATION_FAILED", f"委派内部错误：{type(exc).__name__}: {exc}"
+            )
 
     handler = _COORD_HANDLERS.get(name)
     if handler is not None:

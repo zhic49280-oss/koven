@@ -47,15 +47,14 @@ describe('createSwarmSession', () => {
     expect(calls[0].path).toBe('/projects/p1/sessions')
     expect(calls[0].body).toEqual({
       title: '修复登录态',
-      workspace_mode: 'isolated_worktree',
       base_branch: '',
     })
   })
 
-  it('只读会话发送 readonly_head', () => {
+  it('不再下发 workspace_mode：会话级只读/隔离已移除，交给后端默认 chat', () => {
     expect(
       buildCreateSessionBody({ title: '审计', workspaceMode: 'readonly_head', baseBranch: 'main' })
-    ).toEqual({ title: '审计', workspace_mode: 'readonly_head', base_branch: 'main' })
+    ).toEqual({ title: '审计', base_branch: 'main' })
   })
 })
 
@@ -100,20 +99,17 @@ const GIT_PROJECT: Project = {
 }
 
 describe('buildQuickSessionInput', () => {
-  it('Git 项目「点一下即建」直接开独立分支', () => {
-    expect(buildQuickSessionInput(GIT_PROJECT, '新对话')).toEqual({
-      title: '新对话',
-      workspaceMode: 'isolated_worktree',
-    })
+  it('「点一下即建」只给标题，运行模式交给后端默认（chat）', () => {
+    expect(buildQuickSessionInput(GIT_PROJECT, '新对话')).toEqual({ title: '新对话' })
   })
 
-  it('plain 项目降级只读，不假装能开独立分支', () => {
+  it('plain 项目同样只给标题，不再降级成只读会话', () => {
     expect(
       buildQuickSessionInput({ ...GIT_PROJECT, vcs_type: 'plain' }, '  新对话  ')
-    ).toEqual({ title: '新对话', workspaceMode: 'readonly_head' })
+    ).toEqual({ title: '新对话' })
   })
 
-  it('点一下即建：Git 项目直接发 isolated_worktree 创建请求', async () => {
+  it('点一下即建的请求体不含 workspace_mode', async () => {
     const calls: Array<{ path: string; body: unknown }> = []
     const post = <T,>(path: string, body: unknown): Promise<T> => {
       calls.push({ path, body })
@@ -125,7 +121,7 @@ describe('buildQuickSessionInput', () => {
     expect(calls).toEqual([
       {
         path: '/projects/p1/sessions',
-        body: { title: '新对话', workspace_mode: 'isolated_worktree', base_branch: '' },
+        body: { title: '新对话', base_branch: '' },
       },
     ])
   })

@@ -32,6 +32,11 @@ koven = "dev_swarm.cli:main"
 search = [
   "trafilatura>=2.4,<3",
 ]
+# 内置浏览器 MCP（browser-builtin）。extra 只装 Python 包；浏览器二进制由
+# `koven setup-browser`（或 server 首次调用时的自动安装）下载 Playwright 自带 Chromium。
+browser = [
+  "playwright>=1.49,<2",
+]
 dev = [
   "pytest>=9,<10",
   "pytest-asyncio>=1,<2",

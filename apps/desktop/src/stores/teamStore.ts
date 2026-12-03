@@ -480,6 +480,7 @@ const VERBS: Record<string, VerbPair> = {
   search_code: { start: '正在搜', done: '搜了' },
   web_search: { start: '正在查', done: '查了' },
   web_fetch: { start: '正在抓取', done: '抓取了' },
+  web_extract: { start: '正在提取', done: '提取了' },
   llm: { start: '正在思考', done: '思考了' },
 }
 

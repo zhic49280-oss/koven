@@ -6,7 +6,8 @@
  * - 只按 `tool_calls_json[].name` 真实归类，计数为 0 的类别不出现；
  * - 时长只在数据里真有 `duration_ms`（或成对的 `started_at`/`finished_at`）时给出，
  *   否则整段省略 —— 绝不编造耗时；
- * - 归类表与 `types/swarm.ts` 的 `ACTIVITY_KIND_BY_TOOL` 同源（读/写/跑/查）。
+ * - 归类表与 `types/swarm.ts` 的 `ACTIVITY_KIND_BY_TOOL` 同源（读/写/跑/查）；
+ *   联网工具已从 `web_fetch` 升级为 `web_extract`，老会话里的旧名按别名折叠，见 `TOOL_ALIASES`。
  */
 
 import type { ToolCallView } from './TranscriptFeed'
@@ -15,6 +16,19 @@ export type ToolGroup = 'read' | 'write' | 'run' | 'search' | 'other'
 
 /** 顺序即渲染顺序：读 → 写 → 跑 → 查 → 其他。 */
 export const TOOL_GROUP_ORDER: readonly ToolGroup[] = ['read', 'write', 'run', 'search', 'other']
+
+/**
+ * 工具名别名：后端把 `web_fetch` 升级成 `web_extract` 之后，历史会话里仍然是旧名。
+ * 归类与取名前先折叠成新名，两边都能认。
+ */
+const TOOL_ALIASES: Readonly<Record<string, string>> = {
+  web_fetch: 'web_extract',
+}
+
+/** 把历史工具名折叠成当前名（没有别名就原样返回）。 */
+export function canonicalToolName(name: string): string {
+  return TOOL_ALIASES[name] ?? name
+}
 
 const GROUP_BY_TOOL: Record<string, ToolGroup> = {
   read_file: 'read',
@@ -26,7 +40,23 @@ const GROUP_BY_TOOL: Record<string, ToolGroup> = {
   run_command: 'run',
   search_code: 'search',
   web_search: 'search',
-  web_fetch: 'search',
+  // 旧名 web_fetch 由 TOOL_ALIASES 折叠到这里，表里只留当前名。
+  web_extract: 'search',
+}
+
+/**
+ * 两个联网工具的用户语言名。前端标签表原先只有 `web_fetch`，升级成 `web_extract` 后
+ * 会掉到「执行工具」兜底文案；这里把「搜索网络」与「提取网页」分开，别把抓取/打开
+ * 这类实现动作直接摆给用户。其余工具名仍由 i18n 的 `tools.*` 提供。
+ */
+export const NETWORK_TOOL_LABELS_ZH: Readonly<Record<string, string>> = {
+  web_search: '搜索网络',
+  web_extract: '提取网页',
+}
+
+/** 联网工具的中文名；旧名 `web_fetch` 按 `web_extract` 取，非联网工具返回 null。 */
+export function networkToolLabelZh(name: string): string | null {
+  return NETWORK_TOOL_LABELS_ZH[canonicalToolName(name)] ?? null
 }
 
 export interface ToolRunSummary {
@@ -38,7 +68,7 @@ export interface ToolRunSummary {
 }
 
 export function groupOfTool(name: string): ToolGroup {
-  return GROUP_BY_TOOL[name] ?? 'other'
+  return GROUP_BY_TOOL[canonicalToolName(name)] ?? 'other'
 }
 
 /** 后端时间戳是 Unix 秒（float），渲染层是毫秒；与 sidebar/format.ts 同一套判定。 */

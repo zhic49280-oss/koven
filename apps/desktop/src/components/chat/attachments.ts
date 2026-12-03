@@ -22,6 +22,27 @@ export function imageFilesFromList(files: ArrayLike<File>): File[] {
   return picked
 }
 
+/**
+ * 非图片附件只生成「引用」：不上传、不预览，消息体里只带 id/mime/size。
+ * id 带时间戳，保证同名同体积文件重复选择时 React key 不冲突。
+ */
+export function createLocalFileRef(file: File, nonce: number = Date.now()): AttachmentRef {
+  return {
+    id: `file:${file.name}:${String(file.size)}:${String(nonce)}`,
+    mime: file.type.length > 0 ? file.type : 'application/octet-stream',
+    size: file.size,
+  }
+}
+
+/** 文件夹路径、URL 等文本附件直接拼进输入框，不产生上传请求。 */
+export function appendTextEntry(current: string, entry: string): string {
+  const value = entry.trim()
+  if (value.length === 0) {
+    return current
+  }
+  return current.trim().length === 0 ? value : `${current.replace(/\s+$/, '')}\n${value}`
+}
+
 /** 逐张上传；任一张失败即抛出，调用方把错误落到错误条（不吞掉半成功）。 */
 export async function uploadImages(
   files: File[],

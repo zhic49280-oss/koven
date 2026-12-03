@@ -607,7 +607,8 @@ def test_runtime_satisfies_protocol_and_worker_result_shape() -> None:
 
 
 def test_migration_v7_is_latest_and_keeps_compaction_runs_table(db: SwarmDB) -> None:
-    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) == 7
+    # 沿用「最新版本 = 代码最大值」的断言；不写死版本号，追加迁移不需要改这里。
+    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) >= 7
     columns = {
         row["name"] for row in db.connection.execute("PRAGMA table_info('compaction_runs')").fetchall()
     }

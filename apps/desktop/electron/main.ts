@@ -29,7 +29,7 @@ import {
   screen
 } from 'electron'
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent } from 'electron'
-import { startSidecar } from './sidecar'
+import { ENGINE_CLI_MISSING, autoInstallCli, startSidecar } from './sidecar'
 import { EngineHost } from './engine_host'
 import { engineConfigPath } from './engine_config'
 import {
@@ -83,7 +83,7 @@ function writeSmokeResult(payload: Record<string, unknown>): void {
         {
           ...payload,
           packaged: app.isPackaged,
-          // 保持旧语义：本地模式写 sidecar 启动形态（bundled/development）；
+          // 保持旧语义：本地模式写引擎启动形态（bundled/development/cli）；
           // 远程模式没有子进程，才回退到 engine mode。
           mode: engineHost?.getHandle()?.diagnostics().mode ?? engineHost?.getStatus().mode ?? null
         },
@@ -105,6 +105,22 @@ let engineHost: EngineHost | null = null
 let mainWindow: BrowserWindow | null = null
 let registeredChannels: string[] = []
 let quitting = false
+
+/**
+ * 用户级数据根：
+ * - Windows 用 `%LOCALAPPDATA%`（与安装器/CLI 的 `Koven\cli`、`Koven\logs` 一致）；
+ * - macOS 用 `~/Library/Application Support`，Linux 用 `~/.local/share`（XDG 默认）。
+ */
+function localAppDataPath(): string {
+  const explicit = process.env.LOCALAPPDATA?.trim()
+  if (explicit) {
+    return explicit
+  }
+  if (process.platform === 'darwin') {
+    return join(app.getPath('home'), 'Library', 'Application Support')
+  }
+  return join(app.getPath('home'), '.local', 'share')
+}
 
 /** 冒烟截图/临时文件必须留在仓库内；从编译产物目录向上找仓库根。 */
 function findRepoRoot(): string {
@@ -793,12 +809,40 @@ async function failSmoke(win: BrowserWindow | null, error: unknown): Promise<voi
 void app.whenReady().then(async () => {
   registeredChannels = registerIpc()
 
+  // 本地引擎解析/自动安装都要知道这两个路径：安装目录里的 resources 与用户数据根。
+  const resourcesPath = app.isPackaged ? process.resourcesPath : null
+  const localAppData = localAppDataPath()
+
   engineHost = new EngineHost({
     configPath: engineConfigPath(app.getPath('userData')),
-    startSidecar: () => startSidecar({ packaged: app.isPackaged }),
+    startSidecar: () =>
+      startSidecar({
+        packaged: app.isPackaged,
+        resourcesPath: resourcesPath ?? undefined,
+        localAppData
+      }),
     log: (message) => console.error(`[engine] ${message}`)
   })
-  const engineStatus = await engineHost.start()
+  let engineStatus = await engineHost.start()
+
+  // 首次启动发现机器上既没有 koven CLI 也没有随包 sidecar：自动装一次 CLI
+  // （pipx → 随包 wheel 建用户 venv → CLI-INSTALL.txt），装成功就重连。
+  // 冒烟/开发态跳过：不能为了装 CLI 把 CI 卡十几分钟，也不能改开发者机器。
+  if (!engineStatus.connected && engineStatus.errorCode === ENGINE_CLI_MISSING) {
+    if (SMOKE || !app.isPackaged) {
+      console.error(`[engine] ${engineStatus.error ?? 'CLI missing'}（跳过自动安装）`)
+    } else {
+      const install = await autoInstallCli({
+        resourcesPath,
+        localAppData,
+        log: (message) => console.error(`[engine] ${message}`)
+      })
+      if (install.ok) {
+        engineStatus = await engineHost.reload()
+      }
+    }
+  }
+
   if (!engineStatus.connected) {
     const message = engineStatus.error ?? 'unknown engine error'
     console.error(`[engine] failed to start: ${message}`)
@@ -807,9 +851,13 @@ void app.whenReady().then(async () => {
       return
     }
     // 远程模式不阻塞启动：窗口照常打开，渲染层的每个 REST 调用都会拿到明确错误；
-    // 本地模式沿用原来的阻塞提示（找不到 Python / sidecar 崩溃属于配置问题）。
+    // 本地模式沿用原来的阻塞提示（找不到 CLI / sidecar 崩溃属于配置问题）。
     if (engineStatus.mode === 'local') {
-      dialog.showErrorBox('后端引擎启动失败', `${message}\n\n诊断日志：logs/sidecar-crash.log`)
+      const hint =
+        engineStatus.errorCode === ENGINE_CLI_MISSING
+          ? `\n\nCLI 自动安装没有成功。可按提示手动安装后重启 App；详见 ${join(localAppData, 'Koven', 'CLI-INSTALL.txt')}`
+          : '\n\n诊断日志：logs/sidecar-crash.log'
+      dialog.showErrorBox('后端引擎启动失败', `${message}${hint}`)
     }
   }
 

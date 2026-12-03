@@ -176,6 +176,16 @@ export function engineHealthUrl(baseUrl: string): string {
   return `${baseUrl.trim().replace(/\/+$/, '')}/api/v1/health`
 }
 
+/**
+ * 带鉴权的探测 URL。
+ *
+ * 不能用 `/health`：那条路径在服务端永久豁免 Bearer，错 Token 也会 200，
+ * 「测试连接」永远测不出 Key 错。`/system/ping` 走正常校验。
+ */
+export function engineProbeUrl(baseUrl: string): string {
+  return `${baseUrl.trim().replace(/\/+$/, '')}/api/v1/system/ping`
+}
+
 export interface EngineProbeOptions {
   timeoutMs?: number
   /** 测试注入点；默认全局 fetch。 */
@@ -197,7 +207,7 @@ export async function probeEngine(
   const fetchImpl = options.fetchImpl ?? fetch
   const now = options.now ?? ((): number => Date.now())
   const timeoutMs = options.timeoutMs ?? ENGINE_PROBE_TIMEOUT_MS
-  const url = engineHealthUrl(input.url)
+  const url = engineProbeUrl(input.url)
   if (!isValidEngineUrl(input.url)) {
     return { ok: false, status: null, latencyMs: 0, message: 'invalid_url' }
   }

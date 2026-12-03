@@ -12,7 +12,8 @@
 2. **删除会话的固定顺序**：释放该会话全部锁 → 删除 Worktree → 删除 DB 行。
    任一步失败都抛结构化异常并保留会话记录，绝不静默吞掉。
 3. **``GET /sessions/{id}/snapshot``**：Project → Session → Run → Wave → Card
-   完整树 + ``since_seq`` 之后的 board 消息，供前端校准。
+   完整树 + 对话历史（``chat_turns`` 全文）+ 协作板增量（``board_messages``），
+   供前端校准。两套数据语义不同：``messages`` 是中栏对话流，``board`` 是团队面板。
 
 分层：``core`` 同步领域逻辑；API 通过 ``asyncio.to_thread`` 调用。
 """
@@ -30,7 +31,7 @@ from dev_swarm.core.lock_manager import DEFAULT_TTL_SECONDS, LockManager, LockEr
 from dev_swarm.core.project_manager import probe
 from dev_swarm.core.snapshot_backup import SnapshotBackup
 from dev_swarm.core.worktree import WorktreeError, WorktreeManager
-from dev_swarm.storage.paths import AppPaths
+from dev_swarm.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
     "SESSION_STATUSES",
@@ -51,8 +52,17 @@ SESSION_STATUSES: tuple[str, ...] = (
 
 _WORKSPACE_MODES = {"readonly_head", "isolated_worktree", "direct_workspace"}
 
+#: 会话级代理模式：chat = 普通聊天（默认），collab = 旧多智能体协作。
+#: 只允许这两个值；PATCH/创建时非法值由 API 层映射 422、核心层抛结构化 400。
+AGENT_MODES: tuple[str, ...] = ("chat", "collab")
+_AGENT_MODES = set(AGENT_MODES)
+
 #: 快照 / 跨会话摘要的最大字符数（05 P2-07：只给 ≤120 字摘要）。
 TURN_EXCERPT_CHARS = 120
+
+#: 快照里对话历史 / 协作板单次返回的条数上限（防止超长会话把包撑爆）。
+SNAPSHOT_TURN_LIMIT = 500
+SNAPSHOT_BOARD_LIMIT = 500
 
 
 class SessionError(RuntimeError):
@@ -136,9 +146,11 @@ class SessionManager:
         self, project_id: str, *, include_archived: bool = True, limit: int = 200
     ) -> list[dict[str, Any]]:
         project = self._require_project(project_id)
-        return self._db.list_sessions(
+        records = self._db.list_sessions(
             str(project["id"]), include_archived=include_archived, limit=limit
         )
+        # 旧行兼容：workspace_path 为空时按需计算并回写，而不是返回空串让前端猜。
+        return [self._ensure_workspace_path(record) for record in records]
 
     def get_session(self, session_id: str) -> dict[str, Any]:
         session = self._db.get_session(session_id)
@@ -149,7 +161,7 @@ class SessionManager:
                 "请刷新左侧会话列表；若已被删除，请新建一个 Swarm 对话。",
                 status_code=404,
             )
-        return session
+        return self._ensure_workspace_path(session)
 
     # ---- 创建 ---------------------------------------------------------
 
@@ -159,6 +171,8 @@ class SessionManager:
         *,
         title: str = "新 Swarm 对话",
         workspace_mode: str = "isolated_worktree",
+        agent_mode: str = "chat",
+        workspace_path: str = "",
         base_branch: str = "",
         session_branch: str = "",
         base_commit: str = "",
@@ -171,7 +185,12 @@ class SessionManager:
         run_id: str = "",
         card_id: str = "",
     ) -> dict[str, Any]:
-        """按工作模式创建会话；``direct_workspace`` 冲突时抛 ``LockConflict``。"""
+        """按工作模式创建会话；``direct_workspace`` 冲突时抛 ``LockConflict``。
+
+        ``agent_mode`` 只接受 chat / collab（缺省 chat）；``workspace_path`` 缺省为
+        ``<Koven 家目录>/workspaces/<session_id>``，目录不存在立即创建。新建会话
+        **不会**执行 ``git init``——工作区只是一个普通目录，Git 隔离仍走 Worktree。
+        """
         project = self._require_project(project_id)
         mode = str(workspace_mode or "isolated_worktree").strip()
         if mode not in _WORKSPACE_MODES:
@@ -180,6 +199,7 @@ class SessionManager:
                 f"不支持的 workspace_mode：{mode!r}",
                 "请选择 isolated_worktree（推荐）/ readonly_head / direct_workspace。",
             )
+        clean_agent_mode = self._normalize_agent_mode(agent_mode)
         clean_title = str(title or "").strip() or "新 Swarm 对话"
         if len(clean_title) > 200:
             raise SessionError(
@@ -203,6 +223,7 @@ class SessionManager:
         root = str(project["root_path"])
         status = probe(root) if Path(root).is_dir() else {}
         session_id = f"sess-{uuid.uuid4().hex[:8]}"
+        clean_workspace_path = self._prepare_workspace_path(session_id, workspace_path)
         resolved_base = str(base_branch or project.get("default_base_branch") or "").strip()
         base_sha = str(base_commit or status.get("head_sha") or "").strip()
         worktree_created = False
@@ -214,6 +235,8 @@ class SessionManager:
             session_id=session_id,
             title=clean_title,
             workspace_mode=mode,
+            agent_mode=clean_agent_mode,
+            workspace_path=clean_workspace_path,
             worktree_path=root if mode in ("readonly_head", "direct_workspace") else "",
             session_branch="",
             base_branch=resolved_base,
@@ -312,9 +335,14 @@ class SessionManager:
         title: Optional[str] = None,
         status: Optional[str] = None,
         archived: Optional[bool] = None,
+        agent_mode: Optional[str] = None,
     ) -> dict[str, Any]:
         self.get_session(session_id)
         fields: dict[str, Any] = {}
+        if agent_mode is not None:
+            # PATCH 只允许在 chat / collab 之间切换；非法值给结构化 400（API 层
+            # 的 Literal 校验更早返回 422，这里兜住直接调用核心层的场景）。
+            fields["agent_mode"] = self._normalize_agent_mode(agent_mode)
         if title is not None:
             clean = str(title).strip()
             if not clean:
@@ -342,7 +370,7 @@ class SessionManager:
             raise SessionError(
                 "SESSION_NOT_FOUND", f"会话不存在：{session_id}", "请刷新会话列表。", status_code=404
             )
-        return updated
+        return self._ensure_workspace_path(updated)
 
     def delete_session(self, session_id: str) -> dict[str, Any]:
         """释放锁 → 删除 Worktree → 删除 DB 行；失败保留记录并返回结构化错误。"""
@@ -401,10 +429,20 @@ class SessionManager:
     # ---- 聚合快照 -----------------------------------------------------
 
     def snapshot_tree(self, session_id: str, *, since_seq: int = 0) -> dict[str, Any]:
-        """Project → Session → Run → Wave → Card 完整树 + 摘要化 turn / 锚点 / 记忆。
+        """Project → Session → Run → Wave → Card 完整树 + 对话全文 / 协作板 / 锚点 / 记忆。
 
-        P2-07 硬约束：``turns`` 只给 ``seq`` / 角色 / ≤120 字摘要，**绝不**返回
-        ``chat_turns.content`` 正文；前端需要全文时按需拉取单条消息。
+        字段语义（两张表不能混用）：
+
+        - ``messages``：``chat_turns`` 的**全文**对话流（user/architect/system），
+          前端中栏直接按它渲染，字段保持 ``ChatTurn`` 形状；
+        - ``board``：``board_messages`` 的协作板消息（团队面板用），受 ``since_seq``
+          增量过滤；
+        - ``turns``：P2-07 的摘要化视图（seq / 角色 / ≤120 字），**不是**对话流，
+          不要拿它当 messages 用。
+
+        ``since_seq`` 只对 ``board`` 生效：``chat_turns`` 的 ``seq`` 是会话内从 1
+        递增的轮次号，没有 ``board_messages`` 那种全局自增游标，因此对话历史忽略
+        ``since_seq``、每次返回全量（上限 :data:`SNAPSHOT_TURN_LIMIT` 条）。
         """
         session = self.get_session(session_id)
         project = self._db.get_project(str(session["project_id"]))
@@ -443,7 +481,19 @@ class SessionManager:
             run_payload = dict(run)
             run_payload["waves"] = waves
             runs.append(run_payload)
-        messages = self._db.list_messages(session_id, since_seq=since, limit=500)
+        # 对话历史：chat_turns 全文（前端中栏的对话流），忽略 since_seq（见 docstring）。
+        messages = [
+            self._chat_turn_payload(row)
+            for row in self._db.list_turns(session_id, limit=SNAPSHOT_TURN_LIMIT)
+        ]
+        # 协作板：board_messages 增量（团队面板）。原来 messages 取的就是这张表，
+        # 刷新后中栏显示 0 条正是因为它不是对话流。
+        board = [
+            self._board_payload(row)
+            for row in self._db.list_messages(
+                session_id, since_seq=since, limit=SNAPSHOT_BOARD_LIMIT
+            )
+        ]
 
         turns = [
             self._turn_summary(turn) for turn in self._db.list_recent_turns(session_id, limit=50)
@@ -455,11 +505,77 @@ class SessionManager:
             "session": session,
             "runs": runs,
             "messages": messages,
+            "board": board,
             "since_seq": since,
             "snapshot_seq": self._db.max_board_seq(session_id),
             "turns": turns,
             "anchors": anchors,
             "memory": memory,
+        }
+
+    def board_messages(
+        self, session_id: str, *, since_seq: int = 0, limit: int = SNAPSHOT_BOARD_LIMIT
+    ) -> dict[str, Any]:
+        """``GET /sessions/{id}/board``：协作板消息增量（与对话历史分开取）。"""
+        self.get_session(session_id)
+        since = max(0, int(since_seq or 0))
+        rows = self._db.list_messages(session_id, since_seq=since, limit=int(limit))
+        return {
+            "session_id": session_id,
+            "since_seq": since,
+            "snapshot_seq": self._db.max_board_seq(session_id),
+            "board": [self._board_payload(row) for row in rows],
+        }
+
+    @staticmethod
+    def _chat_turn_payload(turn: dict[str, Any]) -> dict[str, Any]:
+        """``chat_turns`` 行 → 前端 ``ChatTurn`` 形状（字段名带 ``_json`` 后缀）。
+
+        ``db.list_turns`` 已把 ``attachments_json``/``tool_calls_json`` 解析成
+        ``attachments``/``tool_calls`` 列表，这里还原成前端契约里的键名；两种来源
+        都接受，避免调用方拿到的形状随 DB 层实现变化。
+        """
+        return {
+            "id": str(turn.get("id") or ""),
+            "session_id": str(turn.get("session_id") or ""),
+            "run_id": str(turn.get("run_id") or ""),
+            "seq": int(turn.get("seq") or 0),
+            "role": str(turn.get("role") or ""),
+            "content": str(turn.get("content") or ""),
+            "attachments_json": list(
+                turn.get("attachments_json") or turn.get("attachments") or []
+            ),
+            "tool_calls_json": list(turn.get("tool_calls_json") or turn.get("tool_calls") or []),
+            "token_count": int(turn.get("token_count") or 0),
+            "is_compacted": int(turn.get("is_compacted") or 0),
+            "compacted_group_id": str(turn.get("compacted_group_id") or ""),
+            "created_at": float(turn.get("created_at") or 0.0),
+        }
+
+    @staticmethod
+    def _board_payload(row: dict[str, Any]) -> dict[str, Any]:
+        """``board_messages`` 行 → 前端 ``BoardMessage`` 形状（``*_json`` 键名）。"""
+        return {
+            "seq": int(row.get("seq") or 0),
+            "session_id": str(row.get("session_id") or ""),
+            "run_id": str(row.get("run_id") or ""),
+            "card_id": str(row.get("card_id") or ""),
+            "thread_id": str(row.get("thread_id") or ""),
+            "author": str(row.get("author") or ""),
+            "to_roles": list(row.get("to_roles") or []),
+            "kind": str(row.get("kind") or "progress"),
+            "reply_to_seq": (
+                int(row["reply_to_seq"]) if row.get("reply_to_seq") is not None else None
+            ),
+            "body": str(row.get("body") or ""),
+            "attachments_json": list(
+                row.get("attachments_json") or row.get("attachments") or []
+            ),
+            "evidence_refs_json": list(
+                row.get("evidence_refs_json") or row.get("evidence_refs") or []
+            ),
+            "meta_json": dict(row.get("meta_json") or row.get("meta") or {}),
+            "created_at": float(row.get("created_at") or 0.0),
         }
 
     @staticmethod
@@ -517,6 +633,67 @@ class SessionManager:
         return partitions
 
     # ---- 内部 ---------------------------------------------------------
+
+    def _normalize_agent_mode(self, value: object) -> str:
+        """把请求里的 agent_mode 收窄成 chat / collab；None 按缺省 chat。"""
+        raw = "chat" if value is None else str(value).strip().lower()
+        if raw not in _AGENT_MODES:
+            raise SessionError(
+                "SESSION_AGENT_MODE_INVALID",
+                f"不支持的 agent_mode：{value!r}",
+                "agent_mode 只能是 chat（普通聊天）或 collab（多智能体协作）。",
+            )
+        return raw
+
+    def _prepare_workspace_path(self, session_id: str, workspace_path: object) -> str:
+        """创建会话用：显式路径先校验不逃出数据根，缺省落到 workspaces/<id>。"""
+        raw = str(workspace_path or "").strip()
+        if not raw:
+            return self._default_workspace_path(session_id)
+        try:
+            path = self._paths.resolve_inside(raw)
+            path.mkdir(parents=True, exist_ok=True)
+        except (PathEscapeError, OSError) as exc:
+            raise SessionError(
+                "SESSION_WORKSPACE_INVALID",
+                f"无法准备会话工作区：{exc}",
+                "workspace_path 必须位于 Koven 数据目录内且可写；留空则自动创建。",
+            ) from exc
+        return str(path)
+
+    def _default_workspace_path(self, session_id: str) -> str:
+        """``<Koven 家目录>/workspaces/<session_id>``，目录不存在立即创建。"""
+        try:
+            path = self._paths.resolve_inside(self._paths.root / "workspaces" / session_id)
+            path.mkdir(parents=True, exist_ok=True)
+        except (PathEscapeError, OSError) as exc:
+            raise SessionError(
+                "SESSION_WORKSPACE_INVALID",
+                f"无法准备会话工作区：{exc}",
+                "请检查 Koven 数据目录可写；工作区默认位于 <Koven 家目录>/workspaces。",
+            ) from exc
+        return str(path)
+
+    def _ensure_workspace_path(self, session: dict[str, Any]) -> dict[str, Any]:
+        """旧行兼容：``workspace_path`` 为空时按需计算并回写，读取不因此报错。"""
+        current = str(session.get("workspace_path") or "").strip()
+        if current:
+            return session
+        session_id = str(session.get("id") or "").strip()
+        if not session_id:
+            return session
+        try:
+            computed = self._default_workspace_path(session_id)
+        except SessionError:
+            # 建目录失败也不影响读取；下次写操作会再次尝试。
+            return session
+        try:
+            updated = self._db.update_session(session_id, workspace_path=computed)
+        except Exception:  # noqa: BLE001 - 回写失败不能让 GET/列表整体 500
+            session["workspace_path"] = computed
+            return session
+        session["workspace_path"] = str((updated or {}).get("workspace_path") or computed)
+        return session
 
     def _require_project(self, project_id: str) -> dict[str, Any]:
         project = self._db.get_project(project_id)

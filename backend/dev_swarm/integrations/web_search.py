@@ -1,20 +1,30 @@
-"""联网搜索路由与正文提取抓取（05 P3-05）。
+"""联网搜索路由与正文提取抓取（05 P3-05 / 09 §2–§3）。
 
-对外只有两个入口::
+对外入口::
 
     results = await router.search("rust async runtime", max_results=8)
     page = await router.fetch_url("https://example.com/post", max_chars=20_000)
+    items = await router.extract_urls(["https://a.example", "https://b.example"], 15_000)
 
-设计契约（05 P3-05 两条防敷衍红线 + 04 D6）：
+设计契约（05 P3-05 两条防敷衍红线 + 04 D6 + 09 降级链）：
 
 1. **零配置可用**：没有配置任何 API Key 时，优先级链末尾的 ``builtin``
    （DuckDuckGo HTML + ``httpx``）仍然能返回结果；任何一家 429 / 5xx / 超时 /
    解析失败都只记录结构化原因并降级到下一个源，**全部失败返回空列表**而不是
    裸异常。``search_detailed`` 额外返回完整降级轨迹供 UI/日志使用。
+   09 §2.3 的顺序是「配置主源 → 其余有 Key 源 → builtin → browser」，
+   浏览器档通过可注入的 :class:`BrowserSearch` 协议提供；未注入时记
+   ``BROWSER_UNAVAILABLE`` 并跳过，绝不假装可用。
 2. **禁止把原始 2MB HTML 塞爆上下文**：``fetch_url`` 先按字节上限流式读取，
    再优先用可选依赖 ``trafilatura`` 抽正文；未安装时回退到 stdlib
    ``html.parser`` 提取器（两条路径都有测试）。输出按 ``max_chars`` 截断并标记
    ``truncated=True``，``<script>/<style>/<nav>/<header>/<footer>`` 等一律剔除。
+3. **多 URL 提取独立降级**：``extract_urls`` 按「显式/首选官方接口
+   （firecrawl→tavily→exa）→ local（``fetch_url``）→ browser（可注入
+   :class:`BrowserFetch`）」逐 URL 降级，单个 URL 失败不影响其他 URL；正文超过
+   ``char_limit`` 时保留头尾各一半、中间插入「省略 N 字符」标记（N 按裁剪前
+   真实字数计算，结果严格不超预算），全文落 ``<cache>/extract/<sha1>.<md|txt>``
+   并在返回项的 ``full_text_path`` 里给出路径，``char_count`` 保留原长。
 
 角色权限：``verifier`` 默认禁用搜索。权限判定是**同步回调**注入（本层不能
 import ``roles``），生产由 ``api/search.py`` 读 ``RoleProfile.tool_overrides``
@@ -28,15 +38,19 @@ import ``roles``），生产由 ``api/search.py`` 读 ``RoleProfile.tool_overrid
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import html as _html
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any, Final, Protocol, runtime_checkable
 from urllib.parse import parse_qs, urlparse
 
@@ -52,11 +66,18 @@ except ImportError:  # pragma: no cover - 取决于本地安装的可选组
 
 __all__ = [
     "BUILTIN_SOURCE_ID",
+    "BrowserFetch",
+    "BrowserSearch",
     "CredentialStore",
+    "DEFAULT_EXTRACT_CHARS",
     "DEFAULT_MAX_CHARS",
     "DEFAULT_MAX_RESULTS",
+    "EXTRACT_ENGINE_ORDER",
+    "ExtractItem",
     "FetchResult",
+    "MAX_EXTRACT_URLS",
     "MAX_FETCH_BYTES",
+    "MIN_EXTRACT_CHARS",
     "ProbeResult",
     "SEARCH_SOURCE_IDS",
     "SearchError",
@@ -86,8 +107,30 @@ MAX_CHARS_LIMIT: Final[int] = 200_000
 MAX_FETCH_BYTES: Final[int] = 3 * 1024 * 1024
 #: 单个源的默认超时（秒）；连接与读取分别设限，避免半开连接挂死 Sidecar。
 DEFAULT_TIMEOUT_S: Final[float] = 15.0
+#: 09 §3：搜索各档的单独超时——API 源 10s、builtin 8s、browser 15s。
+SEARCH_TIMEOUTS: Final[dict[str, float]] = {
+    "tavily": 10.0,
+    "brave": 10.0,
+    "exa": 10.0,
+    "firecrawl": 10.0,
+    "builtin": 8.0,
+    "browser": 15.0,
+}
+#: 正文提取默认字符预算（09 §3.1：web_extract 的 char_limit 默认 15000）。
+DEFAULT_EXTRACT_CHARS: Final[int] = 15_000
+#: 一次 ``extract_urls`` 最多接受的 URL 数（09 §3.1 的 schema 上限）。
+MAX_EXTRACT_URLS: Final[int] = 5
+#: 提取档顺序：有 Key 的官方接口在前，本地提取兜底，浏览器渲染最后。
+EXTRACT_ENGINE_ORDER: Final[tuple[str, ...]] = ("firecrawl", "tavily", "exa")
 #: 摘要字段上限，避免某家返回整页正文当 snippet。
 _MAX_SNIPPET_CHARS: Final[int] = 600
+#: web_extract 头尾截断的最小预算：低于此值夹紧而不是报错，保证
+#: 「头 + 省略标记 + 尾」一定放得下（工具层 schema 的下限更高，为 500）。
+MIN_EXTRACT_CHARS: Final[int] = 64
+#: 头尾截断标记；``omitted`` 是裁剪前正文里未进入结果的真实字符数。
+_OMIT_MARKER_TEMPLATE: Final[str] = "\n\n（中间省略 {omitted} 字符）\n\n"
+#: SPA 判定阈值：正文少于这么多字符且 HTML 里 ``<script>`` 占比高时降级到浏览器。
+_SPA_MIN_CHARS: Final[int] = 200
 
 BUILTIN_SOURCE_ID: Final[str] = "builtin"
 SEARCH_SOURCE_IDS: Final[tuple[str, ...]] = (
@@ -190,6 +233,9 @@ class SearchOutcome:
     attempts: list[str] = field(default_factory=list)
     failures: list[SearchFailure] = field(default_factory=list)
     skipped: list[dict[str, str]] = field(default_factory=list)
+    #: 09 §2.2 的结构化降级轨迹：每档一条 ``{source, ok, count, latency_ms, ...}``。
+    #: 旧的 ``attempts``（字符串列表，只含真正发起请求的源）保持不变以兼容既有调用方。
+    attempt_details: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -204,6 +250,7 @@ class SearchOutcome:
             "used_source": self.source or "",
             "degraded": self.degraded,
             "attempts": list(self.attempts),
+            "attempt_details": [dict(item) for item in self.attempt_details],
             "failures": [item.to_dict() for item in self.failures],
             "skipped": list(self.skipped),
         }
@@ -245,6 +292,28 @@ class FetchResult:
             "error_code": self.error_code,
             "message": self.message,
         }
+
+
+class ExtractItem(dict[str, Any]):
+    """单个 URL 的提取结果（``dict`` 子类：``item["engine"]`` 与 ``item.engine`` 都可用）。
+
+    字段固定为：``url`` / ``final_url`` / ``ok`` / ``engine`` / ``chars`` /
+    ``char_count`` / ``truncated`` / ``full_text_path`` / ``error_code`` /
+    ``title`` / ``content`` / ``format`` / ``status_code`` / ``bytes_fetched`` /
+    ``message``。``chars`` 是可见正文长度，``char_count`` 是裁剪前原长。
+    直接是 dict，因此可以原样放进工具 ``meta`` 并 JSON 序列化。
+    """
+
+    __slots__ = ()
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return self[name]
+        except KeyError as exc:  # 属性访问拼错时按 Python 惯例抛 AttributeError
+            raise AttributeError(name) from exc
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self)
 
 
 @dataclass(frozen=True)
@@ -329,6 +398,32 @@ class CredentialStore(Protocol):
     def has(self, ref: str) -> bool: ...
 
     def get(self, ref: str) -> str: ...
+
+
+@runtime_checkable
+class BrowserSearch(Protocol):
+    """浏览器搜索档的可注入协议（09 §2.4）。
+
+    生产实现由 Playwright 打开 bing/百度并抽取 ``li.b_algo`` / ``div.result``；
+    测试注入返回固定 ``SearchResult`` 的假对象即可，路由层不关心实现细节。
+    未注入时该档记 ``BROWSER_UNAVAILABLE`` 并跳过。
+    """
+
+    async def search(self, query: str, max_results: int = DEFAULT_MAX_RESULTS) -> Sequence[Any]: ...
+
+
+@runtime_checkable
+class BrowserFetch(Protocol):
+    """浏览器提取档的可注入协议（09 §3.3 最后一档）。
+
+    返回值支持三种形状，方便真实适配器与 mock：
+
+    1. ``(html, final_url)`` 二元组：路由层再用本地提取器抽正文；
+    2. ``html`` 字符串：``final_url`` 取入参 URL；
+    3. :class:`FetchResult`：直接采用（``engine`` 会改写为 ``browser``）。
+    """
+
+    async def fetch_html(self, url: str, *, timeout_ms: int = 15_000) -> Any: ...
 
 
 # ---------------------------------------------------------------------------
@@ -879,6 +974,209 @@ def _collect(source: str, raw: Sequence[Any], max_results: int) -> list[SearchRe
     return out
 
 
+def _coerce_browser_results(raw: Sequence[Any], limit: int) -> list[SearchResult]:
+    """把浏览器档的返回值收敛成 ``SearchResult``（允许 mock 返回 dict）。"""
+
+    out: list[SearchResult] = []
+    if raw is None:
+        return out
+    if isinstance(raw, (SearchResult, Mapping)):
+        raw = [raw]  # 允许适配器直接返回单个结果
+    for item in raw:
+        result: SearchResult | None
+        if isinstance(item, SearchResult):
+            result = item if item.source else replace(item, source="browser")
+        elif isinstance(item, Mapping):
+            result = _result_from_mapping("browser", item)
+        else:
+            result = None
+        if result is None or not result.url.startswith(("http://", "https://")):
+            continue
+        out.append(result)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _clip_extract_head_tail(text: str, limit: int) -> tuple[str, int]:
+    """把超预算正文裁成「头 + 省略标记 + 尾」，返回 ``(可见正文, 省略字符数)``。
+
+    裁剪判定和省略数都基于裁剪前的真实正文长度；头尾各占剩余预算的一半
+    （奇数时尾部多 1 个字符，尽量保住结尾的结论）。标记里的 N 是原正文中
+    未进入结果的字符数，因此 ``len(可见正文) <= limit`` 严格成立。
+    """
+
+    length = len(text)
+    if length <= limit:
+        return text, 0
+
+    # 先按「省略数 = 原长 - 预算」估标记长度；N 的位数变化（99→100）会反过来
+    # 影响可用预算，循环最多几轮即可收敛。
+    omitted = length - limit
+    for _ in range(6):
+        marker = _OMIT_MARKER_TEMPLATE.format(omitted=omitted)
+        room = limit - len(marker)
+        if room < 2:
+            # 预算低于「标记 + 头尾各 1 字符」：夹紧到硬下限，绝不报错。
+            limit = len(marker) + 2
+            room = 2
+        next_omitted = length - room
+        if next_omitted == omitted:
+            break
+        omitted = next_omitted
+    else:  # 位数极端跳变时按最终标记硬夹紧，保证仍不超限
+        marker = _OMIT_MARKER_TEMPLATE.format(omitted=omitted)
+        room = 2
+        omitted = length - room
+        marker = _OMIT_MARKER_TEMPLATE.format(omitted=omitted)
+
+    head_len = room // 2
+    tail_len = room - head_len
+    head = text[:head_len]
+    tail = text[-tail_len:] if tail_len else ""
+    return head + marker + tail, omitted
+
+
+def _make_extract_item(
+    url: str,
+    *,
+    ok: bool,
+    engine: str,
+    error_code: str = "",
+    message: str = "",
+    format: str = "markdown",
+    title: str = "",
+    final_url: str = "",
+    status_code: int | None = None,
+    bytes_fetched: int = 0,
+    content: str = "",
+    truncated: bool = False,
+    full_text_path: str = "",
+    char_count: int | None = None,
+) -> ExtractItem:
+    """构造一个字段固定的 ``ExtractItem``（09 §3.2 的每 URL 一段）。"""
+
+    visible = content or ""
+    return ExtractItem(
+        url=url,
+        final_url=final_url or url,
+        ok=bool(ok),
+        engine=engine,
+        chars=len(visible),
+        # 裁剪前真实字数：未截断时等于可见长度，截断时保留原长供 UI/审计。
+        char_count=len(visible) if char_count is None else int(char_count),
+        truncated=bool(truncated),
+        full_text_path=full_text_path,
+        error_code=error_code,
+        message=message,
+        title=title,
+        content=content,
+        format=format,
+        status_code=status_code,
+        bytes_fetched=bytes_fetched,
+    )
+
+
+def _degradable_extract_error(status_code: int | None, code: str) -> bool:
+    """09 §3.3 的降级判定：只有反爬/限流/上游炸与 SPA 空正文才换下一档。
+
+    ``HTTP_404``、非法 URL、超时一律如实报错，避免无脑重试白烧配额。
+    """
+
+    # SPA/空正文优先判定：``fetch_url`` 的 EXTRACT_EMPTY 带 status_code=200，
+    # 不能因为“HTTP 200”就当成不可降级。
+    if code in ("EXTRACT_EMPTY", "PARSE_ERROR"):
+        return True
+    if status_code is not None:
+        return status_code in (403, 429) or status_code >= 500
+    return False
+
+
+async def _extract_firecrawl(
+    client: httpx.AsyncClient, api_key: str, url: str, timeout: float
+) -> tuple[str, str, str, int]:
+    """``POST /v1/scrape`` → ``data.markdown``。"""
+
+    response = await client.post(
+        "https://api.firecrawl.dev/v1/scrape",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={"url": url, "formats": ["markdown"], "onlyMainContent": True},
+        timeout=timeout,
+    )
+    if response.status_code >= 400:
+        raise _status_error(response)
+    payload = _json_body(response)
+    data = payload.get("data")
+    if not isinstance(data, Mapping):
+        raise SourceError("PARSE_ERROR", "Firecrawl 响应缺少 data 对象")
+    content = str(data.get("markdown") or data.get("content") or "").strip()
+    metadata = data.get("metadata")
+    meta = metadata if isinstance(metadata, Mapping) else {}
+    title = str(meta.get("title") or "").strip()
+    final_url = str(meta.get("sourceURL") or meta.get("url") or url).strip() or url
+    if not content:
+        raise SourceError("EXTRACT_EMPTY", "Firecrawl 未返回正文")
+    return content, title, final_url, int(response.status_code)
+
+
+async def _extract_tavily(
+    client: httpx.AsyncClient, api_key: str, url: str, timeout: float
+) -> tuple[str, str, str, int]:
+    """``POST /extract`` → ``results[].raw_content``。"""
+
+    response = await client.post(
+        "https://api.tavily.com/extract",
+        headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
+        json={"urls": [url], "extract_depth": "basic"},
+        timeout=timeout,
+    )
+    if response.status_code >= 400:
+        raise _status_error(response)
+    payload = _json_body(response)
+    results = payload.get("results")
+    if not isinstance(results, list) or not results:
+        raise SourceError("EXTRACT_EMPTY", "Tavily 未返回任何提取结果")
+    first = results[0] if isinstance(results[0], Mapping) else {}
+    content = str(first.get("raw_content") or first.get("content") or "").strip()
+    if not content:
+        raise SourceError("EXTRACT_EMPTY", "Tavily 未返回正文")
+    return (
+        content,
+        str(first.get("title") or "").strip(),
+        str(first.get("url") or url).strip() or url,
+        int(response.status_code),
+    )
+
+
+async def _extract_exa(
+    client: httpx.AsyncClient, api_key: str, url: str, timeout: float
+) -> tuple[str, str, str, int]:
+    """``POST /contents`` → ``results[].text``。"""
+
+    response = await client.post(
+        "https://api.exa.ai/contents",
+        headers={"x-api-key": api_key, "Content-Type": "application/json"},
+        json={"urls": [url], "text": True},
+        timeout=timeout,
+    )
+    if response.status_code >= 400:
+        raise _status_error(response)
+    payload = _json_body(response)
+    results = payload.get("results")
+    if not isinstance(results, list) or not results:
+        raise SourceError("EXTRACT_EMPTY", "Exa 未返回任何提取结果")
+    first = results[0] if isinstance(results[0], Mapping) else {}
+    content = str(first.get("text") or "").strip()
+    if not content:
+        raise SourceError("EXTRACT_EMPTY", "Exa 未返回正文")
+    return (
+        content,
+        str(first.get("title") or "").strip(),
+        str(first.get("url") or url).strip() or url,
+        int(response.status_code),
+    )
+
+
 # ---------------------------------------------------------------------------
 # 路由
 # ---------------------------------------------------------------------------
@@ -899,6 +1197,11 @@ class WebSearchRouter:
         role_overrides: Mapping[str, bool] | None = None,
         timeout_s: float = DEFAULT_TIMEOUT_S,
         logger: logging.Logger | None = None,
+        primary: str | None = None,
+        extract_engine: str | None = None,
+        browser_search: BrowserSearch | None = None,
+        browser_fetch: BrowserFetch | None = None,
+        cache_dir: str | os.PathLike[str] | None = None,
     ) -> None:
         self._vault = vault
         self._client = client
@@ -909,6 +1212,15 @@ class WebSearchRouter:
         self._role_overrides = {str(k).lower(): bool(v) for k, v in (role_overrides or {}).items()}
         self._timeout_s = max(1.0, float(timeout_s))
         self._log = logger or _LOGGER
+        # 09 §2.3：配置里显式选中的主源（search.json 的 provider）排最前。
+        self._primary = str(primary or "").strip()
+        # 09 §3.3：显式指定提取引擎时听用户的，否则按有 Key 的官方源排序。
+        self._extract_engine = str(extract_engine or "").strip().lower()
+        # 浏览器档为可注入协议：未注入时记 BROWSER_UNAVAILABLE，绝不假装可用。
+        self._browser_search = browser_search
+        self._browser_fetch = browser_fetch
+        # 超长正文的落盘根目录；None 表示用 ``AppPaths().cache_dir``（惰性创建）。
+        self._cache_dir = Path(cache_dir) if cache_dir is not None else None
 
     # ---- 构造 ---------------------------------------------------------
     @classmethod
@@ -919,18 +1231,26 @@ class WebSearchRouter:
         paths: AppPaths | str | None = None,
         **kwargs: Any,
     ) -> "WebSearchRouter":
-        """从 ``config/search.json`` 读取 ``priority`` / ``enabled``。
+        """从 ``config/search.json`` 读取 ``provider`` / ``priority`` / ``enabled``。
 
         ``paths`` 非空且未显式给 ``config`` 时自行读 ``search.json``；格式::
 
-            {"priority": ["brave", "tavily", "builtin"],
-             "enabled": {"exa": false}}
+            {"provider": "firecrawl",            # 主源（09 §2.3 的 primary）
+             "priority": ["brave", "tavily"],    # 其余有 Key 源的顺序
+             "enabled": {"exa": false},
+             "extract": {"engine": "tavily"}}    # 可选：显式提取引擎
         """
         data: Mapping[str, Any] = config or {}
         if config is None and paths is not None:
             data = ConfigStore(paths).read("search.json")
         priority = data.get("priority")
         enabled = data.get("enabled")
+        extract_cfg = data.get("extract")
+        extract_engine = data.get("extract_engine")
+        if not extract_engine and isinstance(extract_cfg, Mapping):
+            extract_engine = extract_cfg.get("engine")
+        kwargs.setdefault("primary", data.get("provider"))
+        kwargs.setdefault("extract_engine", extract_engine)
         return cls(
             priority=tuple(str(x) for x in priority) if isinstance(priority, Sequence) and not isinstance(priority, str) else None,
             enabled={str(k): bool(v) for k, v in enabled.items()} if isinstance(enabled, Mapping) else None,
@@ -950,6 +1270,32 @@ class WebSearchRouter:
             key=lambda s: (s.priority, s.id),
         )
         return ranked + rest
+
+    def _search_order(self) -> list[SearchSource]:
+        """09 §2.3 的降级顺序：主源 → 其余有 Key 源 → builtin（browser 单独一档）。
+
+        ``ordered_sources`` 已经处理了 ``priority`` 配置与「未列出的源排后面」，
+        这里只做两件事：把显式主源提到最前；把 ``builtin`` 固定排在有 Key 的源
+        之后（它永远可用，不能让配置顺序把它挤到 API 源前面白打 401）。
+        """
+
+        ordered = [s for s in self.ordered_sources() if s.id != "browser"]
+        keyed = [s for s in ordered if s.id != BUILTIN_SOURCE_ID]
+        builtin = next((s for s in ordered if s.id == BUILTIN_SOURCE_ID), None)
+        if self._primary == BUILTIN_SOURCE_ID:
+            # 用户显式把 builtin 设成主源时听用户的。
+            return ([builtin] if builtin is not None else []) + keyed
+        if self._primary:
+            primary = next((s for s in keyed if s.id == self._primary), None)
+            if primary is not None:
+                keyed.remove(primary)
+                keyed.insert(0, primary)
+        return keyed + ([builtin] if builtin is not None else [])
+
+    def _source_timeout(self, source_id: str) -> float:
+        """09 §2.3 的分档超时；未知源退回构造时的全局超时。"""
+
+        return min(self._timeout_s, SEARCH_TIMEOUTS.get(source_id, self._timeout_s))
 
     def _has_key(self, source: SearchSource) -> bool:
         if self._vault is None:
@@ -1068,11 +1414,15 @@ class WebSearchRouter:
                 ],
             )
 
+        stages = self._search_order()
         attempted: list[str] = []
         failures: list[SearchFailure] = []
         skipped: list[dict[str, str]] = []
+        hit_latency_ms = 0
+        used_source: str | None = None
+        used_count = 0
         async with self._http() as client:
-            for source in self.ordered_sources():
+            for index, source in enumerate(stages):
                 if not self._enabled.get(source.id, True):
                     skipped.append({"source": source.id, "reason": "DISABLED"})
                     continue
@@ -1174,14 +1524,83 @@ class WebSearchRouter:
                         source.id,
                         len(results),
                     )
+                hit_latency_ms = int((time.perf_counter() - started) * 1000)
+                used_source = source.id
+                used_count = len(results[:limit])
                 return SearchOutcome(
                     query=text,
                     results=list(results[:limit]),
                     source=source.id,
-                    degraded=bool(failures),
+                    # 09 §2.3 规则 1：只有第一档命中才算没降级。
+                    degraded=index > 0,
                     attempts=attempted,
                     failures=failures,
                     skipped=skipped,
+                    attempt_details=self._attempt_trace(
+                        stages, attempted, failures, skipped, used_source, used_count, hit_latency_ms
+                    ),
+                )
+
+        # ---- 09 §2.3 最后一档：浏览器（无 Key 兜底，可注入） ----
+        browser_started = time.perf_counter()
+        if self._browser_search is None:
+            # 未注入不写进 ``skipped``（那是“配置态”语义），只在结构化轨迹里记
+            # BROWSER_UNAVAILABLE，避免污染老调用方的 skipped 契约。
+            self._log.info("browser 搜索档不可用（未注入 BrowserSearch），跳过")
+        else:
+            attempted.append("browser")
+            browser_results: list[SearchResult] = []
+            try:
+                raw_results = await asyncio.wait_for(
+                    self._browser_search.search(text, limit),
+                    timeout=SEARCH_TIMEOUTS["browser"],
+                )
+                browser_results = _coerce_browser_results(raw_results, limit)
+            except (asyncio.TimeoutError, TimeoutError) as exc:
+                elapsed = int((time.perf_counter() - browser_started) * 1000)
+                failures.append(
+                    SearchFailure(
+                        source="browser",
+                        code="TIMEOUT",
+                        message=f"浏览器搜索超时：{type(exc).__name__}",
+                        latency_ms=elapsed,
+                    )
+                )
+                self._log.warning("browser 搜索超时（%sms）", elapsed)
+            except Exception as exc:  # 浏览器适配器异常同样只降级不冒泡
+                elapsed = int((time.perf_counter() - browser_started) * 1000)
+                failures.append(
+                    SearchFailure(
+                        source="browser",
+                        code="BROWSER_ERROR",
+                        message=f"{type(exc).__name__}: {exc}",
+                        latency_ms=elapsed,
+                    )
+                )
+                self._log.warning("browser 搜索失败（%sms）：%s", elapsed, exc)
+            if browser_results:
+                elapsed = int((time.perf_counter() - browser_started) * 1000)
+                self._log.info("search degraded: 由 browser 兜底命中 %s 条结果", len(browser_results))
+                return SearchOutcome(
+                    query=text,
+                    results=list(browser_results[:limit]),
+                    source="browser",
+                    degraded=True,
+                    attempts=attempted,
+                    failures=failures,
+                    skipped=skipped,
+                    attempt_details=self._attempt_trace(
+                        stages, attempted, failures, skipped, "browser", len(browser_results[:limit]), elapsed
+                    ),
+                )
+            if not any(item.source == "browser" for item in failures):
+                failures.append(
+                    SearchFailure(
+                        source="browser",
+                        code="EMPTY_RESULTS",
+                        message="浏览器搜索页未解析出任何结果",
+                        latency_ms=int((time.perf_counter() - browser_started) * 1000),
+                    )
                 )
 
         return SearchOutcome(
@@ -1192,7 +1611,80 @@ class WebSearchRouter:
             attempts=attempted,
             failures=failures,
             skipped=skipped,
+            attempt_details=self._attempt_trace(
+                stages, attempted, failures, skipped, None, 0, 0
+            ),
         )
+
+    def _attempt_trace(
+        self,
+        stages: Sequence[SearchSource],
+        attempted: Sequence[str],
+        failures: Sequence[SearchFailure],
+        skipped: Sequence[Mapping[str, str]],
+        used_source: str | None,
+        used_count: int,
+        used_latency_ms: int,
+    ) -> list[dict[str, Any]]:
+        """把本轮的跳过/失败/命中整理成 09 §2.2 的结构化 attempts（每档一条）。"""
+
+        failure_by_source = {item.source: item for item in failures}
+        skip_by_source = {str(item.get("source")): str(item.get("reason") or "") for item in skipped}
+        details: list[dict[str, Any]] = []
+        for source_id in [pair.id for pair in stages] + ["browser"]:
+            entry: dict[str, Any] = {
+                "source": source_id,
+                "ok": False,
+                "count": 0,
+                "latency_ms": 0,
+                "status": "skipped",
+                "error_code": "",
+                "message": "",
+            }
+            if source_id in attempted:
+                failure = failure_by_source.get(source_id)
+                if failure is not None:
+                    entry.update(
+                        {
+                            "status": "failed",
+                            "error_code": failure.code,
+                            "message": failure.message,
+                            "latency_ms": failure.latency_ms,
+                        }
+                    )
+                else:
+                    entry.update(
+                        {
+                            "ok": source_id == used_source,
+                            "count": used_count if source_id == used_source else 0,
+                            "latency_ms": used_latency_ms if source_id == used_source else 0,
+                            "status": "ok" if source_id == used_source else "failed",
+                            "error_code": "" if source_id == used_source else "UNKNOWN",
+                        }
+                    )
+            elif source_id in skip_by_source:
+                reason = skip_by_source[source_id]
+                # 09 §2.3 规则 2：未配置 Key 记 SKIPPED_NO_KEY，不算失败。
+                entry.update(
+                    {
+                        "status": "skipped",
+                        "error_code": "SKIPPED_NO_KEY" if reason == "MISSING_KEY" else reason,
+                        "message": reason,
+                    }
+                )
+            elif source_id == "browser":
+                # 浏览器档未注入：仍然在轨迹里留一条 BROWSER_UNAVAILABLE。
+                entry.update(
+                    {
+                        "status": "skipped",
+                        "error_code": "BROWSER_UNAVAILABLE",
+                        "message": "未注入 BrowserSearch",
+                    }
+                )
+            else:
+                continue
+            details.append(entry)
+        return details
 
     async def _run_source(
         self,
@@ -1202,7 +1694,7 @@ class WebSearchRouter:
         max_results: int,
         api_key: str | None,
     ) -> list[SearchResult]:
-        timeout = self._timeout_s
+        timeout = self._source_timeout(source.id)
         if source.id == "tavily":
             return await _search_tavily(client, api_key or "", query, max_results, timeout)
         if source.id == "brave":
@@ -1458,6 +1950,359 @@ class WebSearchRouter:
             error_code="",
             message="响应体超过字节上限，已截断读取" if capped else "",
         )
+
+    # ---- 多 URL 提取（09 §3） -----------------------------------------
+    def _api_key_for(self, engine_id: str) -> str | None:
+        """按引擎 id 取 Key；``sources`` 没登记该 id 时临时构造一个源元数据。"""
+
+        source = self._sources.get(engine_id)
+        if source is None:
+            source = SearchSource(engine_id, engine_id, "api", priority=90, requires_key=True)
+        return self._api_key(source)
+
+    def _pick_extract_engine(self) -> str:
+        """09 §3.3 的选择规则：显式指定 > 第一个有 Key 的官方源 > local。"""
+
+        if self._extract_engine in EXTRACT_ENGINE_ORDER:
+            # 显式指定但没 Key 时下面会在 extract_urls 里降级到 local。
+            return self._extract_engine
+        if self._extract_engine == "local":
+            return "local"
+        for engine_id in EXTRACT_ENGINE_ORDER:
+            if self._api_key_for(engine_id):
+                return engine_id
+        return "local"
+
+    async def extract_urls(
+        self,
+        urls: Sequence[str] | str,
+        char_limit: int = DEFAULT_EXTRACT_CHARS,
+        format: str = "markdown",
+        *,
+        role: str | None = None,
+        permission: bool | None = None,
+    ) -> list[ExtractItem]:
+        """批量提取正文（1..5 个 URL），单 URL 失败不影响其他 URL。
+
+        降级链（09 §3.3）：显式/首选官方接口 → local（``fetch_url`` 本地提取）
+        → browser（可注入 ``BrowserFetch``，未注入记 ``BROWSER_UNAVAILABLE``）。
+        超过 ``char_limit`` 的全文落 ``<cache>/extract/<sha1>.<md|txt>``，
+        返回项里的 ``full_text_path`` 可供后续 ``read_file`` 继续读。
+        """
+
+        self._check_permission(role, permission)
+        if format not in ("markdown", "text"):
+            raise ValueError("format 只支持 'markdown' 或 'text'")
+        limit = max(MIN_EXTRACT_CHARS, min(int(char_limit), MAX_CHARS_LIMIT))
+        if isinstance(urls, str):
+            raw_urls: Sequence[Any] = [urls]
+        elif urls is None:
+            raw_urls = []
+        else:
+            raw_urls = list(urls)
+        targets = [str(item).strip() for item in raw_urls if str(item or "").strip()]
+        if not targets:
+            raise ValueError("urls 不能为空")
+        # 09 §3.1：schema 上限 5，路由层再兜一次，避免被直接调用时打爆配额。
+        targets = targets[:MAX_EXTRACT_URLS]
+
+        engine = self._pick_extract_engine()
+        api_key = self._api_key_for(engine) if engine in EXTRACT_ENGINE_ORDER else None
+        if engine in EXTRACT_ENGINE_ORDER and not api_key:
+            self._log.info("提取引擎 %s 未配置 Key，降级到 local", engine)
+            engine = "local"
+
+        items: list[ExtractItem] = []
+        async with self._http() as client:
+            for target in targets:
+                try:
+                    items.append(
+                        await self._extract_one(client, target, engine, api_key, limit, format)
+                    )
+                except Exception as exc:  # 单 URL 的意外异常也不能中断整批
+                    self._log.warning("提取 %s 时未预期异常：%s", target, exc, exc_info=True)
+                    items.append(
+                        _make_extract_item(
+                            target,
+                            ok=False,
+                            engine="none",
+                            error_code="EXTRACT_FAILED",
+                            message=f"{type(exc).__name__}: {exc}",
+                            format=format,
+                        )
+                    )
+        return items
+
+    async def _extract_one(
+        self,
+        client: httpx.AsyncClient,
+        target: str,
+        engine: str,
+        api_key: str | None,
+        limit: int,
+        format: str,
+    ) -> ExtractItem:
+        """单个 URL 的提取：官方接口 → local → browser，按 09 §3.3 判定是否降级。"""
+
+        parsed = urlparse(target)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return _make_extract_item(
+                target,
+                ok=False,
+                engine="none",
+                error_code="INVALID_URL",
+                message="只支持 http/https 绝对 URL",
+                format=format,
+            )
+
+        if engine in EXTRACT_ENGINE_ORDER and api_key:
+            try:
+                content, title, final_url, status_code = await self._run_extract_api(
+                    client, engine, target, api_key
+                )
+                return self._finish_extract(
+                    target,
+                    content,
+                    title=title,
+                    final_url=final_url or target,
+                    status_code=status_code,
+                    engine=engine,
+                    bytes_fetched=len(content.encode("utf-8")),
+                    limit=limit,
+                    format=format,
+                )
+            except SourceError as exc:
+                code = f"HTTP_{exc.status_code}" if exc.status_code else exc.code
+                if not _degradable_extract_error(exc.status_code, exc.code):
+                    return _make_extract_item(
+                        target,
+                        ok=False,
+                        engine=engine,
+                        error_code=code,
+                        message=exc.message,
+                        format=format,
+                        status_code=exc.status_code,
+                    )
+                self._log.warning(
+                    "提取引擎 %s 失败（%s）：%s；降级到 local", engine, code, exc.message
+                )
+            except (httpx.TimeoutException, TimeoutError) as exc:
+                # 09 §3.3：超时不属于「换一档就能拿到」的情况，如实报错。
+                return _make_extract_item(
+                    target,
+                    ok=False,
+                    engine=engine,
+                    error_code="TIMEOUT",
+                    message=f"提取超时：{type(exc).__name__}",
+                    format=format,
+                )
+            except httpx.HTTPError as exc:
+                return _make_extract_item(
+                    target,
+                    ok=False,
+                    engine=engine,
+                    error_code="NETWORK_ERROR",
+                    message=f"{type(exc).__name__}: {exc}",
+                    format=format,
+                )
+
+        # ---- local 档：复用 fetch_url 的流式读取 + trafilatura/stdlib 提取 ----
+        local = await self.fetch_url(
+            target, format=format, max_chars=MAX_CHARS_LIMIT, permission=True
+        )
+        if local.ok:
+            return self._finish_extract(
+                target,
+                local.content,
+                title=local.title,
+                final_url=local.final_url or target,
+                status_code=local.status_code,
+                engine="local",
+                bytes_fetched=local.bytes_fetched,
+                limit=limit,
+                format=format,
+            )
+        if not _degradable_extract_error(local.status_code, local.error_code):
+            return _make_extract_item(
+                target,
+                ok=False,
+                engine=local.engine or "local",
+                error_code=local.error_code or "EXTRACT_FAILED",
+                message=local.message,
+                format=format,
+                status_code=local.status_code,
+                bytes_fetched=local.bytes_fetched,
+            )
+        self._log.warning(
+            "local 提取失败（%s），尝试浏览器渲染：%s", local.error_code, target
+        )
+
+        # ---- browser 档：显式注入才可用，绝不假装成功 ----
+        if self._browser_fetch is None:
+            return _make_extract_item(
+                target,
+                ok=False,
+                engine="none",
+                error_code="BROWSER_UNAVAILABLE",
+                message="本地提取失败且未注入浏览器（BrowserFetch），无法渲染该页面",
+                format=format,
+                status_code=local.status_code,
+                bytes_fetched=local.bytes_fetched,
+            )
+        try:
+            rendered = await asyncio.wait_for(
+                self._browser_fetch.fetch_html(target, timeout_ms=15_000), timeout=15.0
+            )
+            page = self._browser_page(target, rendered, format=format)
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            return _make_extract_item(
+                target,
+                ok=False,
+                engine="browser",
+                error_code="TIMEOUT",
+                message=f"浏览器渲染超时：{type(exc).__name__}",
+                format=format,
+            )
+        except Exception as exc:
+            return _make_extract_item(
+                target,
+                ok=False,
+                engine="browser",
+                error_code="BROWSER_ERROR",
+                message=f"{type(exc).__name__}: {exc}",
+                format=format,
+            )
+        if not page.ok:
+            return _make_extract_item(
+                target,
+                ok=False,
+                engine="browser",
+                error_code=page.error_code or "EXTRACT_FAILED",
+                message=page.message,
+                format=format,
+                status_code=page.status_code,
+                bytes_fetched=page.bytes_fetched,
+            )
+        return self._finish_extract(
+            target,
+            page.content,
+            title=page.title,
+            final_url=page.final_url or target,
+            status_code=page.status_code,
+            engine="browser",
+            bytes_fetched=page.bytes_fetched,
+            limit=limit,
+            format=format,
+        )
+
+    async def _run_extract_api(
+        self, client: httpx.AsyncClient, engine: str, url: str, api_key: str
+    ) -> tuple[str, str, str, int]:
+        """调用官方提取接口，返回 ``(正文, 标题, final_url, HTTP 状态)``。"""
+
+        timeout = self._source_timeout(engine)
+        if engine == "firecrawl":
+            return await _extract_firecrawl(client, api_key, url, timeout)
+        if engine == "tavily":
+            return await _extract_tavily(client, api_key, url, timeout)
+        if engine == "exa":
+            return await _extract_exa(client, api_key, url, timeout)
+        raise SourceError("UNKNOWN_ENGINE", f"未知提取引擎 {engine}")
+
+    def _browser_page(
+        self, url: str, rendered: Any, *, format: str
+    ) -> FetchResult:
+        """把 ``BrowserFetch`` 的三种返回形状统一成 :class:`FetchResult`。"""
+
+        if isinstance(rendered, FetchResult):
+            return replace(rendered, engine="browser")
+        html_text = ""
+        final_url = url
+        if isinstance(rendered, tuple) and rendered:
+            html_text = str(rendered[0] or "")
+            if len(rendered) > 1:
+                final_url = str(rendered[1] or url)
+        elif isinstance(rendered, str):
+            html_text = rendered
+        else:
+            raise ValueError(f"BrowserFetch.fetch_html 返回类型不支持：{type(rendered).__name__}")
+        if not html_text.strip():
+            return FetchResult(
+                url=url,
+                final_url=final_url,
+                format=format,
+                engine="browser",
+                ok=False,
+                error_code="BROWSER_EMPTY",
+                message="浏览器渲染后页面为空",
+            )
+        page = self._extract_page(
+            url,
+            final_url,
+            "text/html",
+            html_text.encode("utf-8", "replace"),
+            capped=False,
+            format=format,
+            max_chars=MAX_CHARS_LIMIT,
+        )
+        return replace(page, engine="browser")
+
+    def _finish_extract(
+        self,
+        url: str,
+        content: str,
+        *,
+        title: str,
+        final_url: str,
+        status_code: int | None,
+        engine: str,
+        bytes_fetched: int,
+        limit: int,
+        format: str,
+    ) -> ExtractItem:
+        """收口：超预算时头尾各半并落盘全文，返回 ``chars``/``char_count``。
+
+        截断判定只看 ``len(full) > limit``（裁剪前真实字数）；``chars`` 是最终
+        可见长度，``char_count`` 始终是原正文长度。
+        """
+
+        full = str(content or "").strip()
+        char_count = len(full)
+        truncated = char_count > limit
+        visible, _omitted = _clip_extract_head_tail(full, limit)
+        full_text_path = self._persist_full_text(full, format) if truncated else ""
+        return _make_extract_item(
+            url,
+            ok=True,
+            engine=engine,
+            error_code="",
+            message="",
+            format=format,
+            title=title,
+            final_url=final_url,
+            status_code=status_code,
+            bytes_fetched=bytes_fetched,
+            content=visible,
+            truncated=truncated,
+            full_text_path=full_text_path,
+            char_count=char_count,
+        )
+
+    def _persist_full_text(self, content: str, format: str) -> str:
+        """超长正文落 ``<cache>/extract/<sha1>.<md|txt>``；失败只降级不报错。"""
+
+        try:
+            base = self._cache_dir if self._cache_dir is not None else AppPaths().cache_dir
+            folder = Path(base) / "extract"
+            folder.mkdir(parents=True, exist_ok=True)
+            suffix = "md" if format == "markdown" else "txt"
+            digest = hashlib.sha1(content.encode("utf-8")).hexdigest()
+            path = folder / f"{digest}.{suffix}"
+            path.write_text(content, encoding="utf-8")
+            return str(path)
+        except Exception as exc:  # 落盘失败不能把提取结果也弄丢
+            self._log.warning("全文落盘失败（本次仍返回截断正文）：%s", exc)
+            return ""
 
 
 async def _read_capped(response: httpx.Response) -> tuple[bytes, bool]:

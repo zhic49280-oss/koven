@@ -124,6 +124,24 @@ CATALOG: Final[tuple[CatalogEntry, ...]] = (
         tags=("web", "search", "builtin"),
     ),
     CatalogEntry(
+        id="browser-builtin",
+        name="内置浏览器",
+        description=(
+            "随包内置的 Playwright 浏览器 MCP：导航、点击、输入、可访问性快照与截图；"
+            "playwright 是可选依赖，未安装时工具返回 BROWSER_UNAVAILABLE 而非崩溃。"
+        ),
+        command=PYTHON_SENTINEL,
+        args=("-m", "dev_swarm.integrations.builtin_mcp.browser_server"),
+        requires="python",
+        risk_level="low",
+        category="browser",
+        note=(
+            "首次使用自动下载 Playwright 自带 Chromium（10 分钟上限，失败才回退系统 "
+            "Chrome/Edge，实际引擎见 meta.engine）；也可手动执行 koven setup-browser。"
+        ),
+        tags=("browser", "builtin", "playwright"),
+    ),
+    CatalogEntry(
         id="filesystem",
         name="文件系统（只读根目录）",
         description="官方 filesystem MCP：在指定目录内读写文件，路径越界会被拒。",

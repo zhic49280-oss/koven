@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { formatDuration, groupOfTool, summarizeToolRun } from './toolSummary'
+import { canonicalToolName, formatDuration, groupOfTool, networkToolLabelZh, summarizeToolRun } from './toolSummary'
 import type { ToolCallView } from './TranscriptFeed'
 
 function call(name: string, payload: Record<string, unknown> = {}, index = 0): ToolCallView {
@@ -76,5 +76,30 @@ describe('formatDuration', () => {
     expect(formatDuration(138_000)).toBe('2m18s')
     expect(formatDuration(-1)).toBe('')
     expect(formatDuration(Number.NaN)).toBe('')
+  })
+})
+
+describe('web_extract 升级与 web_fetch 别名', () => {
+  it('新名归到「查」，旧名折叠后同样归到「查」', () => {
+    expect(groupOfTool('web_extract')).toBe('search')
+    expect(canonicalToolName('web_fetch')).toBe('web_extract')
+    expect(canonicalToolName('read_file')).toBe('read_file')
+    expect(groupOfTool('web_fetch')).toBe('search')
+  })
+
+  it('搜索与提取用不同的中文名，旧名按新名取', () => {
+    expect(networkToolLabelZh('web_search')).toBe('搜索网络')
+    expect(networkToolLabelZh('web_extract')).toBe('提取网页')
+    expect(networkToolLabelZh('web_fetch')).toBe('提取网页')
+    expect(networkToolLabelZh('read_file')).toBeNull()
+  })
+
+  it('一行统计里三个联网调用合并成 查 3（不额外冒出「其他」）', () => {
+    const run = summarizeToolRun([
+      call('web_search'),
+      call('web_extract', {}, 1),
+      call('web_fetch', {}, 2),
+    ])
+    expect(run.groups).toEqual([{ group: 'search', count: 3 }])
   })
 })

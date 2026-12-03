@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Optional
 
@@ -154,6 +155,85 @@ AUXILIARY_TASK_SPECS: tuple[dict[str, object], ...] = tuple(
 WRITE_FORBIDDEN_ROLE_IDS: tuple[str, ...] = ("architect", "researcher", "security")
 # 写/删/执行能力所在的运行时能力组；只读角色永远拿不到。
 _EXEC_TOOLSETS = frozenset({"terminal", "browser"})
+
+# ---------------------------------------------------------------------------
+# 能力组 → 具体工具名（ToolSandbox 的补充白名单）
+# ---------------------------------------------------------------------------
+#: ``web`` 能力组的模型可见工具名。
+#: ``web_fetch`` 是旧单 URL 入口，保留兼容；``web_extract`` 是升级后的
+#: 1..5 URL 正文提取工具（工具层改名后模型必须能看到新名字）。
+WEB_TOOLSET_TOOLS: tuple[str, ...] = (
+    "web_search",
+    "web_fetch",  # 兼容保留：旧调用方与既有测试仍可使用
+    "web_extract",  # 新增：web_fetch 的升级版（多 URL / format / char_limit）
+)
+
+#: ``browser`` 能力组的模型可见工具名。
+#: 这些工具来自内置 browser MCP，工具声明本身是 ``roles=()``（全员可见），
+#: 因此必须由本表 + :func:`role_toolsets` 二次裁切，否则 architect 也能直达。
+BROWSER_TOOLSET_TOOLS: tuple[str, ...] = (
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_click",
+    "browser_type",
+    "browser_press",
+    "browser_scroll",
+    "browser_screenshot",
+    "browser_eval",
+    # 兼容 Playwright MCP 的实际命名（与 browser_screenshot 等价）
+    "browser_take_screenshot",
+    # 旧单入口保留：仍归 browser 能力组，只读角色拿不到
+    "browser_exec",
+)
+
+#: 能力组 → 工具名。新增能力组时只需在这里登记，ToolSandbox 自动生效。
+TOOLSET_TOOL_NAMES: dict[str, tuple[str, ...]] = {
+    "web": WEB_TOOLSET_TOOLS,
+    "browser": BROWSER_TOOLSET_TOOLS,
+}
+
+#: 反向索引：工具名 → 所属能力组（同一工具只允许归属一个能力组）。
+TOOL_TOOLSET: dict[str, str] = {
+    name: toolset
+    for toolset, names in TOOLSET_TOOL_NAMES.items()
+    for name in names
+}
+
+#: 前缀兜底：MCP 工具可能新增版本（如 browser_hover / browser_wait_for），
+#: 未逐一登记时仍按前缀归入能力组，避免 ``browser_*`` 绕过只读红线。
+TOOLSET_TOOL_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("browser_", "browser"),
+    ("web_", "web"),
+)
+
+
+def toolset_for_tool(tool_name: str) -> str:
+    """返回工具名所属的能力组；未登记的工具返回空串（不受能力组白名单约束）。"""
+
+    lowered = str(tool_name or "").strip().lower()
+    explicit = TOOL_TOOLSET.get(lowered)
+    if explicit:
+        return explicit
+    for prefix, toolset in TOOLSET_TOOL_PREFIXES:
+        if lowered.startswith(prefix):
+            return toolset
+    return ""
+
+
+def tool_allowed_by_toolsets(tool_name: str, toolsets: Iterable[str]) -> bool:
+    """判断 *tool_name* 是否被 *toolsets* 允许。
+
+    - 未登记能力组的工具一律放行，保持既有工具（file / devswarm 等）行为不变；
+    - 已登记的工具必须命中对应能力组，例如 ``browser_*`` 只给声明了 ``browser``
+      的角色（frontend / verifier），architect / researcher / security 被
+      :func:`role_toolsets` 剥掉 ``browser`` 后自然拿不到。
+    """
+
+    required = toolset_for_tool(tool_name)
+    if not required:
+        return True
+    granted = {str(item or "").strip().lower() for item in toolsets}
+    return required in granted
 
 
 def get_role(role_id: str) -> RoleSpec:

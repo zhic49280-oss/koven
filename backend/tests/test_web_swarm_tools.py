@@ -560,9 +560,10 @@ async def test_composed_executor_routes_both_modules(db: SwarmDB, session: str) 
     names = [spec.name for spec in executor.specs]
     assert names == [
         "web_search",
-        "web_fetch",
+        "web_extract",
         "devswarm_pin_memory",
         "devswarm_submit_card_result",
+        "devswarm_delegate",
         # P3-06c：7 个总控编排工具
         "devswarm_init_run",
         "devswarm_lock_contract",

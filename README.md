@@ -13,6 +13,7 @@
 | [`docs/design/04_review_and_decisions.md`](docs/design/04_review_and_decisions.md) | 交叉评审结论、统一架构总览、已拍板决策 |
 | [`docs/design/05_master_implementation_plan.md`](docs/design/05_master_implementation_plan.md) | **施工总表**：`P0-01` ~ `P5-05` 共 42 步 + 硬验收标准 |
 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | **全局唯一进度仪表盘**（未经 reviewer 验证不得打勾） |
+| [`docs/INSTALL.md`](docs/INSTALL.md) | 安装与首次启动：CLI / 桌面 / 开发环境、家目录与 `.env`/`config.yaml`、FAQ |
 
 `docs/design/` 为只读副本（`chmod a-w`），与源设计稿 SHA256 一致，请勿就地修改。
 
@@ -66,6 +67,7 @@ npm run dev                      # electron-vite dev
   mkdir -p .tmp/electron-cache && mv "$LOCALAPPDATA/electron/Cache"/* .tmp/electron-cache/ && rm -rf "$LOCALAPPDATA/electron/Cache"
   ```
 - **根目录 `tsconfig.json` 的用途**：仅为了让 `npm --prefix apps/desktop exec tsc -- --noEmit`（`P0-03` 的验收命令，cwd 在仓库根）能解析到项目；真正的编译配置以 `apps/desktop/tsconfig.json` 为准。改配置时两处保持一致，或直接跑 `npm --prefix apps/desktop run typecheck`。
+- **根目录跑单测**：`npm test`（等价 `npx vitest run`）走根级 `vitest.config.mts`，只收 `apps/desktop/src/**/*.test.{ts,tsx}`，并显式 exclude `**/.worktrees/**`、`**/out/**`、`**/dist/**`。仓库根下常并存几十个 `.worktrees/<task>/` 副本，没有这份根配置时默认 include 会把它们的测试全收进来（实测 1011 个文件、865 个因 `@` 别名缺失假红）。根级脚本复用 `apps/desktop` 已装的 vitest，无需在仓库根再装依赖；`npm --prefix apps/desktop run test` 仍用 `apps/desktop/vitest.config.mts`，行为不变。
 
 ## 只读参考资产
 

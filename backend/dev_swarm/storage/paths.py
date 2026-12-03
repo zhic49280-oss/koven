@@ -4,6 +4,8 @@
 
 - 默认根为 ``%LOCALAPPDATA%\\Koven``；只要 ``DEV_SWARM_HOME`` 非空，
   就**完全**以它为准（测试、便携版、多环境隔离都靠它）；
+- 走平台默认根时只读探测旧版 ``DevSwarmDesktop``，有数据就提示手动迁移；
+  **绝不自动搬迁/删除**（实现见 ``storage.migration``）；
 - 一次性幂等创建 ``config/ db/ skills/ attachments/ wt/ snapshots/ cache/ logs/``；
 - 所有派生路径都必须先 ``resolve()`` 再确认仍在根内，``..``、绝对路径、路径分隔符
   注入一律拒绝，避免配置/会话 ID 被用来写出数据根之外。
@@ -52,8 +54,11 @@ def default_home() -> Path:
     """返回未显式传 root 时的数据根。
 
     优先级：``DEV_SWARM_HOME``（非空白）→ ``%LOCALAPPDATA%\\Koven``
-    → ``~/AppData/Local/DevSwarmDesktop``（Windows 环境变量缺失时的兜底）。
-    非 Windows 且存在 ``XDG_DATA_HOME`` 时使用 ``$XDG_DATA_HOME/DevSwarmDesktop``。
+    → ``$XDG_DATA_HOME/Koven`` → ``~/AppData/Local/Koven``（环境变量缺失时的兜底）。
+
+    走到平台默认根时，还会**只读**探测旧版目录（更名前的 ``DevSwarmDesktop``）
+    并打一条提示；见 :func:`_probe_legacy_home`。``DEV_SWARM_HOME`` 显式覆盖时
+    不探测——用户已经自己选定了数据根。
     """
     override = os.environ.get("DEV_SWARM_HOME", "")
     if override.strip():
@@ -61,13 +66,15 @@ def default_home() -> Path:
 
     local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app_data:
-        return Path(local_app_data) / DEFAULT_APP_DIR_NAME
+        home = Path(local_app_data) / DEFAULT_APP_DIR_NAME
+    else:
+        xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+        if xdg:
+            home = Path(xdg) / DEFAULT_APP_DIR_NAME
+        else:
+            home = Path.home() / "AppData" / "Local" / DEFAULT_APP_DIR_NAME
 
-    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    if xdg:
-        return Path(xdg) / DEFAULT_APP_DIR_NAME
-
-    return Path.home() / "AppData" / "Local" / DEFAULT_APP_DIR_NAME
+    return home
 
 
 def _validate_component(value: object, label: str) -> str:

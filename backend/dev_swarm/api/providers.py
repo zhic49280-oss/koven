@@ -252,7 +252,7 @@ async def create_provider_from_preset(payload: ProviderFromPresetIn) -> Provider
         raise _error(
             400,
             "BASE_URL_REQUIRED",
-            f"「{preset.name}」的端点随账户而定，请先填写 base_url",
+            f"「{preset.name}」的服务地址随账户而定，请先填写 base_url",
         )
     if not base_url.startswith(("http://", "https://")):
         raise _error(400, "INVALID_BASE_URL", "base_url 必须是 http(s) 地址")

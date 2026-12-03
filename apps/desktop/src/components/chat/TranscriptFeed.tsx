@@ -6,7 +6,7 @@
  * - Wave 结算卡（来自 snapshot.runs[].waves，带 from_wave Fork）。
  */
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
@@ -54,6 +54,33 @@ export function summarizeToolCalls(raw: Array<Record<string, unknown>> | undefin
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
+/**
+ * 一轮消息的渲染段：正文块在前，工具组紧随其后。
+ *
+ * 后端 `chat_turns` 只落 `joined_text`（多轮 text_parts 拼好的完整答复）和一份
+ * 扁平的 `tool_calls_json`，没有「工具调用发生在第几段文字之后」的偏移信息。
+ * 所以渲染层**绝不按工具调用切正文**：正文保持完整一块，工具组作为它后面
+ * 独立的一段出现，长回复的段落不会被工具项切碎。
+ */
+export type TurnBlock =
+  | { kind: 'text'; key: string; content: string }
+  | { kind: 'tools'; key: string; tools: ToolCallView[] }
+
+/** 同一轮的工具调用在库里是连续的列表，整段折叠成一组。 */
+export function buildTurnBlocks(
+  turn: Pick<ChatTurn, 'id' | 'content' | 'tool_calls_json'>,
+): TurnBlock[] {
+  const blocks: TurnBlock[] = []
+  if (turn.content.length > 0) {
+    blocks.push({ kind: 'text', key: `${turn.id}:text`, content: turn.content })
+  }
+  const tools = summarizeToolCalls(turn.tool_calls_json)
+  if (tools.length > 0) {
+    blocks.push({ kind: 'tools', key: `${turn.id}:tools`, tools })
+  }
+  return blocks
+}
+
 function attachmentLabel(row: Record<string, unknown>, index: number, t: Translate): string {
   const id = typeof row.id === 'string' ? row.id : `#${String(index)}`
   const mime = typeof row.mime === 'string' ? row.mime : ''
@@ -82,6 +109,7 @@ const TOOL_NAME_KEYS: Record<string, MessageKey> = {
   search_code: 'tools.search_code',
   web_search: 'tools.web_search',
   web_fetch: 'tools.web_fetch',
+  web_extract: 'tools.web_extract',
 }
 
 function toolNameLabel(name: string, t: Translate): string {
@@ -117,22 +145,139 @@ const TOOL_GROUP_KEYS: Record<ToolGroup, MessageKey> = {
   other: 'tool.sum.other',
 }
 
+/** 后端 `web_extract` 把逐 URL 结果放在 `meta.results[]`（`web_fetch` 是旧别名）。 */
+const WEB_EXTRACT_TOOLS: ReadonlySet<string> = new Set(['web_extract', 'web_fetch'])
+
+export interface ExtractResultRow {
+  key: string
+  url: string
+  /** 实际交付的正文字数；后端没给就是 null（不补 0）。 */
+  chars: number | null
+  /** 截断前的原始字数；后端没给就是 null。 */
+  charCount: number | null
+  truncated: boolean
+  /** 全文落盘路径；空串表示没有。 */
+  fullTextPath: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function nonEmptyString(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+/** 兼容 `payload.meta`、`payload.result.meta`、`payload.output.meta` 三种包裹。 */
+function extractResults(payload: Record<string, unknown>): ExtractResultRow[] {
+  const candidates: unknown[] = [payload.meta]
+  for (const wrapper of ['result', 'output', 'data']) {
+    const nested = payload[wrapper]
+    if (isRecord(nested)) {
+      candidates.push(nested.meta, nested)
+    }
+  }
+  candidates.push(payload)
+
+  for (const candidate of candidates) {
+    if (!isRecord(candidate) || !Array.isArray(candidate.results)) {
+      continue
+    }
+    return candidate.results.filter(isRecord).map((item, index) => ({
+      key: `${String(index)}:${nonEmptyString(item.url)}`,
+      url: nonEmptyString(item.url),
+      chars: finiteNumber(item.chars),
+      charCount: finiteNumber(item.char_count ?? item.charCount),
+      truncated: item.truncated === true,
+      fullTextPath: nonEmptyString(item.full_text_path),
+    }))
+  }
+  return []
+}
+
 /**
- * 工具调用折叠行（UI_SPEC §5.1）：一条消息一轮只占一行，
- * 点开才逐条展开明细；计数与时长都来自真实 `tool_calls_json`。
+ * `web_extract` 明细说人话：逐个结果展示「提取 N 字 / 已截断（原 M 字） / 全文路径」。
+ * 缺哪个字段就整段不渲染，绝不补 0；结果结构不存在时返回空数组，由调用方回退原始 JSON。
  */
-function ToolCallSummary({ tools }: { tools: ToolCallView[] }): JSX.Element {
+function ExtractResultList({ rows }: { rows: ExtractResultRow[] }): JSX.Element {
   const t = useT()
+  return (
+    <div className="ds-tool-json" data-testid="web-extract-results">
+      {rows.map((row, index) => (
+        <div
+          key={row.key}
+          data-testid="web-extract-row"
+          style={index === 0 ? undefined : { marginTop: 'var(--sp-2)' }}
+        >
+          {row.url.length > 0 ? (
+            <div style={{ wordBreak: 'break-all' }}>{row.url}</div>
+          ) : null}
+          {row.chars !== null || row.truncated ? (
+            <div>
+              {row.chars !== null ? t('tool.extract.chars', { n: row.chars }) : null}
+              {row.chars !== null && row.truncated ? ' · ' : null}
+              {row.truncated
+                ? row.charCount !== null
+                  ? t('tool.extract.truncated', { n: row.charCount })
+                  : t('tool.extract.truncatedShort')
+                : null}
+            </div>
+          ) : null}
+          {row.fullTextPath.length > 0 ? (
+            <div>
+              <span>{t('tool.extract.fullText')} </span>
+              {/* select-all on click so the path can be copied; the file is not opened */}
+              <code
+                data-testid="web-extract-full-text-path"
+                style={{ userSelect: 'all', wordBreak: 'break-all' }}
+              >
+                {row.fullTextPath}
+              </code>
+            </div>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * 同一轮连续工具调用折叠成一组（UI_SPEC §5.1）：默认收起，只占一行；
+ * 点开才逐条展开明细。计数与时长都来自真实 `tool_calls_json`。
+ */
+function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element {
+  const t = useT()
+  // 展开状态是纯本地 UI 状态：不进全局 store，轮询刷新消息列表时也不会丢。
+  const [expanded, setExpanded] = useState(false)
   const run = summarizeToolRun(tools)
   const duration = run.durationMs === null ? '' : formatDuration(run.durationMs)
   return (
-    <details className="ds-toolsum" data-testid="tool-summary">
-      <summary className="ds-toolsum-row" aria-label={t('tool.sum.aria', { count: run.total })}>
+    <details
+      className="ds-toolsum"
+      data-testid="tool-summary"
+      data-expanded={expanded ? 'true' : 'false'}
+      open={expanded}
+      onToggle={(event) => {
+        const next = event.currentTarget.open
+        if (next !== expanded) {
+          setExpanded(next)
+        }
+      }}
+    >
+      <summary
+        className="ds-toolsum-row"
+        aria-label={t(expanded ? 'chat.toolGroup.collapse' : 'chat.toolGroup.expand')}
+        aria-expanded={expanded}
+      >
         <span className="ds-toolsum-ico" aria-hidden="true">
           ⚙
         </span>
         <span className="ds-toolsum-text">
-          {t('tool.sum.count', { count: run.total })}
+          {t('chat.toolGroup.summary', { count: run.total })}
           {run.groups.map((item) => (
             <span key={item.group}> · {t(TOOL_GROUP_KEYS[item.group], { n: item.count })}</span>
           ))}
@@ -149,7 +294,13 @@ function ToolCallSummary({ tools }: { tools: ToolCallView[] }): JSX.Element {
               <span className="ds-tool-name">{toolNameLabel(tool.name, t)}</span>
               <span className={`ds-tool-status is-${tool.status}`}>{toolStatusLabel(tool.status, t)}</span>
             </summary>
-            <pre className="ds-tool-json">{JSON.stringify(tool.payload, null, 2)}</pre>
+            {WEB_EXTRACT_TOOLS.has(tool.name) &&
+            isRecord(tool.payload) &&
+            extractResults(tool.payload).length > 0 ? (
+              <ExtractResultList rows={extractResults(tool.payload)} />
+            ) : (
+              <pre className="ds-tool-json">{JSON.stringify(tool.payload, null, 2)}</pre>
+            )}
           </details>
         ))}
       </div>
@@ -167,7 +318,7 @@ function MessageRow({
   const t = useT()
   const timeLabel = useRelativeLabel()
   const mine = turn.role === 'user'
-  const tools = summarizeToolCalls(turn.tool_calls_json)
+  const blocks = buildTurnBlocks(turn)
   const attachments = Array.isArray(turn.attachments_json) ? turn.attachments_json : []
   return (
     <article className={`ds-msg${mine ? ' is-user' : ''}`} data-testid="message-row">
@@ -179,11 +330,19 @@ function MessageRow({
           <span className="ds-msg-time">{timeLabel(turn.created_at)}</span>
         </div>
 
-        <div
-          className="ds-msg-markdown"
-          // 安全前提：renderMarkdown 先全量转义 HTML，再仅还原白名单标签。
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(turn.content) }}
-        />
+        {/* body block first, then the tool group: body stays whole, group follows it */}
+        {blocks.map((block) =>
+          block.kind === 'text' ? (
+            <div
+              key={block.key}
+              className="ds-msg-markdown"
+              // 安全前提：renderMarkdown 先全量转义 HTML，再仅还原白名单标签。
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(block.content) }}
+            />
+          ) : (
+            <ToolCallGroup key={block.key} tools={block.tools} />
+          )
+        )}
 
         {attachments.length > 0 ? (
           <div className="ds-msg-attachments">
@@ -194,8 +353,6 @@ function MessageRow({
             ))}
           </div>
         ) : null}
-
-        {tools.length > 0 ? <ToolCallSummary tools={tools} /> : null}
 
         {onForkTurn !== undefined ? (
           <div className="ds-msg-actions">

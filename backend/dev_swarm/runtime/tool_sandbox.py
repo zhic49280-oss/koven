@@ -13,7 +13,10 @@
    ``researcher`` / ``security``（:data:`roles.profiles.WRITE_FORBIDDEN_ROLES`）
    的 schema 里**物理不存在**写/删/执行类工具，不是调用时才报错；
    ``RoleProfile.tool_overrides[name] = False`` 可再关掉单个工具（``True`` 也
-   无法给红线角色开回写工具）。
+   无法给红线角色开回写工具）。另外按 :data:`roles.registry.TOOLSET_TOOL_NAMES`
+   二次裁切能力组工具：``browser_*`` 只下发给声明了 ``browser`` 能力组的角色
+   （frontend / verifier），``web_extract`` 与旧 ``web_fetch`` 归 ``web`` 能力组；
+   即使 MCP 工具声明是 ``roles=()``（全员可见），architect 也不能直达浏览器。
 2. **Canonical Path Containment**：所有带 ``path`` 的工具先把路径 ``resolve``，
    再要求同时满足 ``is_relative_to(workspace_root)`` 与 ``os.path.realpath``
    双重包含——``../``、Windows 盘符切换、Junction/Symlink 逃逸一律
@@ -52,6 +55,7 @@ from dev_swarm.roles.profiles import (
     RoleProfile,
     default_profile,
 )
+from dev_swarm.roles.registry import role_toolsets, tool_allowed_by_toolsets
 from dev_swarm.runtime.interfaces import ToolExecutionResult, ToolInvocation
 from dev_swarm.schemas import WsEventType
 from dev_swarm.tools.base import TOOL_ACTIVITY, ToolContext, ToolError
@@ -251,6 +255,10 @@ class ToolSandbox:
         )
         self._profile: RoleProfile = profile
         self._role = _role_value(profile)
+        # 该角色实际生效的能力组（红线角色已在这里被剥掉 terminal / browser）。
+        # 工具 spec 的 roles=() 只表示「工具层不限制」，最终下发给哪些模型工具
+        # 仍由这里的能力组二次裁切，避免 MCP browser_* 绕过 architect 只读红线。
+        self._granted_toolsets = role_toolsets(self._role)
         self._ownership = tuple(
             str(glob).strip() for glob in (ownership or ()) if str(glob or "").strip()
         )
@@ -299,6 +307,10 @@ class ToolSandbox:
                 if not (allow_readonly_exec and name in EXEC_TOOLS):
                     continue
             if roles and self._role not in roles:
+                continue
+            # 能力组二次裁切：browser_* 只给声明 browser 的角色，web_extract /
+            # web_fetch 只给声明 web 的角色；未登记能力组的工具不受影响。
+            if not tool_allowed_by_toolsets(name, self._granted_toolsets):
                 continue
             if overrides.get(name) is False:
                 continue

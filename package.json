@@ -3,6 +3,7 @@
   "private": true,
   "description": "仓库根 Playwright 入口（验收命令 npx playwright test apps/desktop/e2e/swarm_smoke.spec.ts）",
   "scripts": {
+    "test": "npm --prefix apps/desktop exec -- vitest run",
     "test:e2e": "playwright test apps/desktop/e2e/swarm_smoke.spec.ts"
   },
   "devDependencies": {

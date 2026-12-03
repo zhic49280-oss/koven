@@ -70,6 +70,22 @@
       "verified_at": "2026-12-02",
       "verified_tool_count": 2,
       "verified_tools_sample": ["web_search", "fetch_url"]
+    },
+    {
+      "id": "browser-builtin",
+      "name": "内置浏览器",
+      "description": "随产品分发的 Playwright 浏览器 MCP：导航、点击、输入、可访问性快照、截图与白名单脚本求值；playwright 为可选依赖，未安装时工具返回 BROWSER_UNAVAILABLE。",
+      "command": "python",
+      "args": ["-m", "dev_swarm.integrations.builtin_mcp.browser_server"],
+      "env_required": [],
+      "requires": "python",
+      "risk_level": "low",
+      "category": "browser",
+      "homepage": "",
+      "note": "单进程复用同一个浏览器与 page；首次使用会自动下载 Playwright 自带 Chromium（失败才回退系统 Chrome/Edge，实际引擎见 meta.engine），也可手动执行 koven setup-browser。",
+      "verified_at": "2026-12-03",
+      "verified_tool_count": 8,
+      "verified_tools_sample": ["browser_navigate", "browser_snapshot", "browser_click", "browser_screenshot"]
     }
   ]
 }

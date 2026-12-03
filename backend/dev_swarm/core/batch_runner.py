@@ -180,6 +180,14 @@ class BatchRunner:
         if str(final_run.get("phase")) not in {"completed", "paused"}:
             final_run = self.db.update_run(self.session_id, actual_run_id, phase="completed") or final_run
         cards_after = self.db.list_cards(self.session_id, run_id=actual_run_id, limit=10_000)
+        # 收口摘要（v8 runs.summary_json）：整批结束后按真实数据再写一次，覆盖中间状态；
+        # 内容只来自库里已有的 assistant 文本 / 卡片摘要 / handle_json.changed_files。
+        run_summary = self.orchestrator.record_run_summary(
+            self.session_id,
+            actual_run_id,
+            self.orchestrator.collect_run_summary(self.session_id, cards_after, run_id=actual_run_id),
+        )
+        final_run = self.db.get_run(self.session_id, actual_run_id) or final_run
         evidence = self.db.list_evidence(self.session_id, limit=10_000)
         merges = self.db.list_merge_items(session_id=self.session_id, limit=1_000)
         summary = {
@@ -191,6 +199,7 @@ class BatchRunner:
             "failed": failed,
             "counts": compute_counts(cards_after),
             "run_phase": str(final_run.get("phase") or ""),
+            "run_summary": run_summary,
             "evidence_rows": len(evidence),
             "merge_rows": len(merges),
             "worktrees": [str(c.get("worktree_path") or "") for c in cards_after],

@@ -154,7 +154,8 @@ def test_cold_start_has_all_tables_and_required_indexes(db: SwarmDB) -> None:
 
 
 def test_migration_v7_adds_anchor_events_append_only_stream(db: SwarmDB) -> None:
-    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) == 7
+    # 用 max(MIGRATIONS) 而不是写死 7：后续版本继续追加，v7 结构断言不该每次改号。
+    assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS) >= 7
     columns = {
         row["name"] for row in db.connection.execute("PRAGMA table_info('anchor_events')").fetchall()
     }

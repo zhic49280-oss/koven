@@ -92,7 +92,7 @@ describe('TranscriptFeed', () => {
     expect(html).not.toContain('[object Object]')
   })
 
-  it('工具调用收敛成一行统计，展开后仍是折叠明细', () => {
+  it('工具调用折叠成一组：一行统计 + 明细仍在', () => {
     const raw = [
       { name: 'read_file', status: 'completed', args: { path: 'a.py' }, duration_ms: 600 },
       { name: 'read_file', status: 'completed', args: { path: 'b.py' }, duration_ms: 600 },
@@ -101,14 +101,9 @@ describe('TranscriptFeed', () => {
     ]
     const html = renderMarkup(<TranscriptFeed messages={[turn({ tool_calls_json: raw })]} waves={[]} />)
     expect(html).toContain('data-testid="tool-summary"')
-    expect(html).toContain('4 次调用')
-    expect(html).toContain('读 2')
-    expect(html).toContain('写 1')
-    expect(html).toContain('跑 1')
-    // 4 段真实 duration_ms 之和 = 139.8s
-    expect(html).toContain('2m20s')
-    // 明细仍然是一条条折叠卡，JSON 原样展示
-    expect(html).toContain('data-testid="tool-summary"')
+    // 折叠组的统计文案（i18n: chat.toolGroup.summary）
+    expect(html).toContain('调用了 4 次工具')
+    // 明细仍在（原文 JSON 展开后可见）
     expect(html).toContain('&quot;pytest -q&quot;')
   })
 

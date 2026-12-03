@@ -1,9 +1,9 @@
 /**
- * P4-04 新建会话弹层：Git 项目可选 worktree，plain 项目只能只读。
+ * 新建会话弹层（「高级新建」）。
  *
- * P1 起这个弹层是「高级新建」；plain 项目不再只丢一行小字，而是给一块
- * 可操作面板（初始化 git 仓库）。实时 git-status 已变成 git 时必须当场解锁，
- * 否则用户点完「初始化」下拉还是灰的。
+ * 会话级只读 / 独立分支已从界面移除：后端默认 `agent_mode=chat`，
+ * 因此这里只断言「标题 + 创建」这一最小形态，以及不再出现旧的隔离选择
+ * 与「初始化 git 仓库」面板（历史 UI 的回归锁）。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -55,31 +55,31 @@ describe('NewSessionDialog', () => {
     expect(html).toBe('')
   })
 
-  it('Git 项目两种隔离策略都可选，默认 worktree', () => {
+  it('只留标题输入与创建按钮，不再有隔离方式选择', () => {
     const html = renderMarkup(
       <NewSessionDialog open project={GIT} onClose={noop} onCreated={noop} onError={noop} />
     )
-    expect(html).toContain('独立分支（推荐：改动互不影响）')
-    expect(html).toContain('只读查看（不改任何文件）')
-    expect(html).toContain('value="isolated_worktree"')
-    expect(html).not.toContain('这个文件夹还不是 git 仓库')
-    // Git 项目不需要「初始化」面板。
-    expect(html).not.toContain('data-testid="git-init-panel"')
+    expect(html).toContain('data-testid="new-session-title"')
+    expect(html).toContain('data-testid="new-session-submit"')
+    expect(html).toContain('chat 模式')
+    // 历史 UI：三种隔离值一律不得再出现。
+    expect(html).not.toContain('isolated_worktree')
+    expect(html).not.toContain('readonly_head')
+    expect(html).not.toContain('独立分支（推荐：改动互不影响）')
+    expect(html).not.toContain('只读查看（不改任何文件）')
   })
 
-  it('Plain Dir 项目禁用 worktree，并给可操作的「初始化 git 仓库」按钮', () => {
+  it('plain 项目同样不再给「初始化 git 仓库」面板', () => {
     const html = renderMarkup(
       <NewSessionDialog open project={PLAIN} onClose={noop} onCreated={noop} onError={noop} />
     )
-    expect(html).toContain('这个文件夹还不是 git 仓库，独立分支不可用。')
-    expect(html).toContain('disabled=""')
-    expect(html).toContain('value="readonly_head"')
-    expect(html).toContain('data-testid="git-init-panel"')
-    expect(html).toContain('data-testid="git-init"')
-    expect(html).toContain('初始化 git 仓库')
+    expect(html).toContain('data-testid="new-session-title"')
+    expect(html).not.toContain('data-testid="git-init-panel"')
+    expect(html).not.toContain('data-testid="git-init"')
+    expect(html).not.toContain('这个文件夹还不是 git 仓库')
   })
 
-  it('初始化成功后（实时 git-status 已变 git）当场解锁独立分支', () => {
+  it('实时 git-status 已变 git 时也不解锁任何隔离选项', () => {
     const html = renderMarkup(
       <NewSessionDialog
         open
@@ -90,9 +90,7 @@ describe('NewSessionDialog', () => {
         onError={noop}
       />
     )
-    expect(html).not.toContain('这个文件夹还不是 git 仓库')
+    expect(html).not.toContain('isolated_worktree')
     expect(html).not.toContain('data-testid="git-init-panel"')
-    expect(html).not.toContain('disabled=""')
-    expect(html).toContain('value="isolated_worktree"')
   })
 })

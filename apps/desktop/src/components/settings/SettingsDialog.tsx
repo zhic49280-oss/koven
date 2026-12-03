@@ -3,6 +3,10 @@
  *
  * 七页签：通用 / 模型 / 工具与密钥 / 账号与登录 / 角色 / 扩展 / 关于。入口仍由标题栏齿轮与
  * `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责壳与页签路由。
+ *
+ * 页签顺序即用户看到的顺序，改顺序等于改信息架构，需同步文案与截图证据。
+ * 页签上不再挂数字角标：各页的内部结构会变（扩展页已拆成内置能力 / MCP / 技能 / 插件四个
+ * 二级页签），写死的 4、7 只会过期误导，宁可只显示名称。
  */
 
 import { useEffect } from 'react'
@@ -27,13 +31,9 @@ const TAB_SUBTITLE: Record<SettingsTab, string> = {
   tools: 'settings.subtitle.tools',
   account: 'settings.subtitle.account',
   roles: 'settings.subtitle.roles',
-  extensions: 'settings.subtitle.extensions',
+  // 扩展页已拆成四个二级页签，副标题用独立 key 描述这四类，不再复用旧的“按需安装”。
+  extensions: 'settings.subtitle.extensions.groups',
   about: 'settings.subtitle.about',
-}
-
-const TAB_COUNT: Partial<Record<SettingsTab, string>> = {
-  roles: '7',
-  extensions: '4',
 }
 
 export default function SettingsDialog(): JSX.Element | null {
@@ -124,9 +124,6 @@ export default function SettingsDialog(): JSX.Element | null {
                 onClick={() => settingsStore.setTab(item)}
               >
                 <span>{t(`settings.tab.${item}` as never)}</span>
-                {TAB_COUNT[item] !== undefined ? (
-                  <span className="ds-settings__tab-count">{TAB_COUNT[item]}</span>
-                ) : null}
               </button>
             ))}
             <div className="ds-settings__nav-foot">

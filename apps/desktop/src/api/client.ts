@@ -13,13 +13,14 @@
 
 import type {
   ApiErrorDetail,
+  BoardMessage,
   Card,
   ChatTurn,
   Project,
   Run,
   SwarmSession,
 } from '@/types/swarm'
-import { toChatTurns } from './messageCompat'
+import { toChatTurnsFromTurns } from './messageCompat'
 
 export const API_PREFIX = '/api/v1'
 
@@ -334,7 +335,13 @@ export interface SessionSnapshot {
   project: Project
   session: SwarmSession
   runs: SnapshotRun[]
+  /** 对话历史：`chat_turns` 全文（中栏对话流，按 seq 升序）。 */
   messages: ChatTurn[]
+  /**
+   * 协作板：`board_messages` 行（团队面板），与对话流是两张表。
+   * 旧后端没有该字段，因此可选、缺省按空数组处理。
+   */
+  board?: BoardMessage[]
   since_seq: number
   snapshot_seq: number
   turns: SnapshotTurnSummary[]
@@ -355,8 +362,10 @@ export function fetchSessionSnapshot(
   const path = `/sessions/${encodeURIComponent(sessionId)}/snapshot${query.length > 0 ? `?${query}` : ''}`
   return getJson<SessionSnapshot>(path, signal).then((snapshot) => ({
     ...snapshot,
-    // 读边界兼容：服务端目前回的是 board_messages 行，渲染层要 ChatTurn（见 messageCompat.ts）。
-    messages: toChatTurns(snapshot.messages),
+    // 读边界收窄：messages 是 chat_turns 全文（role/content/...），直接按 ChatTurn 映射。
+    messages: toChatTurnsFromTurns(snapshot.messages),
+    // board 是独立的协作板数据，原样透传，不与对话流混用。
+    board: Array.isArray(snapshot.board) ? snapshot.board : [],
   }))
 }
 

@@ -106,6 +106,7 @@ export const ACTIVITY_KIND_BY_TOOL: Record<string, ActivityKind> = {
   search_code: 'searching',
   web_search: 'searching',
   web_fetch: 'searching',
+  web_extract: 'searching',
   'llm.delta': 'thinking',
 }
 
@@ -159,6 +160,10 @@ export interface SwarmSession {
   project_id: string
   title: string
   status?: string
+  /** 会话运行模式：`chat` 普通对话（默认）/ `collab` 多智能体协作（迁移 v10）。 */
+  agent_mode?: 'chat' | 'collab'
+  /** 会话工作区路径（迁移 v10，默认 `<home>/workspaces/<session_id>`）。 */
+  workspace_path?: string
   workspace_mode?: WorkspaceMode
   worktree_path?: string
   session_branch?: string

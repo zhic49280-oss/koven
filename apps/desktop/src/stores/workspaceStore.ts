@@ -12,7 +12,7 @@
  */
 
 import { useRef, useSyncExternalStore } from 'react'
-import type { ChatTurn, Project, SwarmSession } from '@/types/swarm'
+import type { BoardMessage, ChatTurn, Project, SwarmSession } from '@/types/swarm'
 import type {
   SessionSnapshot,
   SnapshotAnchorOverview,
@@ -55,6 +55,8 @@ export interface WorkspaceState {
   activeSession: SwarmSession | null
   /** `snapshot.messages`（chat_turns 原始记录，按 seq 升序）。 */
   messages: ChatTurn[]
+  /** `snapshot.board`（board_messages 协作板，与对话流分开的独立切片）。 */
+  board: BoardMessage[]
   /** `snapshot.turns`（≤120 字摘要，防幻觉口径）。 */
   turns: SnapshotTurnSummary[]
   anchors: SnapshotAnchorOverview | null
@@ -78,6 +80,7 @@ const INITIAL_STATE: WorkspaceState = {
   activeSessionId: null,
   activeSession: null,
   messages: [],
+  board: [],
   turns: [],
   anchors: null,
   runs: [],
@@ -109,10 +112,11 @@ function deriveCost(snapshot: SessionSnapshot): WorkspaceCost {
 /** 会话级切片：切换会话时必须整体复位。 */
 function sessionSliceReset(): Pick<
   WorkspaceState,
-  'messages' | 'turns' | 'anchors' | 'runs' | 'memory' | 'cost' | 'snapshotSeq' | 'lastError'
+  'messages' | 'board' | 'turns' | 'anchors' | 'runs' | 'memory' | 'cost' | 'snapshotSeq' | 'lastError'
 > {
   return {
     messages: [],
+    board: [],
     turns: [],
     anchors: null,
     runs: [],
@@ -268,6 +272,7 @@ export class WorkspaceStore {
       activeSessionId: session.id,
       activeSession: session,
       messages: snapshot.messages,
+      board: snapshot.board ?? [],
       turns: snapshot.turns,
       anchors: snapshot.anchors,
       runs: snapshot.runs,
@@ -306,6 +311,7 @@ export const selectActiveSessionId = (state: WorkspaceState): string | null =>
 export const selectActiveSession = (state: WorkspaceState): SwarmSession | null =>
   state.activeSession
 export const selectMessages = (state: WorkspaceState): ChatTurn[] => state.messages
+export const selectBoard = (state: WorkspaceState): BoardMessage[] => state.board
 export const selectTurns = (state: WorkspaceState): SnapshotTurnSummary[] => state.turns
 export const selectAnchors = (state: WorkspaceState): SnapshotAnchorOverview | null =>
   state.anchors

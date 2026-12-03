@@ -15,6 +15,7 @@ __all__ = ["BUILTIN_SERVERS", "main"]
 BUILTIN_SERVERS: dict[str, str] = {
     "python-mcp": "dev_swarm.integrations.builtin_mcp.demo_server",
     "web-search": "dev_swarm.integrations.builtin_mcp.web_search_server",
+    "browser-builtin": "dev_swarm.integrations.builtin_mcp.browser_server",
 }
 
 

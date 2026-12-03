@@ -26,6 +26,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
 import time
 import uuid
@@ -350,6 +352,20 @@ class DevSwarmOrchestrator:
         )
         if not run.get("ok"):
             return run
+        if run.get("reused"):
+            # 幂等复用：Run 已存在，不再重复投递 kickoff 唤醒（否则总控被同一 goal 唤醒两次）。
+            reused_run = run["run"]
+            return {
+                "ok": True,
+                "run": reused_run,
+                "shortcut": shortcut.command or "",
+                "mode": reused_run["mode"],
+                "text": (
+                    f"复用已有 Run（run_id={reused_run['id']}，phase={reused_run.get('phase')}）："
+                    "未新建 Run，也未重复投递 kickoff。"
+                ),
+                "reused": True,
+            }
         policy = self.policy(run["run"])
         next_step = (
             "devswarm_lock_contract(run_id=..., contract_md=..., cards=[...])"
@@ -373,8 +389,60 @@ class DevSwarmOrchestrator:
         return {"ok": True, "run": run["run"], "shortcut": shortcut.command or "", "mode": run["run"]["mode"], "text": kickoff}
 
     # ------------------------------------------------------------- Run CRUD
+    def default_idempotency_key(self, session_id: str, goal: str) -> str:
+        """缺省幂等键：``session_id`` 与 ``goal`` 拼串的 sha1 前 12 位。
+
+        goal 为空也要稳定（空串参与拼接），否则「同会话空 goal 重试」会各建一个 Run。
+        """
+
+        raw = f"{str(session_id or '').strip()}\x00{str(goal or '').strip()}".encode("utf-8")
+        return hashlib.sha1(raw).hexdigest()[:12]
+
+    @staticmethod
+    def _run_idempotency_key(run: Mapping[str, Any]) -> str:
+        """从 ``runs.summary_json`` 读回幂等键（未收口的 Run 该列只承载这个键）。"""
+
+        raw = run.get("summary_json")
+        if isinstance(raw, Mapping):
+            return str(raw.get("idempotency_key") or "").strip()
+        if not isinstance(raw, str) or not raw.strip():
+            return ""
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            return ""
+        if not isinstance(parsed, Mapping):
+            return ""
+        return str(parsed.get("idempotency_key") or "").strip()
+
+    def find_reusable_run(self, session_id: str, idempotency_key: str) -> Optional[dict[str, Any]]:
+        """同会话内找「同幂等键且未收口」的 Run；多条取最近更新的一条。
+
+        ``completed`` / ``paused`` 的 Run 一律不复用：前者已收口，后者等人处理，
+        复用会让新请求静默挂在一个停住的 Run 上。
+        """
+
+        key = str(idempotency_key or "").strip()
+        if not key:
+            return None
+        # list_runs 按 updated_at DESC 排序，命中第一条即最近建/最近动的 Run。
+        for run in self.db.list_runs(session_id, limit=10_000):
+            if str(run.get("phase") or "") in {"completed", "paused"}:
+                continue
+            if self._run_idempotency_key(run) != key:
+                continue
+            self.bind_run(session_id, str(run.get("id") or ""))
+            return run
+        return None
+
     def init_run(self, payload: Mapping[str, Any]) -> dict[str, Any]:
-        """建 Run（**不再有批准开干门禁**：派发无需 approval）。"""
+        """建 Run（**不再有批准开干门禁**：派发无需 approval）。
+
+        幂等：``idempotency_key`` 可选，缺省取 :meth:`default_idempotency_key`
+        （``session_id`` + ``goal`` 的 sha1 前 12 位）。同会话内已存在同 key 且
+        phase **不在** ``completed`` / ``paused`` 的 Run 时，直接返回该 Run 与它
+        现有的卡片（``reused=True``），不新建、不重复 emit、不重建卡片。
+        """
 
         data = dict(payload or {})
         session_id = str(data.get("session_id") or self.session_of(str(data.get("run_id") or "")) or "")
@@ -388,6 +456,20 @@ class DevSwarmOrchestrator:
         if requested and requested != RunMode.goal.value and is_readonly_audit_intent(goal):
             mode = RunMode.audit.value
         policy_for(mode)  # 未知模式立刻 ValueError，绝不静默回落
+
+        # 幂等判定放在 mode 校验之后：非法 mode 仍然硬拒，不会因为「有旧 Run」被放过。
+        idempotency_key = str(data.get("idempotency_key") or "").strip() or self.default_idempotency_key(
+            session_id, goal
+        )
+        reusable = self.find_reusable_run(session_id, idempotency_key)
+        if reusable is not None:
+            return {
+                "ok": True,
+                "run": reusable,
+                "cards": self.db.list_cards(session_id, run_id=str(reusable["id"]), limit=10_000),
+                "reused": True,
+                "idempotency_key": idempotency_key,
+            }
 
         run = self.db.create_run(
             session_id=session_id,
@@ -411,12 +493,125 @@ class DevSwarmOrchestrator:
             max_run_cost_usd=float(data.get("max_run_cost_usd") or self.config["max_run_cost_usd"]),
             plan_approved=1,
         ) or run
+        # 幂等键先落 summary_json：未收口的 Run 该列只承载 {"idempotency_key": ...}；
+        # 收口时整体覆盖为摘要。已收口的 Run 不参与复用，所以覆盖不会丢信息。
+        self._write_run_summary_json(
+            session_id, str(run["id"]), {"idempotency_key": idempotency_key}
+        )
+        run = self.db.get_run(session_id, str(run["id"])) or run
         cards = [
             self._create_card_record(sid=session_id, run=run, raw=item, index=index)
             for index, item in enumerate(list(data.get("cards") or []))
         ]
         self._emit("run.created", {"run_id": run["id"], "session_id": session_id, "mode": mode})
-        return {"ok": True, "run": run, "cards": cards}
+        return {
+            "ok": True,
+            "run": run,
+            "cards": cards,
+            "reused": False,
+            "idempotency_key": idempotency_key,
+        }
+
+    # ------------------------------------------------- Run 收口摘要（v8）
+    def _write_run_summary_json(
+        self, session_id: str, run_id: str, payload: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """直写 ``runs.summary_json``。
+
+        ``SwarmDB.update_run`` 的列白名单不含 ``summary_json``（本步不动 db 层），
+        因此这里用参数化 SQL 直写，只落调用方给的真实数据。
+        """
+
+        data = dict(payload)
+        text = json.dumps(data, ensure_ascii=False, sort_keys=True)
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE runs SET summary_json = ?, updated_at = ? WHERE id = ? AND session_id = ?",
+                (text, self._now(), str(run_id), str(session_id)),
+            )
+        return data
+
+    def collect_run_summary(
+        self, session_id: str, cards: Iterable[Mapping[str, Any]], *, run_id: str = ""
+    ) -> dict[str, Any]:
+        """按库里的真实数据组装收口摘要（取不到就是空串/空列表，不编造）。
+
+        - ``summary``：该 Run 最后一条有正文的 assistant turn（给了 ``run_id`` 就只认
+          绑在这个 Run 上的 turn，绝不拿同会话别的 Run 的话冒充本轮结果）；没有则取
+          最后一张卡的 ``summary``；都没有就是空串（不拿 goal 顶上，避免把「计划」
+          谎报成「结果」）。
+        - ``files``：各卡 ``handle_json.changed_files`` 去重（保插入序）。
+        - ``error_code``：存在 ``blocked`` / ``interrupted`` 卡就是 ``BLOCKED``，否则空串。
+        """
+
+        rows = [card for card in (cards or []) if isinstance(card, Mapping)]
+        want_run = str(run_id or "").strip()
+        summary = ""
+        for turn in reversed(self.db.list_turns(session_id, limit=10_000)):
+            if str(turn.get("role") or "") != "assistant":
+                continue
+            if want_run and str(turn.get("run_id") or "") != want_run:
+                continue
+            text = str(turn.get("content") or "").strip()
+            if text:
+                summary = text
+                break
+        if not summary:
+            for card in reversed(rows):
+                text = str(card.get("summary") or "").strip()
+                if text:
+                    summary = text
+                    break
+        files: list[str] = []
+        for card in rows:
+            for path in self._card_changed_files(card):
+                if path not in files:
+                    files.append(path)
+        blocked = any(
+            str(card.get("status") or "") in {"blocked", "interrupted"} for card in rows
+        )
+        return {"summary": summary, "files": files, "error_code": "BLOCKED" if blocked else ""}
+
+    @staticmethod
+    def _card_changed_files(card: Mapping[str, Any]) -> list[str]:
+        """读卡片 ``handle_json.changed_files``；``db`` 已把该列解成 ``handle`` 字典。"""
+
+        handle: Any = card.get("handle")
+        if not isinstance(handle, Mapping):
+            raw = card.get("handle_json")
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    handle = json.loads(raw)
+                except (TypeError, ValueError):
+                    handle = {}
+            else:
+                handle = {}
+        if not isinstance(handle, Mapping):
+            return []
+        return [str(path).strip() for path in (handle.get("changed_files") or []) if str(path).strip()]
+
+    def record_run_summary(
+        self, session_id: str, run_id: str, payload: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """把收口摘要写进 ``runs.summary_json``：只保留 summary / files / error_code。"""
+
+        data = {
+            "summary": str(payload.get("summary") or ""),
+            "files": [str(item) for item in list(payload.get("files") or [])],
+            "error_code": str(payload.get("error_code") or ""),
+        }
+        return self._write_run_summary_json(session_id, run_id, data)
+
+    def _close_out_run(
+        self, session_id: str, run_id: str, cards: Iterable[Mapping[str, Any]]
+    ) -> dict[str, Any]:
+        """Run 置 ``completed`` 后写收口摘要，并返回含最新 ``summary_json`` 的 Run。"""
+
+        run = self.db.update_run(session_id, run_id, phase="completed") or {}
+        self.record_run_summary(
+            session_id, run_id, self.collect_run_summary(session_id, cards, run_id=run_id)
+        )
+        return self.db.get_run(session_id, run_id) or run
 
     def _create_card_record(self, *, sid: str, run: Mapping[str, Any], raw: Mapping[str, Any], index: int) -> dict[str, Any]:
         item = dict(raw or {})
@@ -1198,7 +1393,8 @@ class DevSwarmOrchestrator:
         phase = str(run.get("phase") or "")
         if not leftovers and not self.active_workers(run_id) and not launched_verifiers:
             if phase not in {"completed", "paused"} and cards:
-                run = self.db.update_run(sid, run_id, phase="completed") or run
+                # 收口：置 completed 后写 runs.summary_json（v8），只落库里已有的真实数据。
+                run = self._close_out_run(sid, run_id, cards)
         elif phase in {"planning", "contract_locked"}:
             run = self.db.update_run(sid, run_id, phase="running") or run
         return {

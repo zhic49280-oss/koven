@@ -78,7 +78,28 @@ export function toolKindLabelKey(kind: string): string {
   }
 }
 
-/** 复用 assets/providers 里已有的真图标；没有品牌的 id 交给 ProviderLogo 的 monogram 兜底。 */
+/**
+ * 工具图标：优先读 assets/tools 下的同名真图（png / ico 混用，构建期打 url），
+ * 没有同名图的 id 才回落到 assets/providers 的品牌图，最后才是 monogram。
+ */
+const TOOL_ICON_FILES = import.meta.glob('../../assets/tools/*.{png,ico}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>
+
+const TOOL_ICON_SRC: Record<string, string> = {}
+for (const [path, url] of Object.entries(TOOL_ICON_FILES)) {
+  const file = path.split('/').pop() ?? ''
+  TOOL_ICON_SRC[file.replace(/\.[a-z0-9]+$/i, '')] = url
+}
+
+/** assets/tools 里该工具 id 的图标地址；没落图返回 undefined（交给下一级兜底）。 */
+export function toolLogoSrc(id: string): string | undefined {
+  return TOOL_ICON_SRC[id]
+}
+
+/** 没有自带同名图的 id 复用 assets/providers 里已有的同品牌图标；仍没有就交给 monogram。 */
 const TOOL_LOGO_ID: Record<string, string> = {
   'openai-image': 'openai',
   'gemini-image': 'gemini',
@@ -130,6 +151,7 @@ export function ToolRow({
     : t('settings.tools.state.subscription')
   const draft = drafts[item.id] ?? ''
   const rowBusy = busy === item.id
+  const logoSrc = toolLogoSrc(item.id)
 
   return (
     <article
@@ -142,7 +164,20 @@ export function ToolRow({
       data-tool-state={configured ? 'configured' : 'empty'}
     >
       <div className="ds-cfg-table__id" role="cell">
-        <ProviderLogo id={toolLogoId(item)} size={18} />
+        {logoSrc !== undefined ? (
+          <img
+            className="ds-cfg-logo"
+            src={logoSrc}
+            width={18}
+            height={18}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            draggable={false}
+          />
+        ) : (
+          <ProviderLogo id={toolLogoId(item)} size={18} />
+        )}
         <span className="ds-cfg-table__name" title={item.name}>
           {item.name}
         </span>

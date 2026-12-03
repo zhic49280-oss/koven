@@ -52,12 +52,13 @@ function render(archived: SwarmSession[] = [ARCHIVED]): string {
 }
 
 describe('SessionList', () => {
-  it('渲染真实状态徽章、分支/只读标签与需重读提示', () => {
+  it('渲染真实状态徽章、分支标签与需重读提示', () => {
     const html = render()
     expect(html).toContain('工作中')
     expect(html).toContain('受阻')
     expect(html).toContain('分支 · swarm/s-wt')
-    expect(html).toContain('只读 · main')
+    // 会话级只读已移除：没有 session_branch 的会话不再显示「只读 · main」。
+    expect(html).not.toContain('只读 · main')
     expect(html).toContain('2 个文件有改动，需要重读')
     expect(html).toContain('data-status="live"')
     expect(html).toContain('data-status="blocked"')
@@ -98,9 +99,10 @@ describe('SessionList', () => {
 })
 
 describe('format helpers', () => {
-  it('sessionBranchChip 覆盖分支 / 只读 / 当前目录 / 空', () => {
+  it('sessionBranchChip 覆盖分支 / 当前目录 / 空', () => {
     expect(sessionBranchChip(WT)).toEqual({ key: 'branch.worktree', vars: { branch: 'swarm/s-wt' } })
-    expect(sessionBranchChip(RO)).toEqual({ key: 'branch.readonly', vars: { branch: 'main' } })
+    // 只读会话不再是独立形态：没有 session_branch 就回落到空占位。
+    expect(sessionBranchChip(RO)).toEqual({ key: 'branch.none' })
     expect(sessionBranchChip(session({ workspace_mode: 'direct_workspace' }))).toEqual({
       key: 'branch.direct',
     })

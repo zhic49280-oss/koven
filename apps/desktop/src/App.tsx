@@ -146,7 +146,6 @@ export default function App(): JSX.Element {
   const runActive = activeRun !== null
   // 本轮已结束（最近一轮是终态）时，在输入框上方给结论卡；还在跑就不出。
   const finishedRun = selectFinishedRun(runs)
-  const workspaceMode = (activeSession?.workspace_mode ?? null) as 'readonly_head' | 'isolated_worktree' | null
 
   useEffect(() => {
     // snapshot 里出现新消息就说明服务端已经记录，乐观气泡该撤了。
@@ -623,7 +622,6 @@ export default function App(): JSX.Element {
             <Composer
               projectId={activeProjectId}
               sessionId={activeSessionId}
-              workspaceMode={workspaceMode}
               runActive={runActive}
               onOptimistic={(text) => {
                 setPendingText(text)

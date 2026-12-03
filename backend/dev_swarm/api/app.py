@@ -20,12 +20,14 @@ from fastapi import FastAPI
 from dev_swarm.api.attachments import router as attachments_router
 from dev_swarm.api.auth import BearerAuthMiddleware
 from dev_swarm.api.auth import router as auth_router
+from dev_swarm.api.capabilities import router as capabilities_router
 from dev_swarm.api.evolution import router as evolution_router
 from dev_swarm.api.imports import router as imports_router
 from dev_swarm.api.merges import router as merges_router
 from dev_swarm.api.mcp import router as mcp_router
 from dev_swarm.api.nous_auth import router as nous_auth_router
 from dev_swarm.api.oauth import router as oauth_router
+from dev_swarm.api.plugins import router as plugins_router
 from dev_swarm.api.projects import router as projects_router
 from dev_swarm.api.providers import router as providers_router
 from dev_swarm.api.roles import router as roles_router
@@ -35,6 +37,7 @@ from dev_swarm.api.sessions import router as sessions_router
 from dev_swarm.api.skills import router as skills_router
 from dev_swarm.api.turns import router as turns_router
 from dev_swarm.api.system import router as system_router
+from dev_swarm.api.system_config import router as system_config_router
 from dev_swarm.api.ws import router as ws_router
 
 #: Sidecar 版本串。与 ``apps/desktop`` 打包版本无强绑定，仅用于健康检查探测。
@@ -55,6 +58,8 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(ws_router)
     app.include_router(attachments_router)
+    app.include_router(capabilities_router)
+    app.include_router(plugins_router)
     app.include_router(projects_router)
     app.include_router(roles_router)
     app.include_router(search_router)
@@ -70,6 +75,7 @@ def create_app() -> FastAPI:
     app.include_router(evolution_router)
     app.include_router(imports_router)
     app.include_router(system_router)
+    app.include_router(system_config_router)
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:

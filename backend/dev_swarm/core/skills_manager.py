@@ -24,6 +24,8 @@ frontmatter 由本模块自带的最小解析器处理，只识别一级 ``key: 
 from __future__ import annotations
 
 import re
+import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, Iterable, Mapping
@@ -40,6 +42,7 @@ __all__ = [
     "TIER_STAGE",
     "TIER_GLOBAL",
     "ROLE_WHITELIST",
+    "SKILL_NAME_PATTERN",
     "SkillError",
     "SkillMeta",
     "SkillsManager",
@@ -63,6 +66,13 @@ _TIER_RANK: Final[Mapping[str, int]] = {TIER_ROLE: 0, TIER_STAGE: 1, TIER_GLOBAL
 
 #: 角色白名单唯一事实源：``roles/registry.py`` 的 7 个内置角色。
 ROLE_WHITELIST: Final[frozenset[str]] = frozenset(BUILT_IN_ROLES)
+
+#: 新建用户技能的目录名/id 规则：小写字母或数字开头，仅含小写字母、数字、``-``、``_``。
+#: 只允许单个路径段，天然排除 ``..``、路径分隔符与隐藏目录。
+SKILL_NAME_PATTERN: Final = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+#: 内置技能 id 的固定前缀（``builtin/<role>/<stem>``）。
+_BUILTIN_ID_PREFIX: Final = "builtin/"
 
 _SUPPORTED_KEYS: Final[frozenset[str]] = frozenset(
     {"name", "description", "roles", "stage", "stages"}
@@ -351,6 +361,59 @@ def _build_meta(skill_id: str, frontmatter_text: str | None, *, source: str, pat
         extra=extra,
     )
     return meta
+
+
+def _validate_new_skill_name(name: str) -> str:
+    """校验新建技能的目录名（即用户技能 id），非法返回 422 ``INVALID_SKILL_NAME``。"""
+    text = str(name or "").strip()
+    if not SKILL_NAME_PATTERN.match(text):
+        raise SkillError(
+            "INVALID_SKILL_NAME",
+            f"技能名不合法：{name!r}",
+            hint="只允许小写字母/数字开头，长度 1-64，仅含小写字母、数字、'-'、'_'。",
+            status_code=422,
+            skill_id=text,
+        )
+    return text
+
+
+def _validate_user_skill_id(skill_id: str) -> str:
+    """校验「已有用户技能」的路径参数：必须是数据根下的单个普通目录名。
+
+    这里刻意比 ``SKILL_NAME_PATTERN`` 宽松，避免历史手工创建的技能（如大写名）
+    无法删除/打开；但仍拒绝 ``..``、路径分隔符、NUL 与隐藏目录，防止路径逃逸。
+    """
+    text = str(skill_id or "").strip()
+    invalid = (
+        not text
+        or text in (".", "..")
+        or any(char in text for char in ("/", "\\", "\x00"))
+        or text.startswith((".", "_"))
+        or text.endswith((" ", "."))
+        or len(text) > 128
+    )
+    if invalid:
+        raise SkillError(
+            "INVALID_SKILL_ID",
+            f"技能 id 不合法：{skill_id!r}",
+            hint="只接受用户技能目录的单个目录名，不能包含路径分隔符或 '..'。",
+            status_code=422,
+            skill_id=text,
+        )
+    return text
+
+
+def _clear_disabled(skill_id: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """返回一个 ``ConfigStore.update`` mutator：把技能从 disabled 列表移除。"""
+
+    def _mutate(current: dict[str, Any]) -> dict[str, Any]:
+        raw = current.get("disabled", [])
+        disabled = {str(item) for item in raw if isinstance(item, str)} if isinstance(raw, list) else set()
+        disabled.discard(skill_id)
+        current["disabled"] = sorted(disabled)
+        return current
+
+    return _mutate
 
 
 # ---------------------------------------------------------------------------
@@ -670,6 +733,174 @@ class SkillsManager:
 
         self.store.update(SKILLS_CONFIG_FILENAME, _mutate)
         return self._serialize(record, disabled=self._disabled_ids())
+
+    # ---- 用户技能 CRUD / 目录 ----------------------------------------
+    def is_builtin(self, skill_id: str) -> bool:
+        """判断 id 是否属于内置只读技能。
+
+        ``builtin/`` 前缀快速命中（即使该内置文件已被删除也按内置处理，避免
+        将来同名用户技能被误删）；其余 id 以实际扫描到的 ``source`` 为准。
+        """
+        text = str(skill_id or "").strip()
+        if text.startswith(_BUILTIN_ID_PREFIX):
+            return True
+        record = self._scan().get(text)
+        return record is not None and record.source == "builtin"
+
+    def _user_skill_dir(self, skill_id: str) -> Path:
+        """解析用户技能目录并做白名单校验（单层目录、必须在 skills 根内）。
+
+        - 内置技能 → 403 ``BUILTIN_SKILL_READONLY``；
+        - 路径参数非法/逃逸 → 422 ``INVALID_SKILL_ID``；
+        - 目录或 ``SKILL.md`` 不存在 → 404 ``SKILL_NOT_FOUND``。
+        """
+        if self.is_builtin(skill_id):
+            raise SkillError(
+                "BUILTIN_SKILL_READONLY",
+                f"内置技能只读，不能删除或打开：{skill_id}",
+                hint="内置技能随安装包发布，请在用户技能目录中另建一个技能。",
+                status_code=403,
+                skill_id=str(skill_id or ""),
+            )
+        name = _validate_user_skill_id(skill_id)
+        try:
+            target = self.paths.resolve_inside(self.skills_root / name)
+        except ValueError as exc:  # PathEscapeError 是 ValueError 子类
+            raise SkillError(
+                "INVALID_SKILL_ID",
+                f"技能路径逃逸出技能目录：{skill_id!r}",
+                status_code=422,
+                skill_id=name,
+            ) from exc
+        # 只允许 skills_root 的直接子目录（``_validate_user_skill_id`` 已排除分隔符，
+        # 这里再校验一次，防止符号链接等平台差异）。
+        if target.parent != self.skills_root or not target.is_dir():
+            raise SkillError(
+                "SKILL_NOT_FOUND",
+                f"用户技能不存在：{skill_id}",
+                hint="先调用 GET /api/v1/skills 确认技能 id。",
+                status_code=404,
+                skill_id=name,
+            )
+        if not (target / SKILL_FILENAME).is_file():
+            raise SkillError(
+                "SKILL_NOT_FOUND",
+                f"用户技能缺少 {SKILL_FILENAME}：{skill_id}",
+                status_code=404,
+                skill_id=name,
+                path=str(target),
+            )
+        return target
+
+    def user_skill_dir(self, skill_id: str) -> Path:
+        """返回用户技能目录（白名单校验后）；供 API 层交给 ``storage.reveal``。"""
+        return self._user_skill_dir(skill_id)
+
+    def create_user_skill(self, name: str, content: str) -> dict[str, Any]:
+        """在 ``<skills_dir>/<name>/SKILL.md`` 新建用户技能。
+
+        ``name`` 必须是合法的单段目录名；``content`` 必须是带 YAML frontmatter 的
+        Markdown。先完整校验再落盘，非法内容不会留下半成品目录。
+        """
+        skill_id = _validate_new_skill_name(name)
+        if not isinstance(content, str) or not content.strip():
+            raise SkillError(
+                "INVALID_CONTENT",
+                "技能内容不能为空",
+                hint="content 必须是带 '---' frontmatter 的 Markdown 文本。",
+                status_code=422,
+                skill_id=skill_id,
+            )
+
+        frontmatter, _body = split_frontmatter(content)
+        if frontmatter is None:
+            raise SkillError(
+                "MISSING_FRONTMATTER",
+                "缺少 YAML frontmatter（文件必须以 '---' 开头）",
+                hint="至少提供 name 与 description 两个字段。",
+                status_code=422,
+                skill_id=skill_id,
+            )
+
+        try:
+            target_dir = self.paths.resolve_inside(self.skills_root / skill_id)
+        except ValueError as exc:
+            raise SkillError(
+                "INVALID_SKILL_NAME",
+                f"技能名解析后逃逸出技能目录：{name!r}",
+                status_code=422,
+                skill_id=skill_id,
+            ) from exc
+
+        target = target_dir / SKILL_FILENAME
+        # 校验 frontmatter（name 必填、roles 白名单等），失败时目录尚未创建。
+        _build_meta(skill_id, frontmatter, source="user", path=target)
+
+        if target_dir.exists():
+            raise SkillError(
+                "SKILL_EXISTS",
+                f"技能已存在：{skill_id}",
+                hint="换个 name，或先 DELETE 再新建。",
+                status_code=409,
+                skill_id=skill_id,
+                path=str(target_dir),
+            )
+
+        try:
+            target_dir.mkdir(parents=True, exist_ok=False)
+        except FileExistsError as exc:  # 并发创建时兜底
+            raise SkillError(
+                "SKILL_EXISTS",
+                f"技能已存在：{skill_id}",
+                status_code=409,
+                skill_id=skill_id,
+            ) from exc
+
+        tmp = target_dir / f".{SKILL_FILENAME}.tmp"
+        try:
+            text = content if content.endswith("\n") else content + "\n"
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(target)
+        except OSError as exc:
+            shutil.rmtree(target_dir, ignore_errors=True)
+            raise SkillError(
+                "SKILL_WRITE_FAILED",
+                f"写入技能失败：{exc}",
+                status_code=500,
+                skill_id=skill_id,
+                path=str(target),
+            ) from exc
+
+        self.refresh()
+        # 同名技能曾被删除但 skills.json 里残留 disabled 记录时，新建应默认启用。
+        if skill_id in self._disabled_ids():
+            self.store.update(SKILLS_CONFIG_FILENAME, _clear_disabled(skill_id))
+        record = self._scan().get(skill_id)
+        if record is None:  # pragma: no cover - 刚落盘即可扫描到
+            raise SkillError("SKILL_NOT_FOUND", f"技能创建后不可见：{skill_id}", status_code=500)
+        return self._serialize(record, disabled=self._disabled_ids())
+
+    def delete_user_skill(self, skill_id: str) -> dict[str, Any]:
+        """删除用户技能目录；内置技能 403，未知用户技能 404。"""
+        target = self._user_skill_dir(skill_id)
+        try:
+            shutil.rmtree(target)
+        except OSError as exc:
+            raise SkillError(
+                "SKILL_DELETE_FAILED",
+                f"删除技能失败：{exc}",
+                status_code=500,
+                skill_id=str(skill_id or ""),
+                path=str(target),
+            ) from exc
+
+        self.refresh()
+        # 清理启用状态里的残留 id；清理失败不应让「目录已删除」变成 500。
+        try:
+            self.store.update(SKILLS_CONFIG_FILENAME, _clear_disabled(str(skill_id or "")))
+        except OSError:
+            pass
+        return {"ok": True, "id": str(skill_id or "")}
 
     # ---- 查询 ---------------------------------------------------------
     def _serialize(self, record: _Record, *, disabled: set[str] | None = None) -> dict[str, Any]:

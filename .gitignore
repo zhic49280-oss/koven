@@ -59,4 +59,6 @@ data/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# git worktree 副本（根 vitest.config.mts 已显式 exclude **/.worktrees/**）
 .worktrees/

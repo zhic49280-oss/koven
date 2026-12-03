@@ -1,28 +1,40 @@
 /**
  * 中栏多模态输入区（03 §2.3-4）：
- * - `Ctrl+V` 粘贴截图 / 拖拽 / 选择文件 → 立即 `POST /projects/{id}/attachments`；
+ * - `Ctrl+V` 粘贴截图 / 拖拽 / 「+」菜单选择文件 → 图片立即 `POST /projects/{id}/attachments`；
  * - 上传成功只保留附件引用（缩略图用本地 objectURL），消息正文绝不带 Base64；
+ * - 非图片文件只保留引用（chip 展示文件名，不预览）；文件夹路径 / URL 作为文本插入输入框；
  * - `Enter` 发送、`Shift+Enter` 换行；发送成功回调让上层拉 snapshot 校准。
  */
 
 import { useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, ClipboardEvent, DragEvent, JSX, KeyboardEvent } from 'react'
+import type { ChangeEvent, ClipboardEvent, CSSProperties, DragEvent, JSX, KeyboardEvent } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
+import ModelPicker from './ModelPicker'
+import type { ModelSelection } from './ModelPicker'
 import type { AttachmentRef } from './chatApi'
 import { buildTurnBody, sendTurn, uploadAttachment } from './chatApi'
-import { createPreviewUrl, fileFromClipboardPng, imageFilesFromList, revokePreviewUrl } from './attachments'
+import {
+  appendTextEntry,
+  createLocalFileRef,
+  createPreviewUrl,
+  fileFromClipboardPng,
+  imageFilesFromList,
+  isImageFile,
+  revokePreviewUrl,
+} from './attachments'
 
 interface Draft {
   ref: AttachmentRef
   previewUrl: string | null
+  /** 非图片附件只展示文件名，不进预览。 */
+  name: string
+  image: boolean
 }
 
 export interface ComposerProps {
   projectId: string | null
   sessionId: string | null
-  /** 会话类型：只读 / 独立分支。只决定「能不能写」，不是输入区的模式。 */
-  workspaceMode?: 'readonly_head' | 'isolated_worktree' | null
   /** 当前 run 是否在跑：为真时发送键变「停止」，且允许继续发消息作为引导。 */
   runActive?: boolean
   onSent: () => void
@@ -37,16 +49,65 @@ export interface ComposerProps {
   upload?: (file: File) => Promise<AttachmentRef>
   /** 单测注入点；生产走 `POST /sessions/{id}/turns`。 */
   send?: typeof sendTurn
+  /** 切换「供应商 + 模型」后回调；不改变发送签名。 */
+  onModelChange?: (selection: ModelSelection) => void
+  /** 切换思考等级后回调；默认 medium。 */
+  onReasoningChange?: (level: ReasoningLevel) => void
 }
 
-/** 运行方式：只影响「怎么跑」，与会话能不能写无关。只读会话固定 audit。 */
+/**
+ * 运行方式：只影响「怎么跑」。
+ * 会话级只读 / 自动分支已移除（后端默认 chat），因此这里不再有 audit 兜底。
+ */
 const RUN_MODES: ReadonlyArray<{ id: 'collab' | 'goal'; labelKey: MessageKey }> = [
   { id: 'collab', labelKey: 'composer.mode.collab' },
   { id: 'goal', labelKey: 'composer.mode.goal' },
 ]
 
 type RunMode = (typeof RUN_MODES)[number]['id']
-type Mode = 'collab' | 'audit' | 'goal' 
+
+/** 思考等级与后端 reasoning_effort 的取值保持一致。 */
+export type ReasoningLevel = 'low' | 'medium' | 'high'
+
+const REASONING_LEVELS: ReadonlyArray<{ id: ReasoningLevel; labelKey: MessageKey }> = [
+  { id: 'low', labelKey: 'composer.reasoning.low' },
+  { id: 'medium', labelKey: 'composer.reasoning.medium' },
+  { id: 'high', labelKey: 'composer.reasoning.high' },
+]
+
+/** 圆形「+」按钮：只借几何内联样式，颜色/边框继续走 ds 主题变量。 */
+const ATTACH_BUTTON_STYLE: CSSProperties = {
+  width: 24,
+  height: 24,
+  padding: 0,
+  borderRadius: '999px',
+  justifyContent: 'center',
+  fontSize: 16,
+  lineHeight: 1,
+}
+
+/** 附件菜单浮层：复用 ds 卡片变量，不新增全局 CSS。 */
+const MENU_PANEL_STYLE: CSSProperties = {
+  position: 'absolute',
+  top: 'calc(100% + 4px)',
+  left: 0,
+  zIndex: 20,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 2,
+  minWidth: 176,
+  padding: 4,
+  border: 'var(--card-border)',
+  borderRadius: 'var(--card-r-sm)',
+  background: 'var(--ds-surface-0)',
+  boxShadow: 'var(--ds-shadow-2)',
+}
+
+const MENU_ITEM_STYLE: CSSProperties = {
+  width: '100%',
+  justifyContent: 'flex-start',
+  whiteSpace: 'nowrap',
+}
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -55,7 +116,6 @@ function describe(error: unknown): string {
 export default function Composer({
   projectId,
   sessionId,
-  workspaceMode = null,
   runActive = false,
   onSent,
   onError,
@@ -64,17 +124,22 @@ export default function Composer({
   onSteer,
   upload,
   send = sendTurn,
+  onModelChange,
+  onReasoningChange,
 }: ComposerProps): JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
-  const readOnly = workspaceMode === 'readonly_head'
   const [runMode, setRunMode] = useState<RunMode>('collab')
-  // 只读会话没有写权限，运行方式只能是 audit（不展示给用户选）。
-  const mode: Mode = readOnly ? 'audit' : runMode
+  // 思考等级是输入区偏好，默认 medium 与后端角色配置默认值一致。
+  const [reasoning, setReasoning] = useState<ReasoningLevel>('medium')
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [uploading, setUploading] = useState(0)
   const [sending, setSending] = useState(false)
-  const fileInput = useRef<HTMLInputElement | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [urlValue, setUrlValue] = useState<string | null>(null)
+  const imageInput = useRef<HTMLInputElement | null>(null)
+  const anyFileInput = useRef<HTMLInputElement | null>(null)
+  const menuRoot = useRef<HTMLSpanElement | null>(null)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
 
   // 新建/切换会话后立刻能打字：输入框从禁用变可用时把焦点交过去。
@@ -85,18 +150,51 @@ export default function Composer({
     }
   }, [sessionId])
 
+  // 点击菜单外部或按 Esc 收起；URL 输入面板也一并复位。
+  useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
+    const handlePointerDown = (event: globalThis.MouseEvent): void => {
+      const root = menuRoot.current
+      if (root !== null && event.target instanceof Node && root.contains(event.target)) {
+        return
+      }
+      setMenuOpen(false)
+      setUrlValue(null)
+    }
+    const handleEscape = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false)
+        setUrlValue(null)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [menuOpen])
+
   const canSend =
     sessionId !== null && !sending && uploading === 0 && (text.trim().length > 0 || drafts.length > 0)
 
-  const addFiles = async (files: File[]): Promise<void> => {
+  /**
+   * 图片走既有上传链路；非图片只生成引用。
+   * `imagesOnly` 保留粘贴/拖拽的旧语义（只收图片并给出提示）。
+   */
+  const addFiles = async (files: File[], imagesOnly: boolean): Promise<void> => {
     if (projectId === null || sessionId === null || files.length === 0) {
       return
     }
     const imageFiles = imageFilesFromList(files)
-    if (imageFiles.length === 0) {
+    if (imagesOnly && imageFiles.length === 0) {
       onError(t('composer.imageOnly'))
       return
     }
+    const otherFiles = imagesOnly ? [] : files.filter((file) => !isImageFile(file))
+
     setUploading((count) => count + imageFiles.length)
     for (const file of imageFiles) {
       try {
@@ -104,12 +202,23 @@ export default function Composer({
           upload !== undefined
             ? await upload(file)
             : await uploadAttachment(file, { projectId, sessionId })
-        setDrafts((current) => [...current, { ref, previewUrl: createPreviewUrl(file) }])
+        setDrafts((current) => [
+          ...current,
+          { ref, previewUrl: createPreviewUrl(file), name: file.name, image: true },
+        ])
       } catch (error) {
         onError(describe(error))
       } finally {
         setUploading((count) => Math.max(0, count - 1))
       }
+    }
+
+    // 非图片附件只存引用：不进预览、不发上传请求，消息里只带 id/mime。
+    for (const file of otherFiles) {
+      setDrafts((current) => [
+        ...current,
+        { ref: createLocalFileRef(file), previewUrl: null, name: file.name, image: false },
+      ])
     }
   }
 
@@ -117,7 +226,7 @@ export default function Composer({
     const files = imageFilesFromList(event.clipboardData.files)
     if (files.length > 0) {
       event.preventDefault()
-      void addFiles(files)
+      void addFiles(files, true)
       return
     }
     // Windows CF_DIB：网页 paste 可能既无文件也无文本，走 Electron 主进程兜底。
@@ -133,7 +242,7 @@ export default function Composer({
         const bytes = await bridge.readClipboardImage()
         if (bytes !== null) {
           event.preventDefault()
-          await addFiles([fileFromClipboardPng(bytes)])
+          await addFiles([fileFromClipboardPng(bytes)], true)
         }
       } catch (error) {
         onError(describe(error))
@@ -143,13 +252,19 @@ export default function Composer({
 
   const handleDrop = (event: DragEvent<HTMLDivElement>): void => {
     event.preventDefault()
-    void addFiles(Array.from(event.dataTransfer.files))
+    void addFiles(Array.from(event.dataTransfer.files), true)
   }
 
-  const handleFilePicker = (event: ChangeEvent<HTMLInputElement>): void => {
+  const handleImagePicker = (event: ChangeEvent<HTMLInputElement>): void => {
     const picked = event.target.files === null ? [] : Array.from(event.target.files)
     event.target.value = ''
-    void addFiles(picked)
+    void addFiles(picked, true)
+  }
+
+  const handleAnyFilePicker = (event: ChangeEvent<HTMLInputElement>): void => {
+    const picked = event.target.files === null ? [] : Array.from(event.target.files)
+    event.target.value = ''
+    void addFiles(picked, false)
   }
 
   const removeDraft = (index: number): void => {
@@ -161,6 +276,62 @@ export default function Composer({
     })
   }
 
+  /** 文件夹路径 / URL 作为文本附件插入，不产生上传请求。 */
+  const insertTextEntry = (entry: string): void => {
+    setText((current) => appendTextEntry(current, entry))
+    textarea.current?.focus()
+  }
+
+  const pickFolder = async (): Promise<void> => {
+    setMenuOpen(false)
+    const bridge = typeof window === 'undefined' ? undefined : window.ds
+    if (bridge === undefined || typeof bridge.pickDirectory !== 'function') {
+      onError(t('composer.folderUnavailable'))
+      return
+    }
+    try {
+      const path = await bridge.pickDirectory()
+      if (path !== null && path.trim().length > 0) {
+        insertTextEntry(path)
+      }
+    } catch (error) {
+      onError(describe(error))
+    }
+  }
+
+  const pasteImage = async (): Promise<void> => {
+    setMenuOpen(false)
+    const bridge = typeof window === 'undefined' ? undefined : window.ds
+    if (bridge === undefined || typeof bridge.readClipboardImage !== 'function') {
+      onError(t('composer.pasteUnavailable'))
+      return
+    }
+    try {
+      const bytes = await bridge.readClipboardImage()
+      if (bytes === null) {
+        onError(t('composer.pasteEmpty'))
+        return
+      }
+      await addFiles([fileFromClipboardPng(bytes)], true)
+    } catch (error) {
+      onError(describe(error))
+    }
+  }
+
+  const submitUrl = (event: { preventDefault: () => void }): void => {
+    event.preventDefault()
+    if (urlValue === null) {
+      return
+    }
+    const value = urlValue.trim()
+    if (value.length === 0) {
+      return
+    }
+    insertTextEntry(value)
+    setUrlValue(null)
+    setMenuOpen(false)
+  }
+
   const submit = (): void => {
     if (!canSend || sessionId === null) {
       return
@@ -169,7 +340,7 @@ export default function Composer({
     const body = buildTurnBody(
       payload,
       drafts.map((draft) => draft.ref),
-      mode
+      runMode
     )
     const pendingDrafts = drafts
     setSending(true)
@@ -209,57 +380,171 @@ export default function Composer({
 
   return (
     <div className="ds-composer" data-testid="composer">
-      {/* row 1: session-kind badge + run mode + attach + shortcut hint */}
+      {/* row 1: run mode + attach menu (session-level read-only badge removed) */}
       <div className="ds-composer-modes">
-        {workspaceMode !== null ? (
-          <span
-            className={`ds-caps-badge${readOnly ? ' is-readonly' : ''}`}
-            data-testid="composer-workspace-mode"
-            title={readOnly ? t('composer.readonlyHint') : t('composer.writableHint')}
+        <span className="ds-composer-label">{t('composer.runModeLabel')}</span>
+        {RUN_MODES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`ds-mode-pill${runMode === item.id ? ' is-active' : ''}`}
+            onClick={() => {
+              setRunMode(item.id)
+            }}
+            aria-pressed={runMode === item.id}
           >
-            {readOnly ? t('composer.readonly') : t('composer.writable')}
-          </span>
-        ) : null}
-        {readOnly ? null : (
-          <>
-            <span className="ds-composer-label">{t('composer.runModeLabel')}</span>
-            {RUN_MODES.map((item) => (
+            {t(item.labelKey)}
+          </button>
+        ))}
+        <span ref={menuRoot} style={{ position: 'relative', display: 'inline-flex' }}>
+          <button
+            type="button"
+            className="ds-btn-quiet ds-btn-sm"
+            style={ATTACH_BUTTON_STYLE}
+            onClick={() => {
+              if (menuOpen) {
+                setUrlValue(null)
+                setMenuOpen(false)
+              } else {
+                setMenuOpen(true)
+              }
+            }}
+            disabled={sessionId === null}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={t('composer.attachMenu')}
+            title={t('composer.attachMenu')}
+            data-testid="composer-attach"
+          >
+            +
+          </button>
+          {menuOpen ? (
+            <div role="menu" data-testid="composer-attach-menu" style={MENU_PANEL_STYLE}>
               <button
-                key={item.id}
                 type="button"
-                className={`ds-mode-pill${runMode === item.id ? ' is-active' : ''}`}
+                role="menuitem"
+                className="ds-btn-quiet ds-btn-sm"
+                style={MENU_ITEM_STYLE}
                 onClick={() => {
-                  setRunMode(item.id)
+                  setMenuOpen(false)
+                  setUrlValue(null)
+                  anyFileInput.current?.click()
                 }}
-                aria-pressed={runMode === item.id}
               >
-                {t(item.labelKey)}
+                {t('composer.menu.file')}
               </button>
-            ))}
-          </>
-        )}
-        <button
-          type="button"
-          className="ds-btn-quiet ds-btn-sm"
-          onClick={() => {
-            fileInput.current?.click()
-          }}
-          disabled={sessionId === null}
-        >
-          + {t('composer.attach')}
-        </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ds-btn-quiet ds-btn-sm"
+                style={MENU_ITEM_STYLE}
+                onClick={() => {
+                  void pickFolder()
+                }}
+              >
+                {t('composer.menu.folder')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ds-btn-quiet ds-btn-sm"
+                style={MENU_ITEM_STYLE}
+                onClick={() => {
+                  setMenuOpen(false)
+                  setUrlValue(null)
+                  imageInput.current?.click()
+                }}
+              >
+                {t('composer.menu.image')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ds-btn-quiet ds-btn-sm"
+                style={MENU_ITEM_STYLE}
+                onClick={() => {
+                  void pasteImage()
+                }}
+              >
+                {t('composer.menu.paste')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="ds-btn-quiet ds-btn-sm"
+                style={MENU_ITEM_STYLE}
+                onClick={() => {
+                  setUrlValue('')
+                }}
+              >
+                {t('composer.menu.url')}
+              </button>
+              {urlValue !== null ? (
+                <form
+                  onSubmit={submitUrl}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    padding: 4,
+                    borderTop: '1px solid var(--ds-border)',
+                  }}
+                >
+                  <input
+                    className="ds-input-text"
+                    style={{ minWidth: 0 }}
+                    value={urlValue}
+                    placeholder={t('composer.urlPlaceholder')}
+                    aria-label={t('composer.urlPlaceholder')}
+                    autoFocus
+                    onChange={(event) => {
+                      setUrlValue(event.target.value)
+                    }}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="ds-btn-quiet ds-btn-sm"
+                      onClick={() => {
+                        setUrlValue(null)
+                      }}
+                    >
+                      {t('composer.urlCancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      className="ds-btn-quiet ds-btn-sm"
+                      disabled={urlValue.trim().length === 0}
+                    >
+                      {t('composer.urlAdd')}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+        </span>
         <input
-          ref={fileInput}
+          ref={imageInput}
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif"
           multiple
           hidden
-          onChange={handleFilePicker}
+          onChange={handleImagePicker}
+        />
+        <input
+          ref={anyFileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={handleAnyFilePicker}
         />
         <span className="ds-composer-spacer" />
-        <span className="ds-hint ds-composer-hint">
-          {uploading > 0 ? t('composer.uploading', { count: uploading }) : t('composer.hint')}
-        </span>
+        {uploading > 0 ? (
+          <span className="ds-hint ds-composer-hint">
+            {t('composer.uploading', { count: uploading })}
+          </span>
+        ) : null}
       </div>
 
       {/* row 2: input + send */}
@@ -272,6 +557,7 @@ export default function Composer({
             placeholder={
               sessionId === null ? t('composer.placeholderNoChat') : t('composer.placeholder')
             }
+            title={t('composer.inputTitle')}
             rows={2}
             disabled={sessionId === null}
             onChange={(event) => {
@@ -290,14 +576,16 @@ export default function Composer({
                     <img className="ds-draft-thumb" src={draft.previewUrl} alt={t('composer.draftAlt')} />
                   ) : (
                     <span className="ds-draft-fallback" aria-hidden="true">
-                      {t('chat.image')}
+                      {draft.image ? t('chat.image') : t('composer.fileBadge')}
                     </span>
                   )}
-                  <span className="ds-draft-name">{draft.ref.id}</span>
+                  <span className="ds-draft-name" title={draft.image ? draft.ref.id : draft.name}>
+                    {draft.image ? draft.ref.id : draft.name}
+                  </span>
                   <button
                     type="button"
                     className="ds-draft-remove"
-                    aria-label={t('composer.removeImage')}
+                    aria-label={draft.image ? t('composer.removeImage') : t('composer.removeAttachment')}
                     onClick={() => {
                       removeDraft(index)
                     }}
@@ -332,6 +620,28 @@ export default function Composer({
         >
           {sending ? '…' : '➤'}
         </button>
+      </div>
+
+      <div className="ds-composer-modes" data-testid="composer-footer">
+        <ModelPicker onChange={onModelChange} />
+        <span className="ds-composer-spacer" />
+        <span className="ds-composer-label">{t('composer.reasoning.label')}</span>
+        {REASONING_LEVELS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`ds-mode-pill${reasoning === item.id ? ' is-active' : ''}`}
+            aria-pressed={reasoning === item.id}
+            title={t('composer.reasoning.hint')}
+            data-testid={`composer-reasoning-${item.id}`}
+            onClick={() => {
+              setReasoning(item.id)
+              onReasoningChange?.(item.id)
+            }}
+          >
+            {t(item.labelKey)}
+          </button>
+        ))}
       </div>
     </div>
   )
