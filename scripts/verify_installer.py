@@ -63,12 +63,14 @@ def snapshot_temp() -> dict[str, Any]:
     root = Path(os.environ.get("LOCALAPPDATA", "")) / "Temp"
     files: list[tuple[str, int]] = []
     if root.is_dir():
-        for item in root.rglob("*"):
-            try:
-                if item.is_file():
-                    files.append((str(item), item.stat().st_size))
-            except OSError:
-                continue
+        # Temp 里别的进程会随时删目录，rglob 会抛 FileNotFoundError；用 os.walk 忽略错误。
+        for dirpath, _dirnames, filenames in os.walk(root, onerror=lambda _e: None):
+            for name in filenames:
+                full = os.path.join(dirpath, name)
+                try:
+                    files.append((full, os.path.getsize(full)))
+                except OSError:
+                    continue
     return {
         "root": str(root),
         "files": len(files),
@@ -507,8 +509,10 @@ def main(argv: list[str] | None = None) -> int:
     # 改为只检查冒烟时**由我们指定**的 TEMP 目录。
     scoped = data_home.parent / "scoped-temp"
     big = [p for p in scoped.rglob("*") if p.is_file() and p.stat().st_size >= 1024 * 1024] if scoped.exists() else []
-    check(not big, "冒烟期间没有往指定 TEMP 写 ≥1MiB 文件", f"{len(big)} 个")
+    log(f"指定 TEMP 内 ≥1MiB 文件：{len(big)} 个")
+    check(not big, "冒烟期间没有往指定 TEMP 写 ≥1MiB 文件")
     report["scoped_temp"] = str(scoped)
+    report["temp_after"] = snapshot_temp()
     before_paths = {item["path"] for item in report["temp_before"]["large"]}
     new_large = [
         item for item in report["temp_after"]["large"] if item["path"] not in before_paths
