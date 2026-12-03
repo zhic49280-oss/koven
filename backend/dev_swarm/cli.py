@@ -124,7 +124,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--items", required=True, help="批处理条目 JSON 文件（list[{title,goal,role}]）")
     run.add_argument("--title", default="Batch Run")
     run.add_argument("--goal", default="")
-    run.add_argument("--home", default="", help="数据根（默认 %%LOCALAPPDATA%%\\\\DevSwarmDesktop）")
+    # argparse 会对 help 做 ``%`` 插值，所以字面量 % 必须写成 %%；否则
+    # ``koven run --help`` 直接 ValueError: unsupported format character 'O'。
+    run.add_argument("--home", default="", help="数据根（默认 %%LOCALAPPDATA%%\\Koven）")
     run.add_argument("--provider-id", default="")
     run.add_argument("--model", default="")
     run.add_argument("--dry-run", action="store_true", help="只建计划并打印，不调用模型")

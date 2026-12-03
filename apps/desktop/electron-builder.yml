@@ -20,11 +20,20 @@ files:
   - "!node_modules/**"
 
 # P5-03 的 --onedir 产物整目录进 resources/sidecar（含 bin/rg.exe）。
+# CLI wheel（scripts/build_installer.py 产出）进 resources/cli：安装器在机器上
+# 没有 koven 时用它建 %LOCALAPPDATA%\Koven\cli 独立 venv 静默装一份。
+# 文件名保持 PEP 427 原样（dev_swarm_backend-<ver>-py3-none-any.whl）；改成
+# koven-<ver>-...whl 会被 pip/uv 以 dist-info 名不一致拒装，所以按 *.whl 拷。
 extraResources:
   - from: ../../.tmp/dist-runtime/sidecar
     to: sidecar
     filter:
       - "**/*"
+  - from: ../../.tmp/release/wheel
+    to: cli
+    filter:
+      - "*.whl"
+      - "cli-manifest.json"
 
 # koven CLI shim：落到 <安装目录>\bin\koven.cmd（由 build_installer.py 渲染版本号）。
 extraFiles:

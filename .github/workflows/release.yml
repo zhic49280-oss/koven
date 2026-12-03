@@ -44,6 +44,9 @@ jobs:
         working-directory: apps/desktop
         run: npm ci --no-audit --no-fund
 
+      - name: 自检 CLI wheel 随包链路（不跑完整打包）
+        run: .tmp/build-venv/Scripts/python.exe scripts/check_cli_bundle.py
+
       - name: 构建安装包
         run: .tmp/build-venv/Scripts/python.exe scripts/build_installer.py --skip-node-install
 

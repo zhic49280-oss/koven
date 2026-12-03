@@ -1,7 +1,11 @@
 """P5-04：一条命令打出 Windows NSIS 安装包 + 便携版。
 
 流水线：``electron-vite build``（renderer/main/preload）→ ``scripts/build_runtime.py``
-（PyInstaller ``--onedir`` sidecar + 内置 rg）→ ``electron-builder --win``（nsis + portable）。
+（PyInstaller ``--onedir`` sidecar + 内置 rg）→ backend wheel（``uv build --wheel``）
+→ ``electron-builder --win``（nsis + portable）。
+
+CLI 是主产物、桌面是壳：wheel 随包落 ``resources/cli/<wheel>``，安装器（NSIS）发现
+机器上没有 ``koven`` 时用它在 ``%LOCALAPPDATA%\\Koven\\cli`` 建独立 venv 静默装一份。
 
 铁律：
 
@@ -10,6 +14,8 @@
   （TEMP/TMP/TMPDIR）。绝不把大文件丢到 ``%LOCALAPPDATA%\\Temp``。
 * 构建前自检 sidecar 布局：``sidecar.exe`` + ``bin/rg.exe`` 必须存在，否则不进入
   electron-builder（避免打出缺后端的空壳包）。
+* 构建前自检 CLI wheel：``.tmp/release/wheel/*.whl`` 必须存在（缺了就不打包，
+  否则「机器上没有 CLI 时静默装一份」会退化成空承诺）。
 * 输出 ``installer-manifest.json``（产物路径 / 字节 / sha256 / sidecar 版本与文件数）。
 
 用法::
@@ -17,6 +23,7 @@
     python scripts/build_installer.py
     python scripts/build_installer.py --skip-runtime     # 复用 .tmp/dist-runtime
     python scripts/build_installer.py --skip-renderer    # 复用 out/
+    python scripts/build_installer.py --skip-wheel       # 复用 .tmp/release/wheel
     python scripts/build_installer.py --no-clean         # 保留 .tmp/release 旧产物
 
 退出码：``0`` 成功；``2`` 工具链/依赖缺失；``3`` sidecar 产物不完整；``4`` 构建失败。
@@ -28,9 +35,11 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import zipfile
 # Windows 控制台/CI 默认 cp1252，中文日志会直接 UnicodeEncodeError。
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -44,8 +53,13 @@ from typing import Any, Final
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
 APPS_DESKTOP: Final[Path] = REPO_ROOT / "apps" / "desktop"
+BACKEND_DIR: Final[Path] = REPO_ROOT / "backend"
 TMP_DIR: Final[Path] = REPO_ROOT / ".tmp"
 RELEASE_DIR: Final[Path] = TMP_DIR / "release"
+#: CLI wheel 落点（electron-builder 从这里按 *.whl 拷进 resources/cli）。
+WHEEL_DIR: Final[Path] = RELEASE_DIR / "wheel"
+WHEEL_MANIFEST: Final[Path] = WHEEL_DIR / "cli-manifest.json"
+
 BUILD_VENV: Final[Path] = TMP_DIR / "build-venv"
 VENV_PYTHON: Final[Path] = BUILD_VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 SIDECAR_DIR: Final[Path] = TMP_DIR / "dist-runtime" / "sidecar"
@@ -227,6 +241,135 @@ def render_cli_shim() -> None:
     log(f"CLI shim：{CLI_RENDERED}（koven {version}）")
 
 
+def backend_version() -> str:
+    """从 ``backend/pyproject.toml`` 读版本（与 build_runtime.py 同源，不 import 包）。"""
+    text = (BACKEND_DIR / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        raise SystemExit("[installer] backend/pyproject.toml 缺少 [project] version")
+    return match.group(1)
+
+
+def _inspect_wheel(wheel: Path, version: str) -> dict[str, Any]:
+    """读 wheel 元数据：发行名/版本/是否带 ``koven`` console script。"""
+    with zipfile.ZipFile(wheel) as archive:
+        names = archive.namelist()
+        metadata_name = next((n for n in names if n.endswith(".dist-info/METADATA")), "")
+        entry_points_name = next((n for n in names if n.endswith(".dist-info/entry_points.txt")), "")
+        if not metadata_name:
+            raise SystemExit(f"[installer] wheel 里没有 METADATA：{wheel}")
+        metadata = archive.read(metadata_name).decode("utf-8", "replace")
+        entry_points = (
+            archive.read(entry_points_name).decode("utf-8", "replace") if entry_points_name else ""
+        )
+    meta_name = re.search(r"^Name:\s*(.+)$", metadata, re.MULTILINE)
+    meta_version = re.search(r"^Version:\s*(.+)$", metadata, re.MULTILINE)
+    info = {
+        "name": (meta_name.group(1).strip() if meta_name else ""),
+        "version": (meta_version.group(1).strip() if meta_version else ""),
+        "console_scripts": [
+            line.split("=")[0].strip()
+            for line in entry_points.splitlines()
+            if "=" in line and not line.strip().startswith("[")
+        ],
+        "python_requires": bool(re.search(r"^Requires-Python:", metadata, re.MULTILINE)),
+    }
+    if info["version"] != version:
+        raise SystemExit(
+            f"[installer] wheel 版本 {info['version']!r} 与 backend/pyproject.toml 的 {version!r} 不一致：{wheel}"
+        )
+    if "koven" not in info["console_scripts"]:
+        raise SystemExit(
+            "[installer] wheel 没有 koven console script（backend/pyproject.toml 需要 "
+            '[project.scripts] koven = "dev_swarm.cli:main"）；装进 venv 也拿不到 koven 命令'
+        )
+    return info
+
+
+def build_backend_wheel() -> Path:
+    """构建后端 wheel，供 NSIS 在「机器上没有 CLI」时静默安装。
+
+    * 构建 venv 由 ``uv venv`` 创建，通常**没有 pip**，所以优先 ``uv build --wheel``；
+      没有 uv 时才退回 ``<venv python> -m pip wheel --no-deps``。
+    * 产物固定落 ``.tmp/release/wheel/``，每次先清空：旧版本的 wheel 一起进安装包
+      会让 NSIS 装错版本。
+    * 文件名保持 PEP 427 原样（``dev_swarm_backend-<ver>-py3-none-any.whl``）。
+      **不要**改名成 ``koven-<ver>-py3-none-any.whl``：pip/uv 会校验 dist-info
+      目录前缀与文件名是否一致，改名后直接拒装。
+    """
+    if WHEEL_DIR.exists():
+        shutil.rmtree(WHEEL_DIR, ignore_errors=True)
+    WHEEL_DIR.mkdir(parents=True, exist_ok=True)
+    uv = shutil.which("uv")
+    if uv:
+        run(
+            [uv, "build", "--wheel", "--out-dir", str(WHEEL_DIR), str(BACKEND_DIR)],
+            cwd=REPO_ROOT,
+            label="uv build --wheel（backend）",
+        )
+    else:
+        if not VENV_PYTHON.exists():
+            raise SystemExit(
+                "[installer] 既没有 uv 也没有构建 venv，无法产出 CLI wheel；"
+                "先跑 scripts/ensure（uv venv .tmp/build-venv）"
+            )
+        run(
+            [
+                str(VENV_PYTHON),
+                "-m",
+                "pip",
+                "wheel",
+                "--no-deps",
+                "--wheel-dir",
+                str(WHEEL_DIR),
+                str(BACKEND_DIR),
+            ],
+            cwd=REPO_ROOT,
+            label="pip wheel --no-deps（backend）",
+        )
+
+    wheels = sorted(WHEEL_DIR.glob("*.whl"))
+    if len(wheels) != 1:
+        raise SystemExit(
+            f"[installer] 期望 {WHEEL_DIR} 里恰好 1 个 wheel，实际 {len(wheels)} 个：{wheels}"
+        )
+    wheel = wheels[0]
+    version = backend_version()
+    info = _inspect_wheel(wheel, version)
+    record = {
+        "product": "koven-cli",
+        "backend_version": version,
+        "wheel": wheel.name,
+        "dist_name": info["name"],
+        "console_scripts": info["console_scripts"],
+        "bytes": wheel.stat().st_size,
+        "sha256": sha256_file(wheel),
+        # NSIS 侧按 *.whl 通配查找，不依赖这里的文件名。
+        "nsis_target": "resources/cli",
+    }
+    WHEEL_MANIFEST.write_text(
+        json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    log(
+        f"CLI wheel：{wheel.name}（{wheel.stat().st_size} bytes，"
+        f"console_scripts={','.join(info['console_scripts'])}）"
+    )
+    return wheel
+
+
+def assert_cli_wheel_ready() -> Path:
+    wheels = sorted(WHEEL_DIR.glob("*.whl"))
+    if not wheels:
+        raise SystemExit(
+            f"[installer] 缺少 CLI wheel：{WHEEL_DIR} 为空\n"
+            "先跑 scripts/build_installer.py（去掉 --skip-wheel）或 uv build --wheel ./backend"
+        )
+    wheel = wheels[-1]
+    _inspect_wheel(wheel, backend_version())
+    log(f"CLI wheel 就绪：{wheel.name}")
+    return wheel
+
+
 def assert_sidecar_ready() -> None:
     missing = [str(path) for path in (SIDECAR_EXE, BUNDLED_RG) if not path.is_file()]
     if missing:
@@ -274,7 +417,7 @@ def collect_artifacts() -> list[dict[str, Any]]:
     return artifacts
 
 
-def write_manifest(artifacts: list[dict[str, Any]], started_at: float) -> None:
+def write_manifest(artifacts: list[dict[str, Any]], started_at: float, wheel: Path | None) -> None:
     runtime_manifest = TMP_DIR / "dist-runtime" / "runtime-manifest.json"
     sidecar_manifest: dict[str, Any] = {}
     if runtime_manifest.is_file():
@@ -282,6 +425,16 @@ def write_manifest(artifacts: list[dict[str, Any]], started_at: float) -> None:
             sidecar_manifest = json.loads(runtime_manifest.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             sidecar_manifest = {}
+    cli_record: dict[str, Any] | None = None
+    if wheel is not None and wheel.is_file():
+        cli_record = {
+            "wheel": wheel.name,
+            "path": str(wheel.relative_to(REPO_ROOT)),
+            "bytes": wheel.stat().st_size,
+            "sha256": sha256_file(wheel),
+            "backend_version": backend_version(),
+            "install_dir": r"%LOCALAPPDATA%\Koven\cli",
+        }
     manifest = {
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "build_seconds": round(time.perf_counter() - started_at, 1),
@@ -296,6 +449,7 @@ def write_manifest(artifacts: list[dict[str, Any]], started_at: float) -> None:
             "pyinstaller": sidecar_manifest.get("pyinstaller"),
             "rg": sidecar_manifest.get("ripgrep"),
         },
+        "cli": cli_record,
         "builder_config": str(BUILDER_CONFIG.relative_to(REPO_ROOT)),
     }
     target = RELEASE_DIR / "installer-manifest.json"
@@ -307,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="P5-04 Windows 安装包构建")
     parser.add_argument("--skip-runtime", action="store_true", help="复用 .tmp/dist-runtime")
     parser.add_argument("--skip-renderer", action="store_true", help="复用 apps/desktop/out")
+    parser.add_argument("--skip-wheel", action="store_true", help="复用 .tmp/release/wheel 里的 CLI wheel")
     parser.add_argument("--no-clean", action="store_true", help="不清空 .tmp/release")
     parser.add_argument("--skip-node-install", action="store_true", help="不自动 npm ci")
     args = parser.parse_args(argv)
@@ -322,6 +477,14 @@ def main(argv: list[str] | None = None) -> int:
         ensure_node_modules()
     ensure_icon()
     render_cli_shim()
+
+    # 注意：wheel 必须在 --no-clean 清空 RELEASE_DIR *之后* 构建/断言，
+    # 否则 --no-clean 会把上一轮的 wheel 留在包里。
+    if args.skip_wheel:
+        log("跳过 wheel 构建（--skip-wheel）")
+        wheel = assert_cli_wheel_ready()
+    else:
+        wheel = build_backend_wheel()
 
     if args.skip_renderer:
         log("跳过 electron-vite build（--skip-renderer）")
@@ -341,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
     artifacts = collect_artifacts()
     if len(artifacts) < 2:
         raise SystemExit(f"[installer] 期望 2 个 .exe（nsis + portable），实际 {len(artifacts)}")
-    write_manifest(artifacts, started_at)
+    write_manifest(artifacts, started_at, wheel)
 
     print("\n[installer] 产物：")
     print(f"{'name':<52}{'MiB':>8}  sha256")

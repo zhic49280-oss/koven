@@ -185,7 +185,50 @@ saved / venv）、`ripgrep`、`excludes`、`core_dependency_notes`、`smoke`（R
 | 体积超 125 MB | 误收集了大型可选依赖 | 看 `runtime-manifest.json.excludes` 与 `build/runtime/xref-sidecar.html` 定位引入者 |
 | `verify_mcp_catalog.py` 某条失败 | 运行时缺失/上游包改名/网络 | 按打印的 `error_code` + `hint` 处理；上游工具集变动只告警不判失败 |
 
-## 9. 已知限制 / 后续（P5-04）
+## 9. CLI wheel 随包（安装形态：CLI 是主产物，桌面是壳）
+
+安装包除了 sidecar，还带一份后端 wheel：
+
+```
+.tmp/release/wheel/
+├── cli-manifest.json                                  # 版本/console script/sha256
+└── dev_swarm_backend-0.1.0-py3-none-any.whl           # pip 可直装（PEP 427 原名）
+        ↓ electron-builder extraResources (to: cli)
+resources/cli/<wheel>                                  # 安装目录内
+        ↓ NSIS customInstall（installer.nsh）
+%LOCALAPPDATA%\Koven\cli\Scripts\koven.exe             # 用户级独立 venv
+```
+
+* wheel 由 `scripts/build_installer.py` 在 electron-builder **之前**用
+  `uv build --wheel --out-dir .tmp/release/wheel ./backend` 构建（构建 venv 由 uv 创建、
+  通常没有 pip，所以不用 `pip wheel`；没有 uv 时才回退）。
+* 文件名**保持 PEP 427 原名**。改成 `koven-<ver>-py3-none-any.whl` 后 pip/uv 会以
+  「dist-info 目录名与文件名不一致」拒装（实测），所以 NSIS 按 `*.whl` 通配查找。
+* `backend/pyproject.toml` 的 `[project.scripts] koven = "dev_swarm.cli:main"` 是这套
+  形态的前提：装进 venv 才会有 `Scripts\koven.exe`。
+* NSIS 判定顺序：已有 `%LOCALAPPDATA%\Koven\cli\Scripts\koven.exe` → 只补 PATH；
+  PATH 上已有 `koven`（pipx / uv tool）→ 不动；否则找 Python（随包
+  `resources\python\python.exe` → `%WINDIR%\py.exe` 的 3.13/3.12/3.11，**必须
+  3.11–3.13**——`py -3` 默认可能是 3.10，装依赖会以 `uvicorn requires >=3.11` 失败，
+  实测过）建 venv 并 `pip install` wheel。
+  **任何失败只写 `%LOCALAPPDATA%\Koven\CLI-INSTALL.txt`，绝不中断安装器**。
+  卸载桌面壳不会删除 `Koven\cli`（CLI 属于用户，不属于壳）。
+
+不跑完整打包的自检（几十秒，CI 可跑）：
+
+```
+python scripts/check_cli_bundle.py            # 必要时现构建 wheel；含 pip/uv --dry-run
+python scripts/check_cli_bundle.py --no-build  # 只核对已有 wheel，不构建
+python scripts/check_cli_bundle.py --json
+```
+
+检查项：pyproject 的 version + `[project.scripts]`；`build_installer.py` 的产 wheel/断言/顺序；
+`electron-builder.yml` 的 `extraResources`；`installer.nsh` 的检测/venv/兜底逻辑（且全文无
+`Abort`/`Quit`）；wheel 的 METADATA/WHEEL/RECORD、版本、`koven` entry point；
+`pip install --dry-run`（无 pip 时退回 `uv pip install --dry-run`）；runtime-manifest 的
+`backend_version`；有 makensis 时真编译 installer.nsh 的安装/卸载分支。
+
+## 10. 已知限制 / 后续（P5-04）
 
 * `config/mcp_catalog.json` 的 `web-search` 条目尚未进入 UI 精选目录（P4-01 范围）。
 * `/health` 的真实路由是 `/api/v1/health`（Bearer 豁免）；验收里说的「/health 200」请按

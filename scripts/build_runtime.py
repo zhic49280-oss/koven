@@ -199,7 +199,12 @@ def read_pyinstaller_version() -> str:
 
 
 def backend_version() -> str:
-    """从 pyproject 读版本（不 import 包，避免污染构建解释器）。"""
+    """从 pyproject 读版本（不 import 包，避免污染构建解释器）。
+
+    这个值同时是「随包 CLI wheel 的版本」：安装包里的 wheel 由 build_installer.py
+    用同一份 ``backend/pyproject.toml`` 构建，两边必须一致，所以 manifest 里显式
+    记下来源文件，便于装机后核对 CLI 与 sidecar 是否同版本。
+    """
     text = (BACKEND_DIR / "pyproject.toml").read_text(encoding="utf-8")
     match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
     return match.group(1) if match else "0.0.0"
@@ -601,6 +606,7 @@ def build_manifest(
         "app": APP_NAME,
         "mode": "onedir",
         "backend_version": backend_version(),
+        "backend_pyproject": "backend/pyproject.toml",
         "python": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
         "pyinstaller": pyinstaller_version,
         "platform": f"{sys.platform}-{os.environ.get('PROCESSOR_ARCHITECTURE', 'unknown').lower()}",
