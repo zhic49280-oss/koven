@@ -108,7 +108,7 @@ function panel(props: Partial<ComponentProps<typeof PresetPanel>> = {}): string 
 describe('模型页 · 预设列表', () => {
   it('渲染分组 chips、状态点与每行的 Key 输入', () => {
     const html = panel()
-    for (const group of ['all', 'cn', 'global', 'gateway', 'local', 'custom']) {
+    for (const group of ['all', 'cn', 'global', 'local', 'custom']) {
       expect(html).toContain(`data-preset-group="${group}"`)
     }
     expect(html).toContain('全部')

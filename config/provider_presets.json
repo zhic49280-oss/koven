@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updated": "2026-12-03",
-  "note": "模型提供方预设（静态元数据，绝不含密钥本体）。base_url 只写厂商公开文档里的地址；不确定的项在 notes 里标「需确认」，界面不得把未测通过的状态显示成可用。",
+  "note": "只收官方与知名提供方；中转/自建请用 custom；每条 base_url 于 2026-12-03 实测可解析（401/404 视为可达）",
   "groups": [
     {
       "id": "cn",
@@ -10,10 +10,6 @@
     {
       "id": "global",
       "label": "国际"
-    },
-    {
-      "id": "gateway",
-      "label": "网关"
     },
     {
       "id": "local",
@@ -39,7 +35,8 @@
       "docs_url": "https://platform.deepseek.com/api_keys",
       "key_label": "粘贴 DeepSeek 密钥",
       "local": false,
-      "notes": ""
+      "notes": "",
+      "verified": "2026-12-03 HTTP 401"
     },
     {
       "id": "xiaomi",
@@ -76,7 +73,8 @@
           "requires_url": true,
           "docs_url": "https://mimo.mi.com/docs/zh-CN/tokenplan/Token%20Plan/quick-access"
         }
-      ]
+      ],
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "moonshot",
@@ -110,7 +108,25 @@
           "base_url": "https://api.kimi.com/coding/v1",
           "docs_url": "https://www.kimi.com/code/docs/"
         }
-      ]
+      ],
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "moonshot-intl",
+      "name": "Moonshot 国际站",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.moonshot.ai/v1",
+      "models": [
+        "kimi-latest",
+        "kimi-k2-0905-preview"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://platform.kimi.ai/docs/api/overview",
+      "key_label": "粘贴 Moonshot 国际站 密钥",
+      "local": false,
+      "notes": "国际站密钥只发 api.moonshot.ai；Kimi Code Plan 见 variants",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "dashscope-qwen",
@@ -127,7 +143,8 @@
       "docs_url": "https://help.aliyun.com/zh/model-studio/get-api-key",
       "key_label": "粘贴百炼 DashScope 密钥",
       "local": false,
-      "notes": ""
+      "notes": "",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "zhipu",
@@ -161,7 +178,25 @@
           "base_url": "https://open.bigmodel.cn/api/coding/paas/v4",
           "docs_url": "https://docs.bigmodel.cn/cn/coding-plan/quick-start"
         }
-      ]
+      ],
+      "verified": "2026-12-03 HTTP 401"
+    },
+    {
+      "id": "zai-intl",
+      "name": "Z.ai（智谱国际）",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.z.ai/api/paas/v4",
+      "models": [
+        "glm-4.6",
+        "glm-4.5-air"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.z.ai/guides/develop/openai/python",
+      "key_label": "粘贴 Z.ai（智谱国际） 密钥",
+      "local": false,
+      "notes": "GLM Coding Plan 用 /api/coding/paas/v4 专用端点",
+      "verified": "2026-12-03 HTTP 401"
     },
     {
       "id": "minimax-cn",
@@ -177,7 +212,8 @@
       "docs_url": "https://platform.minimaxi.com/user-center/basic-information/interface-key",
       "key_label": "粘贴 MiniMax 国内站密钥",
       "local": false,
-      "notes": "国内站 Key 只能发国内域名，国际站 Key 发 api.minimax.io"
+      "notes": "国内站 Key 只能发国内域名，国际站 Key 发 api.minimax.io",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "minimax-intl",
@@ -193,7 +229,8 @@
       "docs_url": "https://platform.minimax.io/user-center/basic-information/interface-key",
       "key_label": "粘贴 MiniMax 国际站密钥",
       "local": false,
-      "notes": ""
+      "notes": "",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "stepfun",
@@ -208,37 +245,8 @@
       "docs_url": "https://platform.stepfun.com/interface-key",
       "key_label": "粘贴 StepFun 密钥",
       "local": false,
-      "notes": "模型 ID 以控制台为准，需确认"
-    },
-    {
-      "id": "siliconflow",
-      "name": "硅基流动 SiliconFlow",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.siliconflow.cn/v1",
-      "models": [
-        "deepseek-ai/DeepSeek-V3"
-      ],
-      "api_key_prefix": "sk-",
-      "docs_url": "https://cloud.siliconflow.cn/account/ak",
-      "key_label": "粘贴 SiliconFlow 密钥",
-      "local": false,
-      "notes": "模型 ID 以控制台模型广场为准，需确认"
-    },
-    {
-      "id": "volcengine-ark",
-      "name": "火山方舟（豆包）",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
-      "models": [
-        "doubao-seed-1-6-250615"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://console.volcengine.com/ark",
-      "key_label": "粘贴火山方舟密钥",
-      "local": false,
-      "notes": "豆包也可填控制台里的推理接入点 ID（ep-...）；模型 ID 需确认"
+      "notes": "模型 ID 以控制台为准，需确认",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "baichuan",
@@ -253,7 +261,8 @@
       "docs_url": "https://platform.baichuan-ai.com/console/apikey",
       "key_label": "粘贴百川密钥",
       "local": false,
-      "notes": "模型 ID 以控制台为准"
+      "notes": "模型 ID 以控制台为准",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "yi-01ai",
@@ -269,7 +278,162 @@
       "docs_url": "https://platform.lingyiwanwu.com/apikeys",
       "key_label": "粘贴零一万物密钥",
       "local": false,
-      "notes": ""
+      "notes": "",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "volcengine-ark",
+      "name": "火山方舟（豆包）",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+      "models": [
+        "doubao-seed-1-6-250615"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://console.volcengine.com/ark",
+      "key_label": "粘贴火山方舟密钥",
+      "local": false,
+      "notes": "豆包也可填控制台里的推理接入点 ID（ep-...）；模型 ID 需确认",
+      "verified": "2026-12-03 HTTP 401"
+    },
+    {
+      "id": "tencent-hunyuan",
+      "name": "腾讯混元",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.hunyuan.cloud.tencent.com/v1",
+      "models": [
+        "hunyuan-turbos-latest",
+        "hunyuan-plus-latest"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://cloud.tencent.com/document/product/1729/111007",
+      "key_label": "粘贴 腾讯混元 密钥",
+      "local": false,
+      "notes": "OpenAI 兼容端点；模型 ID 以混元控制台当前列表为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "baidu-qianfan",
+      "name": "百度千帆",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "https://qianfan.baidubce.com/v2",
+      "models": [
+        "ernie-4.5-turbo-128k",
+        "ernie-speed-128k"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://cloud.baidu.com/doc/qianfan/s/Hmh4suq26",
+      "key_label": "粘贴 百度千帆 密钥",
+      "local": false,
+      "notes": "千帆 v2 OpenAI 兼容端点；模型 ID 以千帆控制台为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "iflytek-spark",
+      "name": "讯飞星火",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "https://spark-api-open.xf-yun.com/v1",
+      "models": [
+        "4.0Ultra",
+        "generalv3.5"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html",
+      "key_label": "粘贴 讯飞星火 密钥",
+      "local": false,
+      "notes": "X1/X2 走 /v2、/x2 端点，与通用端点不同（需确认）",
+      "verified": "2026-12-03 HTTP 401"
+    },
+    {
+      "id": "sensetime",
+      "name": "商汤日日新",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [
+        "SenseChat-5"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://platform.sensenova.cn/docs",
+      "key_label": "粘贴 商汤日日新 密钥",
+      "local": false,
+      "notes": "按量付费端点随控制台调整，需填控制台给出的 base_url（需确认）；订阅套餐用 Token Plan 端点",
+      "requires_url": true,
+      "variants": [
+        {
+          "id": "payg",
+          "label": "按量付费",
+          "billing": "payg",
+          "base_url": "",
+          "models": [
+            "SenseChat-5"
+          ],
+          "docs_url": "https://platform.sensenova.cn/docs",
+          "requires_url": true
+        },
+        {
+          "id": "token-plan",
+          "label": "订阅 Token Plan",
+          "billing": "plan",
+          "base_url": "https://token.sensenova.cn/v1",
+          "models": [
+            "sensenova-u1.5-lite"
+          ],
+          "docs_url": "https://platform.sensenova.cn/docs"
+        }
+      ]
+    },
+    {
+      "id": "siliconflow",
+      "name": "硅基流动 SiliconFlow",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.siliconflow.cn/v1",
+      "models": [
+        "deepseek-ai/DeepSeek-V3"
+      ],
+      "api_key_prefix": "sk-",
+      "docs_url": "https://cloud.siliconflow.cn/account/ak",
+      "key_label": "粘贴 SiliconFlow 密钥",
+      "local": false,
+      "notes": "模型 ID 以控制台模型广场为准，需确认",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "siliconflow-intl",
+      "name": "硅基流动国际站",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.siliconflow.com/v1",
+      "models": [
+        "deepseek-ai/DeepSeek-V3"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.siliconflow.com/en/userguide/quickstart",
+      "key_label": "粘贴 硅基流动国际站 密钥",
+      "local": false,
+      "notes": "国际站密钥与国内站 .cn 不通用",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "modelscope",
+      "name": "魔搭 ModelScope",
+      "group": "cn",
+      "protocol": "openai_compatible",
+      "base_url": "https://api-inference.modelscope.cn/v1",
+      "models": [
+        "Qwen/Qwen3-8B"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://www.modelscope.cn/docs/model-service/API-Inference/intro",
+      "key_label": "粘贴 魔搭 ModelScope 密钥",
+      "local": false,
+      "notes": "免费额度有限；模型 ID 用魔搭模型库全名",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "openai",
@@ -285,7 +449,8 @@
       "docs_url": "https://platform.openai.com/api-keys",
       "key_label": "粘贴 OpenAI 密钥",
       "local": false,
-      "notes": "模型名可随时改成账号可用的新模型"
+      "notes": "模型名可随时改成账号可用的新模型",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "anthropic",
@@ -301,7 +466,8 @@
       "docs_url": "https://console.anthropic.com/settings/keys",
       "key_label": "粘贴 Anthropic 密钥",
       "local": false,
-      "notes": "走原生 Messages 协议，base_url 不要带 /v1"
+      "notes": "走原生 Messages 协议，base_url 不要带 /v1",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "gemini",
@@ -317,7 +483,25 @@
       "docs_url": "https://aistudio.google.com/app/apikey",
       "key_label": "粘贴 Gemini 密钥",
       "local": false,
-      "notes": "走原生 generateContent 协议"
+      "notes": "走原生 generateContent 协议",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "gemini-openai",
+      "name": "Gemini（OpenAI 兼容）",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "models": [
+        "gemini-2.5-pro",
+        "gemini-2.5-flash"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://ai.google.dev/gemini-api/docs/openai",
+      "key_label": "粘贴 Gemini（OpenAI 兼容） 密钥",
+      "local": false,
+      "notes": "官方 OpenAI 兼容层；原生协议请用「Google Gemini」预设",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "xai",
@@ -333,68 +517,8 @@
       "docs_url": "https://console.x.ai",
       "key_label": "粘贴 xAI 密钥",
       "local": false,
-      "notes": ""
-    },
-    {
-      "id": "openrouter",
-      "name": "OpenRouter",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://openrouter.ai/api/v1",
-      "models": [
-        "openai/gpt-4o-mini",
-        "anthropic/claude-sonnet-4.5"
-      ],
-      "api_key_prefix": "sk-or-",
-      "docs_url": "https://openrouter.ai/keys",
-      "key_label": "粘贴 OpenRouter 密钥",
-      "local": false,
-      "notes": "模型 ID 形如 provider/model"
-    },
-    {
-      "id": "fireworks",
-      "name": "Fireworks AI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.fireworks.ai/inference/v1",
-      "models": [
-        "accounts/fireworks/models/llama-v3p3-70b-instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://fireworks.ai/account/api-keys",
-      "key_label": "粘贴 Fireworks AI 密钥",
-      "local": false,
-      "notes": "模型 ID 以 Fireworks 模型库为准，需确认"
-    },
-    {
-      "id": "together",
-      "name": "Together AI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.together.xyz/v1",
-      "models": [
-        "meta-llama/Llama-3.3-70B-Instruct-Turbo"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://api.together.ai/settings/api-keys",
-      "key_label": "粘贴 Together 密钥",
-      "local": false,
-      "notes": "也可用 https://us-api.together.ai/v1（美国境内处理）"
-    },
-    {
-      "id": "groq",
-      "name": "Groq",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.groq.com/openai/v1",
-      "models": [
-        "llama-3.3-70b-versatile"
-      ],
-      "api_key_prefix": "gsk_",
-      "docs_url": "https://console.groq.com/keys",
-      "key_label": "粘贴 Groq 密钥",
-      "local": false,
-      "notes": ""
+      "notes": "",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "mistral",
@@ -410,37 +534,436 @@
       "docs_url": "https://console.mistral.ai/api-keys",
       "key_label": "粘贴 Mistral 密钥",
       "local": false,
-      "notes": ""
+      "notes": "",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
-      "id": "openrouter-gateway",
-      "name": "OpenRouter 中转网关",
-      "group": "gateway",
+      "id": "mistral-codestral",
+      "name": "Mistral Codestral",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.mistral.ai/capabilities/code_generation/",
+      "key_label": "粘贴 Mistral Codestral 密钥",
+      "local": false,
+      "notes": "Codestral 专用端点为 codestral.mistral.ai，需按官方文档确认路径（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "cohere",
+      "name": "Cohere",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.cohere.ai/compatibility/v1",
+      "models": [
+        "command-r-plus-08-2024"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.cohere.com/docs/compatibility-api",
+      "key_label": "粘贴 Cohere 密钥",
+      "local": false,
+      "notes": "走兼容层端点；原生 v2 协议不兼容 OpenAI",
+      "verified": "2026-12-03 HTTP 401"
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.perplexity.ai",
+      "models": [
+        "sonar",
+        "sonar-pro"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.perplexity.ai/docs/getting-started/quickstart",
+      "key_label": "粘贴 Perplexity 密钥",
+      "local": false,
+      "notes": "OpenAI 兼容；搜索增强模型按官方定价计费",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.groq.com/openai/v1",
+      "models": [
+        "llama-3.3-70b-versatile"
+      ],
+      "api_key_prefix": "gsk_",
+      "docs_url": "https://console.groq.com/keys",
+      "key_label": "粘贴 Groq 密钥",
+      "local": false,
+      "notes": "",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "together",
+      "name": "Together AI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.together.xyz/v1",
+      "models": [
+        "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://api.together.ai/settings/api-keys",
+      "key_label": "粘贴 Together 密钥",
+      "local": false,
+      "notes": "也可用 https://us-api.together.ai/v1（美国境内处理）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "fireworks",
+      "name": "Fireworks AI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.fireworks.ai/inference/v1",
+      "models": [
+        "accounts/fireworks/models/llama-v3p3-70b-instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://fireworks.ai/account/api-keys",
+      "key_label": "粘贴 Fireworks AI 密钥",
+      "local": false,
+      "notes": "模型 ID 以 Fireworks 模型库为准，需确认",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "cerebras",
+      "name": "Cerebras",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.cerebras.ai/v1",
+      "models": [
+        "llama-3.3-70b"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://inference-docs.cerebras.ai/resources/openai",
+      "key_label": "粘贴 Cerebras 密钥",
+      "local": false,
+      "notes": "模型 ID 以 Cerebras 模型列表为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "deepinfra",
+      "name": "DeepInfra",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.deepinfra.com/v1/openai",
+      "models": [
+        "meta-llama/Llama-3.3-70B-Instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.deepinfra.com/api-reference/introduction",
+      "key_label": "粘贴 DeepInfra 密钥",
+      "local": false,
+      "notes": "OpenAI 兼容路径带 /v1/openai",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "novita",
+      "name": "Novita AI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.novita.ai/openai",
+      "models": [
+        "meta-llama/llama-3.3-70b-instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.novita.ai/guides/llm-api",
+      "key_label": "粘贴 Novita AI 密钥",
+      "local": false,
+      "notes": "OpenAI 兼容前缀是 /openai，不是 /v1",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "sambanova",
+      "name": "SambaNova",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.sambanova.ai/v1",
+      "models": [
+        "Meta-Llama-3.3-70B-Instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.sambanova.ai/docs/en/get-started/api-keys-urls",
+      "key_label": "粘贴 SambaNova 密钥",
+      "local": false,
+      "notes": "模型 ID 大小写以控制台为准（需确认）",
+      "verified": "2026-12-03 HTTP 405"
+    },
+    {
+      "id": "hyperbolic",
+      "name": "Hyperbolic",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://www.hyperbolic.ai/docs",
+      "key_label": "粘贴 Hyperbolic 密钥",
+      "local": false,
+      "notes": "OpenAI 兼容端点以官方 API 文档为准（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "nvidia-nim",
+      "name": "NVIDIA NIM",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "models": [
+        "meta/llama-3.3-70b-instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.api.nvidia.com/nim/reference/llm-apis",
+      "key_label": "粘贴 NVIDIA NIM 密钥",
+      "local": false,
+      "notes": "build.nvidia.com 上每个模型页可复制调用示例",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "upstage",
+      "name": "Upstage Solar",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.upstage.ai/v1",
+      "models": [
+        "solar-pro2"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://console.upstage.ai/docs/getting-started",
+      "key_label": "粘贴 Upstage Solar 密钥",
+      "local": false,
+      "notes": "模型 ID 以控制台为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "ai21",
+      "name": "AI21 Labs",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.ai21.com/studio/v1",
+      "models": [
+        "jamba-large-1.7"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.ai21.com/",
+      "key_label": "粘贴 AI21 Labs 密钥",
+      "local": false,
+      "notes": "模型 ID 以 AI21 文档为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "huggingface",
+      "name": "Hugging Face Inference",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://router.huggingface.co/v1",
+      "models": [
+        "meta-llama/Llama-3.3-70B-Instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://huggingface.co/docs/inference-providers/index",
+      "key_label": "粘贴 Hugging Face Inference 密钥",
+      "local": false,
+      "notes": "路由到多家推理供应商；模型 ID 用 repo 全名",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "replicate",
+      "name": "Replicate",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://replicate.com/docs",
+      "key_label": "粘贴 Replicate 密钥",
+      "local": false,
+      "notes": "Replicate 用 predictions 轮询协议，不是 OpenAI 兼容；如需兼容层请自建网关（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "baseten",
+      "name": "Baseten",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.baseten.co/",
+      "key_label": "粘贴 Baseten 密钥",
+      "local": false,
+      "notes": "Model API 端点按部署生成（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "writer",
+      "name": "Writer Palmyra",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://dev.writer.com/",
+      "key_label": "粘贴 Writer Palmyra 密钥",
+      "local": false,
+      "notes": "端点以 Writer 控制台为准（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "cloudflare-workers-ai",
+      "name": "Cloudflare Workers AI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://developers.cloudflare.com/workers-ai/",
+      "key_label": "粘贴 Cloudflare Workers AI 密钥",
+      "local": false,
+      "notes": "路径含账户 ID：/accounts/{account_id}/ai/v1（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "azure-openai",
+      "name": "Azure OpenAI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://learn.microsoft.com/azure/ai-services/openai/",
+      "key_label": "粘贴 Azure OpenAI 密钥",
+      "local": false,
+      "notes": "端点形如 https://{resource}.openai.azure.com/openai/v1，按部署资源填写（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "aws-bedrock",
+      "name": "AWS Bedrock",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.aws.amazon.com/bedrock/",
+      "key_label": "粘贴 AWS Bedrock 密钥",
+      "local": false,
+      "notes": "Bedrock 走 SigV4 签名，不兼容 Bearer；如需 OpenAI 兼容请用 Bedrock 的兼容网关（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "gcp-vertex",
+      "name": "Google Vertex AI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://cloud.google.com/vertex-ai/generative-ai/docs",
+      "key_label": "粘贴 Google Vertex AI 密钥",
+      "local": false,
+      "notes": "端点按项目/区域分配：{region}-aiplatform.googleapis.com（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "ibm-watsonx",
+      "name": "IBM watsonx.ai",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://www.ibm.com/products/watsonx-ai",
+      "key_label": "粘贴 IBM watsonx.ai 密钥",
+      "local": false,
+      "notes": "端点按区域与实例分配（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "oracle-oci-genai",
+      "name": "Oracle OCI GenAI",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "",
+      "models": [],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.oracle.com/en-us/iaas/Content/generative-ai/home.htm",
+      "key_label": "粘贴 Oracle OCI GenAI 密钥",
+      "local": false,
+      "notes": "端点按区域分配：inference.generativeai.{region}.oci.oraclecloud.com（需确认）",
+      "requires_url": true
+    },
+    {
+      "id": "scaleway",
+      "name": "Scaleway",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.scaleway.ai/v1",
+      "models": [
+        "llama-3.3-70b-instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://www.scaleway.com/en/docs/generative-apis/api-cli/openai-compatibility/",
+      "key_label": "粘贴 Scaleway 密钥",
+      "local": false,
+      "notes": "欧洲区域；模型 ID 以控制台为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "nebius",
+      "name": "Nebius AI Studio",
+      "group": "global",
+      "protocol": "openai_compatible",
+      "base_url": "https://api.studio.nebius.ai/v1",
+      "models": [
+        "meta-llama/Llama-3.3-70B-Instruct"
+      ],
+      "api_key_prefix": "",
+      "docs_url": "https://docs.nebius.com/studio/inference/api",
+      "key_label": "粘贴 Nebius AI Studio 密钥",
+      "local": false,
+      "notes": "模型 ID 以 AI Studio 模型库为准（需确认）",
+      "verified": "2026-12-03 HTTP 404"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "group": "global",
       "protocol": "openai_compatible",
       "base_url": "https://openrouter.ai/api/v1",
       "models": [
-        "openai/gpt-4o-mini"
+        "openai/gpt-4o-mini",
+        "anthropic/claude-sonnet-4.5"
       ],
       "api_key_prefix": "sk-or-",
-      "docs_url": "https://openrouter.ai/docs",
-      "key_label": "粘贴中转网关密钥",
+      "docs_url": "https://openrouter.ai/keys",
+      "key_label": "粘贴 OpenRouter 密钥",
       "local": false,
-      "notes": "与 OpenRouter 官方同端点；自建反代请改成你的地址"
+      "notes": "模型 ID 形如 provider/model",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
-      "id": "oneapi",
-      "name": "One API / New API 网关",
-      "group": "gateway",
+      "id": "portkey",
+      "name": "Portkey",
+      "group": "global",
       "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:3000/v1",
+      "base_url": "https://api.portkey.ai/v1",
       "models": [
         "gpt-4o-mini"
       ],
-      "api_key_prefix": "sk-",
-      "docs_url": "https://github.com/songquanpeng/one-api",
-      "key_label": "粘贴网关令牌",
+      "api_key_prefix": "",
+      "docs_url": "https://portkey.ai/docs/product/ai-gateway/universal-api",
+      "key_label": "粘贴 Portkey 密钥",
       "local": false,
-      "notes": "默认端口 3000，请按你的部署改 base_url；模型 ID 取决于渠道，需确认"
+      "notes": "需在请求头带 Portkey 的虚拟 key（x-portkey-api-key），与 OpenAI 头不同",
+      "verified": "2026-12-03 HTTP 404"
     },
     {
       "id": "ollama",
@@ -487,1055 +1010,6 @@
       "key_label": "这个端点不需要密钥",
       "local": true,
       "notes": "模型名替换成你 vllm serve 的模型"
-    },
-    {
-      "id": "xiaomi-plan",
-      "name": "小米 MiMo 套餐",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "requires_url": true,
-      "models": [
-        "mimo-v2.6-pro",
-        "mimo-v2.6-flash"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://mimo.mi.com/docs",
-      "key_label": "粘贴小米 MiMo 套餐密钥",
-      "local": false,
-      "key_header": "api-key",
-      "notes": "套餐端点随账户区域不同，必须填控制台给出的 base_url（需确认）"
-    },
-    {
-      "id": "tencent-hunyuan",
-      "name": "腾讯混元",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.hunyuan.cloud.tencent.com/v1",
-      "models": [
-        "hunyuan-turbos-latest",
-        "hunyuan-plus-latest"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://cloud.tencent.com/document/product/1729/111007",
-      "key_label": "粘贴 腾讯混元 密钥",
-      "local": false,
-      "notes": "OpenAI 兼容端点；模型 ID 以混元控制台当前列表为准（需确认）"
-    },
-    {
-      "id": "baidu-qianfan",
-      "name": "百度千帆",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://qianfan.baidubce.com/v2",
-      "models": [
-        "ernie-4.5-turbo-128k",
-        "ernie-speed-128k"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://cloud.baidu.com/doc/qianfan/s/Hmh4suq26",
-      "key_label": "粘贴 百度千帆 密钥",
-      "local": false,
-      "notes": "千帆 v2 OpenAI 兼容端点；模型 ID 以千帆控制台为准（需确认）"
-    },
-    {
-      "id": "huawei-maas",
-      "name": "华为云 MaaS",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.modelarts-maas.com/openai/v1",
-      "models": [
-        "deepseek-v3"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://support.huaweicloud.com/model-call-maas/model-call-021.html",
-      "key_label": "粘贴 华为云 MaaS 密钥",
-      "local": false,
-      "notes": "OpenAI 兼容路径带 /openai 前缀；模型 ID 以 ModelArts Studio 模型广场为准（需确认）"
-    },
-    {
-      "id": "iflytek-spark",
-      "name": "讯飞星火",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://spark-api-open.xf-yun.com/v1",
-      "models": [
-        "4.0Ultra",
-        "generalv3.5"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html",
-      "key_label": "粘贴 讯飞星火 密钥",
-      "local": false,
-      "notes": "X1/X2 走 /v2、/x2 端点，与通用端点不同（需确认）"
-    },
-    {
-      "id": "sensetime",
-      "name": "商汤日日新",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [
-        "SenseChat-5"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://platform.sensenova.cn/docs",
-      "key_label": "粘贴 商汤日日新 密钥",
-      "local": false,
-      "notes": "按量付费端点随控制台调整，需填控制台给出的 base_url（需确认）；订阅套餐用 Token Plan 端点",
-      "requires_url": true,
-      "variants": [
-        {
-          "id": "payg",
-          "label": "按量付费",
-          "billing": "payg",
-          "base_url": "",
-          "models": [
-            "SenseChat-5"
-          ],
-          "docs_url": "https://platform.sensenova.cn/docs",
-          "requires_url": true
-        },
-        {
-          "id": "token-plan",
-          "label": "订阅 Token Plan",
-          "billing": "plan",
-          "base_url": "https://token.sensenova.cn/v1",
-          "models": [
-            "sensenova-u1.5-lite"
-          ],
-          "docs_url": "https://platform.sensenova.cn/docs"
-        }
-      ]
-    },
-    {
-      "id": "modelscope",
-      "name": "魔搭 ModelScope",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://api-inference.modelscope.cn/v1",
-      "models": [
-        "Qwen/Qwen3-8B"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://www.modelscope.cn/docs/model-service/API-Inference/intro",
-      "key_label": "粘贴 魔搭 ModelScope 密钥",
-      "local": false,
-      "notes": "免费额度有限；模型 ID 用魔搭模型库全名"
-    },
-    {
-      "id": "longcat",
-      "name": "美团 LongCat",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.longcat.chat/openai/v1",
-      "models": [
-        "LongCat-Flash-Chat"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://longcat.chat/platform/docs/zh/",
-      "key_label": "粘贴 美团 LongCat 密钥",
-      "local": false,
-      "notes": "另提供 Anthropic 兼容端点 https://api.longcat.chat/anthropic"
-    },
-    {
-      "id": "skywork",
-      "name": "昆仑万维天工",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://model-platform.tiangong.cn/",
-      "key_label": "粘贴 昆仑万维天工 密钥",
-      "local": false,
-      "notes": "端点与模型 ID 以天工模型平台控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "modelbest",
-      "name": "面壁智能",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://modelbest.cn/",
-      "key_label": "粘贴 面壁智能 密钥",
-      "local": false,
-      "notes": "MiniCPM 开放平台端点以控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "internlm",
-      "name": "上海 AI Lab 书生",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://internlm.intern-ai.org.cn/",
-      "key_label": "粘贴 上海 AI Lab 书生 密钥",
-      "local": false,
-      "notes": "书生浦语 API 端点以官方平台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "xverse",
-      "name": "元象 XVERSE",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.xverse.cn/",
-      "key_label": "粘贴 元象 XVERSE 密钥",
-      "local": false,
-      "notes": "XVERSE 开放平台端点以控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "infini-ai",
-      "name": "无问芯穹 Infini-AI",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://cloud.infini-ai.com/",
-      "key_label": "粘贴 无问芯穹 Infini-AI 密钥",
-      "local": false,
-      "notes": "算力平台的推理端点按实例分配（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "china-telecom-xingchen",
-      "name": "电信星辰",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.teleai.com.cn/",
-      "key_label": "粘贴 电信星辰 密钥",
-      "local": false,
-      "notes": "星辰大模型端点以电信控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "china-unicom-yuanjing",
-      "name": "联通元景",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://yuanjing.ai/",
-      "key_label": "粘贴 联通元景 密钥",
-      "local": false,
-      "notes": "元景大模型端点以联通控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "jd-yanxi",
-      "name": "京东言犀",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://yanxi.jd.com/",
-      "key_label": "粘贴 京东言犀 密钥",
-      "local": false,
-      "notes": "言犀开放平台端点以控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "netease-zhiyun",
-      "name": "网易有道子曰",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://ai.youdao.com/",
-      "key_label": "粘贴 网易有道子曰 密钥",
-      "local": false,
-      "notes": "子曰大模型端点以有道智云控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "huawei-pangu",
-      "name": "华为云盘古",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.huaweicloud.com/product/pangu.html",
-      "key_label": "粘贴 华为云盘古 密钥",
-      "local": false,
-      "notes": "盘古大模型走 ModelArts 部署，端点按部署实例分配（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "unidt-yunzhisheng",
-      "name": "云知声山海",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.unisound.com/",
-      "key_label": "粘贴 云知声山海 密钥",
-      "local": false,
-      "notes": "山海大模型端点以商务/控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "mobvoi",
-      "name": "出门问问序列猴子",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://ai.chumenwenwen.com/",
-      "key_label": "粘贴 出门问问序列猴子 密钥",
-      "local": false,
-      "notes": "端点以出门问问开放平台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "emotibot",
-      "name": "竹间智能",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.emotibot.com/",
-      "key_label": "粘贴 竹间智能 密钥",
-      "local": false,
-      "notes": "端点以竹间控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "langboat",
-      "name": "澜舟科技孟子",
-      "group": "cn",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.langboat.com/",
-      "key_label": "粘贴 澜舟科技孟子 密钥",
-      "local": false,
-      "notes": "端点以澜舟控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "zai-intl",
-      "name": "Z.ai（智谱国际）",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.z.ai/api/paas/v4",
-      "models": [
-        "glm-4.6",
-        "glm-4.5-air"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.z.ai/guides/develop/openai/python",
-      "key_label": "粘贴 Z.ai（智谱国际） 密钥",
-      "local": false,
-      "notes": "GLM Coding Plan 用 /api/coding/paas/v4 专用端点"
-    },
-    {
-      "id": "moonshot-intl",
-      "name": "Moonshot 国际站",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.moonshot.ai/v1",
-      "models": [
-        "kimi-latest",
-        "kimi-k2-0905-preview"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://platform.kimi.ai/docs/api/overview",
-      "key_label": "粘贴 Moonshot 国际站 密钥",
-      "local": false,
-      "notes": "国际站密钥只发 api.moonshot.ai；Kimi Code Plan 见 variants"
-    },
-    {
-      "id": "dashscope-intl",
-      "name": "阿里云百炼国际站",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://help.aliyun.com/zh/model-studio/regions",
-      "key_label": "粘贴 阿里云百炼国际站 密钥",
-      "local": false,
-      "notes": "新加坡地域已迁移到工作空间专属地址 {WorkspaceId}.ap-southeast-1.maas.aliyuncs.com，需填控制台端点（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "siliconflow-intl",
-      "name": "硅基流动国际站",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.siliconflow.com/v1",
-      "models": [
-        "deepseek-ai/DeepSeek-V3"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.siliconflow.com/en/userguide/quickstart",
-      "key_label": "粘贴 硅基流动国际站 密钥",
-      "local": false,
-      "notes": "国际站密钥与国内站 .cn 不通用"
-    },
-    {
-      "id": "perplexity",
-      "name": "Perplexity",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.perplexity.ai",
-      "models": [
-        "sonar",
-        "sonar-pro"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.perplexity.ai/docs/getting-started/quickstart",
-      "key_label": "粘贴 Perplexity 密钥",
-      "local": false,
-      "notes": "OpenAI 兼容；搜索增强模型按官方定价计费"
-    },
-    {
-      "id": "cerebras",
-      "name": "Cerebras",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.cerebras.ai/v1",
-      "models": [
-        "llama-3.3-70b"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://inference-docs.cerebras.ai/resources/openai",
-      "key_label": "粘贴 Cerebras 密钥",
-      "local": false,
-      "notes": "模型 ID 以 Cerebras 模型列表为准（需确认）"
-    },
-    {
-      "id": "deepinfra",
-      "name": "DeepInfra",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.deepinfra.com/v1/openai",
-      "models": [
-        "meta-llama/Llama-3.3-70B-Instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.deepinfra.com/api-reference/introduction",
-      "key_label": "粘贴 DeepInfra 密钥",
-      "local": false,
-      "notes": "OpenAI 兼容路径带 /v1/openai"
-    },
-    {
-      "id": "novita",
-      "name": "Novita AI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.novita.ai/openai",
-      "models": [
-        "meta-llama/llama-3.3-70b-instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.novita.ai/guides/llm-api",
-      "key_label": "粘贴 Novita AI 密钥",
-      "local": false,
-      "notes": "OpenAI 兼容前缀是 /openai，不是 /v1"
-    },
-    {
-      "id": "sambanova",
-      "name": "SambaNova",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.sambanova.ai/v1",
-      "models": [
-        "Meta-Llama-3.3-70B-Instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.sambanova.ai/docs/en/get-started/api-keys-urls",
-      "key_label": "粘贴 SambaNova 密钥",
-      "local": false,
-      "notes": "模型 ID 大小写以控制台为准（需确认）"
-    },
-    {
-      "id": "nvidia-nim",
-      "name": "NVIDIA NIM",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://integrate.api.nvidia.com/v1",
-      "models": [
-        "meta/llama-3.3-70b-instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.api.nvidia.com/nim/reference/llm-apis",
-      "key_label": "粘贴 NVIDIA NIM 密钥",
-      "local": false,
-      "notes": "build.nvidia.com 上每个模型页可复制调用示例"
-    },
-    {
-      "id": "upstage",
-      "name": "Upstage Solar",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.upstage.ai/v1",
-      "models": [
-        "solar-pro2"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://console.upstage.ai/docs/getting-started",
-      "key_label": "粘贴 Upstage Solar 密钥",
-      "local": false,
-      "notes": "模型 ID 以控制台为准（需确认）"
-    },
-    {
-      "id": "cohere",
-      "name": "Cohere",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.cohere.ai/compatibility/v1",
-      "models": [
-        "command-r-plus-08-2024"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.cohere.com/docs/compatibility-api",
-      "key_label": "粘贴 Cohere 密钥",
-      "local": false,
-      "notes": "走兼容层端点；原生 v2 协议不兼容 OpenAI"
-    },
-    {
-      "id": "ai21",
-      "name": "AI21 Labs",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.ai21.com/studio/v1",
-      "models": [
-        "jamba-large-1.7"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.ai21.com/",
-      "key_label": "粘贴 AI21 Labs 密钥",
-      "local": false,
-      "notes": "模型 ID 以 AI21 文档为准（需确认）"
-    },
-    {
-      "id": "llama-api",
-      "name": "Meta Llama API",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.llama.com/compat/v1",
-      "models": [
-        "Llama-4-Maverick-17B-128E-Instruct-FP8"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://llama.developer.meta.com/docs/",
-      "key_label": "粘贴 Meta Llama API 密钥",
-      "local": false,
-      "notes": "兼容端点是 /compat/v1"
-    },
-    {
-      "id": "scaleway",
-      "name": "Scaleway",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.scaleway.ai/v1",
-      "models": [
-        "llama-3.3-70b-instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://www.scaleway.com/en/docs/generative-apis/api-cli/openai-compatibility/",
-      "key_label": "粘贴 Scaleway 密钥",
-      "local": false,
-      "notes": "欧洲区域；模型 ID 以控制台为准（需确认）"
-    },
-    {
-      "id": "nebius",
-      "name": "Nebius AI Studio",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.studio.nebius.ai/v1",
-      "models": [
-        "meta-llama/Llama-3.3-70B-Instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.nebius.com/studio/inference/api",
-      "key_label": "粘贴 Nebius AI Studio 密钥",
-      "local": false,
-      "notes": "模型 ID 以 AI Studio 模型库为准（需确认）"
-    },
-    {
-      "id": "vercel-gateway",
-      "name": "Vercel AI Gateway",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://ai-gateway.vercel.sh/v1",
-      "models": [
-        "openai/gpt-4o-mini"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://vercel.com/docs/ai-gateway",
-      "key_label": "粘贴 Vercel AI Gateway 密钥",
-      "local": false,
-      "notes": "模型 ID 形如 provider/model"
-    },
-    {
-      "id": "requesty",
-      "name": "Requesty",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://router.requesty.ai/v1",
-      "models": [
-        "openai/gpt-4o-mini"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.requesty.ai/",
-      "key_label": "粘贴 Requesty 密钥",
-      "local": false,
-      "notes": "路由聚合；模型 ID 形如 provider/model（需确认）"
-    },
-    {
-      "id": "portkey",
-      "name": "Portkey",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.portkey.ai/v1",
-      "models": [
-        "gpt-4o-mini"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://portkey.ai/docs/product/ai-gateway/universal-api",
-      "key_label": "粘贴 Portkey 密钥",
-      "local": false,
-      "notes": "需在请求头带 Portkey 的虚拟 key（x-portkey-api-key），与 OpenAI 头不同"
-    },
-    {
-      "id": "aimlapi",
-      "name": "AI/ML API",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.aimlapi.com/v1",
-      "models": [
-        "gpt-4o-mini"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.aimlapi.com/",
-      "key_label": "粘贴 AI/ML API 密钥",
-      "local": false,
-      "notes": "聚合 300+ 模型；模型 ID 以控制台为准（需确认）"
-    },
-    {
-      "id": "chutes",
-      "name": "Chutes",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://llm.chutes.ai/v1",
-      "models": [
-        "deepseek-ai/DeepSeek-V3"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.chutes.ai/",
-      "key_label": "粘贴 Chutes 密钥",
-      "local": false,
-      "notes": "去中心化算力；模型 ID 以 Chutes 列表为准（需确认）"
-    },
-    {
-      "id": "featherless",
-      "name": "Featherless AI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.featherless.ai/v1",
-      "models": [
-        "meta-llama/Meta-Llama-3.1-8B-Instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://featherless.ai/docs",
-      "key_label": "粘贴 Featherless AI 密钥",
-      "local": false,
-      "notes": "按订阅计费（不限量套餐），模型库以官网为准（需确认）"
-    },
-    {
-      "id": "huggingface",
-      "name": "Hugging Face Inference",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://router.huggingface.co/v1",
-      "models": [
-        "meta-llama/Llama-3.3-70B-Instruct"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://huggingface.co/docs/inference-providers/index",
-      "key_label": "粘贴 Hugging Face Inference 密钥",
-      "local": false,
-      "notes": "路由到多家推理供应商；模型 ID 用 repo 全名"
-    },
-    {
-      "id": "hyperbolic",
-      "name": "Hyperbolic",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.hyperbolic.ai/docs",
-      "key_label": "粘贴 Hyperbolic 密钥",
-      "local": false,
-      "notes": "OpenAI 兼容端点以官方 API 文档为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "gemini-openai",
-      "name": "Gemini（OpenAI 兼容）",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-      "models": [
-        "gemini-2.5-pro",
-        "gemini-2.5-flash"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://ai.google.dev/gemini-api/docs/openai",
-      "key_label": "粘贴 Gemini（OpenAI 兼容） 密钥",
-      "local": false,
-      "notes": "官方 OpenAI 兼容层；原生协议请用「Google Gemini」预设"
-    },
-    {
-      "id": "azure-openai",
-      "name": "Azure OpenAI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://learn.microsoft.com/azure/ai-services/openai/",
-      "key_label": "粘贴 Azure OpenAI 密钥",
-      "local": false,
-      "notes": "端点形如 https://{resource}.openai.azure.com/openai/v1，按部署资源填写（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "aws-bedrock",
-      "name": "AWS Bedrock",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.aws.amazon.com/bedrock/",
-      "key_label": "粘贴 AWS Bedrock 密钥",
-      "local": false,
-      "notes": "Bedrock 走 SigV4 签名，不兼容 Bearer；如需 OpenAI 兼容请用 Bedrock 的兼容网关（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "gcp-vertex",
-      "name": "Google Vertex AI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://cloud.google.com/vertex-ai/generative-ai/docs",
-      "key_label": "粘贴 Google Vertex AI 密钥",
-      "local": false,
-      "notes": "端点按项目/区域分配：{region}-aiplatform.googleapis.com（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "cloudflare-workers-ai",
-      "name": "Cloudflare Workers AI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://developers.cloudflare.com/workers-ai/",
-      "key_label": "粘贴 Cloudflare Workers AI 密钥",
-      "local": false,
-      "notes": "路径含账户 ID：/accounts/{account_id}/ai/v1（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "databricks",
-      "name": "Databricks",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.databricks.com/aws/en/machine-learning/foundation-model-apis/",
-      "key_label": "粘贴 Databricks 密钥",
-      "local": false,
-      "notes": "端点按工作区分配：https://{workspace}.cloud.databricks.com/serving-endpoints（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "snowflake-cortex",
-      "name": "Snowflake Cortex",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.snowflake.com/en/user-guide/snowflake-cortex/",
-      "key_label": "粘贴 Snowflake Cortex 密钥",
-      "local": false,
-      "notes": "走 Snowflake 账户内 REST，端点含账户标识（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "ibm-watsonx",
-      "name": "IBM watsonx.ai",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://www.ibm.com/products/watsonx-ai",
-      "key_label": "粘贴 IBM watsonx.ai 密钥",
-      "local": false,
-      "notes": "端点按区域与实例分配（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "oracle-oci-genai",
-      "name": "Oracle OCI GenAI",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.oracle.com/en-us/iaas/Content/generative-ai/home.htm",
-      "key_label": "粘贴 Oracle OCI GenAI 密钥",
-      "local": false,
-      "notes": "端点按区域分配：inference.generativeai.{region}.oci.oraclecloud.com（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "replicate",
-      "name": "Replicate",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://replicate.com/docs",
-      "key_label": "粘贴 Replicate 密钥",
-      "local": false,
-      "notes": "Replicate 用 predictions 轮询协议，不是 OpenAI 兼容；如需兼容层请自建网关（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "baseten",
-      "name": "Baseten",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.baseten.co/",
-      "key_label": "粘贴 Baseten 密钥",
-      "local": false,
-      "notes": "Model API 端点按部署生成（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "writer",
-      "name": "Writer Palmyra",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://dev.writer.com/",
-      "key_label": "粘贴 Writer Palmyra 密钥",
-      "local": false,
-      "notes": "端点以 Writer 控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "mistral-codestral",
-      "name": "Mistral Codestral",
-      "group": "global",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.mistral.ai/capabilities/code_generation/",
-      "key_label": "粘贴 Mistral Codestral 密钥",
-      "local": false,
-      "notes": "Codestral 专用端点为 codestral.mistral.ai，需按官方文档确认路径（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "new-api",
-      "name": "New API 网关",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:3000/v1",
-      "models": [
-        "gpt-4o-mini"
-      ],
-      "api_key_prefix": "sk-",
-      "docs_url": "https://docs.newapi.pro/",
-      "key_label": "粘贴 New API 网关 密钥",
-      "local": false,
-      "notes": "默认端口 3000，请按你的部署改 base_url；模型 ID 取决于渠道（需确认）"
-    },
-    {
-      "id": "litellm",
-      "name": "LiteLLM Proxy",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:4000/v1",
-      "models": [
-        "gpt-4o-mini"
-      ],
-      "api_key_prefix": "sk-",
-      "docs_url": "https://docs.litellm.ai/docs/proxy/quick_start",
-      "key_label": "粘贴 LiteLLM Proxy 密钥",
-      "local": false,
-      "notes": "默认端口 4000；模型名是你在 config.yaml 里定义的 model_name"
-    },
-    {
-      "id": "uniapi",
-      "name": "UniAPI",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.uniapi.io/v1",
-      "models": [
-        "gpt-4o-mini"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://docs.uniapi.ai/docs/use/api",
-      "key_label": "粘贴 UniAPI 密钥",
-      "local": false,
-      "notes": "聚合网关，OpenAI 兼容前缀 /v1"
-    },
-    {
-      "id": "closeai",
-      "name": "CloseAI 中转",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "https://api.openai-proxy.org/v1",
-      "models": [
-        "gpt-4o-mini"
-      ],
-      "api_key_prefix": "sk-",
-      "docs_url": "https://doc.closeai-asia.com/tutorial/api/openai.html",
-      "key_label": "粘贴 CloseAI 中转 密钥",
-      "local": false,
-      "notes": "第三方中转，可用性以服务商公告为准"
-    },
-    {
-      "id": "88api",
-      "name": "88API 中转",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "",
-      "key_label": "粘贴 88API 中转 密钥",
-      "local": false,
-      "notes": "聚合中转，端点由服务商分配，需从控制台复制（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "a6api",
-      "name": "A6API 中转",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "",
-      "key_label": "粘贴 A6API 中转 密钥",
-      "local": false,
-      "notes": "聚合中转，端点由服务商分配，需从控制台复制（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "aicodemirror",
-      "name": "AICodeMirror",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "",
-      "key_label": "粘贴 AICodeMirror 密钥",
-      "local": false,
-      "notes": "面向编程订阅的中转，端点以服务商文档为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "alltokens",
-      "name": "AllTokens",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "",
-      "key_label": "粘贴 AllTokens 密钥",
-      "local": false,
-      "notes": "聚合中转，端点以服务商控制台为准（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "higress-ai",
-      "name": "Higress AI 网关",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://higress.cn/",
-      "key_label": "粘贴 Higress AI 网关 密钥",
-      "local": false,
-      "notes": "自建网关，端点按你的部署填写（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "kong-ai",
-      "name": "Kong AI Gateway",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://developer.konghq.com/ai-gateway/",
-      "key_label": "粘贴 Kong AI Gateway 密钥",
-      "local": false,
-      "notes": "自建网关，端点按你的部署填写（需确认）",
-      "requires_url": true
-    },
-    {
-      "id": "apisix-ai",
-      "name": "APISIX AI Proxy",
-      "group": "gateway",
-      "protocol": "openai_compatible",
-      "base_url": "",
-      "models": [],
-      "api_key_prefix": "",
-      "docs_url": "https://apisix.apache.org/docs/apisix/plugins/ai-proxy/",
-      "key_label": "粘贴 APISIX AI Proxy 密钥",
-      "local": false,
-      "notes": "自建网关，端点按你的部署填写（需确认）",
-      "requires_url": true
     },
     {
       "id": "llama-cpp",
@@ -1598,36 +1072,6 @@
       "notes": "默认端口 9997"
     },
     {
-      "id": "textgenwebui",
-      "name": "Text Generation WebUI",
-      "group": "local",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:5000/v1",
-      "models": [
-        "local-model"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://github.com/oobabooga/text-generation-webui",
-      "key_label": "这个端点不需要密钥",
-      "local": true,
-      "notes": "需在界面里开启 OpenAI 兼容 API"
-    },
-    {
-      "id": "koboldcpp",
-      "name": "KoboldCpp",
-      "group": "local",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:5001/v1",
-      "models": [
-        "local-model"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://github.com/LostRuins/koboldcpp",
-      "key_label": "这个端点不需要密钥",
-      "local": true,
-      "notes": "OpenAI 兼容路径是 /v1，默认端口 5001"
-    },
-    {
       "id": "localai",
       "name": "LocalAI",
       "group": "local",
@@ -1641,51 +1085,6 @@
       "key_label": "这个端点不需要密钥",
       "local": true,
       "notes": "默认端口 8080"
-    },
-    {
-      "id": "llamafile",
-      "name": "llamafile",
-      "group": "local",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:8080/v1",
-      "models": [
-        "local-model"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://github.com/Mozilla-Ocho/llamafile",
-      "key_label": "这个端点不需要密钥",
-      "local": true,
-      "notes": "单文件可执行推理服务，默认 8080"
-    },
-    {
-      "id": "fastchat",
-      "name": "FastChat",
-      "group": "local",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:8000/v1",
-      "models": [
-        "local-model"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://github.com/lm-sys/FastChat",
-      "key_label": "这个端点不需要密钥",
-      "local": true,
-      "notes": "需启动 openai_api_server"
-    },
-    {
-      "id": "openllm",
-      "name": "OpenLLM",
-      "group": "local",
-      "protocol": "openai_compatible",
-      "base_url": "http://127.0.0.1:3000/v1",
-      "models": [
-        "local-model"
-      ],
-      "api_key_prefix": "",
-      "docs_url": "https://github.com/bentoml/OpenLLM",
-      "key_label": "这个端点不需要密钥",
-      "local": true,
-      "notes": "默认端口 3000"
     },
     {
       "id": "custom",

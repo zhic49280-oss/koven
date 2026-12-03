@@ -23,20 +23,8 @@ export interface ProviderMonogram {
 
 /** 兜底：抓不到真图时的两字缩写与厂商主色。 */
 export const PROVIDER_MONOGRAMS: Record<string, ProviderMonogram> = {
-  "longcat": { text: "美团", color: "#7a4b00" },
-  "emotibot": { text: "竹间", color: "#7c3aed" },
-  "llama-api": { text: "ME", color: "#0866ff" },
-  "ibm-watsonx": { text: "IB", color: "#0f62fe" },
-  "88api": { text: "88", color: "#1d4ed8" },
-  "a6api": { text: "A6", color: "#0284c7" },
-  "aicodemirror": { text: "AI", color: "#111827" },
-  "alltokens": { text: "AL", color: "#6d28d9" },
   "llama-cpp": { text: "LL", color: "#374151" },
   "xinference": { text: "XI", color: "#0f766e" },
-  "textgenwebui": { text: "TE", color: "#b45309" },
-  "llamafile": { text: "LL", color: "#c2410c" },
-  "fastchat": { text: "FA", color: "#2563eb" },
-  "openllm": { text: "OP", color: "#7c3aed" },
   "custom": { text: "自定", color: "#475569" },
 }
 

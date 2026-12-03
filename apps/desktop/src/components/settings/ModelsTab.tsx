@@ -37,14 +37,7 @@ import { ProviderLogo } from './ProviderLogo'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 
-const GROUP_FILTERS: readonly PresetGroupFilter[] = [
-  'all',
-  'cn',
-  'global',
-  'gateway',
-  'local',
-  'custom',
-]
+const GROUP_FILTERS: readonly PresetGroupFilter[] = ['all', 'cn', 'global', 'local', 'custom']
 
 export interface ProviderCardProps {
   provider: ProviderRecord

@@ -257,7 +257,7 @@ export function selectedImportItems(source: ImportSource | null): string[] {
    ------------------------------------------------------------------------- */
 
 /** 分组 chip 顺序：全部 + 后端五组（``custom`` 是自定义入口，不是厂商）。 */
-export const PRESET_GROUP_FILTERS = ['all', 'cn', 'global', 'gateway', 'local', 'custom'] as const
+export const PRESET_GROUP_FILTERS = ['all', 'cn', 'global', 'local', 'custom'] as const
 export type PresetGroupFilter = (typeof PRESET_GROUP_FILTERS)[number]
 
 /** 协议 → i18n 文案 key；只在界面显示，不参与请求。 */

@@ -67,16 +67,18 @@ def _detail(response) -> dict:  # noqa: ANN001 - httpx.Response
     return body["detail"]
 
 
-def test_preset_catalog_has_100_plus_entries_and_custom_group(client: TestClient) -> None:
+def test_preset_catalog_is_curated_official_only(client: TestClient) -> None:
     body = _presets(client)
     ids = [preset["id"] for preset in body["presets"]]
-    assert 100 <= len(ids) <= 130, len(ids)
+    # 只收官方与知名提供方：中转/自建一律走 custom，因此 40 <= N <= 80。
+    assert 40 <= len(ids) <= 80, len(ids)
     assert len(set(ids)) == len(ids)
-    assert {"deepseek", "xiaomi-plan", "custom", "ollama"} <= set(ids)
+    assert {"deepseek", "xiaomi", "custom", "ollama", "openai", "gemini"} <= set(ids)
+    # 不再收录中转站
+    assert not ({"88api", "a6api", "aicodemirror", "alltokens"} & set(ids))
     assert [group["id"] for group in body["groups"]] == [
         "cn",
         "global",
-        "gateway",
         "local",
         "custom",
     ]
@@ -89,9 +91,10 @@ def test_preset_payload_exposes_requires_url_and_never_a_secret(client: TestClie
     assert deepseek["requires_url"] is False
     assert deepseek["base_url"].startswith("https://")
 
-    xiaomi_plan = next(preset for preset in body["presets"] if preset["id"] == "xiaomi-plan")
-    assert xiaomi_plan["requires_url"] is True
-    assert xiaomi_plan["base_url"] == ""
+    xiaomi = next(preset for preset in body["presets"] if preset["id"] == "xiaomi")
+    plan = next(v for v in xiaomi["variants"] if v["id"] == "token-plan")
+    assert plan["requires_url"] is True
+    assert plan["base_url"] == ""
 
     custom = next(preset for preset in body["presets"] if preset["id"] == "custom")
     assert custom["group"] == "custom"
@@ -189,18 +192,6 @@ def test_invalid_variant_is_rejected(tmp_path: Path) -> None:
     assert "billing" in str(caught.value)
 
 
-def test_xiaomi_plan_without_base_url_is_rejected(client: TestClient) -> None:
-    response = client.post(
-        f"{API}/providers/from-preset",
-        json={"preset_id": "xiaomi-plan", "api_key": "test-plan-key"},
-        headers=AUTH,
-    )
-    assert response.status_code == 400
-    detail = _detail(response)
-    assert detail["code"] == "BASE_URL_REQUIRED"
-    assert "base_url" in detail["message"]
-
-
 def test_custom_without_model_is_rejected(client: TestClient) -> None:
     response = client.post(
         f"{API}/providers/from-preset",
@@ -251,26 +242,6 @@ def test_custom_entry_creates_provider_and_records_real_failure(client: TestClie
 
     listed = client.get(f"{API}/providers", headers=AUTH).json()
     assert [row["id"] for row in listed] == [provider["id"]]
-
-
-def test_xiaomi_plan_with_url_saves_header_placeholder(client: TestClient) -> None:
-    response = client.post(
-        f"{API}/providers/from-preset",
-        json={
-            "preset_id": "xiaomi-plan",
-            "base_url": "http://127.0.0.1:1/v1",
-            "api_key": "test-plan-key",
-        },
-        headers=AUTH,
-    )
-    assert response.status_code == 201, response.text
-    provider = response.json()["provider"]
-    assert provider["id"] == "xiaomi-plan"
-    assert provider["default_model"] == "mimo-v2.6-pro"
-    assert provider["extra_headers"] == {"api-key": "{api_key}"}
-    # 明文密钥绝不进 providers.json。
-    raw = (FIXTURE_HOME / "config" / "providers.json").read_text(encoding="utf-8")
-    assert "test-plan-key" not in raw
 
 
 def test_legacy_providers_json_is_preserved(client: TestClient, fixture_home: Path) -> None:
