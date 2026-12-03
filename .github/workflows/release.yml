@@ -30,6 +30,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
 
       - name: 构建 venv（Python 3.11 + PyInstaller）
         run: |

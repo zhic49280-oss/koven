@@ -52,6 +52,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
       - name: 前端依赖
         working-directory: apps/desktop
         run: npm ci --no-audit --no-fund
