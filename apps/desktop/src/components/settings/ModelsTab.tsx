@@ -20,6 +20,7 @@ import type {
   ProviderTestResult,
 } from './settingsApi'
 import {
+  applyPresetVariant,
   filterPresets,
   initialPresetDraft,
   mergeProvider,
@@ -32,6 +33,7 @@ import {
   summarizeImportSources,
 } from './settingsModel'
 import type { PresetDraft, PresetGroupFilter } from './settingsModel'
+import { ProviderLogo } from './ProviderLogo'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 
@@ -70,6 +72,7 @@ export function ProviderCard({
   return (
     <article className="ds-cfg-table__row" role="row" data-provider-id={provider.id}>
       <div className="ds-cfg-table__id" role="cell">
+        <ProviderLogo id={provider.id} size={20} />
         <span className="ds-cfg-table__name">{provider.name}</span>
         <span className="ds-cfg-chip ds-cfg-chip--mono">
           {t(protocolLabelKey(provider.type) as never)}
@@ -260,6 +263,8 @@ export function PresetPanel({
           const added = presetAlreadyAdded(preset, providers)
           const draft = draftOf(preset)
           const apiKey = keys[preset.id] ?? ''
+          const selectedVariant = preset.variants.find((item) => item.id === draft.variant_id)
+          const docsUrl = (selectedVariant?.docs_url ?? '') || preset.docs_url
           const blocked = presetBlockReason(preset, draft, apiKey)
           const open = expandedId === preset.id
           const isCustom = preset.group === 'custom'
@@ -279,6 +284,7 @@ export function PresetPanel({
                   onClick={() => setExpandedId(open ? null : preset.id)}
                 >
                   <span className={`ds-cfg-dot${added ? ' is-ok' : ''}`} aria-hidden="true" />
+                  <ProviderLogo id={preset.id} size={20} />
                   <span className="ds-cfg-preset-row__name">{preset.name}</span>
                   <span className="ds-cfg-chip ds-cfg-chip--mono">
                     {t(protocolLabelKey(preset.protocol) as never)}
@@ -314,6 +320,26 @@ export function PresetPanel({
 
               {open ? (
                 <div className="ds-cfg-preset-expand">
+                  {preset.variants.length > 1 ? (
+                    <div
+                      className="ds-cfg-preset-variants"
+                      role="group"
+                      aria-label={t('settings.preset.billing')}
+                    >
+                      {preset.variants.map((variant) => (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          className={`ds-cfg-choice${draft.variant_id === variant.id ? ' is-active' : ''}`}
+                          aria-pressed={draft.variant_id === variant.id}
+                          data-preset-variant={`${preset.id}:${variant.id}`}
+                          onClick={() => updateDraft(preset, applyPresetVariant(preset, variant.id))}
+                        >
+                          {t(`settings.preset.billing.${variant.billing}` as never)}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   <div className="ds-cfg-preset-fields">
                     <label className="ds-cfg-field">
                       <span className="ds-cfg-field__k">{t('settings.preset.baseUrl')}</span>
@@ -321,7 +347,7 @@ export function PresetPanel({
                         className="ds-cfg-input ds-cfg-input--mono"
                         value={draft.base_url}
                         placeholder={t('settings.preset.baseUrlPlaceholder')}
-                        aria-required={preset.requires_url}
+                        aria-required={selectedVariant?.requires_url ?? preset.requires_url}
                         data-preset-base-url={preset.id}
                         onChange={(event) => updateDraft(preset, { base_url: event.target.value })}
                       />
@@ -371,10 +397,10 @@ export function PresetPanel({
                   </div>
 
                   <div className="ds-cfg-preset-acts">
-                    {preset.docs_url.length > 0 ? (
+                    {docsUrl.length > 0 ? (
                       <a
                         className="ds-cfg-link"
-                        href={preset.docs_url}
+                        href={docsUrl}
                         target="_blank"
                         rel="noreferrer"
                       >

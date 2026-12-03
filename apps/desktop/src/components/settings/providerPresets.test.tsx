@@ -11,8 +11,10 @@ import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '@/i18n'
 import { ConnectionTestPanel, PresetPanel, ProviderTable } from './ModelsTab'
+import { ProviderLogo } from './ProviderLogo'
 import type { ProviderPresetRecord, ProviderRecord } from './settingsApi'
 import {
+  applyPresetVariant,
   filterPresets,
   initialPresetDraft,
   mergeProvider,
@@ -35,6 +37,7 @@ function preset(overrides: Partial<ProviderPresetRecord> & { id: string }): Prov
     notes: '',
     requires_url: false,
     key_header: '',
+    variants: [],
     ...overrides,
   }
 }
@@ -286,5 +289,127 @@ describe('模型页 · 保存后列表 / 连接测试', () => {
     )
     expect(ok).toContain('ds-cfg-diag-card is-ok')
     expect(ok).toContain('342ms')
+  })
+})
+
+describe('模型页 · 计费形态与品牌图标', () => {
+  const XIAOMI = preset({
+    id: 'xiaomi',
+    name: '小米 MiMo',
+    base_url: 'https://api.xiaomimimo.com/v1',
+    models: ['mimo-v2.6-pro'],
+    variants: [
+      {
+        id: 'payg',
+        label: '按量付费',
+        billing: 'payg',
+        base_url: 'https://api.xiaomimimo.com/v1',
+        models: ['mimo-v2.6-pro'],
+        docs_url: '',
+        requires_url: false,
+      },
+      {
+        id: 'token-plan',
+        label: '订阅 Token Plan',
+        billing: 'plan',
+        base_url: '',
+        models: ['mimo-v2.6-pro'],
+        docs_url: 'https://mimo.mi.com/docs',
+        requires_url: true,
+      },
+    ],
+  })
+
+  const ZHIPU = preset({
+    id: 'zhipu',
+    name: '智谱 GLM',
+    base_url: 'https://open.bigmodel.cn/api/paas/v4',
+    models: ['glm-4.6'],
+    variants: [
+      {
+        id: 'payg',
+        label: '按量付费',
+        billing: 'payg',
+        base_url: 'https://open.bigmodel.cn/api/paas/v4',
+        models: ['glm-4.6'],
+        docs_url: '',
+        requires_url: false,
+      },
+      {
+        id: 'coding-plan',
+        label: 'GLM Coding Plan',
+        billing: 'plan',
+        base_url: 'https://open.bigmodel.cn/api/coding/paas/v4',
+        models: ['glm-4.6'],
+        docs_url: 'https://docs.bigmodel.cn/cn/coding-plan/quick-start',
+        requires_url: false,
+      },
+    ],
+  })
+
+  it('默认选第一个 variant；切到订阅端点留空并要求必填', () => {
+    const first = initialPresetDraft(XIAOMI)
+    expect(first.variant_id).toBe('payg')
+    expect(first.base_url).toBe('https://api.xiaomimimo.com/v1')
+
+    const plan = applyPresetVariant(XIAOMI, 'token-plan')
+    expect(plan.variant_id).toBe('token-plan')
+    expect(plan.base_url).toBe('')
+    // 端点随账户而定：没填之前按钮必须是灰的，不能先发一次必然失败的请求。
+    expect(presetBlockReason(XIAOMI, plan, 'tp-key')).toBe('BASE_URL_REQUIRED')
+    expect(
+      presetBlockReason(XIAOMI, { ...plan, base_url: 'https://plan.example.com/v1' }, 'tp-key')
+    ).toBeNull()
+  })
+
+  it('两个 variant 都有端点时，选中不同 variant 保存的 base_url 不同', () => {
+    const payg = applyPresetVariant(ZHIPU, 'payg')
+    const plan = applyPresetVariant(ZHIPU, 'coding-plan')
+    expect(payg.base_url).toBe('https://open.bigmodel.cn/api/paas/v4')
+    expect(plan.base_url).toBe('https://open.bigmodel.cn/api/coding/paas/v4')
+    expect(payg.base_url).not.toBe(plan.base_url)
+    expect(payg.model).toBe('glm-4.6')
+  })
+
+  it('展开区渲染二选一 chip，第一个默认选中', () => {
+    const html = panel({ presets: [ZHIPU], initialExpandedId: 'zhipu' })
+    expect(html).toContain('data-preset-variant="zhipu:payg"')
+    expect(html).toContain('data-preset-variant="zhipu:coding-plan"')
+    expect(html).toContain('按量付费')
+    expect(html).toContain('订阅套餐')
+    expect(html).toContain('aria-pressed="true"')
+  })
+
+  it('没有 variants 的旧预设不出现切换器（向后兼容）', () => {
+    const html = panel({ initialExpandedId: 'deepseek' })
+    expect(html).not.toContain('data-preset-variant=')
+    expect(html).toContain('data-preset-base-url="deepseek"')
+  })
+
+  it('ProviderLogo 优先用离线真图，兜底缩写同样 aria-hidden', () => {
+    const real = render(<ProviderLogo id="deepseek" size={22} />)
+    expect(real).toContain('<img')
+    expect(real).toContain('aria-hidden="true"')
+    expect(real).toContain('width="22"')
+
+    const mono = render(<ProviderLogo id="custom" size={22} />)
+    expect(mono).toContain('ds-cfg-logo--mono')
+    expect(mono).toContain('aria-hidden="true"')
+    expect(mono).not.toContain('<img')
+  })
+
+  it('预设行与供应商表格行都带品牌图标', () => {
+    expect(panel()).toContain('ds-cfg-logo')
+    const table = render(
+      <ProviderTable
+        providers={PROVIDERS}
+        tests={{}}
+        testingId={null}
+        togglingId={null}
+        onTest={() => undefined}
+        onToggle={() => undefined}
+      />
+    )
+    expect(table).toContain('ds-cfg-logo')
   })
 })

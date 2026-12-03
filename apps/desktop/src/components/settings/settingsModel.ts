@@ -313,15 +313,40 @@ export interface PresetDraft {
   model: string
   name: string
   protocol: string
+  /** 选中的计费形态；无 variants 的旧预设为空串。 */
+  variant_id: string
+}
+
+/** 选中某个 variant 后的草稿：端点与模型一起切换，避免「选了订阅却发按量端点」。 */
+export function applyPresetVariant(
+  preset: ProviderPresetRecord,
+  variantId: string
+): PresetDraft {
+  const variant = preset.variants.find((item) => item.id === variantId) ?? preset.variants[0]
+  if (variant === undefined) {
+    return initialPresetDraft(preset)
+  }
+  return {
+    base_url: variant.requires_url ? '' : variant.base_url,
+    model: variant.models[0] ?? preset.models[0] ?? '',
+    name: preset.name,
+    protocol: preset.protocol,
+    variant_id: variant.id,
+  }
 }
 
 /** 展开时预填：``requires_url`` 的端点必须留空并让用户填。 */
 export function initialPresetDraft(preset: ProviderPresetRecord): PresetDraft {
+  const first = preset.variants[0]
+  if (first !== undefined) {
+    return applyPresetVariant(preset, first.id)
+  }
   return {
     base_url: preset.requires_url ? '' : preset.base_url,
     model: preset.models[0] ?? '',
     name: preset.name,
     protocol: preset.protocol,
+    variant_id: '',
   }
 }
 
