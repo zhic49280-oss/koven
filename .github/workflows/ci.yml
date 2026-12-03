@@ -13,6 +13,9 @@ jobs:
   backend:
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -21,7 +24,7 @@ jobs:
       - name: 建 venv 并装后端依赖
         run: |
           uv venv backend/.venv --python 3.11
-          uv pip install --python backend/.venv/Scripts/python.exe -e backend pytest
+          uv pip install --python backend/.venv/Scripts/python.exe -e "backend[dev,search]"
       - name: 后端全量
         working-directory: backend
         run: .venv/Scripts/python.exe -m pytest -q
@@ -29,6 +32,9 @@ jobs:
   desktop:
     runs-on: windows-latest
     timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
