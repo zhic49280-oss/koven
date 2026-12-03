@@ -158,13 +158,15 @@ wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不�
 |---|---|---|
 | `scripts/check_cli_bundle.py` | 发布链路自检：wheel 可装、`electron-builder.yml` 只出 `dir`、wheel → electron-builder → zip 的顺序与 zip 命名、`_pick_desktop_asset` 选中桌面 zip | 打包前 / CI 门禁 |
 | `scripts/build_installer.py` 内置断言 | `win-unpacked/Koven.exe` 存在、zip 回读含该 exe、`release-manifest.json` 的路径 / 字节 / sha256 | 每次打包 |
-| `scripts/verify_clean_install.ps1` | 真·干净机器（新本地账户 / 另一台机器 / CI windows-latest） | 发版前人工 |
+| `scripts/verify_clean_install.ps1` | 真·干净机器（新本地账户 / 另一台机器 / CI windows-latest）：zip 装→查产物/`desktop.json`→（可选）启→清理 | 发版前人工 |
 
-⚠️ `scripts/verify_clean_install.ps1` 仍是按旧形态写的：它接收 NSIS `*setup.exe`、用 `/S` 静默装、
-断言 `resources\sidecar\sidecar.exe` 与 `bin\rg.exe`、再跑 `Uninstall*.exe` 卸载——`414b752`
-之后这些都不存在了，直接跑必然 FAIL。发版前要复验干净机安装，得先按 `koven desktop install`
-的 zip 流程改写它。其余按 `*setup.exe` 找产物的旧脚本（`verify_installer.py` /
-`verify_clean_room.py`）已删除。
+`scripts/verify_clean_install.ps1` 按当前 zip 形态写：`-ZipPath <zip>` 在临时 home 里执行
+`koven desktop install --from <zip> --no-shortcut`，断言 `desktop\app\Koven.exe` 存在、
+`app\koven-version.json` 版本可读、`desktop.json` 字段齐全（version / source / source_kind /
+download_method / installed_at / install_dir / exe），最后清理临时 home。可选 `-Launch` 启动
+`Koven.exe` 5 秒后关闭，只验进程起来过（不验 UI）；`-HomeDir <空目录>` 可保留现场排查。
+PATH 上没有 `koven` 时脚本直接 FAIL（退出码 2）并说明原因，不伪造通过。退出码：0 全过 /
+1 有检查失败 / 2 参数或环境不满足。
 
 ### 冒烟约定
 

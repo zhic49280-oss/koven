@@ -66,7 +66,9 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
    - 本机新建一个本地 Windows 账户（5 分钟，验证 PATH/权限/数据目录/卸载残留）；
    - 另一台电脑（最真）；
    - GitHub Actions `windows-latest`（真干净 VM，需把安装包传到仓库 artifact）。
-   脚本已就绪：`scripts/verify_clean_install.ps1 -Installer <path>`，一键装→启→查→卸→出 JSON 报告。
+   脚本已就绪：`scripts/verify_clean_install.ps1 -ZipPath <zip>`，在临时 home 里跑
+   `koven desktop install --from <zip> --no-shortcut`，断言 `app\Koven.exe`、`koven-version.json`
+   版本与 `desktop.json` 字段，跑完清理；`-Launch` 可再验主程序能起。输出逐项 PASS/FAIL 与退出码。
 3. `docs/BACKLOG.md` 的 A 组（用户每天看得见的欠账），再 B 组（评测集、真实 LLM 成本策略）。
 
 ## 7. 文档地图

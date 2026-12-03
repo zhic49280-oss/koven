@@ -21,7 +21,7 @@
 - 未完成：
   - `P5-02` 真实 LLM 闭环 + Electron E2E —— **进行中**（已打通 architect 拆卡与 worker 真实 turn，卡在 DoD 解释器）
   - `P5-04` NSIS 安装包 + `devswarm` 命令 —— WIP 分支 `hermes-subagent/subagent-sa-1-2de6646f`（`441fb10`）
-  - `P5-05` 干净环境实测 —— 脚本就绪 `scripts/verify_clean_install.ps1`
+  - `P5-05` 干净环境实测 —— 脚本就绪 `scripts/verify_clean_install.ps1 -ZipPath <zip>`（zip 形态：临时 home → `koven desktop install` → 产物/`desktop.json` 断言 → 清理）
 
 ## 2. 用户可感知欠账（必须做完才算"好用"）
 
@@ -82,7 +82,7 @@
 |---|---|
 | 桌面 win-unpacked 目录 + `koven-desktop-<ver>-win-x64-unpacked.zip`（无 NSIS） | 已接线（`scripts/build_installer.py` + `release.yml`；本机未做完整 electron-builder 打包） |
 | `devswarm` 终端命令（PATH shim，卸载可摘） | WIP（`build/devswarm.cmd.in` 已在 WIP 分支） |
-| 干净环境实测（`scripts/verify_clean_install.ps1`） | 未开始（无需 Sandbox，新本地用户/另一台机器皆可） |
+| 干净环境实测（`scripts/verify_clean_install.ps1 -ZipPath <zip>`） | 未开始（无需 Sandbox，新本地用户/另一台机器皆可） |
 
 ## 7. 文档一致性（容易被忽略，但属于交付）
 
