@@ -1,0 +1,56 @@
+name: ci
+
+# 每次 push 到 main / PR：跑真实门禁（后端全量 + 前端单测 + 类型 + i18n + 文案）。
+# 与 docs/packaging.md 里记录的本机命令保持一致，CI 不另立标准。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: 建 venv 并装后端依赖
+        run: |
+          uv venv backend/.venv --python 3.11
+          uv pip install --python backend/.venv/Scripts/python.exe -e backend pytest
+      - name: 后端全量
+        working-directory: backend
+        run: .venv/Scripts/python.exe -m pytest -q
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: 前端依赖
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+      - name: 类型检查
+        working-directory: apps/desktop
+        run: npm run typecheck
+      - name: 单测
+        working-directory: apps/desktop
+        run: npm run test
+      - name: i18n 与文案门禁
+        run: |
+          uv venv .tmp/ci-venv --python 3.11
+          uv pip install --python .tmp/ci-venv/Scripts/python.exe pyyaml
+          .tmp/ci-venv/Scripts/python.exe scripts/check_i18n.py --strict
+          .tmp/ci-venv/Scripts/python.exe scripts/check_ui_copy.py
