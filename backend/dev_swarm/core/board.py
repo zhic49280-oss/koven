@@ -28,8 +28,11 @@ __all__ = [
     "ESCALATE_TO_MANAGER",
     "ESCALATE_TO_USER",
     "ESCALATION_LEVELS",
+    "TIMEOUT_CORRELATION_PREFIX",
     "ack",
+    "pending_escalations",
     "scan_overdue",
+    "timeout_correlation_id",
 ]
 
 #: 最多两级升级，禁止无限重试（设计 §3.4）。
@@ -38,6 +41,13 @@ ESCALATION_LEVELS = 2
 ESCALATE_TO_MANAGER = "project_manager"
 #: 第二级收件人：用户本人。
 ESCALATE_TO_USER = "user"
+
+#: 升级消息的 ``correlation_id`` 前缀：一条原消息对应一条升级消息，
+#: 格式 ``board-timeout-<原消息 seq>``。投递端（``board_tick``）与补发查询
+#: （:func:`pending_escalations`）共用这一处定义，避免两边格式漂移后
+#: 「明明发过却永远查出残留」或反过来重复升级。
+TIMEOUT_CORRELATION_PREFIX = "board-timeout-"
+
 
 #: 摘要正文截断长度：升级摘要只传结论，原文继续留在 board_messages。
 _BODY_EXCERPT_LIMIT = 200
@@ -144,6 +154,37 @@ def scan_overdue(
             continue
         escalations.append(_escalation_summary(updated, ts))
     return escalations
+
+
+def timeout_correlation_id(seq: int) -> str:
+    """原消息 ``seq`` → 它那条升级消息的 ``correlation_id``。
+
+    全库自增 ``seq`` 天然唯一，所以一条原消息最多对应一条升级消息；
+    投递与补发都走这个函数，格式只有这一处定义。
+    """
+    return f"{TIMEOUT_CORRELATION_PREFIX}{int(seq)}"
+
+
+def pending_escalations(
+    db: SwarmDB,
+    now: Optional[float] = None,
+    *,
+    limit: int = 500,
+) -> list[dict[str, Any]]:
+    """跨会话找出「已标 ``timeout`` 但升级消息还没落库」的残留，返回升级摘要。
+
+    这是崩溃窗口的补发入口：``scan_overdue`` 先把状态 CAS 成 ``timeout``，再由
+    调用方投递升级消息；进程若恰好死在两者之间，这条消息既不会再被
+    ``list_overdue_messages`` 命中（状态已不是未收口），也不会有人知道升级没发。
+    本查询用升级消息的 ``correlation_id`` 反查缺口，摘要格式与
+    :func:`scan_overdue` 完全一致，调用方可以直接复用投递逻辑。
+
+    幂等前提：判定「已升级」只看升级消息本身是否存在，所以**已有升级消息就
+    不会进结果**；原消息状态保持 ``timeout``，不做任何写操作——本函数纯读。
+    """
+    ts = float(now if now is not None else _now())
+    rows = db.list_unescalated_timeout_messages(TIMEOUT_CORRELATION_PREFIX, limit=limit)
+    return [_escalation_summary(row, ts) for row in rows]
 
 
 def ack(

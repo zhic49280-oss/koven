@@ -1201,6 +1201,60 @@ class SwarmDB:
             )
         return [self._message(row) or {} for row in rows]
 
+    def list_unescalated_timeout_messages(
+        self,
+        correlation_prefix: str,
+        *,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """全库残留超时：``status='timeout'`` 但升级消息还没落库的行（跨会话）。
+
+        「已升级」的唯一判据是**存在一条升级消息**：同 ``session_id``、
+        ``kind='progress'``、``correlation_id = <correlation_prefix><seq>``。
+        这正是 ``board_tick`` 投递升级时写入的关联键，所以查询端与投递端共用
+        同一事实来源，不需要额外的 ``escalated_at`` 列——多一个标记列只会多一种
+        「标记与消息不一致」的崩溃窗口。
+
+        用途：进程在「已经把原消息 CAS 成 ``timeout``」与「升级消息落库」之间
+        崩溃时，原消息永远不会再被 ``list_overdue_messages`` 命中（它已不是未收口
+        状态），唯一能发现这条静默丢失的就是本查询。调用方补发即可，原消息状态
+        保持 ``timeout``（那是事实，不改写）。
+
+        - 已 ack 成 ``done`` 的消息不再出现在结果里：迟到的回复已经收口，不需要
+          再补一条升级；
+        - 按 ``deadline_at`` 升序（最老的先补），``limit`` 防止极端积压时一次
+          读爆内存；剩余的下轮继续。
+
+        注意：``correlation_prefix`` 由上层传入（``board`` 模块是格式的唯一
+        权威），本层不硬编码投递语义。
+        """
+
+        prefix = str(correlation_prefix or "")
+        if not prefix:
+            raise ValueError("correlation_prefix 不能为空")
+        size = int(limit)
+        if size <= 0:
+            raise ValueError("limit 必须是正整数")
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT m.* FROM board_messages AS m "
+                    "WHERE m.status = 'timeout' "
+                    "AND NOT EXISTS ("
+                    "SELECT 1 FROM board_messages AS e "
+                    "WHERE e.session_id = m.session_id "
+                    "AND e.kind = 'progress' "
+                    "AND e.correlation_id != '' "
+                    "AND e.correlation_id = (? || m.seq)"
+                    ") "
+                    "ORDER BY m.deadline_at ASC, m.seq ASC LIMIT ?",
+                    (prefix, size),
+                )
+                .fetchall()
+            )
+        return [self._message(row) or {} for row in rows]
+
     def list_messages(
         self,
         session_id: str,

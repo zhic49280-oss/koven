@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
+from dev_swarm.core.db import BOARD_OPEN_STATUSES, SwarmDB
 from dev_swarm.runtime import board_tick
 from dev_swarm.runtime.board_tick import (
     DEFAULT_INTERVAL_SECONDS,
@@ -133,6 +133,152 @@ def test_level_two_escalation_goes_to_user(db: SwarmDB) -> None:
     assert progress["priority"] == "high"
     assert progress["meta"]["escalation_level"] == 2
     assert progress["meta"]["timeout_seq"] == int(original["seq"])
+
+
+# ---------------------------------------------------------------------------
+# 崩溃窗口残留补发（已 timeout 但升级消息没落库）
+# ---------------------------------------------------------------------------
+
+
+def _crash_after_timeout(db: SwarmDB, session_id: str, message: dict) -> None:
+    """复现崩溃窗口：状态已 CAS 成 ``timeout``，但升级消息从未落库。"""
+    updated = db.update_message_status(
+        session_id,
+        int(message["seq"]),
+        "timeout",
+        expected_status=BOARD_OPEN_STATUSES,
+    )
+    assert updated is not None and updated.get("changed") is True
+
+
+def test_residual_timeouts_from_multiple_sessions_are_recovered_in_one_tick(
+    db: SwarmDB,
+) -> None:
+    sid, run_id = _seed(db)
+    other_sid, _other_run = _seed(db, "board-tick-other")
+    stuck = _post(db, sid, run_id=run_id, card_id="card-crash")
+    other_stuck = _post(db, other_sid, deadline_at=900.0)
+    _crash_after_timeout(db, sid, stuck)
+    _crash_after_timeout(db, other_sid, other_stuck)
+
+    report = run_once(db, now=1_600.0)
+
+    # 残留是跨会话查询出来的，一轮全部补发
+    assert report.residuals == 2
+    assert {int(item["meta"]["timeout_seq"]) for item in report.recovered} == {
+        int(stuck["seq"]),
+        int(other_stuck["seq"]),
+    }
+    # 残留行不是未收口状态，新过期扫描不应把它们算进 overdue
+    assert report.overdue == 0
+    assert report.errors == []
+
+    for session_id, original in ((sid, stuck), (other_sid, other_stuck)):
+        progress = _progress_messages(db, session_id)
+        assert len(progress) == 1
+        assert progress[0]["correlation_id"] == f"board-timeout-{int(original['seq'])}"
+        assert progress[0]["meta"]["timeout_seq"] == int(original["seq"])
+        assert progress[0]["requires_reply"] is False
+        # 原消息保持 timeout（事实不改写）
+        stored = db.get_message(session_id, int(original["seq"]))
+        assert stored is not None and stored["status"] == "timeout"
+
+    assert _progress_messages(db, sid)[0]["run_id"] == run_id
+    assert _progress_messages(db, sid)[0]["card_id"] == "card-crash"
+
+
+def test_residual_is_resent_before_new_overdue_scan(
+    db: SwarmDB, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sid, _run = _seed(db)
+    stuck = _post(db, sid, deadline_at=1_000.0)
+    _crash_after_timeout(db, sid, stuck)
+    fresh = _post(db, sid, deadline_at=1_100.0)
+
+    order: list[str] = []
+    real_scan = board_tick.scan_overdue
+    real_announce = board_tick._announce
+
+    def spy_scan(database, session_id, now=None):
+        order.append("scan")
+        return real_scan(database, session_id, now=now)
+
+    def spy_announce(database, escalation):
+        order.append(f"announce:{int(escalation['seq'])}")
+        return real_announce(database, escalation)
+
+    monkeypatch.setattr(board_tick, "scan_overdue", spy_scan)
+    monkeypatch.setattr(board_tick, "_announce", spy_announce)
+
+    report = run_once(db, now=1_600.0)
+
+    assert order == [
+        f"announce:{int(stuck['seq'])}",
+        "scan",
+        f"announce:{int(fresh['seq'])}",
+    ]
+    assert report.residuals == 1
+    assert len(report.recovered) == 1
+    assert len(report.posted) == 2
+
+
+def test_residual_with_existing_escalation_is_not_resent(db: SwarmDB) -> None:
+    sid, _run = _seed(db)
+    original = _post(db, sid)
+
+    first = run_once(db, now=1_600.0)
+    assert len(first.posted) == 1
+
+    # 进程重启后再跑一轮：库里有一条 timeout 行，但它的升级消息已经在
+    second = run_once(db, now=1_700.0)
+
+    assert second.residuals == 0
+    assert second.recovered == []
+    assert second.posted == []
+    assert second.escalations == []
+    assert len(_progress_messages(db, sid)) == 1
+    assert db.list_messages(sid)[-1]["correlation_id"] == f"board-timeout-{int(original['seq'])}"
+
+
+def test_no_residual_timeout_writes_nothing(db: SwarmDB) -> None:
+    sid, _run = _seed(db)
+    _post(db, sid, deadline_at=5_000.0)
+
+    report = run_once(db, now=1_600.0)
+
+    assert report.residuals == 0
+    assert report.recovered == []
+    assert report.posted == []
+    assert len(db.list_messages(sid)) == 1
+
+
+def test_residual_post_failure_keeps_timeout_and_retries_next_tick(
+    db: SwarmDB, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sid, _run = _seed(db)
+    stuck = _post(db, sid)
+    _crash_after_timeout(db, sid, stuck)
+    real_post = db.post_message
+
+    def broken_post(**kwargs):
+        raise RuntimeError("board write failed")
+
+    monkeypatch.setattr(db, "post_message", broken_post)
+    failed = run_once(db, now=1_600.0)
+
+    assert failed.recovered == []
+    assert failed.errors and "残留升级补发失败" in failed.errors[0]
+    # 不回滚成 working：残留查询天然重试，timeout 是事实
+    still = db.get_message(sid, int(stuck["seq"]))
+    assert still is not None and still["status"] == "timeout"
+
+    monkeypatch.setattr(db, "post_message", real_post)
+    retried = run_once(db, now=1_700.0)
+
+    assert retried.residuals == 1
+    assert len(retried.recovered) == 1
+    assert retried.errors == []
+    assert len(_progress_messages(db, sid)) == 1
 
 
 # ---------------------------------------------------------------------------

@@ -5,6 +5,10 @@
 - **只负责调度与投递**：全库超时判定、状态 CAS 抢单、升级级别计算都在
   :func:`dev_swarm.core.board.scan_overdue`；本模块不复制规则、不写 SQL，
   只把每次升级摘要投递成一条 ``progress`` 消息（``meta.event=timeout``）；
+- **崩溃窗口补发**：每轮先调 :func:`dev_swarm.core.board.pending_escalations`
+  找出「已标 ``timeout`` 但升级消息没落库」的残留并补发，再扫新过期——进程若
+  死在「标 timeout」与「升级落库」之间，下个 tick 会自动补上，原消息状态
+  保持 ``timeout`` 不变；补发失败也不回滚，下一轮残留查询会再命中；
 - **幂等**：同一条原消息被 CAS 标成 ``timeout`` 后不会再被扫描命中；投递前
   再按 ``correlation_id=board-timeout-<seq>`` 查一次，进程重启/并发也不会重复
   写升级消息；
@@ -28,7 +32,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional
 
-from dev_swarm.core.board import scan_overdue
+from dev_swarm.core.board import pending_escalations, scan_overdue, timeout_correlation_id
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.storage.config_store import ConfigStore
 
@@ -71,6 +75,10 @@ class TickResult:
     escalations: list[dict[str, Any]] = field(default_factory=list)
     posted: list[dict[str, Any]] = field(default_factory=list)
     skipped: int = 0
+    #: 本轮发现的「已标 timeout 但升级消息缺失」残留条数（崩溃窗口补发）。
+    residuals: int = 0
+    #: 本轮真正补发成功的残留升级消息（``post_message`` 返回的行）。
+    recovered: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
 
@@ -126,8 +134,8 @@ def resolve_interval_seconds(settings: Optional[Mapping[str, Any]] = None) -> fl
 
 
 def _progress_correlation_id(seq: int) -> str:
-    """一条原消息对应一条升级消息，``seq`` 全库自增，天然唯一。"""
-    return f"board-timeout-{int(seq)}"
+    """兼容旧调用点：格式定义已上移到 :mod:`dev_swarm.core.board`。"""
+    return timeout_correlation_id(seq)
 
 
 def _progress_body(escalation: Mapping[str, Any]) -> str:
@@ -201,9 +209,49 @@ def _rollback_after_post_failure(
         _LOGGER.exception("协作板升级消息投递失败后回滚 seq=%s 失败", seq)
 
 
-def run_once(db: SwarmDB, now: Optional[float] = None) -> TickResult:
-    """扫描全库一次：按会话调 ``scan_overdue``，并把升级投递成 progress 消息。
+def _resend_pending_escalations(
+    db: SwarmDB, ts: float, report: TickResult
+) -> None:
+    """补发「已标 ``timeout`` 但升级消息没落库」的残留（崩溃窗口），纯补发不写状态。
 
+    - 不改原消息状态：``timeout`` 是已发生的事实，回滚成 ``working`` 反而会
+      让「超时过」这件事消失；
+    - 补发失败只记错误、保持 ``timeout``：下一轮残留查询会再命中同一条，
+      天然重试，不需要 ``escalated_at`` 之类的新状态列；
+    - 幂等由 ``_announce`` 保证（已有同 ``correlation_id`` 的 progress 消息则跳过），
+      因此并发 tick 重复扫描也不会发第二条。
+    """
+    try:
+        pending = pending_escalations(db, now=ts)
+    except Exception as exc:  # noqa: BLE001 - 残留查询失败不能拖垮本轮新扫描
+        report.errors.append(f"残留超时升级查询失败：{exc}")
+        _LOGGER.exception("协作板残留超时升级查询失败，本轮跳过补发")
+        return
+
+    report.residuals = len(pending)
+    for escalation in pending:
+        seq = int(escalation.get("seq") or 0)
+        try:
+            posted = _announce(db, escalation)
+        except Exception as exc:  # noqa: BLE001 - 保持 timeout，下轮再补
+            report.errors.append(f"seq={seq} 残留升级补发失败：{exc}")
+            _LOGGER.exception(
+                "协作板残留超时升级补发失败（seq=%s），下轮重试", seq
+            )
+            continue
+        if posted is None:
+            report.skipped += 1
+        else:
+            report.recovered.append(posted)
+            report.posted.append(posted)
+
+
+def run_once(db: SwarmDB, now: Optional[float] = None) -> TickResult:
+    """扫描全库一次：**先补发残留升级**，再扫新过期并投递升级消息。
+
+    - 残留（``status=timeout`` 且缺 ``correlation_id=board-timeout-<seq>`` 的
+      升级消息）来自上轮「标 timeout 后、升级落库前」崩溃的窗口，必须先补，
+      否则这条升级永远不会发出；
     - 全库候选由 ``db.list_overdue_messages`` 给出，再按会话分组调用
       ``scan_overdue``（会话内的 CAS 抢单仍由 board 模块负责）；
     - 单个会话扫描异常只记录并跳过，其他会话照常升级；
@@ -213,6 +261,10 @@ def run_once(db: SwarmDB, now: Optional[float] = None) -> TickResult:
     ts = float(now if now is not None else time.time())
     report = TickResult()
 
+    # 1) 先补发历史残留：它们不会再被下面的新过期扫描命中。
+    _resend_pending_escalations(db, ts, report)
+
+    # 2) 再扫本轮新过期。
     try:
         candidates = db.list_overdue_messages(ts)
     except Exception as exc:  # 整库读失败属于基础设施错误，循环层会兜底重试
@@ -295,8 +347,10 @@ class BoardTickLoop:
                     report = await asyncio.to_thread(self.run_once, self._clock())
                     if report.posted or report.errors:
                         self._logger.info(
-                            "协作板超时扫描一轮：overdue=%d 升级=%d 投递=%d 跳过=%d 错误=%d",
+                            "协作板超时扫描一轮：overdue=%d 残留=%d 补发=%d 升级=%d 投递=%d 跳过=%d 错误=%d",
                             report.overdue,
+                            report.residuals,
+                            len(report.recovered),
                             len(report.escalations),
                             len(report.posted),
                             report.skipped,
