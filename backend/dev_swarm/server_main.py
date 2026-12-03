@@ -296,6 +296,19 @@ class _Supervisor(threading.Thread):
         self._stop_event.set()
 
 
+def _seed_user_config() -> None:
+    """真实进程启动时把内置配置播种到用户目录（测试里 create_app 保持无副作用）。"""
+
+    try:
+        from dev_swarm.storage.seed import seed_user_config
+
+        wrote = seed_user_config()
+        if wrote:
+            _warn(f"seeded user config: {', '.join(wrote)}")
+    except Exception as exc:  # noqa: BLE001 - 播种失败不阻断启动
+        _warn(f"seed user config failed: {exc}")
+
+
 def _gateway_env() -> tuple[str, int, str] | None:
     """网关模式的环境契约（``koven serve`` 用）。返回 ``(host, port, token)`` 或 None。"""
 
@@ -411,6 +424,8 @@ def main(argv: list[str] | None = None) -> int:
     """Sidecar 主入口；返回进程退出码。"""
     if argv and len(argv) > 1:
         _warn(f"ignoring unsupported argv: {argv[1:]} (secrets must come from stdin)")
+
+    _seed_user_config()
 
     gateway_env = _gateway_env()
     if gateway_env is not None:

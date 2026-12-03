@@ -70,13 +70,6 @@ def create_app() -> FastAPI:
     app.include_router(evolution_router)
     app.include_router(imports_router)
     app.include_router(system_router)
-    # 首次启动把内置只读配置播种到用户可见目录（已存在则不覆盖）。
-    try:
-        from dev_swarm.storage.seed import seed_user_config
-
-        seed_user_config()
-    except Exception:  # noqa: BLE001 - 播种失败不应阻断 sidecar 启动
-        pass
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:

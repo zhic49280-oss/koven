@@ -5,9 +5,6 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any, Final
 
@@ -15,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from dev_swarm.storage.paths import AppPaths
+from dev_swarm.storage.reveal import reveal
 from dev_swarm.storage.seed import seed_user_config
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
@@ -64,13 +62,6 @@ async def system_paths() -> SystemPathsOut:
     )
 
 
-def _open_folder(target: Path) -> None:
-    if sys.platform == "win32":
-        os.startfile(str(target))  # type: ignore[attr-defined]  # noqa: S606 - 打开资源管理器
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(target)])  # noqa: S603,S607
-    else:
-        subprocess.Popen(["xdg-open", str(target)])  # noqa: S603,S607
 
 
 @router.post("/open-dir")
@@ -85,7 +76,7 @@ async def open_dir(payload: OpenDirIn) -> dict[str, Any]:
     target = Path(getattr(paths, attribute))
     target.mkdir(parents=True, exist_ok=True)
     try:
-        _open_folder(target)
+        reveal(target)
     except OSError as exc:  # pragma: no cover - 桌面环境缺失
         raise HTTPException(
             status_code=500,
