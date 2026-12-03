@@ -5,6 +5,7 @@ import type { JSX } from 'react'
 import { LOCALE_LABELS, SUPPORTED_LOCALES, useI18n } from '@/i18n'
 import type { Locale, MessageKey } from '@/i18n/types'
 import { EngineSection } from './EnginePanel'
+import { ConfigFilesCard } from './ConfigFilesCard'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 import { fetchSystemPaths, openSystemDir } from './settingsApi'
@@ -175,6 +176,7 @@ export function GeneralTab(): JSX.Element {
         </div>
       </section>
       <SystemPathsSection />
+      <ConfigFilesCard />
       <div style={CARD_FLEX}>
         <EngineSection />
       </div>

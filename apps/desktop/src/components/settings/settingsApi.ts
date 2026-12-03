@@ -589,6 +589,92 @@ export async function openSystemDir(which: SystemDirKey): Promise<void> {
   await postJson<unknown>('/system/open-dir', { which })
 }
 
+// ---- config.yaml 真实读写（GET/PUT /system/config）------------------------
+//
+// 后端只返回白名单键在文件里的实际值，缺失即 `null`；前端不得用代码默认值
+// 冒充。写接口一次只接受一个键，非法值返回 422 且 `detail.field` 为点路径。
+
+/** 白名单配置项的标量值；`null` 表示 config.yaml 里没有这一项。 */
+export type SystemConfigValue = string | number | boolean | null
+
+export interface SystemConfigRecord {
+  config_file: string
+  exists: boolean
+  /** 键 → 文件实际值；只含后端 `writable_keys` 里的键。 */
+  values: Record<string, SystemConfigValue>
+  writable_keys: string[]
+  /** 写入局限说明（重排丢失注释、无环境变量覆盖等），原样展示。 */
+  limits: string[]
+}
+
+export interface SystemConfigWriteRecord {
+  ok: boolean
+  key: string
+  value: SystemConfigValue
+  config_file: string
+  backup: string | null
+  limits: string[]
+}
+
+function asConfigValue(value: unknown): SystemConfigValue {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return value
+  }
+  // 白名单字段只可能是标量；解析不了就按「未设置」处理，不猜默认值。
+  return null
+}
+
+export function toSystemConfig(payload: unknown): SystemConfigRecord {
+  if (!isRecord(payload)) {
+    return { config_file: '', exists: false, values: {}, writable_keys: [], limits: [] }
+  }
+  const values: Record<string, SystemConfigValue> = {}
+  if (isRecord(payload.values)) {
+    for (const [key, value] of Object.entries(payload.values)) {
+      values[key] = asConfigValue(value)
+    }
+  }
+  return {
+    config_file: asString(payload.config_file),
+    exists: asBoolean(payload.exists),
+    values,
+    writable_keys: asStringList(payload.writable_keys),
+    limits: asStringList(payload.limits),
+  }
+}
+
+export async function fetchSystemConfig(signal?: AbortSignal): Promise<SystemConfigRecord> {
+  return toSystemConfig(await getJson<unknown>('/system/config', signal))
+}
+
+/**
+ * 写入单个白名单键。
+ *
+ * 失败一律由 `apiRequest` 抛 `ApiError`：422 的 `details.field` 是点路径，
+ * 403（密钥类）/400（非白名单）也有各自的 code，调用方必须展示而不是吞掉。
+ */
+export async function putSystemConfig(
+  key: string,
+  value: SystemConfigValue
+): Promise<SystemConfigWriteRecord> {
+  const payload = await apiRequest<unknown>({
+    method: 'PUT',
+    path: '/system/config',
+    body: { key, value },
+  })
+  if (!isRecord(payload)) {
+    throw new Error('system/config 响应不是对象')
+  }
+  return {
+    ok: asBoolean(payload.ok),
+    key: asString(payload.key, key),
+    value: asConfigValue(payload.value),
+    config_file: asString(payload.config_file),
+    backup: typeof payload.backup === 'string' ? payload.backup : null,
+    limits: asStringList(payload.limits),
+  }
+}
+
 // ---- 扩展中心：内置能力 / MCP / 技能 / 插件 ------------------------------
 //
 // `GET /capabilities` 是四个二级页签的统一数据源；技能与插件操作各自走
