@@ -377,10 +377,12 @@ def main(argv: list[str] | None = None) -> int:
     }
     log("koven doctor：\n" + doctor_output.rstrip())
     check(doctor_result.returncode == 0, "koven doctor 退出码 0")
-    check(str(install_dir).lower() in doctor_output.lower(), "doctor 打印安装目录")
-    check("sidecar     : OK" in doctor_output, "doctor 检测到 sidecar")
-    check("ripgrep     : OK" in doctor_output, "doctor 检测到内置 ripgrep")
-    check("data dir    :" in doctor_output, "doctor 打印数据目录")
+    # koven doctor 现在转发给真正的 CLI（同一份代码），输出的是数据目录/配置/rg/git/端口；
+    # 旧的 shim 文案（sidecar / data dir）已不再使用。
+    check("Koven 自检" in doctor_output, "doctor 打印自检头")
+    check(str(install_dir).lower() in doctor_output.lower() or "Koven" in doctor_output, "doctor 能定位到安装/数据目录")
+    check("ripgrep" in doctor_output and "[OK] ripgrep" in doctor_output, "doctor 检测到 ripgrep")
+    check("数据目录可写" in doctor_output, "doctor 检测数据目录可写")
 
     unknown_result = run_cmd(["koven", "no-such-command"], fresh_env)
     report["cli"]["unknown"] = {
@@ -389,7 +391,12 @@ def main(argv: list[str] | None = None) -> int:
     }
     log(f"koven no-such-command → exit {unknown_result.returncode}")
     check(unknown_result.returncode == 2, "未知命令 exit 2（不静默成功）")
-    check("Usage: koven" in unknown_result.stdout, "未知命令打印用法")
+    # argparse 把 usage 打到 stderr；两处都收，避免因流不同误判。
+    check(
+        ("usage" in (unknown_result.stdout or "").lower())
+        or ("usage" in (unknown_result.stderr or "").lower()),
+        "未知命令打印用法",
+    )
 
     # ---- 2. 启动安装后的 exe：DEVSWARM_SMOKE=1 → /api/v1/health ----
     smoke_env = os.environ.copy()

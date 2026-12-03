@@ -1012,7 +1012,18 @@ def _cmd_run(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _force_utf8_output() -> None:
+    """把 stdout/stderr 钉成 UTF-8：Windows 控制台默认 cp936，管道捕获会变乱码。"""
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except Exception:  # pragma: no cover - 非常规流
+            pass
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    _force_utf8_output()
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
