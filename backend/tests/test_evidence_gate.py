@@ -274,6 +274,14 @@ def test_evidence_from_other_attempt_is_blocked(env: SimpleNamespace) -> None:
 
 
 
+
+def test_evidence_counts_groups_by_card(env: SimpleNamespace) -> None:
+    """看板「依据 N」：按 card 聚合证据数（原来恒为 0）。"""
+    _add_evidence(env, command=DOD, exit_code=0)
+    _add_evidence(env, command=DOD, exit_code=0)
+    counts = env.db.evidence_counts(env.session)
+    assert counts.get(str(env.card["id"])) == 2
+
 def test_command_signature_ignores_interpreter_path() -> None:
     """DoD 写 `python -m pytest -q`，成员用绝对路径跑，必须视为同一条命令。"""
     from dev_swarm.core.evidence_gate import _command_signature as sig

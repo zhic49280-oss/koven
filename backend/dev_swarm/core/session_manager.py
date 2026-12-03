@@ -419,6 +419,10 @@ class SessionManager:
         runs: list[dict[str, Any]] = []
         for run in self._db.list_runs(session_id, limit=100):
             cards = self._db.list_cards(session_id, run_id=str(run["id"]), limit=10_000)
+            # 看板「依据 N」：一次聚合查询填到每张卡上（原来恒为 0）。
+            evidence_counts = self._db.evidence_counts(session_id, run_id=str(run["id"]))
+            for card in cards:
+                card["evidence_count"] = evidence_counts.get(str(card.get("id")), 0)
             wave_rows = {int(row["wave"]): row for row in self._db.list_waves(session_id, str(run["id"]))}
             by_wave: dict[int, list[dict[str, Any]]] = {}
             for card in cards:

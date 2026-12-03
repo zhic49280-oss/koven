@@ -1788,6 +1788,19 @@ class SwarmDB:
         data["files_touched"] = _json_loads(data.pop("files_touched_json", "[]"), [])
         return data
 
+    def evidence_counts(self, session_id: str, *, run_id: str = "") -> dict[str, int]:
+        """按 card_id 统计证据条数（看板「依据 N」用，避免每卡一次查询）。"""
+        sid = require_session_id(session_id)
+        sql = "SELECT card_id, COUNT(*) AS n FROM evidence_records WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if run_id:
+            sql += " AND run_id = ?"
+            params.append(run_id)
+        sql += " GROUP BY card_id"
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return {str(row["card_id"]): int(row["n"]) for row in rows if str(row["card_id"] or "")}
+
     def list_evidence(self, session_id: str, *, card_id: str = "", limit: int = 200) -> list[dict[str, Any]]:
         sid = require_session_id(session_id)
         sql = "SELECT * FROM evidence_records WHERE session_id = ?"

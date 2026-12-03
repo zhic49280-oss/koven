@@ -398,7 +398,7 @@ function cardToView(card: Card): TeamCardView {
     status,
     column: boardColumnFor(status),
     summary: card.summary ?? card.goal ?? '',
-    evidenceCount: evidenceCountOf(card.handle_json),
+    evidenceCount: Number((card as unknown as Record<string, unknown>).evidence_count ?? 0) || evidenceCountOf(card.handle_json),
     attempts: card.attempt ?? 0,
     rejections: card.rejections ?? 0,
     ownership: card.ownership_json ?? [],
