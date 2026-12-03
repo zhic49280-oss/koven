@@ -382,6 +382,8 @@ def main(argv: list[str] | None = None) -> int:
     smoke_env["DEVSWARM_SMOKE"] = "1"
     smoke_env["DEVSWARM_SMOKE_RESULT"] = str(SMOKE_RESULT)
     smoke_env.pop("DEVSWARM_SIDECAR_EXE", None)
+    # ELECTRON_RUN_AS_NODE 泄漏会把 electron 当 node 跑（表现为启动即退、--version 输出 Node 版本）
+    smoke_env.pop("ELECTRON_RUN_AS_NODE", None)
     smoke_env.pop("DEVSWARM_PYTHON", None)
     smoke = run_checked(
         [str(app_exe)],
