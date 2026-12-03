@@ -428,6 +428,8 @@ def prepare_repo(root: Path) -> Path:
     if root.exists():
         shutil.rmtree(root, ignore_errors=True)
     (root / "tests").mkdir(parents=True)
+    (root / "pytest.ini").write_text(chr(91)+"pytest"+chr(93)+chr(10), encoding="utf-8")
+    # 阻断 rootdir 向上发现：临时仓库必须自带 ini
     (root / "greet.py").write_text(
         NL.join(["def greet():", '    return "hello"', ""]), encoding="utf-8"
     )
@@ -521,7 +523,7 @@ GOAL = chr(10).join(
         "严格按顺序调用工具（不要写代码、不要跑命令）：",
         "1) devswarm_init_run(goal=同上, mode='collab')；",
         "2) devswarm_lock_contract(run_id, contract_md='## Contract - 只改 greet.py 与 tests/test_greet.py；"
-        "DoD: {E2E_DOD_PYTHON} -m pytest -q', cards=[{role:'backend', title:'greet returns hello world', "
+        f"DoD: {E2E_DOD_PYTHON} -m pytest -q', cards=[{{role:'backend', title:'greet returns hello world', "
         "goal:'把 greet() 返回值改成 hello world 并让 tests/test_greet.py 通过', "
         "ownership:['greet.py','tests/**']}])；",
         "3) devswarm_dispatch_wave(run_id)；",
@@ -566,7 +568,7 @@ def flow(
             return card
         return None
 
-    card = maybe_poll(developer_settled, timeout=300, label="developer card")
+    card = maybe_poll(developer_settled, timeout=900, label="developer card")
     reporter.step(
         "2. worker 改码 + 证据门禁", started, f"card={card['id']} status={card['status']}"
     )
@@ -605,7 +607,7 @@ def advance_and_verify(client: httpx.Client, reporter: Reporter, budget: Budget,
             return card
         return None
 
-    card = maybe_poll(verifier_settled, timeout=300, label="verifier card")
+    card = maybe_poll(verifier_settled, timeout=900, label="verifier card")
     reporter.step("4. verifier 白纸验收", started, f"card={card['id']} status={card['status']}")
     if str(card.get("status")) != "done":
         raise SystemExit(f"FAIL: verifier 未通过（status={card.get('status')} reason={card.get('blocked_reason')!r}）")

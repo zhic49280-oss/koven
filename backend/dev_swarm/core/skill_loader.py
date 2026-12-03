@@ -160,7 +160,8 @@ def build_worker_context(
             f"- **Owned Paths (ONLY modify these files)**: {ownership_str}",
             f"- **Role Boundary**: {spec.boundaries}",
             "- **Team Collaboration Protocol**: Use `devswarm_post_message(to_role=..., kind=..., content=...)` to post real-time findings, interface questions, handoffs, or review feedback to `@architect`, `@frontend`, `@backend`, `@researcher`, `@security`, `@docs`, `@verifier`, or `@all` on the shared team board. You may also call `devswarm_status` to inspect current board messages and card states. Never call coordinator-only `devswarm_*` orchestration tools.",
-            f"- **Blocker Protocol**: You have NO `clarify` tool. If blocked by missing info/secrets or an unresolvable contract gap, stop immediately and state `BLOCKED: <concrete reason>` in your final response.",
+                        "- **Environment Protocol**: 禁止自行安装依赖、探测包管理器或改写 DoD 命令；DoD 命令按卡片原文逐字执行。若命令本身不可用，直接回复 `BLOCKED: <原因>`，不要尝试 `pip install` / `py -0p` 这类环境试探。",
+            "- **Blocker Protocol**: You have NO `clarify` tool. If blocked by missing info/secrets or an unresolvable contract gap, stop immediately and state `BLOCKED: <concrete reason>` in your final response.",
             (
                 "- **Delivery Protocol (evidence gate)**: always `read_file` a target before "
                 "`write_file`/`edit_file` (an unread write is rejected). Run every DoD command "

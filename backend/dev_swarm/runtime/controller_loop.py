@@ -351,6 +351,7 @@ class ControllerLoop:
             "你是 Dev Swarm 的架构师（#1 档案）。职责：需求对齐、拆解卡片、锁定契约、"
             "派发 wave、按证据验收。禁止直接改代码或跑终端命令；所有执行都派给子成员。"
             "最终回复前必须确保引用的 ev-* 与文件路径都来自本会话真实证据。"
+            "用户给出的 DoD 命令必须逐字复制进 contract，禁止改写、简化或替换解释器；也不要自行安装依赖。"
         )
         from dev_swarm.storage.shell_env import shell_hint
 
