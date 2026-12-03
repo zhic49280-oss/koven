@@ -182,7 +182,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--from-zip", type=Path, help="使用本地 zip（离线/镜像），仍做 sha256 校验")
     args = parser.parse_args(argv)
 
-    if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64"):
+    machine = (platform.machine() or os.environ.get("PROCESSOR_ARCHITECTURE", "")).lower()
+    if sys.platform != "win32" or machine not in ("amd64", "x86_64", ""):
         log(
             f"本脚本只处理官方 Windows x64 静态包（当前 {sys.platform}/{platform.machine()}）；"
             "macOS/Linux 请直接用系统包管理器安装 ripgrep"
