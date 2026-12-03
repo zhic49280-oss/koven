@@ -7,6 +7,7 @@ import { defineConfig } from '@playwright/test'
  */
 export default defineConfig({
   testDir: './apps/desktop/e2e',
+  globalSetup: './apps/desktop/e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,
