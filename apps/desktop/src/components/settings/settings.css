@@ -562,6 +562,11 @@
   color: var(--st-error);
 }
 
+.ds-cfg-status--warn {
+  background: var(--st-review-soft);
+  color: var(--st-review);
+}
+
 .ds-cfg-status--idle {
   background: var(--st-idle-soft);
   color: var(--ds-text-muted);
@@ -1430,12 +1435,12 @@
   background: var(--ds-surface-1);
 }
 
-/* 工具与密钥：5 列（名称 / 测试方式 / 密钥或来源 / 状态 / 操作） */
+/* 工具与密钥：5 列（名称 / 类型 · 端点说明 / 密钥 / 状态 / 操作） */
 .ds-cfg-table--tools .ds-cfg-table__row,
 .ds-cfg-table--tools .ds-cfg-table__head {
   grid-template-columns:
-    minmax(180px, 1.25fr) minmax(88px, 0.7fr) minmax(150px, 1.6fr)
-    minmax(104px, 0.9fr) 228px;
+    minmax(196px, 1.15fr) minmax(0, 1.55fr) minmax(148px, 1.1fr)
+    minmax(92px, 0.62fr) 180px;
 }
 
 .ds-cfg-table__status {
@@ -1891,4 +1896,54 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* ---------- od-09 / od-10：工具与密钥 / 账号与登录 ---------- */
+
+/* 两页都是「顶部工具行 + 分组卡片」的纵向滚动页，和模型页同密度。 */
+.ds-cfg-page--tools,
+.ds-cfg-page--account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  overflow-y: auto;
+  padding-right: var(--sp-1);
+}
+
+.ds-cfg-page--tools > .ds-cfg-toolrow,
+.ds-cfg-page--account > .ds-cfg-toolrow {
+  flex: none;
+}
+
+.ds-cfg-sec--tools,
+.ds-cfg-sec--account {
+  flex: none;
+  gap: var(--sp-1);
+}
+
+/* 组内列头与模型页共享行高与分隔线，只是列宽按各自内容收窄。 */
+.ds-cfg-table--account .ds-cfg-table__head,
+.ds-cfg-table--account .ds-cfg-table__row {
+  grid-template-columns: minmax(196px, 1.15fr) minmax(0, 1.7fr) minmax(92px, 0.62fr) 180px;
+}
+
+.ds-cfg-table--tools .ds-cfg-table__key .ds-cfg-input {
+  width: 100%;
+}
+
+.ds-cfg-table--tools .ds-cfg-table__id .ds-cfg-chip,
+.ds-cfg-table--tools .ds-cfg-table__id .ds-cfg-tag,
+.ds-cfg-table--account .ds-cfg-table__id .ds-cfg-chip,
+.ds-cfg-table--account .ds-cfg-table__id .ds-cfg-tag {
+  flex: none;
+}
+
+/* 行内状态徽章比表格默认更紧凑一点，保证 5 列仍能一行放下。 */
+.ds-cfg-table--tools .ds-cfg-status,
+.ds-cfg-table--account .ds-cfg-status {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 var(--sp-1);
+  font-weight: 600;
 }

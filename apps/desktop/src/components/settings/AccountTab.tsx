@@ -1,17 +1,231 @@
-/** 配置中心 · 账号与登录（od-10）。 */
+/**
+ * 配置中心 · 账号与登录（od-10）。
+ *
+ * 两组卡片：订阅登录（OAuth）与本机登录态（CLI 导入）。行网格与模型页同一套
+ * ds-cfg-* 间距；flow 枚举只以「设备码 / 本地回环」出现，不暴露原始值。
+ */
 
 import { useCallback, useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import { fetchCliSources, fetchOauthProviders, fetchOauthStatus, importCliSource, startOauth } from './settingsApi'
-import type { CliSourceRecord, OAuthProviderRecord, OAuthStatusRecord } from './settingsApi'
-import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
+import type { CliSourceRecord, OAuthProviderRecord, OAuthStartRecord } from './settingsApi'
+import { ProviderLogo } from './ProviderLogo'
+import { ErrorBanner, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
+
+/** OAuth 流程的展示文案：界面不出现 device_code / loopback_pkce 原始值。 */
+export function accountFlowLabelKey(flow: string): string {
+  switch (flow) {
+    case 'device_code':
+      return 'settings.account.flow.device_code'
+    case 'loopback_pkce':
+      return 'settings.account.flow.loopback_pkce'
+    case 'unsupported':
+    default:
+      return 'settings.account.flow.unsupported'
+  }
+}
+
+/** 复用 assets/providers 里已有的真图标；其余交给 ProviderLogo 的两字缩写兜底。 */
+const OAUTH_LOGO_ID: Record<string, string> = {
+  minimax: 'minimax-cn',
+}
+
+export function oauthLogoId(provider: string): string {
+  return OAUTH_LOGO_ID[provider] ?? provider
+}
+
+const CLI_LABEL: Record<string, string> = {
+  codex: 'Codex CLI',
+  qwen: 'Qwen Code',
+  hermes: 'Hermes Agent',
+  claude: 'Claude Code',
+  gemini: 'Gemini CLI',
+  gh: 'GitHub CLI',
+  cursor: 'Cursor',
+  windsurf: 'Windsurf',
+}
+
+const CLI_LOGO_ID: Record<string, string> = {
+  codex: 'openai',
+  qwen: 'dashscope-qwen',
+  claude: 'anthropic',
+  gemini: 'gemini',
+}
+
+export function cliLabel(source: string): string {
+  return CLI_LABEL[source] ?? source
+}
+
+export function cliLogoId(source: string): string {
+  return CLI_LOGO_ID[source] ?? source
+}
+
+export function cliStatusLabelKey(status: string): string {
+  if (status === 'ok') return 'settings.account.cli.ok'
+  if (status === 'unreadable') return 'settings.account.cli.unreadable'
+  if (status === 'partial') return 'settings.account.cli.partial'
+  return 'settings.account.cli.missing'
+}
+
+export function oauthStateLabelKey(state: string): string {
+  if (state === 'signed') return 'settings.account.state.signed'
+  if (state === 'expiring') return 'settings.account.state.expiring'
+  if (state === 'failed') return 'settings.account.state.failed'
+  return 'settings.account.state.unsigned'
+}
+
+function oauthStateTone(state: string): 'ok' | 'warn' | 'fail' | 'idle' {
+  if (state === 'signed') return 'ok'
+  if (state === 'expiring') return 'warn'
+  if (state === 'failed') return 'fail'
+  return 'idle'
+}
+
+export interface OAuthRowProps {
+  provider: OAuthProviderRecord
+  state?: OAuthStartRecord
+  busy: boolean
+  onLogin: (provider: string) => void
+}
+
+/** 一行订阅登录：图标 / 名称 / 流程徽章 / 设备码或就绪提示 / 状态 / 登录。 */
+export function OAuthRow({ provider, state, busy, onLogin }: OAuthRowProps): JSX.Element {
+  const t = useT()
+  const current = state?.state ?? 'unsigned'
+  const signed = current === 'signed'
+  const userCode = state?.user_code ?? ''
+  const verificationUri = state?.verification_uri ?? ''
+  const meta = userCode
+    ? [userCode, verificationUri].filter((part) => part !== '').join(' · ')
+    : state?.provider_ready
+      ? t('settings.account.ready')
+      : '—'
+
+  return (
+    <article
+      className="ds-cfg-table__row"
+      role="row"
+      data-account-row
+      data-account-kind="oauth"
+      data-account-id={provider.provider}
+      data-account-state={current}
+    >
+      <div className="ds-cfg-table__id" role="cell">
+        <ProviderLogo id={oauthLogoId(provider.provider)} size={18} />
+        <span className="ds-cfg-table__name" title={provider.label}>
+          {provider.label}
+        </span>
+        <span className="ds-cfg-chip">{t(accountFlowLabelKey(provider.flow) as never)}</span>
+        {state?.provider_ready && !signed ? (
+          <span className="ds-cfg-tag">{t('settings.account.ready')}</span>
+        ) : null}
+      </div>
+
+      <span className="ds-cfg-table__url" role="cell" title={meta}>
+        {meta}
+      </span>
+
+      <div className="ds-cfg-table__status" role="cell">
+        <span className={`ds-cfg-status ds-cfg-status--${oauthStateTone(current)}`}>
+          {t(oauthStateLabelKey(current) as never)}
+        </span>
+      </div>
+
+      <div className="ds-cfg-table__acts" role="cell">
+        <button
+          type="button"
+          className={`ds-cfg-btn${signed ? '' : ' ds-cfg-btn--primary'}`}
+          data-account-login
+          disabled={busy}
+          onClick={() => onLogin(provider.provider)}
+        >
+          {signed ? t('settings.account.refresh') : t('settings.account.login')}
+        </button>
+      </div>
+    </article>
+  )
+}
+
+export interface CliRowProps {
+  source: CliSourceRecord
+  busy: boolean
+  onImport: (source: string) => void
+}
+
+/** 一行本机登录态：图标 / 名称 / 可用性徽章 / 条目与到期时间 / 状态 / 导入。 */
+export function CliRow({ source, busy, onImport }: CliRowProps): JSX.Element {
+  const t = useT()
+  const first = source.entries[0]
+  const meta =
+    source.entries.length > 0
+      ? [
+          t('settings.account.entries', { count: source.entries.length }),
+          first !== undefined ? first.expires_at : '',
+        ]
+          .filter((part) => part !== '')
+          .join(' · ')
+      : '—'
+
+  return (
+    <article
+      className="ds-cfg-table__row"
+      role="row"
+      data-account-row
+      data-account-kind="cli"
+      data-account-id={source.source}
+      data-account-state={source.detected ? 'signed' : 'unsigned'}
+    >
+      <div className="ds-cfg-table__id" role="cell">
+        <ProviderLogo id={cliLogoId(source.source)} size={18} />
+        <span className="ds-cfg-table__name" title={cliLabel(source.source)}>
+          {cliLabel(source.source)}
+        </span>
+        <span className="ds-cfg-chip">{t(cliStatusLabelKey(source.status) as never)}</span>
+      </div>
+
+      <span className="ds-cfg-table__url" role="cell" title={meta}>
+        {meta}
+      </span>
+
+      <div className="ds-cfg-table__status" role="cell">
+        <span className={`ds-cfg-status ds-cfg-status--${source.detected ? 'ok' : 'idle'}`}>
+          {source.detected ? t('settings.account.state.signed') : t('settings.account.state.unsigned')}
+        </span>
+      </div>
+
+      <div className="ds-cfg-table__acts" role="cell">
+        <button
+          type="button"
+          className="ds-cfg-btn"
+          data-account-import
+          disabled={source.status !== 'ok' || busy}
+          onClick={() => onImport(source.source)}
+        >
+          {t('settings.account.import')}
+        </button>
+      </div>
+    </article>
+  )
+}
+
+function AccountTableHead(): JSX.Element {
+  const t = useT()
+  return (
+    <div className="ds-cfg-table__head" role="row">
+      <span role="columnheader">{t('settings.account.col.name')}</span>
+      <span role="columnheader">{t('settings.account.col.meta')}</span>
+      <span role="columnheader">{t('settings.account.col.status')}</span>
+      <span role="columnheader">{t('settings.account.col.actions')}</span>
+    </div>
+  )
+}
 
 export function AccountTab(): JSX.Element {
   const t = useT()
   const [providers, setProviders] = useState<OAuthProviderRecord[]>([])
-  const [states, setStates] = useState<Record<string, OAuthStatusRecord>>({})
+  const [states, setStates] = useState<Record<string, OAuthStartRecord>>({})
   const [sources, setSources] = useState<CliSourceRecord[]>([])
   const [busy, setBusy] = useState('')
   const [error, setError] = useState<UiError | null>(null)
@@ -19,10 +233,13 @@ export function AccountTab(): JSX.Element {
   const load = useCallback(async () => {
     try {
       const [list, cli] = await Promise.all([fetchOauthProviders(), fetchCliSources()])
-      setProviders(list.filter((item) => item.supported))
+      const supported = list.filter((item) => item.supported)
+      setProviders(supported)
       setSources(cli)
       const pairs = await Promise.all(
-        list.filter((item) => item.supported).map(async (item) => [item.provider, await fetchOauthStatus(item.provider)] as const)
+        supported.map(
+          async (item) => [item.provider, await fetchOauthStatus(item.provider)] as const
+        )
       )
       setStates(Object.fromEntries(pairs))
       setError(null)
@@ -59,89 +276,74 @@ export function AccountTab(): JSX.Element {
     }
   }
 
-  const CLI_LABEL: Record<string, string> = {
-    codex: 'Codex CLI',
-    qwen: 'Qwen CLI',
-    hermes: 'Hermes',
-    claude: 'Claude Code',
-    gemini: 'Gemini CLI',
-    gh: 'GitHub CLI',
-    cursor: 'Cursor',
-    windsurf: 'Windsurf',
-  }
-
-  function cliLabel(source: string): string {
-    return CLI_LABEL[source] ?? source
-  }
-
-  function cliStatusLabel(status: string): string {
-    if (status === 'ok') return t('settings.account.cli.ok')
-    if (status === 'unreadable') return t('settings.account.cli.unreadable')
-    if (status === 'partial') return t('settings.account.cli.partial')
-    return t('settings.account.cli.missing')
-  }
-
-  function stateLabel(state: string): string {
-    if (state === 'signed') return t('settings.account.state.signed')
-    if (state === 'expiring') return t('settings.account.state.expiring')
-    if (state === 'failed') return t('settings.account.state.failed')
-    return t('settings.account.state.unsigned')
-  }
-
   return (
-    <div className="ds-cfg-pane" data-pane="account">
-      <SectionHead eyebrow={t('settings.center')} title={t('settings.account.title')} hint={t('settings.account.hint')} />
-      {error ? <ErrorBanner error={error} /> : null}
+    <div className="ds-cfg-page ds-cfg-page--account" data-pane="account">
+      <div className="ds-cfg-toolrow">
+        <div className="ds-cfg-toolrow__title">
+          <h2>{t('settings.account.title')}</h2>
+          <span className="ds-cfg-count">{providers.length + sources.length}</span>
+          <span className="ds-cfg-hint">{t('settings.account.hint')}</span>
+        </div>
+      </div>
 
-      <section className="ds-cfg-block" data-ds="account-group" data-group="oauth">
-        <h3 className="ds-cfg-block__title">{t('settings.account.group.oauth')}</h3>
-        <div className="ds-cfg-table" role="table">
-          {providers.map((item) => {
-            const state = states[item.provider]
-            const signed = state?.state === 'signed'
-            return (
-              <article className="ds-cfg-table__row" role="row" key={item.provider} data-account-row data-account-state={state?.state ?? 'unsigned'}>
-                <div className="ds-cfg-table__id" role="cell">
-                  <span className="ds-cfg-table__name">{item.label}</span>
-                  <span className="ds-cfg-chip">{item.flow}</span>
-                </div>
-                <span className="ds-cfg-table__url" role="cell">{state?.provider_ready ? t('settings.account.ready') : '—'}</span>
-                <div className="ds-cfg-table__status" role="cell">
-                  <span className="ds-cfg-dot" data-state={signed ? 'ok' : 'idle'} />
-                  <span>{stateLabel(state?.state ?? 'unsigned')}</span>
-                </div>
-                <div className="ds-cfg-table__acts" role="cell">
-                  <button type="button" className="ds-btn" data-account-login disabled={busy === item.provider} onClick={() => void onLogin(item.provider)}>{signed ? t('settings.account.refresh') : t('settings.account.login')}</button>
-                </div>
-              </article>
-            )
-          })}
+      <ErrorBanner error={error} />
+
+      <section className="ds-cfg-sec ds-cfg-sec--account" data-ds="account-group" data-group="oauth">
+        <header className="ds-cfg-head">
+          <div className="ds-cfg-head__titles">
+            <h2>{t('settings.account.group.oauth')}</h2>
+            <span className="ds-cfg-count">{providers.length}</span>
+          </div>
+          <p className="ds-cfg-hint">{t('settings.account.group.oauth.hint')}</p>
+        </header>
+        <div
+          className="ds-cfg-table ds-cfg-table--account"
+          role="table"
+          aria-label={t('settings.account.group.oauth')}
+        >
+          <AccountTableHead />
+          {providers.length === 0 ? (
+            <p className="ds-cfg-empty">{t('settings.account.empty')}</p>
+          ) : (
+            providers.map((item) => (
+              <OAuthRow
+                key={item.provider}
+                provider={item}
+                state={states[item.provider]}
+                busy={busy === item.provider}
+                onLogin={(provider) => void onLogin(provider)}
+              />
+            ))
+          )}
         </div>
       </section>
 
-      <section className="ds-cfg-block" data-ds="account-group" data-group="cli">
-        <h3 className="ds-cfg-block__title">{t('settings.account.group.cli')}</h3>
-        <div className="ds-cfg-table" role="table">
-          {sources.map((item) => (
-            <article className="ds-cfg-table__row" role="row" key={item.source} data-account-row data-account-state={item.detected ? 'signed' : 'unsigned'}>
-              <div className="ds-cfg-table__id" role="cell">
-                <span className="ds-cfg-table__name">{cliLabel(item.source)}</span>
-                <span className="ds-cfg-chip">{cliStatusLabel(item.status)}</span>
-              </div>
-              <span className="ds-cfg-table__url" role="cell">
-                {item.entries.length > 0 ? t('settings.account.entries').replace('{count}', String(item.entries.length)) : '—'}
-              </span>
-              <div className="ds-cfg-table__status" role="cell">
-                <span className="ds-cfg-dot" data-state={item.detected ? 'ok' : 'idle'} />
-                <span>{item.detected ? t('settings.account.state.signed') : t('settings.account.state.unsigned')}</span>
-              </div>
-              <div className="ds-cfg-table__acts" role="cell">
-                <button type="button" className="ds-btn" disabled={item.status !== 'ok' || busy === item.source} data-account-import onClick={() => void onImport(item.source)}>
-                  {t('settings.account.import')}
-                </button>
-              </div>
-            </article>
-          ))}
+      <section className="ds-cfg-sec ds-cfg-sec--account" data-ds="account-group" data-group="cli">
+        <header className="ds-cfg-head">
+          <div className="ds-cfg-head__titles">
+            <h2>{t('settings.account.group.cli')}</h2>
+            <span className="ds-cfg-count">{sources.length}</span>
+          </div>
+          <p className="ds-cfg-hint">{t('settings.account.group.cli.hint')}</p>
+        </header>
+        <div
+          className="ds-cfg-table ds-cfg-table--account"
+          role="table"
+          aria-label={t('settings.account.group.cli')}
+        >
+          <AccountTableHead />
+          {sources.length === 0 ? (
+            <p className="ds-cfg-empty">{t('settings.account.empty')}</p>
+          ) : (
+            sources.map((item) => (
+              <CliRow
+                key={item.source}
+                source={item}
+                busy={busy === item.source}
+                onImport={(source) => void onImport(source)}
+              />
+            ))
+          )}
         </div>
       </section>
     </div>

@@ -209,7 +209,7 @@ export default function Composer({
 
   return (
     <div className="ds-composer" data-testid="composer">
-      {/* row 1: 会话类型徽章 + 运行方式 + attach + shortcut hint */}
+      {/* row 1: session-kind badge + run mode + attach + shortcut hint */}
       <div className="ds-composer-modes">
         {workspaceMode !== null ? (
           <span

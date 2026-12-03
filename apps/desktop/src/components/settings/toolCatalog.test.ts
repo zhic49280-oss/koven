@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { McpCatalogEntry, SecretCatalogItem } from './settingsApi'
-import { groupTools, isImageTool } from './ToolsTab'
+import { groupTools, isImageTool, toolGroupOf, toolKindLabelKey, toolLogoId } from './ToolsTab'
 import { curateExtensions, isBuiltinExtension } from './ExtensionsTab'
 
 function secret(overrides: Partial<SecretCatalogItem>): SecretCatalogItem {
@@ -31,13 +31,13 @@ const CATALOG: SecretCatalogItem[] = [
 ]
 
 describe('tool catalog grouping', () => {
-  it('puts every image entry in the image group and voice entries in the voice group', () => {
+  it('puts image and voice entries in one group and subscriptions aside', () => {
     expect(groupTools(CATALOG, 'image').map((item) => item.id)).toEqual([
       'fal',
       'replicate',
-      'hermes-image',
+      'elevenlabs',
     ])
-    expect(groupTools(CATALOG, 'media').map((item) => item.id)).toEqual(['elevenlabs'])
+    expect(groupTools(CATALOG, 'subscription').map((item) => item.id)).toEqual(['hermes-image'])
     expect(groupTools(CATALOG, 'search').map((item) => item.id)).toEqual(['firecrawl'])
   })
 
@@ -46,10 +46,34 @@ describe('tool catalog grouping', () => {
     expect(isImageTool(CATALOG[3])).toBe(false)
   })
 
+  it('routes every entry into exactly one visible group', () => {
+    expect(CATALOG.map(toolGroupOf)).toEqual([
+      'image',
+      'image',
+      'subscription',
+      'image',
+      'search',
+    ])
+  })
+
   it('keeps subscription entries out of the key form', () => {
     const subscription = CATALOG[2]
     expect(subscription.via).toBe('subscription')
     expect(subscription.supported).toBe(false)
+  })
+
+  it('maps every test_kind to a translated label key (no raw enum in the UI)', () => {
+    expect(toolKindLabelKey('http_bearer')).toBe('settings.tools.kind.http_bearer')
+    expect(toolKindLabelKey('http_header')).toBe('settings.tools.kind.http_header')
+    expect(toolKindLabelKey('github_user')).toBe('settings.tools.kind.github_user')
+    expect(toolKindLabelKey('unsupported')).toBe('settings.tools.kind.unsupported')
+    expect(toolKindLabelKey('something_new')).toBe('settings.tools.kind.other')
+  })
+
+  it('reuses an existing brand logo for shared-key image entries', () => {
+    expect(toolLogoId(CATALOG[0])).toBe('fal')
+    expect(toolLogoId(secret({ id: 'openai-image' }))).toBe('openai')
+    expect(toolLogoId(secret({ id: 'gemini-image' }))).toBe('gemini')
   })
 })
 

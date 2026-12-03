@@ -646,7 +646,7 @@ export default function App(): JSX.Element {
                 const result = await steerSession(activeSessionId, text)
                 if (!result.ok) {
                   // 没有在跑的 worker 时不要假装送达。
-                  reportError('当前没有正在执行的成员，这条消息没有被送达。')
+                  reportError(t('chat.steerNoActive'))
                 }
                 await loadSnapshot(activeSessionId)
               }}

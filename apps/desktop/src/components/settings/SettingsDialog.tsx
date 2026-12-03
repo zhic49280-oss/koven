@@ -105,8 +105,8 @@ export default function SettingsDialog(): JSX.Element | null {
             <span className="ds-cfg-dot is-live" aria-hidden="true" />
             {t('settings.localOnly')}
           </span>
-          {/* 右上角属于 WCO 原生 caption 按钮区：自绘 × 落在那里会被系统抢走（实测真实点击直接关窗口），
-              所以这里不再放 ×；关闭走左上角「←」或 Esc。 */}
+          {/* WCO caption area: a self-drawn close button would be captured by the window
+              chrome, so closing goes through the top-left arrow or Esc. */}
         </header>
 
         <div className="ds-settings__body">
