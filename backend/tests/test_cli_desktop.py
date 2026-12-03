@@ -7,24 +7,31 @@
 3. 重复 ``install`` 同版本幂等：exit 0、``installed_at`` 不变、不产生多余目录；
 4. ``update`` 失败保留旧版：新来源没有主程序 → exit 2，旧版本/旧主程序原样；
 5. ``status`` 未安装时明确说「未安装」，``path`` 给脚本输出安装路径；
-6. 无 ``GITHUB_TOKEN`` 且不带 ``--from`` 时报可读错误，且不发起网络请求（exit 2）；
+6. 下载探测链：匿名（公开仓库，无 gh/token 也能装）→ gh（本机登录）→
+   GITHUB_TOKEN；任一路失败降级下一路，三条都不通时报三条可复制命令；
 7. ``install`` 拒绝用不同版本覆盖（提示改用 update）；``update`` 成功后记
    ``previous_version``；
 8. zip 内的越界路径（``../evil.exe``）被拒绝，不落到数据根之外。
 
 所有安装都带 ``--no-shortcut``：测试不碰真实桌面，也不起 powershell。
+网络路径全部用假的 urlopen / 假 gh，不发起真实请求。
 """
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import subprocess
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
 import pytest
 
 from dev_swarm import cli
+
 
 
 @pytest.fixture()
@@ -64,6 +71,107 @@ def _manifest(home: Path) -> dict:
     return json.loads((home / "desktop" / "desktop.json").read_text(encoding="utf-8"))
 
 
+def _release_payload(archive: Path, tag: str) -> dict:
+    """构造 GitHub Release JSON；size 与真实 zip 一致，走完完整性校验。"""
+
+    data = archive.read_bytes()
+    return {
+        "tag_name": tag,
+        "assets": [
+            {
+                "name": archive.name,
+                "size": len(data),
+                "browser_download_url": f"https://github.invalid/{archive.name}",
+            }
+        ],
+    }
+
+
+class _FakeResponse:
+    """urlopen 的最小替身：支持 ``with`` 与 ``read``（json.load / copyfileobj 都要）。"""
+
+    def __init__(self, payload: bytes) -> None:
+        self._buffer = io.BytesIO(payload)
+
+    def read(self, size: int = -1) -> bytes:
+        return self._buffer.read(size)
+
+    def __enter__(self) -> "_FakeResponse":
+        return self
+
+    def __exit__(self, *_exc: object) -> bool:
+        return False
+
+
+def _fake_urlopen(release: dict, archive: Path, calls: list[urllib.request.Request]):
+    """API URL 返回 JSON，asset URL 返回 zip 字节；记录每个 Request 供断言。"""
+
+    def fake(request, timeout=None):  # noqa: ANN001, ARG001 - 模拟 urlopen 签名
+        url = request.full_url
+        calls.append(request)
+        if "/releases" in url:
+            return _FakeResponse(json.dumps(release).encode("utf-8"))
+        return _FakeResponse(archive.read_bytes())
+
+    return fake
+
+
+def _no_gh(monkeypatch: pytest.MonkeyPatch) -> None:
+    real_which = cli.shutil.which
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None if name == "gh" else real_which(name))
+
+
+def _fake_gh(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    logged_in: bool,
+    archive: Path,
+    tag: str,
+    download_fails: bool = False,
+) -> list[list[str]]:
+    """假 gh：auth status / release view / release download 都返回可控输出。"""
+
+    real_which = cli.shutil.which
+    monkeypatch.setattr(
+        cli.shutil, "which", lambda name: "C:/fake/gh.exe" if name == "gh" else real_which(name)
+    )
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **_kwargs):  # noqa: ANN001 - 模拟 subprocess.run 签名
+        calls.append(list(cmd))
+        args = list(cmd[1:])
+        repo = f"{cli.DESKTOP_REPO_OWNER}/{cli.DESKTOP_REPO_NAME}"
+        if args[:2] in (["release", "view"], ["release", "list"], ["release", "download"]):
+            assert "-R" in args and args[args.index("-R") + 1] == repo, f"gh 未指向发布仓库：{args}"
+        if args[:2] == ["auth", "status"]:
+            if logged_in:
+                return subprocess.CompletedProcess(cmd, 0, "Logged in to github.com", "")
+            return subprocess.CompletedProcess(
+                cmd, 1, "", "You are not logged into any GitHub hosts. Run gh auth login"
+            )
+        if args[:2] == ["release", "list"]:
+            return subprocess.CompletedProcess(cmd, 0, json.dumps([{"tagName": tag}]), "")
+        if args[:2] == ["release", "view"]:
+            payload = _release_payload(archive, tag)
+            data = json.dumps({"tagName": tag, "assets": payload["assets"]})
+            return subprocess.CompletedProcess(cmd, 0, data, "")
+        if args[:2] == ["release", "download"]:
+            if download_fails:
+                return subprocess.CompletedProcess(cmd, 1, "", "HTTP 502: Bad Gateway")
+            dest = Path(args[args.index("-D") + 1])
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / archive.name).write_bytes(archive.read_bytes())
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        raise AssertionError(f"未预期的 gh 调用：{args}")
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    return calls
+
+
+def _http_error(url: str, code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, code, "error", {}, None)  # type: ignore[arg-type]
+
+
 def test_install_from_directory(home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     source = _make_unpacked(tmp_path / "build" / "win-unpacked", "1.2.3", marker="dir")
 
@@ -79,6 +187,7 @@ def test_install_from_directory(home: Path, tmp_path: Path, capsys: pytest.Captu
     record = _manifest(home)
     assert record["version"] == "1.2.3"
     assert record["source_kind"] == "dir"
+    assert record["download_method"] == "local"
     assert record["source"] == f"dir:{source}"
     assert record["install_dir"] == str(app_dir)
     assert record["previous_version"] is None
@@ -177,24 +286,195 @@ def test_status_reports_installed_version_and_source(
     assert payload["exe"].endswith("Koven.exe")
 
 
-def test_install_without_token_fails_readably(
-    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_anonymous_download_works_for_public_release(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """公开仓库：匿名即可装，不碰 gh、不要求 GITHUB_TOKEN。"""
+
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-
-    def _boom(*_args: object, **_kwargs: object) -> None:  # pragma: no cover - 不该被调用
-        raise AssertionError("缺 token 时不应发起任何网络请求")
-
-    monkeypatch.setattr(cli.urllib.request, "urlopen", _boom)
+    _no_gh(monkeypatch)
+    archive = _make_zip(tmp_path / "dist" / "Koven-2.5.0-win-x64-unpacked.zip", "2.5.0")
+    requests: list[urllib.request.Request] = []
+    monkeypatch.setattr(
+        cli.urllib.request, "urlopen", _fake_urlopen(_release_payload(archive, "v2.5.0"), archive, requests)
+    )
 
     code = cli.main(["desktop", "install", "--no-shortcut"])
 
     captured = capsys.readouterr()
-    assert code == 2
+    assert code == 0, captured.err
+    assert "下载方式: anonymous" in captured.out
+    assert requests and all(req.get_header("Authorization") is None for req in requests)
+    record = _manifest(home)
+    assert record["version"] == "2.5.0"
+    assert record["download_method"] == "anonymous"
+    assert (home / "desktop" / "app" / "Koven.exe").is_file()
+    # 没走 gh，也没要 token。
+    assert "GITHUB_TOKEN" not in captured.err
+
+
+def test_anonymous_failure_falls_back_to_gh_login(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """private 仓库：匿名 404 → 复用本机 gh 登录下载。"""
+
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    archive = _make_zip(tmp_path / "dist" / "Koven-3.0.0-win-x64-unpacked.zip", "3.0.0")
+    gh_calls = _fake_gh(monkeypatch, logged_in=True, archive=archive, tag="v3.0.0")
+
+    anonymous_requests: list[urllib.request.Request] = []
+
+    def fail_anonymous(request, timeout=None):  # noqa: ANN001, ARG001
+        anonymous_requests.append(request)
+        raise _http_error(request.full_url, 404)
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fail_anonymous)
+
+    code = cli.main(["desktop", "install", "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "下载方式: gh" in captured.out
+    assert any(call[1:3] == ["release", "download"] for call in gh_calls)
+    assert anonymous_requests and all(r.get_header("Authorization") is None for r in anonymous_requests)
+    record = _manifest(home)
+    assert record["download_method"] == "gh"
+    assert record["version"] == "3.0.0"
+    assert (home / "desktop" / "app" / "Koven.exe").is_file()
+
+
+def test_gh_explicit_version_resolves_tag_and_downloads(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """``--version 6.0.0``：gh 用 release list 匹配出 tag，再按 asset 名下载。"""
+
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    archive = _make_zip(tmp_path / "dist" / "Koven-6.0.0-win-x64-unpacked.zip", "6.0.0")
+    gh_calls = _fake_gh(monkeypatch, logged_in=True, archive=archive, tag="v6.0.0")
+
+    def fail_anonymous(request, timeout=None):  # noqa: ANN001, ARG001
+        raise _http_error(request.full_url, 404)
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fail_anonymous)
+
+    code = cli.main(["desktop", "install", "--version", "6.0.0", "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    kinds = [call[1:3] for call in gh_calls]
+    assert ["release", "list"] in kinds and ["release", "download"] in kinds
+    assert _manifest(home)["version"] == "6.0.0"
+    assert "下载方式: gh" in captured.out
+
+
+def test_gh_not_logged_in_falls_back_to_token(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """gh 存在但未登录 → 用 GITHUB_TOKEN 下载，且 token 不进输出。"""
+
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token-not-real")
+    archive = _make_zip(tmp_path / "dist" / "Koven-4.1.0-win-x64-unpacked.zip", "4.1.0")
+    _fake_gh(monkeypatch, logged_in=False, archive=archive, tag="v4.1.0")
+
+    requests: list[urllib.request.Request] = []
+    release = _release_payload(archive, "v4.1.0")
+
+    def fake(request, timeout=None):  # noqa: ANN001, ARG001
+        requests.append(request)
+        if request.get_header("Authorization") is None:
+            raise _http_error(request.full_url, 403)
+        if "/releases" in request.full_url:
+            return _FakeResponse(json.dumps(release).encode("utf-8"))
+        return _FakeResponse(archive.read_bytes())
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fake)
+
+    code = cli.main(["desktop", "install", "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "下载方式: token" in captured.out
+    assert "gh 未登录" in captured.err
+    assert any(r.get_header("Authorization") == "Bearer test-token-not-real" for r in requests)
+    assert "test-token-not-real" not in captured.out
+    assert "test-token-not-real" not in captured.err
+    assert _manifest(home)["download_method"] == "token"
+
+
+def test_gh_download_failure_falls_back_to_token(
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """gh 已登录但下载失败（如 502）→ 仍是 token 路成功，原因写进 stderr。"""
+
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token-not-real")
+    archive = _make_zip(tmp_path / "dist" / "Koven-5.0.0-win-x64-unpacked.zip", "5.0.0")
+    _fake_gh(monkeypatch, logged_in=True, archive=archive, tag="v5.0.0", download_fails=True)
+
+    release = _release_payload(archive, "v5.0.0")
+
+    def fake(request, timeout=None):  # noqa: ANN001, ARG001
+        if request.get_header("Authorization") is None:
+            raise _http_error(request.full_url, 404)
+        if "/releases" in request.full_url:
+            return _FakeResponse(json.dumps(release).encode("utf-8"))
+        return _FakeResponse(archive.read_bytes())
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fake)
+
+    code = cli.main(["desktop", "install", "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert "下载方式: token" in captured.out
+    assert "HTTP 502" in captured.err
+    assert _manifest(home)["download_method"] == "token"
+
+
+def test_all_download_paths_fail_with_three_commands(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """匿名被拒 + 无 gh + 无 token：exit 2，给三条可复制命令和真实原因。"""
+
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    _no_gh(monkeypatch)
+
+    requests: list[urllib.request.Request] = []
+
+    def fail_anonymous(request, timeout=None):  # noqa: ANN001, ARG001
+        requests.append(request)
+        raise _http_error(request.full_url, 403)
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", fail_anonymous)
+
+    code = cli.main(["desktop", "install", "--no-shortcut"])
+
+    captured = capsys.readouterr()
+    assert code == 2, captured.out
+    assert "匿名" in captured.err and "HTTP 403" in captured.err
+    assert "PATH 上找不到 gh" in captured.err
     assert "GITHUB_TOKEN" in captured.err
-    assert "--from" in captured.err
+    assert "curl -fL" in captured.err  # 命令 1：匿名 curl
+    assert "gh release download" in captured.err  # 命令 2：gh
+    assert "set GITHUB_TOKEN=" in captured.err  # 命令 3：token
     assert "Traceback" not in captured.err
+    assert len(requests) == 1 and requests[0].get_header("Authorization") is None
     assert not (home / "desktop").exists()  # 首次安装失败不留下空目录
+
 
 
 def test_install_refuses_to_replace_other_version_then_update(

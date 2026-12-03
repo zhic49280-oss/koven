@@ -97,7 +97,7 @@ BROWSER_MANIFEST_NAME = "browser.json"
 PLAYWRIGHT_REQUIREMENT = "playwright>=1.40,<2"
 #: 与 ``server_main`` 一致的 token 约束：>=16 字节的偶数长度 hex。
 _MIN_TOKEN_HEX_LEN = 32
-#: 桌面壳预构建产物的发布仓库（private，API 下载必须带 GITHUB_TOKEN）。
+#: 桌面壳预构建产物的发布仓库：公开后匿名可下；private 时用本机 gh 登录或 GITHUB_TOKEN。
 DESKTOP_REPO_OWNER = "zhic49280-oss"
 DESKTOP_REPO_NAME = "koven"
 #: ``<home>/desktop/``：``app/`` 存当前版本，``desktop.json`` 记版本与来源。
@@ -111,6 +111,10 @@ DESKTOP_SHORTCUT_NAME = "Koven"
 #: ``koven update`` 里 CLI 自身的发行版名（pipx / uv tool / pip 升级命令都用它）。
 #: 只打印建议命令，**绝不自动执行** pip/pipx/uv——升级 CLI 的权限归用户。
 CLI_DIST_NAME = "dev-swarm-backend"
+
+#: ``gh release download`` 的超时上限：桌面包几十 MB，慢网也要留足余量。
+DESKTOP_GH_TIMEOUT = 600
+
 
 #: 只允许点路径里的普通标识符，避免 ``..`` / 分隔符注入。
 _KEY_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -231,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
             "--from",
             dest="from_source",
             default="",
-            help="本地来源：win-unpacked 目录或 zip；省略则从 GitHub Release 下载",
+            help="本地来源：win-unpacked 目录或 zip；省略则匿名从 GitHub Release 下载（失败再降级 gh / GITHUB_TOKEN）",
         )
         item.add_argument("--version", default="", help="来源版本（默认从产物/Release tag 读取）")
         item.add_argument("--force", action="store_true", help="覆盖同版本/不同版本，不做幂等跳过")
@@ -1768,38 +1772,47 @@ def _extract_zip_safely(archive: Path, dest: Path) -> None:
 
 
 def _github_token() -> str:
-    """``GITHUB_TOKEN`` 必须有值；缺失时报可读错误（不猜、不匿名重试）。"""
+    """``GITHUB_TOKEN`` 必须有值；缺失时报可读错误（不猜、不静默降级）。"""
 
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if not token:
         raise CliUsageError(
-            "未设置 GITHUB_TOKEN：从 GitHub Release 下载桌面壳需要它"
-            f"（{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 是 private 仓库）。"
-            "先设置 GITHUB_TOKEN=<有仓库读权限的 token>，或用 --from 指定本地 zip/目录。"
+            "未设置 GITHUB_TOKEN（GitHub Release 下载需要它；本机 `gh auth login` 也可替代）"
         )
     return token
 
 
-def _github_json(token: str, url: str) -> Any:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "koven-cli",
-        },
-    )
+def _github_json(token: Optional[str], url: str) -> Any:
+    """GET GitHub API；``token`` 为空时走匿名请求（不带 Authorization）。"""
+
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "koven-cli",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - 固定 https 域名
             return json.load(response)
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
+            if token:
+                raise CliUsageError(
+                    f"GitHub API 拒绝访问（HTTP {exc.code}）：GITHUB_TOKEN 无效或没有 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的读权限"
+                ) from exc
             raise CliUsageError(
-                f"GitHub API 拒绝访问（HTTP {exc.code}）：GITHUB_TOKEN 无效或没有 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的读权限"
+                f"匿名访问 GitHub API 被拒绝（HTTP {exc.code}）：仓库尚未公开、或匿名额度已用尽；"
+                "可用本机 gh 登录下载"
             ) from exc
         if exc.code == 404:
+            if token:
+                raise CliUsageError(
+                    f"GitHub 上找不到 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的 Release（HTTP 404）；确认仓库名/版本号与 token 权限"
+                ) from exc
             raise CliUsageError(
-                f"GitHub 上找不到 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的 Release（HTTP 404）；确认仓库名/版本号与 token 权限"
+                f"匿名访问找不到 {DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME} 的 Release（HTTP 404）："
+                "仓库可能还是 private，或该版本尚未发布"
             ) from exc
         raise CliUsageError(f"GitHub API 返回 HTTP {exc.code}：{url}") from exc
     except urllib.error.URLError as exc:
@@ -1838,8 +1851,8 @@ def _pick_desktop_asset(release: dict[str, Any]) -> dict[str, Any]:
     return best
 
 
-def _resolve_github_desktop_release(token: str, requested: str) -> tuple[str, dict[str, Any]]:
-    """取 latest 或按版本匹配的 Release，返回 ``(tag, asset)``。"""
+def _resolve_github_desktop_release(token: Optional[str], requested: str) -> tuple[str, dict[str, Any]]:
+    """取 latest 或按版本匹配的 Release，返回 ``(tag, asset)``；``token`` 为空即匿名。"""
 
     base = f"https://api.github.com/repos/{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
     wanted = str(requested or "").strip()
@@ -1867,26 +1880,29 @@ def _resolve_github_desktop_release(token: str, requested: str) -> tuple[str, di
     return tag, _pick_desktop_asset(release)
 
 
-def _download_release_asset(token: str, asset: dict[str, Any], dest: Path) -> None:
+def _download_release_asset(token: Optional[str], asset: dict[str, Any], dest: Path) -> None:
     url = str(asset.get("browser_download_url") or "")
     name = str(asset.get("name") or "asset.zip")
     if not url:
         raise CliUsageError(f"Release asset {name} 缺少 browser_download_url，无法下载")
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/octet-stream",
-            "User-Agent": "koven-cli",
-        },
-    )
+    headers = {
+        "Accept": "application/octet-stream",
+        "User-Agent": "koven-cli",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers)
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
         with urllib.request.urlopen(request, timeout=300) as response:  # noqa: S310 - 上面校验过 asset URL
             with open(dest, "wb") as sink:
                 shutil.copyfileobj(response, sink, 1024 * 1024)
     except urllib.error.HTTPError as exc:
-        raise CliUsageError(f"下载 {name} 失败（HTTP {exc.code}）；asset 链接可能过期，重试或改用 --from") from exc
+        if token:
+            raise CliUsageError(f"下载 {name} 失败（HTTP {exc.code}）；asset 链接可能过期，重试或改用 --from") from exc
+        raise CliUsageError(
+            f"匿名下载 {name} 失败（HTTP {exc.code}）：仓库未公开或 asset 链接过期；可用本机 gh 登录下载"
+        ) from exc
     except urllib.error.URLError as exc:
         raise CliUsageError(f"下载 {name} 失败（{exc.reason}）；检查网络/代理，或改用 --from") from exc
 
@@ -1898,10 +1914,237 @@ def _download_release_asset(token: str, asset: dict[str, Any], dest: Path) -> No
         raise CliUsageError(f"下载 {name} 不完整：期望 {expected} 字节，实际 {size} 字节")
 
 
-def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path, str, str, str]:
+def _run_gh(args: Sequence[str], *, timeout: int, what: str) -> subprocess.CompletedProcess[str]:
+    """跑一条 gh 命令；gh 缺失/超时统一转成 ``CliUsageError``。"""
+
+    gh = shutil.which("gh")
+    if not gh:
+        raise CliUsageError("PATH 上找不到 gh")
+    try:
+        return subprocess.run(
+            [gh, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise CliUsageError(f"{what} 超时（{timeout}s）") from exc
+    except OSError as exc:
+        raise CliUsageError(f"{what} 无法执行：{exc}") from exc
+
+
+def _gh_failure_detail(completed: subprocess.CompletedProcess[str]) -> str:
+    """取 gh 真实报错的最后一行（不吞原因，也不打印环境变量）。"""
+
+    text = (completed.stderr or completed.stdout or "").strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else f"exit {completed.returncode}"
+
+
+def _gh_login_state() -> tuple[bool, str]:
+    """``gh auth status`` 通过 == 可复用本机登录；不通时给真实原因。"""
+
+    if not shutil.which("gh"):
+        return False, "PATH 上找不到 gh"
+    try:
+        completed = _run_gh(["auth", "status"], timeout=20, what="gh auth status")
+    except CliUsageError as exc:
+        return False, str(exc)
+    if completed.returncode != 0:
+        return False, f"gh 未登录：{_gh_failure_detail(completed)}"
+    return True, ""
+
+
+def _gh_release_payload(requested: str) -> tuple[str, dict[str, Any]]:
+    """用 gh 取 Release 元数据，返回 ``(tag, {"tag_name", "assets"})``。
+
+    结构化查询走 ``gh release view/list --json``，资产挑选复用
+    ``_pick_desktop_asset``——gh 与 token 两条路对「哪个 zip 是桌面包」的判断一致。
+    """
+
+    wanted = str(requested or "").strip()
+    repo = f"{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
+    view_args = ["release", "view"]
+    if wanted:
+        listed = _run_gh(
+            ["release", "list", "-R", repo, "--json", "tagName", "--limit", "100"],
+            timeout=60,
+            what="gh release list",
+        )
+        if listed.returncode != 0:
+            raise CliUsageError(f"gh release list 失败：{_gh_failure_detail(listed)}")
+        try:
+            rows = json.loads(listed.stdout or "[]")
+        except json.JSONDecodeError as exc:
+            raise CliUsageError(f"gh release list 返回的不是 JSON：{exc}") from exc
+        if not isinstance(rows, list):
+            raise CliUsageError("gh release list 响应格式异常（不是数组）")
+        tags = [str(row.get("tagName") or "").strip() for row in rows if isinstance(row, dict)]
+        matched = [tag for tag in tags if tag and _versions_equal(tag, wanted)]
+        if not matched:
+            available = ", ".join(tag for tag in tags if tag) or "（空）"
+            raise CliUsageError(f"找不到版本 {wanted} 的 Release；最近可用 tag：{available}")
+        view_args.append(matched[0])
+
+    viewed = _run_gh(
+        [*view_args, "-R", repo, "--json", "tagName,assets"],
+        timeout=60,
+        what="gh release view",
+    )
+    if viewed.returncode != 0:
+        raise CliUsageError(f"gh release view 失败：{_gh_failure_detail(viewed)}")
+    try:
+        data = json.loads(viewed.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        raise CliUsageError(f"gh release view 返回的不是 JSON：{exc}") from exc
+    if not isinstance(data, dict):
+        raise CliUsageError("gh release view 响应格式异常（不是对象）")
+    tag = str(data.get("tagName") or "").strip() or wanted
+    if not tag:
+        raise CliUsageError("Release 缺少 tagName，无法确定版本")
+    assets = [item for item in (data.get("assets") or []) if isinstance(item, dict)]
+    return tag, {"tag_name": tag, "assets": assets}
+
+
+def _download_desktop_with_gh(requested: str, work: Path) -> tuple[Path, str, str]:
+    """用本机 gh 登录下载桌面壳 zip，返回 ``(archive, tag, asset_name)``。"""
+
+    tag, release = _gh_release_payload(requested)
+    asset = _pick_desktop_asset(release)
+    name = str(asset.get("name") or "desktop.zip")
+    dest = work / "gh-download"
+    dest.mkdir(parents=True, exist_ok=True)
+    completed = _run_gh(
+        [
+            "release",
+            "download",
+            tag,
+            "-R",
+            f"{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}",
+            "-p",
+            name,
+            "-D",
+            str(dest),
+            "--clobber",
+        ],
+        timeout=DESKTOP_GH_TIMEOUT,
+        what=f"gh release download {tag}",
+    )
+    if completed.returncode != 0:
+        raise CliUsageError(f"gh release download {tag} 失败：{_gh_failure_detail(completed)}")
+    archive = dest / name
+    if not archive.is_file():
+        raise CliUsageError(f"gh release download 未产出 {name}（目录：{dest}）")
+    size = archive.stat().st_size
+    if size == 0:
+        raise CliUsageError(f"gh release download 得到空文件：{archive}")
+    expected = asset.get("size")
+    if isinstance(expected, int) and expected > 0 and expected != size:
+        raise CliUsageError(f"gh 下载 {name} 不完整：期望 {expected} 字节，实际 {size} 字节")
+    return archive, tag, name
+
+
+def _download_desktop_with_token(requested: str, work: Path) -> tuple[Path, str, str]:
+    """走 GitHub API + ``GITHUB_TOKEN`` 下载，返回 ``(archive, tag, asset_name)``。"""
+
+    token = _github_token()
+    tag, asset = _resolve_github_desktop_release(token, requested)
+    name = str(asset.get("name") or "desktop.zip")
+    archive = work / "desktop-token.zip"
+    _download_release_asset(token, asset, archive)
+    return archive, tag, name
+
+
+def _desktop_download_failure_message(
+    anonymous_error: str,
+    gh_error: str,
+    token_error: str,
+    known_asset: Optional[dict[str, Any]] = None,
+) -> str:
+    """三条下载路都失败：给真实原因 + 三条可直接复制的命令。"""
+
+    repo = f"{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
+    asset = known_asset or {}
+    asset_name = str(asset.get("name") or "").strip()
+    asset_url = str(asset.get("browser_download_url") or "").strip()
+    if asset_url:
+        anonymous_recipe = (
+            f"     curl -fL -o desktop.zip {asset_url}\n"
+            "     koven desktop install --from ./desktop.zip"
+        )
+    else:
+        anonymous_recipe = (
+            f"     curl -fL https://api.github.com/repos/{repo}/releases/latest\n"
+            f"     # 确认仓库已公开且 Release 已发布，再跑 koven desktop install"
+        )
+    gh_pattern = f" -p {asset_name}" if asset_name else ""
+    gh_from = f"./{asset_name}" if asset_name else "./<asset.zip>"
+    return (
+        f"无法从 GitHub Release 下载桌面壳（{repo}）——三条路都失败了：\n"
+        f"  · 匿名：{anonymous_error or '未尝试'}\n"
+        f"  · gh：{gh_error or '不可用'}\n"
+        f"  · GITHUB_TOKEN：{token_error or '未设置'}\n"
+        "任选一条修好后重试：\n"
+        f"  1) 公开仓库匿名下载\n{anonymous_recipe}\n"
+        "  2) 复用本机 GitHub 登录\n"
+        f"     gh auth login\n"
+        f"     gh release download -R {repo}{gh_pattern} -D .\n"
+        f"     koven desktop install --from {gh_from}\n"
+        "  3) 设置 GITHUB_TOKEN（有仓库读权限）\n"
+        '     set GITHUB_TOKEN=<token>   # PowerShell: $env:GITHUB_TOKEN="<token>"\n'
+        "     koven desktop install"
+    )
+
+
+def _download_desktop_archive(requested: str, work: Path) -> tuple[Path, str, str]:
+    """探测顺序：匿名 API（无 Authorization）→ ``gh``（本机登录）→ ``GITHUB_TOKEN``。
+
+    返回 ``(archive, tag, method)``，``method`` 为 ``anonymous`` / ``gh`` / ``token``。
+    任一路失败都降级到下一路；三条都不通才报错，并保留每一条的真实原因。
+    """
+
+    anonymous_error = ""
+    known_asset: dict[str, Any] = {}
+    try:
+        tag, asset = _resolve_github_desktop_release(None, requested)
+        known_asset = asset
+        archive = work / "desktop-anonymous.zip"
+        _download_release_asset(None, asset, archive)
+        return archive, tag, "anonymous"
+    except CliUsageError as exc:
+        anonymous_error = str(exc)
+
+    gh_reason = ""
+    gh_ready, gh_login_reason = _gh_login_state()
+    if gh_ready:
+        try:
+            archive, tag, _name = _download_desktop_with_gh(requested, work)
+            return archive, tag, "gh"
+        except CliUsageError as exc:
+            gh_reason = str(exc)
+    else:
+        gh_reason = gh_login_reason
+
+    if gh_reason:
+        print(f"提示：gh 下载不可用（{gh_reason}），改用 GITHUB_TOKEN 下载", file=sys.stderr)
+    try:
+        archive, tag, _name = _download_desktop_with_token(requested, work)
+        return archive, tag, "token"
+    except CliUsageError as exc:
+        token_error = str(exc)
+    raise CliUsageError(
+        _desktop_download_failure_message(anonymous_error, gh_reason, token_error, known_asset)
+    ) from None
+
+
+def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path, str, str, str, str]:
     """把来源整理成 ``work/payload``（完整 win-unpacked 树）。
 
-    返回 ``(payload, version, source_kind, source_label)``。所有校验都在替换
+    返回 ``(payload, version, source_kind, source_label, download_method)``；
+    ``download_method`` 是 ``local`` / ``anonymous`` / ``gh`` / ``token``。所有校验都在替换
     之前完成——校验失败时磁盘上的旧版本一点没动。
     """
 
@@ -1926,14 +2169,12 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
         else:
             raise CliUsageError(f"--from 只接受 win-unpacked 目录或 .zip 文件：{source}")
         version = _desktop_version_hint(payload, explicit)
+        method = "local"
     else:
-        token = _github_token()
-        tag, asset = _resolve_github_desktop_release(token, explicit)
-        archive = work / "desktop.zip"
-        _download_release_asset(token, asset, archive)
+        archive, tag, method = _download_desktop_archive(explicit, work)
         extracted = work / "extracted"
         _extract_zip_safely(archive, extracted)
-        unpacked = _locate_unpacked_root(extracted, label=str(asset.get("name") or tag))
+        unpacked = _locate_unpacked_root(extracted, label=archive.name)
         shutil.copytree(unpacked, payload)
         version = explicit or tag.lstrip("v")
         kind, label = "github", f"github:{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}@{tag}"
@@ -1943,7 +2184,7 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
         raise CliUsageError(
             f"来源里找不到桌面主程序（{' / '.join(DESKTOP_EXE_NAMES)}）：{label}；不是可用的 win-unpacked 产物"
         )
-    return payload, version, kind, label
+    return payload, version, kind, label, method
 
 
 def _swap_desktop_payload(payload: Path, app_dir: Path) -> None:
@@ -2050,6 +2291,7 @@ def _desktop_status_payload(home: Path) -> dict[str, Any]:
         "version": (str(data.get("version") or "未知") if installed else None),
         "source": data.get("source"),
         "source_kind": data.get("source_kind"),
+        "download_method": data.get("download_method"),
         "installed_at": data.get("installed_at"),
         "previous_version": data.get("previous_version"),
         "exe": str(exe) if exe else None,
@@ -2064,7 +2306,7 @@ def _format_desktop_status(payload: dict[str, Any]) -> str:
     if not payload.get("installed"):
         lines = [
             f"Koven 桌面壳未安装（安装目录：{payload.get('path')}）",
-            "  安装：koven desktop install（--from <zip|win-unpacked 目录>，或设置 GITHUB_TOKEN 后联网下载）",
+            "  安装：koven desktop install（默认匿名下载；private 仓库用本机 gh 登录或 GITHUB_TOKEN；也可 --from <zip|win-unpacked 目录>）",
         ]
     else:
         lines = [
@@ -2074,12 +2316,27 @@ def _format_desktop_status(payload: dict[str, Any]) -> str:
             f"  来源: {payload.get('source') or '未知'}",
             f"  安装时间: {payload.get('installed_at') or '未知'}",
         ]
+        if payload.get("download_method"):
+            lines.append(f"  下载方式: {_desktop_method_label(str(payload['download_method']))}")
         if payload.get("previous_version"):
             lines.append(f"  上一版本: {payload['previous_version']}")
         lines.append(f"  快捷方式: {payload.get('shortcut') or '无'}")
     if payload.get("error"):
         lines.append(f"  注意: {payload['error']}")
     return "\n".join(lines)
+
+
+#: 下载方式的人类可读名（JSON 里保留原始 code）。
+_DESKTOP_METHOD_LABELS = {
+    "local": "local（--from 本地产物）",
+    "anonymous": "anonymous（匿名直连 GitHub，无需登录）",
+    "gh": "gh（复用本机 gh 登录）",
+    "token": "token（GITHUB_TOKEN / GitHub API）",
+}
+
+
+def _desktop_method_label(method: str) -> str:
+    return _DESKTOP_METHOD_LABELS.get(method, method or "未知")
 
 
 def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating: bool) -> int:
@@ -2096,7 +2353,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".desktop-staging-", dir=str(root)))
     try:
-        payload, version, kind, source_label = _prepare_desktop_payload(args, work)
+        payload, version, kind, source_label, method = _prepare_desktop_payload(args, work)
         same_version = _versions_equal(current_version, version)
         if same_version and not getattr(args, "force", False):
             skip_payload = {
@@ -2105,6 +2362,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                 "reason": "same_version",
                 "message": f"已安装同一版本 {version}，跳过替换（幂等；--force 可强制重装）",
                 "version": version,
+                "download_method": method,
                 "path": str(app_dir),
                 "status": _desktop_status_payload(home),
             }
@@ -2113,6 +2371,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
             else:
                 print(skip_payload["message"])
                 print(f"  路径: {app_dir}")
+                print(f"  下载方式: {_desktop_method_label(method)}")
             return 0
         if not updating and current_version and not getattr(args, "force", False):
             current_label = current_version if current_version != "未知" else "未知版本"
@@ -2133,6 +2392,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
             "version": version,
             "source": source_label,
             "source_kind": kind,
+            "download_method": method,
             "installed_at": datetime.now(timezone.utc).isoformat(),
             "install_dir": str(app_dir),
             "exe": str(exe) if exe else "",
@@ -2169,6 +2429,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
     print(f"  路径: {app_dir}")
     print(f"  主程序: {exe}")
     print(f"  来源: {source_label}")
+    print(f"  下载方式: {_desktop_method_label(method)}")
     print(f"  记录: {manifest_path}")
     if shortcut_text:
         print(f"  快捷方式: {shortcut_text}")
