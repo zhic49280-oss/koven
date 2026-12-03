@@ -8,13 +8,16 @@
 4. ``config set/get`` 点路径往返，缺失文件自动创建默认骨架；
 5. ``config get`` 对 ``.env`` / token / secret 类 key 一律拒绝（exit 2，不打印值）；
 6. ``skills list`` 同时列出用户目录与包内置技能；
-7. ``serve`` 在「非回环 host 且无 token」时 exit 2（在 import uvicorn / bind 之前拒绝）。
+7. ``serve`` 在「非回环 host 且无 token」时 exit 2（在 import uvicorn / bind 之前拒绝）；
+8. ``setup`` 末尾自动装桌面壳：默认最新 Release / ``--no-desktop`` / ``--desktop-from`` 本地包；
+   同版本跳过、旧版换新、桌面壳失败只告警（setup 仍 exit 0）。
 """
 
 from __future__ import annotations
 
 import json
 import sys
+import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -383,3 +386,228 @@ def test_setup_browser_skips_install_when_playwright_already_present(
     assert [argv for argv in recorded if "pip" in argv] == []
     assert any("chromium" in argv for argv in recorded)
     assert "跳过" in captured.out
+
+
+# ---------------------------------------------------------------------------
+# setup：桌面壳并进一次安装（复用 desktop install/update，不联网、不建真快捷方式）
+# ---------------------------------------------------------------------------
+
+
+def _make_unpacked(root: Path, version: str, *, marker: str = "v1") -> Path:
+    """造一个最小 electron win-unpacked 目录（主程序 + resources + 版本文件）。"""
+
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "Koven.exe").write_bytes(b"MZ fake electron main " + marker.encode("utf-8"))
+    (root / "resources").mkdir(exist_ok=True)
+    (root / "resources" / "app.asar").write_bytes(b"asar-" + marker.encode("utf-8"))
+    (root / "version").write_text(version, encoding="utf-8")
+    return root
+
+
+def _make_unpacked_zip(tmp_path: Path, version: str) -> Path:
+    """把 win-unpacked 目录打成 ``koven-desktop-<ver>-win-x64-unpacked.zip``（带一层目录）。"""
+
+    root = _make_unpacked(tmp_path / f"src-{version}" / "win-unpacked", version, marker=version)
+    archive = tmp_path / f"koven-desktop-{version}-win-x64-unpacked.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for path in sorted(root.rglob("*")):
+            bundle.write(path, path.relative_to(root.parent).as_posix())
+    return archive
+
+
+def _stub_setup_browser(monkeypatch: pytest.MonkeyPatch) -> None:
+    """setup 的浏览器段替换成假安装：只落 browser.json / 浏览器目录，绝不联网装包。"""
+
+    def fake(args: object) -> int:
+        home = cli._home(args)  # type: ignore[arg-type]
+        browser_dir, manifest = cli._browser_paths(home)
+        browser_dir.mkdir(parents=True, exist_ok=True)
+        (browser_dir / "chromium-fake.txt").write_text("fake", encoding="utf-8")
+        manifest.write_text(
+            json.dumps({"version": "1.55.0", "path": str(browser_dir)}), encoding="utf-8"
+        )
+        return 0
+
+    monkeypatch.setattr(cli, "_cmd_setup_browser", fake)
+
+
+def _stub_shortcut(monkeypatch: pytest.MonkeyPatch) -> None:
+    """不真的调 powershell 建 .lnk（测试不得写用户桌面）。"""
+
+    monkeypatch.setattr(
+        cli, "_create_desktop_shortcut", lambda exe: Path(exe).parent / "Koven.lnk"
+    )
+
+
+def _desktop_manifest(home: Path) -> dict:
+    return json.loads((home / "desktop" / "desktop.json").read_text(encoding="utf-8"))
+
+
+def test_setup_installs_desktop_from_latest_release_by_default(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """默认路径：Browser 之后从 GitHub Release latest 拉桌面壳，装进同一个 home。"""
+
+    _stub_setup_browser(monkeypatch)
+    _stub_shortcut(monkeypatch)
+    archive = _make_unpacked_zip(tmp_path, "1.2.3")
+    requested: list[str] = []
+
+    def fake_download(requested_version: str, work: Path) -> tuple[Path, str, str]:
+        requested.append(requested_version)
+        return archive, "1.2.3", "anonymous"
+
+    monkeypatch.setattr(cli, "_download_desktop_archive", fake_download)
+
+    code = cli.main(["setup"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert requested == [""]  # 空串 = GitHub Release latest，不带版本过滤
+    app_dir = home / "desktop" / "app"
+    assert (app_dir / "Koven.exe").is_file()
+    assert _desktop_manifest(home)["version"] == "1.2.3"
+    # 浏览器与桌面都落在同一个 --home 下，不写默认位置。
+    assert (home / "runtime" / "browser.json").is_file()
+    assert "桌面壳：就绪" in out and "1.2.3" in out
+    assert f"路径 {app_dir}" in out
+    assert "初始化完成" in out
+
+
+def test_setup_no_desktop_skips_desktop_install(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--no-desktop``：完全不进桌面安装逻辑，家目录/.env/浏览器照常。"""
+
+    _stub_setup_browser(monkeypatch)
+
+    def must_not_install(*_args: object, **_kwargs: object) -> int:
+        raise AssertionError("--no-desktop 不得安装桌面壳")
+
+    monkeypatch.setattr(cli, "_install_or_update_desktop", must_not_install)
+
+    code = cli.main(["setup", "--no-desktop"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "已跳过（--no-desktop）" in out
+    assert not (home / "desktop").exists()
+    assert (home / "runtime" / "browser.json").is_file()
+    assert "初始化完成" in out
+
+
+def test_setup_skips_when_same_desktop_version_already_installed(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """已装同版本：第二次 setup 只提示跳过，绝不覆盖已有安装。"""
+
+    _stub_setup_browser(monkeypatch)
+    _stub_shortcut(monkeypatch)
+    first = _make_unpacked(tmp_path / "first" / "win-unpacked", "1.0.0", marker="first")
+    assert cli.main(["setup", "--desktop-from", str(first)]) == 0
+    capsys.readouterr()
+
+    # 同版本但内容不同：若被覆盖，主程序字节会变。
+    second = _make_unpacked(tmp_path / "second" / "win-unpacked", "1.0.0", marker="second")
+    code = cli.main(["setup", "--desktop-from", str(second)])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "已安装同一版本 1.0.0" in out and "跳过" in out
+    assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == (
+        b"MZ fake electron main first"
+    )
+
+
+def test_setup_replaces_older_desktop_without_prompt(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """已装旧版：setup 按 update 语义直接换新，不需要用户加 --force/确认。"""
+
+    _stub_setup_browser(monkeypatch)
+    _stub_shortcut(monkeypatch)
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["setup", "--desktop-from", str(old)]) == 0
+    capsys.readouterr()
+
+    code = cli.main(["setup", "--desktop-from", str(new)])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    record = _desktop_manifest(home)
+    assert record["version"] == "2.0.0"
+    assert record["previous_version"] == "1.0.0"
+    assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == (
+        b"MZ fake electron main new"
+    )
+    assert "2.0.0" in out
+
+
+def test_setup_desktop_failure_warns_but_exits_zero(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """坏来源：桌面壳失败只告警 + 给重试命令，家目录/.env/浏览器不回滚，exit 0。"""
+
+    _stub_setup_browser(monkeypatch)
+    broken = tmp_path / "broken" / "win-unpacked"
+    broken.mkdir(parents=True)  # 没有 Koven.exe，无法安装
+
+    code = cli.main(["setup", "--desktop-from", str(broken)])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "桌面壳安装失败" in captured.err
+    assert "不回滚" in captured.err
+    assert "koven setup --home" in captured.err
+    assert "koven desktop install" in captured.err
+    assert "初始化完成（部分）" in captured.out
+    assert (home / "runtime" / "browser.json").is_file()
+    assert (home / "config.yaml").is_file()
+    assert not (home / "desktop" / "app").exists()
+
+
+def test_setup_survives_desktop_network_failure(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """网络失败（默认 GitHub 下载抛 CliUsageError）不得把 setup 变成失败退出。"""
+
+    _stub_setup_browser(monkeypatch)
+
+    def fail_download(requested_version: str, work: Path) -> tuple[Path, str, str]:
+        raise cli.CliUsageError("无法连接 GitHub API（连接超时）")
+
+    monkeypatch.setattr(cli, "_download_desktop_archive", fail_download)
+
+    code = cli.main(["setup"])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "无法连接 GitHub API" in captured.err
+    assert "koven setup --home" in captured.err
+    assert (home / "runtime" / "browser.json").is_file()
+
+
+def test_setup_installs_desktop_from_local_zip(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--desktop-from <zip>``：直接用本地包，绝不触发 GitHub 下载。"""
+
+    _stub_setup_browser(monkeypatch)
+    _stub_shortcut(monkeypatch)
+    archive = _make_unpacked_zip(tmp_path, "3.4.5")
+
+    def must_not_download(*_args: object, **_kwargs: object) -> tuple[Path, str, str]:
+        raise AssertionError("--desktop-from 不得联网下载")
+
+    monkeypatch.setattr(cli, "_download_desktop_archive", must_not_download)
+
+    code = cli.main(["setup", "--desktop-from", str(archive)])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    record = _desktop_manifest(home)
+    assert record["version"] == "3.4.5"
+    assert record["source_kind"] == "zip"
+    assert (home / "desktop" / "app" / "Koven.exe").is_file()
+    assert "3.4.5" in out

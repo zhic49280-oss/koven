@@ -8,7 +8,7 @@
     koven config set model.default gpt-5
     koven skills list
     koven tools test web_search --query "python asyncio"
-    koven setup                            # 一次装完：家目录布局 + 密钥迁移 + 浏览器
+    koven setup                            # 一次装完：家目录 + 密钥 + 浏览器 + 桌面壳
     koven update                           # 一条命令：CLI 自动升级 + 桌面壳换版 + 数据备份说明
     koven update --check                   # 只查版本/安装方式，不改任何东西
     koven setup-browser                    # 只装 Playwright/Chromium（别名）
@@ -33,7 +33,11 @@
   单个工具并打印 ``ok/content/meta`` 的 JSON，**不经过模型**；未知工具 exit 2；
 - ``setup`` 一次装完：``storage.layout.ensure_layout`` 建家目录（config.yaml /
   AGENTS.md / memories…）+ ``storage.migration.migrate_dpapi_to_env`` 迁移旧密钥
-  （best-effort，失败只警告）+ 浏览器运行时；``setup-browser`` 是只装浏览器的别名；
+  （best-effort，失败只警告）+ 浏览器运行时 + 桌面壳（复用 ``desktop install/update``
+  的全部逻辑，默认从 GitHub Release 拉最新；``--no-desktop`` 跳过、``--desktop-from
+  <zip|win-unpacked 目录>`` 用本地产物）；桌面壳按版本幂等——同版本跳过并提示、旧版
+  直接换新；桌面壳失败只告警并打印可重试命令，setup 仍 exit 0（家目录/.env/浏览器
+  已完成，不回滚）；``setup-browser`` 是只装浏览器的别名；
 - ``setup-browser`` 用当前解释器 ``pip install playwright`` 后把 Chromium 装进
   ``<home>/runtime/browser``（``PLAYWRIGHT_BROWSERS_PATH``），并写
   ``<home>/runtime/browser.json``；失败给出可复制命令并 exit 1；
@@ -69,6 +73,7 @@ import threading
 import urllib.error
 import urllib.request
 import zipfile
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -214,8 +219,21 @@ def build_parser() -> argparse.ArgumentParser:
     tools_test.add_argument("--url", default="", help="抓取类工具的 url 参数")
     tools_test.add_argument("--json", action="store_true", help="单行 JSON（便于脚本管道）")
 
-    setup = sub.add_parser("setup", help="一次装完：家目录布局 + 密钥迁移 + 浏览器运行时")
+    setup = sub.add_parser(
+        "setup", help="一次装完：家目录布局 + 密钥迁移 + 浏览器运行时 + 桌面壳"
+    )
     setup.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+    setup.add_argument(
+        "--no-desktop",
+        action="store_true",
+        help="跳过桌面壳安装（只装家目录 / .env / 浏览器）",
+    )
+    setup.add_argument(
+        "--desktop-from",
+        dest="desktop_from",
+        default="",
+        help="桌面壳来源：win-unpacked 目录或 zip；省略则从 GitHub Release 下载最新",
+    )
 
     setup_browser = sub.add_parser(
         "setup-browser", help="只装浏览器：Playwright + Chromium 到 <home>/runtime/browser"
@@ -1234,12 +1252,72 @@ def _setup_migration(home: Path) -> None:
     print(f"密钥迁移：跳过（{reason}）")
 
 
+def _setup_desktop_install_args(args: argparse.Namespace) -> argparse.Namespace:
+    """把 ``setup`` 的参数翻译成 ``desktop install/update`` 认的参数集。
+
+    桌面壳的安装逻辑（来源解析、暂存、原子换版、写 desktop.json、同版本跳过）
+    只在 ``_install_or_update_desktop`` 里实现一份；setup 通过这里复用，**不复制代码**。
+    桌面壳一律装进 ``<home>/desktop``（``home`` 单独传参），不会落到默认位置。
+    """
+
+    return argparse.Namespace(
+        from_source=str(getattr(args, "desktop_from", "") or "").strip(),
+        version="",
+        force=False,
+        no_shortcut=False,
+        json=False,
+    )
+
+
+def _print_desktop_setup_failure(exc: Exception, *, home: Path, updating: bool) -> None:
+    """桌面壳失败的可重试提示：说清「哪些步骤已完成」+ 两条可直接复制的命令。"""
+
+    retry = "koven desktop update" if updating else "koven desktop install"
+    print(f"警告：桌面壳安装失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+    print(
+        "警告：家目录 / .env / 浏览器运行时已完成，不回滚；桌面壳可稍后单独安装（setup 仍算成功）",
+        file=sys.stderr,
+    )
+    print(f'  重试整链：koven setup --home "{home}"', file=sys.stderr)
+    print(
+        f"  只装桌面壳：{retry}（省略来源则从 GitHub 下载；本地包用 --from；版本不明加 --force）",
+        file=sys.stderr,
+    )
+
+
+def _setup_desktop(home: Path, args: argparse.Namespace) -> bool:
+    """第 4 步：安装/换新桌面壳；返回是否就绪，**任何失败都不抛出**。
+
+    - 已装同版本：``_install_or_update_desktop`` 自己跳过并打印提示（幂等，不覆盖）；
+    - 已装旧版：按 ``update`` 语义直接换新，不需要交互确认；
+    - 网络/来源/解包失败：只告警 + 打印重试命令，setup 继续按成功收尾。
+    """
+
+    desktop_args = _setup_desktop_install_args(args)
+    root = _desktop_root(home)
+    app_dir = _desktop_app_dir(home)
+    updating = app_dir.is_dir()  # 已装过（哪怕版本未知）就走 update 语义，允许直接换新
+    print("桌面壳（复用 desktop install/update）：")
+    try:
+        _install_or_update_desktop(desktop_args, home, updating=updating)
+    except KeyboardInterrupt:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 桌面壳失败绝不能回滚已完成的步骤，也不能中断 setup
+        _print_desktop_setup_failure(exc, home=home, updating=updating)
+        return False
+    manifest, _error = _read_desktop_manifest(root)
+    version = _installed_desktop_version(app_dir, manifest)
+    print(f"桌面壳：就绪（版本 {version}，路径 {app_dir}）")
+    return True
+
+
 def _cmd_setup(args: argparse.Namespace) -> int:
     """``koven setup``：一次装完，不要让用户到首次用工具时才发现缺东西。
 
     顺序固定：启动装配（家目录布局 → ``.env`` 白名单注入 → 旧密钥迁移 → ``config.yaml``）
-    → 浏览器运行时。装配每步失败只警告（都能重跑），``config.yaml`` 语法错与浏览器
-    安装失败才中止。
+    → 浏览器运行时 → 桌面壳。装配每步失败只警告（都能重跑），``config.yaml`` 语法错与
+    浏览器安装失败才中止；桌面壳失败**只告警**（前面的家目录/.env/浏览器已完成，
+    不回滚），setup 仍 exit 0，并打印可重试命令。
     """
 
     home = _home(args)
@@ -1280,7 +1358,23 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     if code != 0:
         print("初始化未完成：浏览器安装失败（可复制上面的命令手动执行后重跑 koven setup）", file=sys.stderr)
         return 1
-    print("初始化完成：家目录、密钥与浏览器运行时均已就绪。")
+
+    # 桌面壳复用 desktop install/update；失败只告警，不回滚已完成的步骤，setup 仍 exit 0。
+    if getattr(args, "no_desktop", False):
+        print("桌面壳：已跳过（--no-desktop）")
+        desktop_state = "skipped"
+    else:
+        desktop_state = "ok" if _setup_desktop(home, args) else "failed"
+
+    if desktop_state == "ok":
+        print("初始化完成：家目录、密钥、浏览器运行时与桌面壳均已就绪。")
+    elif desktop_state == "skipped":
+        print("初始化完成：家目录、密钥与浏览器运行时均已就绪；桌面壳按 --no-desktop 跳过。")
+    else:
+        print(
+            "初始化完成（部分）：家目录、密钥与浏览器运行时已就绪；"
+            "桌面壳未完成（见上面的警告，可重试 koven setup 或 koven desktop install）。"
+        )
     return 0
 
 
