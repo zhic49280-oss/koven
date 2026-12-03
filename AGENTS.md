@@ -13,6 +13,13 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 | 桌面壳 | `apps/desktop/` | Electron + React，只做界面与引擎进程管理，不自己实现业务 |
 | CLI 与壳之间 | `api/` + `apps/desktop/shared/engine.ts` | Bearer 鉴权、探测、健康检查 |
 
+## 提交纪律（血泪教训）
+
+- **每合并完一批（3–5 个子代理产物 / 一个功能闭环）就提交一次**，不要攒几十个文件再提交：没有提交点 = 没有回退点。
+- 里程碑打 `git tag -a <name>`（如 `nightly-2026-12-04`），回退一律用 tag 或 commit hash，不用工作树猜。
+- `git reset --hard <sha>` 之前先确认：目标 commit 已在 tag/reflog 上（`git reflog` 可查全部历史）。
+- 不 `git push`，不 `push --force`；远端与本地解耦。
+
 ## 硬规矩（违反过的都写在这）
 
 1. **开工先看基线**：`git log --oneline -5` + `git status`。仓库常年有大量未提交改动和多条 `hermes-subagent/*` 分支；**不要拿 `e8aeafc` 当现状**——照它写出的结论会和代码相反。
