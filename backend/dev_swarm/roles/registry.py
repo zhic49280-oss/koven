@@ -160,12 +160,12 @@ _EXEC_TOOLSETS = frozenset({"terminal", "browser"})
 # 能力组 → 具体工具名（ToolSandbox 的补充白名单）
 # ---------------------------------------------------------------------------
 #: ``web`` 能力组的模型可见工具名。
-#: ``web_fetch`` 是旧单 URL 入口，保留兼容；``web_extract`` 是升级后的
-#: 1..5 URL 正文提取工具（工具层改名后模型必须能看到新名字）。
+#: 只有 ``web_extract`` 这一个抓取工具；历史名 ``web_fetch`` 不再登记（它只在
+#: ``tools.web_tools.execute`` 的入参分派里兼容，旧调用仍会经 ``web_`` 前缀
+#: 兜底归入本能力组，不会被放给只读角色）。
 WEB_TOOLSET_TOOLS: tuple[str, ...] = (
     "web_search",
-    "web_fetch",  # 兼容保留：旧调用方与既有测试仍可使用
-    "web_extract",  # 新增：web_fetch 的升级版（多 URL / format / char_limit）
+    "web_extract",  # 1..5 URL 正文提取（format / char_limit）
 )
 
 #: ``browser`` 能力组的模型可见工具名。

@@ -20,13 +20,17 @@ function turn(toolCalls: Array<Record<string, unknown>>): ChatTurn {
   }
 }
 
-function renderWebExtract(results: Array<Record<string, unknown>>, locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
+function renderWebExtract(
+  results: Array<Record<string, unknown>>,
+  locale: 'zh-CN' | 'en-US' = 'zh-CN',
+  toolName = 'web_extract'
+): string {
   return renderMarkup(
     <TranscriptFeed
       messages={[
         turn([
           {
-            name: 'web_extract',
+            name: toolName,
             status: 'completed',
             meta: { results },
           },
@@ -94,6 +98,17 @@ describe('web_extract 明细说人话', () => {
     expect(html).toContain('500 chars extracted')
     expect(html).toContain('Truncated (2000 chars originally)')
     expect(html).toContain('Full text')
+  })
+
+  it('历史 web_fetch 记录按 web_extract 显示文案与明细', () => {
+    const html = renderWebExtract(
+      [{ url: 'https://example.com/legacy', chars: 800, char_count: 800, truncated: false }],
+      'zh-CN',
+      'web_fetch'
+    )
+    expect(html).toContain('提取网页')
+    expect(html).toContain('data-testid="web-extract-results"')
+    expect(html).toContain('提取 800 字')
   })
 
   it('其它工具的明细仍是原始 JSON（行为不变）', () => {

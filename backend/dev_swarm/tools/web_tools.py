@@ -10,8 +10,8 @@
 * ``web_extract`` 支持一次 1..5 个 URL（``char_limit`` / ``format``），内部走
   ``extract_urls`` 的「官方接口 → local → browser」降级链，单个 URL 失败不影响
   其他 URL；正文超限时全文已由路由层落盘，``meta.results[].full_text_path`` 可读。
-* ``web_fetch`` 保留为单 URL 别名（旧调用方与既有测试继续可用），不重复出现在
-  ``SPECS`` 里，避免模型看到两个功能重叠的工具。
+* ``web_fetch`` 不再出现在 ``SPECS`` 或任何注册表；``execute`` 仍接受它作为
+  历史入参别名（旧调用方与既有测试），结果统一标成 ``web_extract``。
 
 角色权限：两个工具都 ``roles=()``（全员可见）。真正的角色白名单/搜索开关
 由 P3-07 ``ToolSandbox`` 与 ``RoleProfile.tool_overrides`` 裁决，本层不重复
@@ -44,7 +44,6 @@ from dev_swarm.integrations.web_search import (
 )
 from dev_swarm.runtime.interfaces import ToolExecutionResult
 from dev_swarm.tools.base import (
-    TOOL_ACTIVITY,
     ToolContext,
     ToolError,
     ToolSpec,
@@ -55,15 +54,11 @@ __all__ = ["SPECS", "execute", "get_default_router", "set_default_router"]
 
 _LOGGER = logging.getLogger("dev_swarm.tools.web_tools")
 
-#: ``tools/base.py`` 的 TOOL_ACTIVITY 是工具登记表，但本卡只允许改两个文件，
-#: 因此在这里就地补登记 ``web_extract``（幂等 setdefault；后续可迁回 base.py）。
-TOOL_ACTIVITY.setdefault("web_extract", "searching")
-
 #: 搜索条数上限（与路由层一致）；超出只夹紧不报错。
 _MAX_RESULTS_LIMIT = 50
 #: 正文最小预算（web_extract；09 §3.1 schema 的 minimum）。
 _MIN_CHARS = 500
-#: 旧 ``web_fetch`` 别名保留更宽松的下限，避免既有调用方被夹到 500。
+#: 历史 ``web_fetch`` 入参别名保留更宽松的下限，避免旧调用被夹到 500。
 _MIN_CHARS_LEGACY = 200
 #: web_extract 的 char_limit 上限（09 §3.1 schema 的 maximum）。
 _MAX_EXTRACT_CHARS = 50_000
@@ -210,9 +205,9 @@ def _resolve_router(ctx: ToolContext) -> Any:
 
 
 def _activity(name: str) -> str:
-    """``web_extract`` 复用 ``web_fetch`` 的活动语义（活动登记表不在本卡改动范围）。"""
+    """取已注册工具名的活动语义；别名在分派层先归一成 ``web_extract``。"""
 
-    return activity_kind_for("web_fetch" if name == "web_extract" else name)
+    return activity_kind_for(name)
 
 
 def _error(
@@ -495,11 +490,11 @@ def _format_extract_content(items: Sequence[Mapping[str, Any]], *, plain_single:
 
 
 async def _web_extract(
-    ctx: ToolContext, args: Mapping[str, Any], *, name: str = "web_extract"
+    ctx: ToolContext, args: Mapping[str, Any], *, legacy: bool = False
 ) -> ToolExecutionResult:
-    """``web_extract`` 主体；``web_fetch`` 走同一实现（单 URL、参数名兼容）。"""
+    """``web_extract`` 主体；历史 ``web_fetch`` 入参走同一实现（单 URL、参数名兼容）。"""
 
-    legacy = name == "web_fetch"
+    name = "web_extract"
     raw_urls: Any = args.get("urls")
     if raw_urls is None and args.get("url") is not None:
         raw_urls = [args.get("url")]
@@ -603,9 +598,13 @@ async def _web_extract(
 
 
 async def _web_fetch(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResult:
-    """``web_fetch`` 别名：单 URL 语义与旧 ``max_chars`` 参数原样保留。"""
+    """历史 ``web_fetch`` 入参别名：单 URL 语义与旧 ``max_chars`` 参数保留。
 
-    return await _web_extract(ctx, args, name="web_fetch")
+    只由 :func:`execute` 分派进来；对外不再作为注册工具名，返回结果统一标
+    ``web_extract``，避免新日志里继续出现旧名。
+    """
+
+    return await _web_extract(ctx, args, legacy=True)
 
 
 # ---------------------------------------------------------------------------
@@ -618,19 +617,23 @@ async def execute(
 ) -> ToolExecutionResult:
     """只处理本模块 ``SPECS`` 里的工具名；失败只返回结构化错误。"""
 
+    # web_fetch 是历史入参别名；错误分支也要按注册名标记，否则 _activity 查不到。
+    result_name = "web_extract" if name == "web_fetch" else name
     try:
         if name == "web_search":
             return await _web_search(ctx, args)
         if name == "web_extract":
             return await _web_extract(ctx, args)
-        if name == "web_fetch":  # 旧名保留为单 URL 别名
+        if name == "web_fetch":  # 历史入参别名：仅在分派层接受，SPECS 不暴露
             return await _web_fetch(ctx, args)
     except ToolError as exc:
-        return _from_tool_error(name, exc)
+        return _from_tool_error(result_name, exc)
     except Exception as exc:  # pragma: no cover - 兜底，正常路径不应到达
         _LOGGER.warning("web 工具 %s 未预期异常：%s", name, exc, exc_info=True)
         if name in ("web_search", "web_extract", "web_fetch"):
-            return _error(name, "WEB_TOOL_FAILED", f"工具内部错误：{type(exc).__name__}: {exc}")
+            return _error(
+                result_name, "WEB_TOOL_FAILED", f"工具内部错误：{type(exc).__name__}: {exc}"
+            )
         return ToolExecutionResult(
             tool_name=name,
             ok=False,

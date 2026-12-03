@@ -15,7 +15,8 @@
    ``RoleProfile.tool_overrides[name] = False`` 可再关掉单个工具（``True`` 也
    无法给红线角色开回写工具）。另外按 :data:`roles.registry.TOOLSET_TOOL_NAMES`
    二次裁切能力组工具：``browser_*`` 只下发给声明了 ``browser`` 能力组的角色
-   （frontend / verifier），``web_extract`` 与旧 ``web_fetch`` 归 ``web`` 能力组；
+   （frontend / verifier），``web_extract`` 归 ``web`` 能力组（历史
+   ``web_fetch`` 入参经 ``web_`` 前缀兜底，同样不给只读角色）；
    即使 MCP 工具声明是 ``roles=()``（全员可见），architect 也不能直达浏览器。
 2. **Canonical Path Containment**：所有带 ``path`` 的工具先把路径 ``resolve``，
    再要求同时满足 ``is_relative_to(workspace_root)`` 与 ``os.path.realpath``
@@ -308,8 +309,9 @@ class ToolSandbox:
                     continue
             if roles and self._role not in roles:
                 continue
-            # 能力组二次裁切：browser_* 只给声明 browser 的角色，web_extract /
-            # web_fetch 只给声明 web 的角色；未登记能力组的工具不受影响。
+            # 能力组二次裁切：browser_* 只给声明 browser 的角色，web_extract
+            # （历史 web_fetch 经 web_ 前缀兜底）只给声明 web 的角色；
+            # 未登记能力组的工具不受影响。
             if not tool_allowed_by_toolsets(name, self._granted_toolsets):
                 continue
             if overrides.get(name) is False:

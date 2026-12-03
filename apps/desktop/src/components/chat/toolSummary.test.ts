@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { canonicalToolName, formatDuration, groupOfTool, networkToolLabelZh, summarizeToolRun } from './toolSummary'
+import { ACTIVITY_KIND_BY_TOOL } from '@/types/swarm'
 import type { ToolCallView } from './TranscriptFeed'
 
 function call(name: string, payload: Record<string, unknown> = {}, index = 0): ToolCallView {
@@ -80,6 +81,11 @@ describe('formatDuration', () => {
 })
 
 describe('web_extract 升级与 web_fetch 别名', () => {
+  it('注册表不再含旧名，别名只在渲染层归一', () => {
+    expect('web_fetch' in ACTIVITY_KIND_BY_TOOL).toBe(false)
+    expect(canonicalToolName('web_fetch')).toBe('web_extract')
+  })
+
   it('新名归到「查」，旧名折叠后同样归到「查」', () => {
     expect(groupOfTool('web_extract')).toBe('search')
     expect(canonicalToolName('web_fetch')).toBe('web_extract')

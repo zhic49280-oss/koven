@@ -105,9 +105,24 @@ export const ACTIVITY_KIND_BY_TOOL: Record<string, ActivityKind> = {
   run_command: 'running_cmd',
   search_code: 'searching',
   web_search: 'searching',
-  web_fetch: 'searching',
+  // 注册表只认 web_extract；web_fetch 是历史入参别名，见 TOOL_NAME_ALIASES。
   web_extract: 'searching',
   'llm.delta': 'thinking',
+}
+
+/**
+ * 历史工具名 → 当前注册名（只服务渲染层，不用于新工具声明）。
+ *
+ * `web_fetch` 已从后端注册表下线，但旧会话的 `tool_calls_json` / tool log 仍会
+ * 带旧名；渲染前先归一到 `web_extract`，历史消息才不会掉成「其他工具」。
+ */
+export const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
+  web_fetch: 'web_extract',
+}
+
+/** 把历史工具名折叠成当前注册名；没有别名就原样返回。 */
+export function canonicalToolName(name: string): string {
+  return TOOL_NAME_ALIASES[name] ?? name
 }
 
 export interface Project {

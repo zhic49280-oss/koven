@@ -229,7 +229,7 @@ export const enUS: Record<MessageKey, string> = {
   'tools.run_command': 'Run command',
   'tools.search_code': 'Search code',
   'tools.web_search': 'Web search',
-  'tools.web_fetch': 'Open page',
+  // The legacy web_fetch copy was removed with the registry entry; history renders via web_extract.
   'tools.web_extract': 'Extract page',
   'tools.other': 'Run tool',
   'tool.done': 'Done',

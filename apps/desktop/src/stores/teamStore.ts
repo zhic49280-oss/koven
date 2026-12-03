@@ -14,7 +14,7 @@
 
 import { useRef, useSyncExternalStore } from 'react'
 import type { ActivityKind, Card, CardStatus, RoleId, Run } from '@/types/swarm'
-import { ACTIVITY_KINDS, ACTIVITY_KIND_BY_TOOL, CARD_STATUSES, ROLE_IDS } from '@/types/swarm'
+import { ACTIVITY_KINDS, ACTIVITY_KIND_BY_TOOL, CARD_STATUSES, ROLE_IDS, canonicalToolName } from '@/types/swarm'
 import type { SessionSnapshot, SnapshotRun, SnapshotWave } from '@/api/client'
 
 export type TeamTab = 'overview' | 'board' | 'members'
@@ -479,13 +479,13 @@ const VERBS: Record<string, VerbPair> = {
   run_command: { start: '正在跑', done: '跑了' },
   search_code: { start: '正在搜', done: '搜了' },
   web_search: { start: '正在查', done: '查了' },
-  web_fetch: { start: '正在抓取', done: '抓取了' },
+  // 历史名 web_fetch 由 canonicalToolName 折叠到这里，表里只留当前名。
   web_extract: { start: '正在提取', done: '提取了' },
   llm: { start: '正在思考', done: '思考了' },
 }
 
 export function activityForTool(tool: string): ActivityKind {
-  return ACTIVITY_KIND_BY_TOOL[tool] ?? 'thinking'
+  return ACTIVITY_KIND_BY_TOOL[canonicalToolName(tool)] ?? 'thinking'
 }
 
 export function extractToolTarget(payload: Record<string, unknown>): string | null {
@@ -531,7 +531,7 @@ export interface ToolActionInput {
 
 /** 「researcher 读了 core/db.py」「backend 跑了 pytest（0.8s）」。 */
 export function describeToolAction(input: ToolActionInput): string {
-  const verb = VERBS[input.tool] ?? {
+  const verb = VERBS[canonicalToolName(input.tool)] ?? {
     start: '正在调用',
     done: '调用了',
   }
@@ -592,7 +592,10 @@ export interface NormalizedToolEvent {
 }
 
 function normalizeToolPayload(payload: Record<string, unknown>): NormalizedToolEvent {
-  const tool = stringValue(payload.tool) ?? stringValue(payload.tool_name) ?? 'tool'
+  // 历史记录里的 web_fetch 先归一到 web_extract；新事件本来就是注册名。
+  const tool = canonicalToolName(
+    stringValue(payload.tool) ?? stringValue(payload.tool_name) ?? 'tool'
+  )
   const args =
     (isRecord(payload.args) && payload.args) ||
     (isRecord(payload.arguments) && payload.arguments) ||

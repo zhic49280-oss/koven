@@ -295,6 +295,17 @@ describe('Live Activity 原子动作流', () => {
     ).toBe('verifier 跑了 pytest -q（1.8s） · 失败（EXIT_1）')
   })
 
+  it('历史 web_fetch 按 web_extract 生成动作句，不落「正在调用」兜底', () => {
+    expect(
+      describeToolAction({
+        actor: 'backend',
+        tool: 'web_fetch',
+        target: 'https://example.com/post',
+        phase: 'start',
+      })
+    ).toBe('backend 正在提取 https://example.com/post')
+  })
+
   it('WS 事件序列写入原子流并按最新在前排序', () => {
     teamStore.ingestEvent({
       seq: 1,

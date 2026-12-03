@@ -44,10 +44,10 @@ TOOL_ACTIVITY: dict[str, str] = {
     "git_inspect": "reading",
     "search_code": "searching",
     "web_search": "searching",
-    # 联网抓取工具已改名 ``web_extract``；``web_fetch`` 作为旧名继续保留，
-    # 让历史会话里的 tool_result（旧工具名）仍能取到 ``searching`` 而不是空串。
+    # 联网抓取工具只有 ``web_extract`` 一个注册名。``web_fetch`` 只在
+    # ``tools.web_tools.execute`` 的入参分派里作为历史别名接受，不登记进本表；
+    # 历史会话的 tool_result 自带 activity_kind，不依赖这里回查。
     "web_extract": "searching",
-    "web_fetch": "searching",
     "write_file": "writing",
     "edit_file": "writing",
     "delete_file": "writing",

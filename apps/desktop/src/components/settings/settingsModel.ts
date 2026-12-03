@@ -34,7 +34,8 @@ export const CAPABILITY_TOOL: Record<Capability, string> = {
   write: 'write_file',
   exec: 'run_command',
   search: 'web_search',
-  web: 'web_fetch',
+  // 注册表已收敛到 web_extract；web_fetch 只是工具执行层的历史入参别名。
+  web: 'web_extract',
 }
 
 /** 架构红线与只读角色：这些格子不可在界面打开。 */

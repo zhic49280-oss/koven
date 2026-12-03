@@ -11,6 +11,7 @@ import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import type { ChatTurn, ChatTurnSegments } from '@/types/swarm'
+import { canonicalToolName } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useRelativeLabel } from '@/components/sidebar/format'
 import { renderMarkdown } from './markdown'
@@ -222,12 +223,12 @@ const TOOL_NAME_KEYS: Record<string, MessageKey> = {
   run_command: 'tools.run_command',
   search_code: 'tools.search_code',
   web_search: 'tools.web_search',
-  web_fetch: 'tools.web_fetch',
   web_extract: 'tools.web_extract',
 }
 
 function toolNameLabel(name: string, t: Translate): string {
-  return t(TOOL_NAME_KEYS[name] ?? 'tools.other')
+  // 历史消息可能仍是 web_fetch；先归一成注册名再取文案。
+  return t(TOOL_NAME_KEYS[canonicalToolName(name)] ?? 'tools.other')
 }
 
 function toolStatusLabel(status: string, t: Translate): string {
@@ -259,8 +260,8 @@ const TOOL_GROUP_KEYS: Record<ToolGroup, MessageKey> = {
   other: 'tool.sum.other',
 }
 
-/** 后端 `web_extract` 把逐 URL 结果放在 `meta.results[]`（`web_fetch` 是旧别名）。 */
-const WEB_EXTRACT_TOOLS: ReadonlySet<string> = new Set(['web_extract', 'web_fetch'])
+/** 后端 `web_extract` 把逐 URL 结果放在 `meta.results[]`；历史名先经 canonicalToolName 归一。 */
+const WEB_EXTRACT_TOOLS: ReadonlySet<string> = new Set(['web_extract'])
 
 export interface ExtractResultRow {
   key: string
@@ -408,7 +409,7 @@ function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element {
               <span className="ds-tool-name">{toolNameLabel(tool.name, t)}</span>
               <span className={`ds-tool-status is-${tool.status}`}>{toolStatusLabel(tool.status, t)}</span>
             </summary>
-            {WEB_EXTRACT_TOOLS.has(tool.name) &&
+            {WEB_EXTRACT_TOOLS.has(canonicalToolName(tool.name)) &&
             isRecord(tool.payload) &&
             extractResults(tool.payload).length > 0 ? (
               <ExtractResultList rows={extractResults(tool.payload)} />

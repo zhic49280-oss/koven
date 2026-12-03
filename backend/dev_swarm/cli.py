@@ -200,7 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
     tools = sub.add_parser("tools", help="工具调试：直接跑注册表，不经过模型")
     tools_sub = tools.add_subparsers(dest="tools_command", required=True)
     tools_test = tools_sub.add_parser("test", help="跑单个工具并打印 ok/content/meta 的 JSON")
-    tools_test.add_argument("name", help="工具名（如 web_search / web_fetch / read_file）")
+    tools_test.add_argument("name", help="工具名（如 web_search / web_extract / read_file）")
     tools_test.add_argument("--query", default="", help="搜索类工具的 query 参数")
     tools_test.add_argument("--url", default="", help="抓取类工具的 url 参数")
     tools_test.add_argument("--json", action="store_true", help="单行 JSON（便于脚本管道）")

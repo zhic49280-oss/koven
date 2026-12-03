@@ -228,7 +228,7 @@ export const zhCN = {
   'tools.run_command': '执行命令',
   'tools.search_code': '搜索代码',
   'tools.web_search': '联网搜索',
-  'tools.web_fetch': '打开网页',
+  // 旧名 web_fetch 的文案已随注册表下线删除；历史消息在渲染层归一为 web_extract 后取本 key。
   'tools.web_extract': '提取网页',
   'tools.other': '执行工具',
   'tool.done': '完成',

@@ -518,18 +518,16 @@ ACTIVITY_KIND_BY_TOOL: dict[str, ActivityKind] = {
     "run_command": ActivityKind.running_cmd,
     "search_code": ActivityKind.searching,
     "web_search": ActivityKind.searching,
-    # 联网抓取工具现名 ``web_extract``；``web_fetch`` 是旧名，继续映射同一动作，
-    # 保证历史会话/旧客户端上报的 tool 名也能落到 ``searching``（雷达动画）。
+    # 联网抓取工具只有 ``web_extract``；``web_fetch`` 是历史入参别名，只在
+    # ``web_tools.execute`` 分派层接受，不进本表（前端按别名归一历史记录）。
     "web_extract": ActivityKind.searching,
-    "web_fetch": ActivityKind.searching,
     "llm.delta": ActivityKind.thinking,
 }
 
 #: 与 TS 镜像 ``apps/desktop/src/types/swarm.ts`` 逐项对齐的原子工具清单：
 #: ``scripts/check_schema_sync.py`` 按它逐个要求 TS 侧同名同值，**不能单方面加名**
-#: （单边新增会让门禁直接 exit 1）。联网抓取工具现名 ``web_extract``、旧名
-#: ``web_fetch``，两个别名都已登记进 :data:`ACTIVITY_KIND_BY_TOOL`；待 TS 映射
-#: 改名并同步后，把本清单里的 ``web_fetch`` 换成 ``web_extract`` 即可。
+#: （单边新增会让门禁直接 exit 1）。联网抓取工具只登记 ``web_extract``；
+#: ``web_fetch`` 是历史入参别名，不属于原子工具清单。
 ATOMIC_TOOL_NAMES: tuple[str, ...] = (
     "read_file",
     "write_file",

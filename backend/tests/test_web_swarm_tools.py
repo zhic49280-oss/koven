@@ -6,8 +6,8 @@
 2. 全源失败 → 结构化错误（不抛异常）且失败码逐源保留；
 3. 空关键词 → ``BAD_QUERY`` 且零网络调用；
 4. ``max_results`` 夹紧到真实条数；
-5. ``web_fetch`` 截断：``bytes_fetched`` 是原始响应字节、输出 ≤ ``max_chars``、``truncated=True``，
-   且 ``<script>/<nav>`` 等噪音不泄漏；
+5. ``web_extract`` 截断：``bytes_fetched`` 是原始响应字节、输出 ≤ ``char_limit``、``truncated=True``，
+   且 ``<script>/<nav>`` 等噪音不泄漏；历史入参 ``web_fetch`` 仍走同一实现并归一到新名；
 6. 非法 URL / 连接失败 → 结构化错误码；
 7. 上游误返回原始 HTML 时工具层硬拒（``HTML_NOT_EXTRACTED``）；
 8. ``devswarm_pin_memory`` 写库、``mem-*`` id、``activity_kind=thinking``；
@@ -32,12 +32,20 @@ from typing import Any
 import httpx
 import pytest
 
+from dev_swarm import schemas
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.integrations.web_search import WebSearchRouter
 from dev_swarm.providers.vault import MemoryVault
+from dev_swarm.roles.registry import TOOL_TOOLSET, WEB_TOOLSET_TOOLS
 from dev_swarm.storage.paths import AppPaths
 from dev_swarm.tools import swarm_tools, web_tools
-from dev_swarm.tools.base import ComposedExecutor, ToolContext
+from dev_swarm.tools.base import (
+    TOOL_ACTIVITY,
+    ComposedExecutor,
+    ToolContext,
+    ToolError,
+    activity_kind_for,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HOME = REPO_ROOT / ".tmp" / "web-swarm-home"
@@ -265,11 +273,36 @@ async def test_web_search_respects_max_results() -> None:
 
 
 # ---------------------------------------------------------------------------
-# web_fetch
+# web_extract（web_fetch 仅为历史入参别名）
 # ---------------------------------------------------------------------------
 
 
-async def test_web_fetch_truncates_and_never_leaks_html() -> None:
+def test_web_fetch_is_only_an_input_alias() -> None:
+    """web_fetch 不再属于任何注册表；只有 execute 的分派层接受这个入参。"""
+
+    assert "web_fetch" not in TOOL_ACTIVITY
+    assert "web_fetch" not in schemas.ACTIVITY_KIND_BY_TOOL
+    assert "web_fetch" not in schemas.ATOMIC_TOOL_NAMES
+    assert "web_fetch" not in WEB_TOOLSET_TOOLS
+    assert "web_fetch" not in TOOL_TOOLSET
+    assert all(spec.name != "web_fetch" for spec in web_tools.SPECS)
+
+    with pytest.raises(ToolError) as excinfo:
+        activity_kind_for("web_fetch")
+    assert excinfo.value.code == "TOOL_ACTIVITY_UNKNOWN"
+
+
+async def test_composed_executor_does_not_expose_web_fetch_alias() -> None:
+    """模型侧经 ComposedExecutor 调用旧名必须 TOOL_NOT_FOUND（不是新工具）。"""
+
+    executor = ComposedExecutor([web_tools])
+    result = await executor.execute(_ctx(), "web_fetch", {"url": "https://example.com"})
+
+    assert result.ok is False
+    assert result.error_code == "TOOL_NOT_FOUND"
+
+
+async def test_web_fetch_alias_truncates_and_never_leaks_html() -> None:
     seen: list[int] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -290,6 +323,7 @@ async def test_web_fetch_truncates_and_never_leaks_html() -> None:
         )
 
     assert result.ok is True, result.content
+    assert result.tool_name == "web_extract"  # 历史入参别名也归一到注册名
     assert result.activity_kind == "searching"
     assert seen == [len(ARTICLE_HTML.encode("utf-8"))]
     meta = result.meta
@@ -304,7 +338,7 @@ async def test_web_fetch_truncates_and_never_leaks_html() -> None:
     assert len(result.content) < meta["bytes_fetched"]
 
 
-async def test_web_fetch_invalid_url_is_structured_error() -> None:
+async def test_web_fetch_alias_invalid_url_is_structured_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover
         raise AssertionError("非法 URL 不应发起网络请求")
 
@@ -315,11 +349,12 @@ async def test_web_fetch_invalid_url_is_structured_error() -> None:
         )
 
     assert result.ok is False
+    assert result.tool_name == "web_extract"
     assert result.error_code == "INVALID_URL"
     assert result.meta["truncated"] is False
 
 
-async def test_web_fetch_network_failure_is_structured_error() -> None:
+async def test_web_fetch_alias_network_failure_is_structured_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
@@ -335,7 +370,7 @@ async def test_web_fetch_network_failure_is_structured_error() -> None:
     assert result.meta["bytes_fetched"] == 0
 
 
-async def test_web_fetch_rejects_raw_html_payload() -> None:
+async def test_web_fetch_alias_rejects_raw_html_payload() -> None:
     page = SimpleNamespace(
         ok=True,
         content="<html><body>RAW_SECRET</body></html>",
