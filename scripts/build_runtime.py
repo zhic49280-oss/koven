@@ -77,6 +77,18 @@ DATA_FILES: Final[tuple[tuple[str, str], ...]] = (
     ("dev_swarm/skills/dev_swarm", "dev_swarm/skills/dev_swarm"),
 )
 
+#: 仓库根下的静态配置（预设表 / 密钥目录）。打包版缺了它们，
+#: 设置页会直接 500（实测：PRESET_CATALOG_INVALID / SECRETS_ERROR）。
+EXTRA_DATA_DIRS: Final[tuple[tuple[Path, str], ...]] = (
+    (REPO_ROOT / "config", "config"),
+)
+
+#: 产物自检必须能在 ``_internal/`` 下找到的文件（缺任一项即判失败）。
+REQUIRED_BUNDLED_ASSETS: Final[tuple[str, ...]] = (
+    "config/provider_presets.json",
+    "config/secrets_catalog.json",
+)
+
 #: 产物里绝对不允许出现的目录/文件名（复制 `.venv`/`node_modules`/缓存即失败）。
 FORBIDDEN_ARTIFACT_PARTS: Final[tuple[str, ...]] = (
     ".venv",
@@ -268,6 +280,8 @@ def pyinstaller_command(*, dist_dir: Path, work_dir: Path, spec_dir: Path, exclu
     ]
     for source, destination in DATA_FILES:
         command += ["--add-data", f"{BACKEND_DIR / source}{os.pathsep}{destination}"]
+    for source, destination in EXTRA_DATA_DIRS:
+        command += ["--add-data", f"{source}{os.pathsep}{destination}"]
     if excludes:
         seen: set[str] = set()
         for package in EXCLUDES:
@@ -403,6 +417,11 @@ def verify_artifact() -> dict[str, Any]:
         problems.append(f"产物体积 {total_bytes / 1e6:.1f}MB 超过红线 {MAX_ARTIFACT_BYTES / 1e6:.0f}MB")
     if not (APP_DIR / "bin" / "rg.exe").is_file():
         problems.append("产物缺少 bin/rg.exe（内置 ripgrep 未随包）")
+    # 配置必须随包：缺了它设置页直接 500（2026-12-03 真机装完即复现）
+    for relative in REQUIRED_BUNDLED_ASSETS:
+        candidate = APP_DIR / "_internal" / relative
+        if not candidate.is_file():
+            problems.append(f"产物缺少 {relative}（打包版设置页会直接报错）")
     if problems:
         raise SystemExit("[build] 产物自检失败：\n  - " + "\n  - ".join(problems))
     return {"file_count": file_count, "total_bytes": total_bytes}
