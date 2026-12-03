@@ -33,9 +33,7 @@ BACKEND = REPO_ROOT / "backend"
 E2E_DOD_PYTHON = "E:/vscode/dev-swarm-desktop/backend/.venv/Scripts/python.exe"
 #: DoD 用一次性断言，不跑 pytest：worktree 嵌在项目树内时 pytest 的 rootdir 发现
 #: 会把上层仓库一起收集，实测 120s/600s 都跑不完（P5-02 真实闭环踩过）。
-E2E_DOD_CMD = (
-    f'"{E2E_DOD_PYTHON}" -c "from greet import greet; assert greet() == \'hello world\'; print(\'greet-ok\')"'
-)
+E2E_DOD_CMD = f'"{E2E_DOD_PYTHON}" -m pytest -q'  # 仓库已在项目树外，pytest -q 0.06s
 TMP_ROOT = REPO_ROOT / ".tmp" / "p5-02-real"
 #: 临时 git 仓库必须放在项目树外：否则 pytest 的 rootdir 会向上发现
 #: dev-swarm-desktop 的配置，把整个仓库收集进去（实测 120s/600s 都跑不完）。
