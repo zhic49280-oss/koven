@@ -19,53 +19,18 @@ files:
   - "!**/src/**"
   - "!node_modules/**"
 
-# P5-03 的 --onedir 产物整目录进 resources/sidecar（含 bin/rg.exe）。
-# CLI wheel（scripts/build_installer.py 产出）进 resources/cli：安装器在机器上
-# 没有 koven 时用它建 %LOCALAPPDATA%\Koven\cli 独立 venv 静默装一份。
-# 文件名保持 PEP 427 原样（dev_swarm_backend-<ver>-py3-none-any.whl）；改成
-# koven-<ver>-...whl 会被 pip/uv 以 dist-info 名不一致拒装，所以按 *.whl 拷。
-extraResources:
-  - from: ../../.tmp/dist-runtime/sidecar
-    to: sidecar
-    filter:
-      - "**/*"
-  - from: ../../.tmp/release/wheel
-    to: cli
-    filter:
-      - "*.whl"
-      - "cli-manifest.json"
-
-# koven CLI shim：落到 <安装目录>\bin\koven.cmd（由 build_installer.py 渲染版本号）。
-extraFiles:
-  - from: ../../.tmp/cli/koven.cmd
-    to: bin/koven.cmd
-
+# 产物形态（2026-12-04 定）：不再出 NSIS / 便携版安装器，也不再随包
+# sidecar 与 CLI wheel。electron-builder 只产出 win-unpacked/ 目录，
+# scripts/build_installer.py 把它压成
+#   koven-desktop-<version>-win-x64-unpacked.zip
+# 挂到 GitHub Release；用户侧由 `koven desktop install` 下载解包
+# （backend/dev_swarm/cli.py 的 _pick_desktop_asset 按名字挑这个 asset）。
+# 本地引擎一律来自用户自己装的 CLI（pipx / uv tool）：桌面壳只是它的客户端，
+# 解析顺序见 apps/desktop/electron/sidecar.ts（KOVEN_CLI → PATH → 用户 CLI venv）。
 win:
   target:
-    - target: nsis
-      arch:
-        - x64
-    - target: portable
+    - target: dir
       arch:
         - x64
   icon: build/icon.ico
   executableName: Koven
-  artifactName: ${productName}-${version}-${arch}-setup.${ext}
-
-nsis:
-  oneClick: false
-  perMachine: false
-  allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
-  createStartMenuShortcut: true
-  shortcutName: Koven
-  installerIcon: build/icon.ico
-  uninstallerIcon: build/icon.ico
-  include: build/installer.nsh
-  # 自定义 nsh 里的辅助函数未全部被调用时 NSIS 会报 warning 6010，
-  # 新版 electron-builder 默认把 warning 当错误，这里显式关闭。
-  warningsAsErrors: false
-  artifactName: ${productName}-${version}-${arch}-setup.${ext}
-
-portable:
-  artifactName: ${productName}-${version}-${arch}-portable.${ext}

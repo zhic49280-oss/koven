@@ -9,7 +9,7 @@
 | 你的情况 | 走哪节 | 装完得到什么 |
 |---|---|---|
 | 只要命令行 / 局域网或 VPS 网关 / 桌面连远程 | §1 只装 CLI | `koven` 命令 + 本机引擎（`koven serve`） |
-| 要图形工作台，不想碰命令行 | §2 只装桌面端 | Electron 壳；CLI 由安装器/首启自动补齐 |
+| 要图形工作台 | §2 装桌面壳 | Electron 壳；复用 §1 装好的 CLI / 本机引擎 |
 | 改代码、跑测试、打包 | §3 开发环境 | `backend/.venv` + `apps/desktop` |
 
 共同前提：Windows 10/11（桌面端）；CLI 是纯 Python，Windows / Linux 都能跑，
@@ -102,33 +102,43 @@ koven tools test web_search --query "python asyncio"
 
 ---
 
-## 2. 只装桌面端
+## 2. 装桌面端（壳）
 
 ### 2.1 装
 
-从 GitHub Release 下 `Koven-<版本>-x64-setup.exe`（NSIS，可选安装目录、桌面/开始菜单
-快捷方式），或同页的 portable 版。
+桌面壳通过 `koven desktop install` 安装：**先按 §1 装好 CLI**，然后：
 
-### 2.2 CLI 是怎么被装上的
+```bash
+koven desktop install                 # 取 GitHub Release 的最新版本
+koven desktop install --version 0.1.0 # 指定版本
+koven desktop update                  # 升级已装的壳（失败保留旧版）
+koven desktop status                  # 看装了没有、什么版本
+koven desktop path                    # 打印安装路径
+```
 
-桌面不打包后端，只负责把 CLI 装好，然后当它的客户端：
+它从 Release 下载 `koven-desktop-<版本>-win-x64-unpacked.zip`（electron-builder 的
+`win-unpacked` 目录压缩包），整目录解到 `%LOCALAPPDATA%\Koven\desktop\app`，并在桌面 /
+开始菜单建快捷方式（加 `--no-shortcut` 跳过）。
 
-1. **安装器**：把 `<安装目录>\bin` 加进**用户** PATH；如果机器上没有 `koven`，
-   用随包 wheel 在 `%LOCALAPPDATA%\Koven\cli` 建独立 venv 静默装 CLI。
-   这一步需要系统里有 Python 3.11–3.13；`pip install` 依赖要联网，
-   离线会失败并写 `%LOCALAPPDATA%\Koven\CLI-INSTALL.txt`（**不会**装成半坏）。
-2. **首次启动**：仍然找不到 CLI 时再兜底一次：
-   `pipx install <git+ssh spec>`（联网）→ 随包 wheel 建用户 venv → 写 `CLI-INSTALL.txt`。
-   自动安装只在**打包态**做，且同一台机器只尝试一次（有标记文件），失败会弹窗指向该文件。
+Release 页面上**没有** `setup.exe` / portable 安装器：桌面产物只有这个 zip，
+安装/升级/卸载都走 `koven desktop`。仓库是私有的，所以先设 `GITHUB_TOKEN`
+（有仓库读权限）；也可以 `koven desktop install --from <本地 zip 或 win-unpacked 目录>`
+离线装。
 
-引擎查找顺序（前一个没有才看下一个）：
+### 2.2 引擎从哪来
+
+桌面壳不打包后端（没有 sidecar、没有内置 Python），只是 CLI 的客户端：
+
+1. CLI 由你自己装（§1 的 `pipx` / `uv tool`），装完有 `koven` 命令 + 本机引擎；
+2. 壳启动时按顺序找引擎，前一个没有才看下一个：
 
 ```
 KOVEN_CLI 环境变量
   → PATH 上的 koven
-  → %LOCALAPPDATA%\Koven\cli\Scripts\koven.exe
-  → 安装包里的旧 sidecar（过渡期兼容）
+  → %LOCALAPPDATA%\Koven\cli\Scripts\koven.exe（旧安装器遗留的用户级 venv）
 ```
+
+找不到就明确报错并指向「先装 CLI」，不会静默起一个残缺引擎。
 
 ### 2.3 验收
 
@@ -141,7 +151,7 @@ KOVEN_CLI 环境变量
   否则会出现「桌面看不到 CLI 那边配置的模型」。
 - 桌面包不带浏览器，也**不会**自动执行 `setup-browser`。要浏览器档：
   先 `koven setup-browser`，再让引擎进程带上 `PLAYWRIGHT_BROWSERS_PATH`（见 §4.4 / §5-1）。
-- 卸载桌面**不删** `%LOCALAPPDATA%\Koven\cli`，也不删数据目录；CLI 是独立产品，可继续用。
+- 壳和数据目录是分开的：`koven desktop` 管壳，卸载壳不删家目录；CLI 是独立产品，可继续用。
 
 ---
 
@@ -190,9 +200,14 @@ export DEV_SWARM_HOME=E:/dev-swarm-data
 
 ```bash
 uv venv .tmp/build-venv --python 3.11
-uv pip install --python .tmp/build-venv/Scripts/python.exe -e backend "pyinstaller>=6.10,<7"
-.tmp/build-venv/Scripts/python.exe scripts/build_installer.py
+uv pip install --python .tmp/build-venv/Scripts/python.exe -e backend
+.tmp/build-venv/Scripts/python.exe scripts/check_cli_bundle.py   # 发布链路自检
+.tmp/build-venv/Scripts/python.exe scripts/build_installer.py     # 目录 + zip + wheel
 ```
+
+产物是 `.tmp/release/win-unpacked/` 与其压缩包
+`koven-desktop-<版本>-win-x64-unpacked.zip`，外加 CLI wheel
+`.tmp/release/wheel/dev_swarm_backend-<版本>-py3-none-any.whl`。不发 NSIS 安装器。
 
 E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.md)。
 
@@ -229,8 +244,8 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
     browser/               Chromium（koven setup-browser 装到这里）
     browser.json           浏览器清单（version / path / installed_at；doctor 据此判断）
   gateway/state.json       引擎运行态（serve 写，status/doctor 读）
-  cli/                     桌面/安装器建的 CLI venv（仅桌面装法会有）
-  CLI-INSTALL.txt          CLI 自动安装失败时的可复制命令（仅桌面装法会有）
+  cli/                     旧安装器遗留的 CLI venv（`koven desktop` 不再写这里）
+  CLI-INSTALL.txt          旧安装器遗留的 CLI 安装提示（新版本不再生成）
 ```
 
 哪些**真的被读**：`config.yaml`、`.env`、`db/swarm.db`、`logs/`、`skills/`、

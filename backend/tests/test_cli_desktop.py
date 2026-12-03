@@ -268,3 +268,27 @@ def test_zip_slip_entry_is_rejected(home: Path, tmp_path: Path, capsys: pytest.C
     assert "越界" in captured.err
     assert not (home / "desktop" / "app").exists()
     assert not (home.parent / "evil.exe").exists()
+
+
+def test_pick_desktop_asset_prefers_win_x64_unpacked_zip() -> None:
+    """发布链路产出的 asset 名必须被打分选中（而不是旧 setup/portable）。
+
+    名字与 scripts/build_installer.py 的 ZIP_ARTIFACT_TEMPLATE 一致：
+    koven-desktop-<version>-win-x64-unpacked.zip（win +2 / unpacked +2 / x64 +1）。
+    """
+
+    release = {
+        "tag_name": "v0.1.0",
+        "assets": [
+            {"name": "Koven-0.1.0-x64-setup.exe", "browser_download_url": "https://x/a"},
+            {"name": "Koven-0.1.0-x64-portable.zip", "browser_download_url": "https://x/b"},
+            {"name": "dev_swarm_backend-0.1.0-py3-none-any.whl", "browser_download_url": "https://x/c"},
+            {"name": "koven-desktop-0.1.0-win-x64-unpacked.zip", "browser_download_url": "https://x/d"},
+        ],
+    }
+
+    picked = cli._pick_desktop_asset(release)
+
+    assert picked["name"] == "koven-desktop-0.1.0-win-x64-unpacked.zip"
+    assert picked["browser_download_url"] == "https://x/d"
+

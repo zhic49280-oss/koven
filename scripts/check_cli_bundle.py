@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
-"""P5-04 自检：安装包真的带上了 CLI wheel 吗？（不需要跑完整打包）
+"""自检发布链路：CLI wheel 单独发布 + 桌面只发 win-unpacked 的 zip。
 
-背景（用户 2026-12-03 定的安装形态）：CLI 是主产物，桌面包只是壳；机器上没有
-``koven`` 时要能装一个。因此构建链必须做到：产出 wheel → 随包进 ``resources/cli``
-→ 安装器检测不到 ``koven`` 时静默装到 ``%LOCALAPPDATA%\\Koven\\cli``。
+背景（2026-12-04 路线 2）：不再发 NSIS 安装器，也不再把后端/sidecar 塞进桌面包。
+
+* **CLI**：backend wheel 作为 Release asset，用户 ``pipx install``；
+* **桌面**：electron-builder ``target: dir`` 产出 ``win-unpacked/``，
+  ``scripts/build_installer.py`` 压成 ``koven-desktop-<ver>-win-x64-unpacked.zip``，
+  用户侧 ``koven desktop install`` 下载解包。
 
 本脚本只读配置 +（必要时）真构建一个 wheel + 真跑 ``pip install --dry-run``，
-几十秒内结束，CI 可跑。检查项：
+几十秒内结束，CI（release.yml 的「自检」步骤）可跑。检查项：
 
 1. ``backend/pyproject.toml``：有 version，有 ``[project.scripts] koven``；
-2. ``scripts/build_installer.py``：产出 wheel 到 ``.tmp/release/wheel``、打包前断言
-   存在、写 ``cli-manifest.json``，且构建 wheel 发生在 electron-builder 之前；
-3. ``apps/desktop/electron-builder.yml``：``extraResources`` 有
-   ``from: .tmp/release/wheel`` → ``to: cli``，filter 含 ``*.whl``；nsis.include 指向
-   ``build/installer.nsh``；
-4. ``apps/desktop/build/installer.nsh``：有 ``where koven`` 检测、venv 建在
-   ``%LOCALAPPDATA%\\Koven\\cli``、``pip install`` 随包 wheel、失败只写提示文件
-   （全文不允许 ``Abort``）；
+2. ``scripts/build_installer.py``：产 wheel 到 ``.tmp/release/wheel``、打包前断言
+   存在、写 ``cli-manifest.json``；wheel 在 electron-builder **之前**、
+   zip 在 electron-builder **之后**；zip 名模板含 win/x64/unpacked 三个词；
+3. ``apps/desktop/electron-builder.yml``：``win.target`` 只有 ``dir``；
+   出现 ``nsis`` / ``portable`` / sidecar 或 CLI 的 ``extraResources`` / ``extraFiles``
+   一律失败（那意味着又在出安装器或往包里塞后端）；
+4. ``.github/workflows/release.yml``：仍有自检步骤（门禁没被删）、跑
+   ``build_installer.py``、上传 ``*.zip`` 与 ``*.whl``、不再发 ``*.exe``；
 5. wheel 本体：METADATA/WHEEL/RECORD 结构、版本 = pyproject、entry_points 里有
    ``koven``，并且能被 ``pip install --dry-run``（没有 pip 时退回 uv）识别；
-6. ``scripts/build_runtime.py``：把 pyproject version 写进 runtime-manifest
-   （``.tmp/dist-runtime/runtime-manifest.json`` 存在时再核对数值）；
-7. 有 makensis（electron-builder 缓存里通常有）时：真编译 installer.nsh 的安装/卸载
-   分支，并真跑一遍 CLI 安装宏（wheel 目录故意留空 → 应静默写提示文件、退出 0）。
+6. 真调用 ``dev_swarm.cli._pick_desktop_asset``：给定本仓库会产出的 asset 名，
+   必须挑中桌面 zip（而不是旧安装器/便携版）。
 
 用法::
 
@@ -52,10 +53,8 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 BACKEND_DIR = REPO_ROOT / "backend"
 APPS_DESKTOP = REPO_ROOT / "apps" / "desktop"
 BUILDER_CONFIG = APPS_DESKTOP / "electron-builder.yml"
-NSH_PATH = APPS_DESKTOP / "build" / "installer.nsh"
 PACKAGE_JSON = APPS_DESKTOP / "package.json"
-TMP_DIR = REPO_ROOT / ".tmp"
-PROBE_DIR = TMP_DIR / "nsis-probe"
+RELEASE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "release.yml"
 
 for _stream in (sys.stdout, sys.stderr):
     try:
@@ -130,26 +129,51 @@ def check_build_installer() -> None:
         problems.append("没有调用 uv build --wheel（或等价 pip wheel）产出 wheel")
     if "pip wheel" not in text and "uv build" not in text:
         problems.append("既没有 uv build 也没有 pip wheel 回退")
-    if ".tmp/release/wheel" not in text.replace("\\\\", "/") and "RELEASE_DIR / \"wheel\"" not in text:
+    if 'RELEASE_DIR / "wheel"' not in text:
         problems.append("wheel 产物不在 .tmp/release/wheel")
     if "def build_backend_wheel" not in text:
         problems.append("缺 build_backend_wheel()")
     if "def assert_cli_wheel_ready" not in text:
         problems.append("缺打包前 wheel 存在性断言 assert_cli_wheel_ready()")
     if "cli-manifest.json" not in text:
-        problems.append("没有写 cli-manifest.json（安装器/排障缺少版本线索）")
+        problems.append("没有写 cli-manifest.json（排障缺少版本线索）")
+    if "def zip_unpacked" not in text:
+        problems.append("缺 zip_unpacked()：桌面目录没有压成 Release asset")
+    if "def assert_unpacked_ready" not in text:
+        problems.append("缺 assert_unpacked_ready()：不校验 win-unpacked/Koven.exe")
 
-    # 顺序：先 wheel 再 electron-builder。用 main() 函数体里的调用位置判断。
+    # zip 名必须带 CLI 打分认的词（win / x64 / unpacked），否则 koven desktop install
+    # 会挑错 asset 或者直接报「找不到 win-unpacked 的 zip」。
+    template = installer.ZIP_ARTIFACT_TEMPLATE.lower()
+    for word in ("win", "x64", "unpacked"):
+        if word not in template:
+            problems.append(f"ZIP_ARTIFACT_TEMPLATE 缺 {word!r}：{installer.ZIP_ARTIFACT_TEMPLATE}")
+    for bad in ("setup", "portable", "installer"):
+        if bad in template:
+            problems.append(
+                f"ZIP_ARTIFACT_TEMPLATE 含减分词 {bad!r}：{installer.ZIP_ARTIFACT_TEMPLATE}"
+            )
+
+    # 顺序：wheel → electron-builder → zip。用 main() 函数体里的调用位置判断。
     main_body = text.split("def main(", 1)[-1]
     wheel_at = main_body.find("build_backend_wheel()")
     builder_at = main_body.find("run_electron_builder()")
-    if wheel_at < 0 or builder_at < 0 or wheel_at > builder_at:
-        problems.append("main() 里构建 wheel 不在 electron-builder 之前")
+    zip_at = main_body.find("zip_unpacked(")
+    if wheel_at < 0 or builder_at < 0 or zip_at < 0:
+        problems.append(
+            "main() 里缺 build_backend_wheel() / run_electron_builder() / zip_unpacked() 调用"
+        )
+    elif not wheel_at < builder_at < zip_at:
+        problems.append("main() 顺序不是 wheel → electron-builder → zip")
 
     if problems:
         record("build_installer", "fail", "；".join(problems))
     else:
-        record("build_installer", "ok", "wheel → 断言 → electron-builder 顺序正确")
+        record(
+            "build_installer",
+            "ok",
+            "wheel → electron-builder → zip 顺序正确，zip 名含 win/x64/unpacked",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -175,42 +199,45 @@ def check_builder_config() -> None:
     problems: list[str] = []
 
     if config is not None:
-        extras = config.get("extraResources") or []
-        if not isinstance(extras, list):
-            problems.append("extraResources 不是列表")
-            extras = []
-        matches = [
-            item
-            for item in extras
-            if isinstance(item, dict) and _normalise(item.get("to", "")) == "cli"
+        win = config.get("win") or {}
+        targets = win.get("target") or []
+        if isinstance(targets, (str, dict)):
+            targets = [targets]
+        names = [
+            str(item.get("target") if isinstance(item, dict) else item).lower() for item in targets
         ]
-        if not matches:
-            problems.append("extraResources 里没有 to: cli 的 wheel 条目")
-        else:
-            entry = matches[0]
-            source = _normalise(entry.get("from", ""))
-            if not source.endswith(".tmp/release/wheel"):
-                problems.append(f"wheel extraResource 的 from 不是 .tmp/release/wheel：{source!r}")
-            filters = entry.get("filter") or []
-            if not any("*.whl" in str(item) for item in filters):
-                problems.append("wheel extraResource 的 filter 不含 *.whl")
-
-        nsis = config.get("nsis") or {}
-        include = _normalise(nsis.get("include", "")) if isinstance(nsis, dict) else ""
-        if include != "build/installer.nsh":
-            problems.append(f"nsis.include 不是 build/installer.nsh：{include!r}")
+        if names != ["dir"]:
+            problems.append(f"win.target 应该只有 dir（实际：{names or '空'}）")
+        if config.get("nsis") is not None:
+            problems.append("不该再有 nsis 配置（不发安装器）")
+        if config.get("portable") is not None:
+            problems.append("不该再有 portable 配置（只发 win-unpacked 的 zip）")
+        extras = config.get("extraResources") or []
+        for item in extras if isinstance(extras, list) else []:
+            if not isinstance(item, dict):
+                continue
+            target = _normalise(item.get("to") or "").lower()
+            if "sidecar" in target or "cli" in target:
+                problems.append(f"extraResources 仍带 {target}（sidecar/CLI wheel 不再随包）")
+        extra_files = config.get("extraFiles") or []
+        for item in extra_files if isinstance(extra_files, list) else []:
+            if not isinstance(item, dict):
+                continue
+            target = _normalise(item.get("to") or "").lower()
+            if "koven.cmd" in target:
+                problems.append("extraFiles 仍带 bin/koven.cmd（CLI shim 随包已废弃）")
     else:
-        # 没有 PyYAML（CI 精简环境）时的结构兜底：按行扫 extraResources 块。
-        block = re.search(r"^extraResources:\n((?:[ \t]+.*\n)+)", text, re.MULTILINE)
-        body = block.group(1) if block else ""
-        if "to: cli" not in body:
-            problems.append("extraResources 里没有 to: cli（且无 PyYAML，走文本兜底）")
-        if "../../.tmp/release/wheel" not in body.replace("\\", "/"):
-            problems.append("extraResources 缺 ../../.tmp/release/wheel 来源")
-        if "*.whl" not in body:
-            problems.append("extraResources 的 filter 不含 *.whl")
-        if "include: build/installer.nsh" not in text:
-            problems.append("nsis.include 不是 build/installer.nsh")
+        # 没有 PyYAML 时退回文本断言：够抓住回退到 nsis/portable 的情况。
+        if "target: nsis" in text or "target: portable" in text:
+            problems.append("文本里仍有 nsis/portable target")
+        if re.search(r"^nsis:\s*$", text, re.MULTILINE):
+            problems.append("文本里仍有 nsis: 段")
+        if re.search(r"^portable:\s*$", text, re.MULTILINE):
+            problems.append("文本里仍有 portable: 段")
+        if "to: sidecar" in text:
+            problems.append("文本里仍有 to: sidecar")
+        if "to: cli" in text:
+            problems.append("文本里仍有 to: cli")
 
     if problems:
         record("electron-builder.yml", "fail", "；".join(problems))
@@ -218,57 +245,35 @@ def check_builder_config() -> None:
         record(
             "electron-builder.yml",
             "ok",
-            "extraResources: .tmp/release/wheel → cli (*.whl)"
-            + ("" if config is not None else "（PyYAML 缺失，文本兜底）"),
+            "target 只有 dir；无 nsis/portable/extraResources/extraFiles",
         )
 
 
 # ---------------------------------------------------------------------------
-# 4. installer.nsh
+# 4. release.yml
 # ---------------------------------------------------------------------------
 
-NSH_REQUIRED_PATTERNS: tuple[tuple[str, str, str], ...] = (
-    ("path-probe-exe", r'where\.exe"?\s+koven\.exe', "探测 PATH 上已有的 koven.exe（pipx/uv/pip 装的 console script）"),
-    ("path-probe-cmd", r'where\.exe"?\s+koven\.cmd', "探测 PATH 上已有的 koven.cmd（旧安装器的 shim）"),
-    ("wheel-dir", r'resources\\cli', "安装器从 <安装目录>\\resources\\cli 取 wheel"),
-    ("venv-home", r'LOCALAPPDATA\\Koven\\cli', "独立 venv 落在 %LOCALAPPDATA%\\Koven\\cli"),
-    ("venv-create", r'-m venv', "用 python -m venv 建独立环境"),
-    ("py-version-gate", r'version_info', "选 Python 时校验 3.11–3.13（py 默认可能是 3.10）"),
-    ("pip-install", r'-m pip install', "用 venv 里的 pip 装随包 wheel"),
-    ("wheel-glob", r'FindFirst[^\n]*\*\.whl', "按 *.whl 通配找 wheel（不写死版本号）"),
-    ("silent-exec", r'nsExec::ExecToStack', "用 nsExec 静默执行且能拿到退出码"),
-    ("hint-file", r'CLI-INSTALL\.txt', "装不上时写提示文件而不是弹窗/中断"),
-    ("exists-guard", r'Scripts\\koven\.exe', "幂等：已有 koven.exe 就不重装"),
-    ("macro-inserted", r'!insertmacro\s+DEVSWARM_ENSURE_CLI', "customInstall 里真的调用了 CLI 安装宏"),
-)
 
-
-def check_installer_nsh() -> None:
-    text = read_text(NSH_PATH)
+def check_release_workflow() -> None:
+    if not RELEASE_WORKFLOW.is_file():
+        record("release.yml", "fail", f"缺 {RELEASE_WORKFLOW}")
+        return
+    text = read_text(RELEASE_WORKFLOW)
     problems: list[str] = []
-    for _name, pattern, description in NSH_REQUIRED_PATTERNS:
-        if not re.search(pattern, text):
-            problems.append(f"缺「{description}」")
-    if re.search(r"^\s*Abort\b", text, re.MULTILINE):
-        problems.append("installer.nsh 里出现 Abort：CLI 安装失败会把整个安装器中断")
-    if "Quit" in text:
-        problems.append("installer.nsh 里出现 Quit（会提前退出安装）")
-    # 实测：Windows where.exe 不带扩展名时匹配不到 koven.exe/cmd（`where koven` 返回 1），
-    # 所以命令行里不允许出现不带扩展名的探测。
-    if re.search(r"nsExec::ExecToStack[^\n]*where\.exe\"?\s+koven(?![.\w-])", text):
-        problems.append("where 探测没带扩展名（Windows 上 where koven 匹配不到 koven.exe/cmd）")
-    # 失败路径必须落到提示函数，而不是 raise/中断。
-    if text.count("Call DevSwarmWriteCliHint") < 2:
-        problems.append("CLI 安装的失败分支没有（或只有一处）写提示文件")
-
+    if "check_cli_bundle.py" not in text:
+        problems.append("自检门禁步骤被删了（必须保留 check_cli_bundle.py）")
+    if "build_installer.py" not in text:
+        problems.append("没有跑 scripts/build_installer.py")
+    if "*.zip" not in text:
+        problems.append("Release 上传没有 *.zip（桌面壳发不出去）")
+    if "*.whl" not in text:
+        problems.append("Release 上传没有 *.whl（CLI 发不出去，pipx 装不了）")
+    if "*.exe" in text:
+        problems.append("仍在发布 *.exe（NSIS/便携版已废弃）")
     if problems:
-        record("installer.nsh", "fail", "；".join(problems))
+        record("release.yml", "fail", "；".join(problems))
     else:
-        record(
-            "installer.nsh",
-            "ok",
-            f"{len(NSH_REQUIRED_PATTERNS)} 项检测/安装/兜底逻辑齐全，无 Abort/Quit",
-        )
+        record("release.yml", "ok", "保留自检门禁；上传 *.zip + *.whl，不发 *.exe")
 
 
 # ---------------------------------------------------------------------------
@@ -403,246 +408,56 @@ def check_wheel_dry_run(wheel: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 6. runtime manifest
+# 6. 真跑 CLI 的 asset 打分
 # ---------------------------------------------------------------------------
 
 
-def check_runtime_manifest(version: str) -> None:
-    source = read_text(SCRIPTS_DIR / "build_runtime.py")
-    if '"backend_version": backend_version()' not in source:
-        record("runtime-manifest", "fail", "build_runtime.py 没把 pyproject version 写进 manifest")
-        return
-    manifest_path = TMP_DIR / "dist-runtime" / "runtime-manifest.json"
-    if not manifest_path.is_file():
-        record("runtime-manifest", "ok", "build_runtime.py 写入 backend_version（尚无 manifest 产物，跳过数值核对）")
-        return
+def check_asset_picker() -> None:
+    """用本仓库会产出的 asset 名喂给 ``_pick_desktop_asset``，必须挑中桌面 zip。"""
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        record("runtime-manifest", "fail", f"runtime-manifest.json 解析失败：{exc}")
+        if str(BACKEND_DIR) not in sys.path:
+            sys.path.insert(0, str(BACKEND_DIR))
+        from dev_swarm.cli import _pick_desktop_asset  # type: ignore[attr-defined]
+    except Exception as exc:  # pragma: no cover - 依赖没装时跳过
+        record("cli.asset-picker", "skip", f"import dev_swarm.cli 失败，跳过（{exc}）")
         return
-    actual = manifest.get("backend_version")
-    if not actual:
-        record("runtime-manifest", "fail", "runtime-manifest.json 没有 backend_version")
-    elif version and actual != version:
-        record("runtime-manifest", "fail", f"manifest backend_version={actual} != pyproject {version}")
-    else:
-        record("runtime-manifest", "ok", f"backend_version={actual}（与 pyproject 一致）")
 
-
-# ---------------------------------------------------------------------------
-# 7. NSIS 语法门禁（有 makensis 才跑）
-# ---------------------------------------------------------------------------
-
-
-def find_makensis() -> Path | None:
-    candidate = shutil.which("makensis")
-    if candidate:
-        return Path(candidate)
-    search_roots = [TMP_DIR / "electron-builder-cache"]
-    local_appdata = os.environ.get("LOCALAPPDATA")
-    if local_appdata:
-        search_roots.append(Path(local_appdata) / "electron-builder" / "Cache")
-    for root in search_roots:
-        if not root.is_dir():
-            continue
-        for path in sorted(root.glob("nsis-*/nsis-*/Bin/makensis.exe")):
-            return path
-    return None
-
-
-PROBE_TEMPLATE = """Unicode true
-RequestExecutionLevel user
-Name "koven-nsh-probe"
-OutFile "probe.exe"
-InstallDir "$LOCALAPPDATA\\koven-nsh-probe"
-{define}
-!include "${{NSH_PATH}}"
-{body}
-"""
-
-RUNTIME_PROBE_TEMPLATE = """Unicode true
-RequestExecutionLevel user
-Name "koven-cli-runtime-probe"
-OutFile "probe-runtime.exe"
-InstallDir "$LOCALAPPDATA\\koven-nsh-probe"
-SilentInstall silent
-ShowInstDetails show
-
-!include "${NSH_PATH}"
-
-Section "probe"
-  ; 只跑 CLI 安装宏；PATH 追加那条线不跑（避免改注册表）。
-  !insertmacro DEVSWARM_ENSURE_CLI
-SectionEnd
-"""
-
-
-def compile_probe(makensis: Path, *, uninstaller: bool) -> tuple[bool, str]:
-    PROBE_DIR.mkdir(parents=True, exist_ok=True)
-    define = "!define BUILD_UNINSTALLER" if uninstaller else ""
-    if uninstaller:
-        body = 'Section "install"\nSectionEnd\n\nSection "Uninstall"\n  !insertmacro customUnInstall\nSectionEnd\n'
-    else:
-        body = 'Section "probe"\n  !insertmacro customInstall\nSectionEnd\n'
-    script = PROBE_DIR / ("probe-uninstaller.nsi" if uninstaller else "probe-installer.nsi")
-    script.write_text(
-        PROBE_TEMPLATE.format(define=define, body=body), encoding="utf-8", newline="\n"
-    )
-    completed = subprocess.run(
-        [
-            str(makensis),
-            "-V2",
-            "-INPUTCHARSET",
-            "UTF8",
-            f"-DNSH_PATH={NSH_PATH}",
-            str(script),
+    version = ""
+    try:
+        version = str(json.loads(read_text(PACKAGE_JSON)).get("version") or "")
+    except (OSError, json.JSONDecodeError):
+        pass
+    version = version or "0.0.0"
+    expected = installer.zip_artifact_name(version)
+    release = {
+        "tag_name": f"v{version}",
+        "assets": [
+            # 旧发布遗留：安装器和便携版还在，但不能被选中。
+            {
+                "name": f"Koven-{version}-x64-setup.exe",
+                "browser_download_url": "https://example.invalid/a",
+            },
+            {
+                "name": f"Koven-{version}-x64-portable.zip",
+                "browser_download_url": "https://example.invalid/b",
+            },
+            {
+                "name": f"dev_swarm_backend-{version}-py3-none-any.whl",
+                "browser_download_url": "https://example.invalid/c",
+            },
+            {"name": expected, "browser_download_url": "https://example.invalid/d"},
         ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=str(PROBE_DIR),
-    )
-    output = ((completed.stdout or "") + (completed.stderr or "")).strip()
-    return completed.returncode == 0, output[-800:]
-
-
-def check_nsis_compile() -> None:
-    makensis = find_makensis()
-    if makensis is None:
-        record("nsis.compile", "skip", "没找到 makensis（打包时 electron-builder 会自带，CI 里跳过语法门禁）")
-        return
-    for label, uninstaller in (("安装分支", False), ("卸载分支", True)):
-        ok, output = compile_probe(makensis, uninstaller=uninstaller)
-        if not ok:
-            record("nsis.compile", "fail", f"{label}编译失败：{output}")
-            return
-    record("nsis.compile", "ok", f"installer.nsh 安装/卸载分支均编译通过（{makensis.name}）")
-
-
-def _compatible_python() -> list[str] | None:
-    """按 installer.nsh 的同一规则找一个 3.11–3.13 解释器（探针断言用）。"""
-    win_dir = Path(os.environ.get("WINDIR", r"C:\Windows"))
-    launcher = win_dir / "py.exe"
-    if not launcher.is_file():
-        return None
-    code = "import sys; sys.exit(0 if (3,11) <= sys.version_info < (3,14) else 1)"
-    for version in ("-3.13", "-3.12", "-3.11"):
-        completed = subprocess.run(
-            [str(launcher), version, "-c", code], capture_output=True, text=True
-        )
-        if completed.returncode == 0:
-            return [str(launcher), version]
-    return None
-
-
-def check_cli_runtime_probe() -> None:
-    """真跑一遍 ``DEVSWARM_ENSURE_CLI`` 宏，证明它「装不上也不崩」。
-
-    做法：wheel 目录故意留空 → 宏应走「没有 wheel」分支：能探测 PATH、找到/找不到
-    Python、建 venv（找到了才建）、写 ``CLI-INSTALL.txt``，然后静默退出 0。
-    所有路径都覆盖到 ``.tmp/nsis-probe/runtime``，不碰 ``%LOCALAPPDATA%``，也不写注册表。
-    """
-    makensis = find_makensis()
-    if makensis is None:
-        record("nsis.runtime-probe", "skip", "没有 makensis，无法编译运行时探针")
-        return
-    root = PROBE_DIR / "runtime"
-    if root.exists():
-        shutil.rmtree(root, ignore_errors=True)
-    (root / "cli").mkdir(parents=True, exist_ok=True)
-    (root / "wheel").mkdir(parents=True, exist_ok=True)  # 故意空
-    data_dir = root / "Koven"
-
-    script = root / "probe-runtime.nsi"
-    script.write_text(RUNTIME_PROBE_TEMPLATE, encoding="utf-8", newline="\n")
-    defines = {
-        "DEVSWARM_CLI_HOME": root / "cli",
-        "DEVSWARM_WHEEL_DIR": root / "wheel",
-        "DEVSWARM_DATA_DIR": data_dir,
     }
-    compile_cmd = [str(makensis), "-V2", "-INPUTCHARSET", "UTF8", f"-DNSH_PATH={NSH_PATH}"]
-    compile_cmd += [f"-D{key}={value}" for key, value in defines.items()]
-    compile_cmd.append(str(script))
-    compiled = subprocess.run(
-        compile_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(root)
-    )
-    if compiled.returncode != 0:
-        record("nsis.runtime-probe", "fail", f"探针编译失败：{((compiled.stdout or '') + (compiled.stderr or '')).strip()[-600:]}")
-        return
-
-    exe = root / "probe-runtime.exe"
-    if not exe.is_file():
-        record("nsis.runtime-probe", "fail", f"探针 exe 没生成：{exe}")
-        return
     try:
-        ran = subprocess.run(
-            [str(exe)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=300,
-            cwd=str(root),
-        )
-    except subprocess.TimeoutExpired:
-        record("nsis.runtime-probe", "fail", "探针 300s 未退出（宏里可能有死循环/弹窗）")
+        picked = _pick_desktop_asset(release)
+    except Exception as exc:  # CLI 抛 CliUsageError（不是 SystemExit）
+        record("cli.asset-picker", "fail", f"打分报错：{exc}")
         return
-    if ran.returncode != 0:
-        record("nsis.runtime-probe", "fail", f"探针退出码 {ran.returncode}（安装器不允许因 CLI 失败而失败）")
+    name = str(picked.get("name") or "")
+    if name != expected:
+        record("cli.asset-picker", "fail", f"挑中了 {name!r}，期望 {expected!r}")
         return
-
-    hint = data_dir / "CLI-INSTALL.txt"
-    if not hint.is_file() or hint.stat().st_size == 0:
-        record("nsis.runtime-probe", "fail", f"没写出提示文件：{hint}")
-        return
-    if (root / "cli" / "Scripts" / "koven.exe").exists():
-        record("nsis.runtime-probe", "fail", "wheel 目录是空的却出现了 koven.exe（逻辑不对）")
-        return
-    # 有 3.11–3.13 时，宏应真的建出 venv（证明 py -3.1x -m venv 那段可用）；
-    # 没有时（例如本机 py launcher 只有 3.10）就必须只剩提示文件。
-    compatible = _compatible_python()
-    venv_note = "无 3.11–3.13 解释器，走提示分支（符合预期）"
-    venv_python = root / "cli" / "Scripts" / "python.exe"
-    if compatible:
-        if not venv_python.is_file():
-            record(
-                "nsis.runtime-probe",
-                "fail",
-                f"有 {compatible[-1]} 但没建出 venv（cli\\Scripts\\python.exe 缺失）",
-            )
-            return
-        venv_note = f"{compatible[-1]} 建 venv 成功"
-    elif venv_python.is_file():
-        record("nsis.runtime-probe", "fail", "本机没有 3.11–3.13，却建出了 venv（版本门槛没生效）")
-        return
-
-    try:
-        import winreg
-
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
-            user_path, _ = winreg.QueryValueEx(key, "Path")
-    except (OSError, ImportError):
-        user_path = ""
-    dirty = [
-        entry
-        for entry in str(user_path).split(";")
-        if entry.strip() and "nsis-probe" in entry.strip().lower()
-    ]
-    if dirty:
-        record(
-            "nsis.runtime-probe",
-            "fail",
-            f"探针把 .tmp 路径写进了用户 PATH：{dirty}（宏在没有 wheel/没有 Python 时不应改 PATH）",
-        )
-        return
-
-    record(
-        "nsis.runtime-probe",
-        "ok",
-        f"无 wheel 时静默完成（exit 0，写 CLI-INSTALL.txt，{venv_note}，PATH 未改动）",
-    )
+    record("cli.asset-picker", "ok", f"选中 {name}（不是旧 setup/portable）")
 
 
 # ---------------------------------------------------------------------------
@@ -667,8 +482,6 @@ def check_version_alignment(version: str) -> None:
         )
     else:
         record("version.alignment", "ok", f"{app_version}")
-
-
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
@@ -701,10 +514,13 @@ def collect_wheel(args: argparse.Namespace, version: str) -> Path | None:
     record("wheel.file", "ok", f"现构建 {wheel.relative_to(REPO_ROOT)}")
     return wheel
 
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="P5-04 安装包 CLI wheel 自检（不跑完整打包）")
-    parser.add_argument("--wheel", default="", help="直接检查指定 wheel（默认复用/构建 .tmp/release/wheel）")
+    parser = argparse.ArgumentParser(
+        description="发布链路自检（CLI wheel + 桌面 win-unpacked zip）"
+    )
+    parser.add_argument(
+        "--wheel", default="", help="直接检查指定 wheel（默认复用/构建 .tmp/release/wheel）"
+    )
     parser.add_argument("--no-build", action="store_true", help="wheel 不存在时不构建，直接失败")
     parser.add_argument("--json", action="store_true", help="以 JSON 输出结果")
     args = parser.parse_args(argv)
@@ -713,16 +529,14 @@ def main(argv: list[str] | None = None) -> int:
     check_pyproject(version)
     check_build_installer()
     check_builder_config()
-    check_installer_nsh()
-    check_runtime_manifest(version)
+    check_release_workflow()
     check_version_alignment(version)
+    check_asset_picker()
 
     wheel = collect_wheel(args, version)
     if wheel is not None:
         check_wheel_structure(wheel, version)
         check_wheel_dry_run(wheel)
-    check_nsis_compile()
-    check_cli_runtime_probe()
 
     failures = [item for item in RESULTS if item["status"] == "fail"]
     if args.json:
@@ -735,14 +549,17 @@ def main(argv: list[str] | None = None) -> int:
             mark = {"ok": "ok", "fail": "FAIL", "skip": "skip", "warn": "warn"}[item["status"]]
             print(f"{mark:<6}{item['check']:<26}{item['detail']}")
         print("-" * 100)
-        counts = {status: sum(1 for item in RESULTS if item["status"] == status) for status in ("ok", "fail", "skip", "warn")}
+        counts = {
+            status: sum(1 for item in RESULTS if item["status"] == status)
+            for status in ("ok", "fail", "skip", "warn")
+        }
         print(
             f"通过 {counts['ok']} / 失败 {counts['fail']} / 跳过 {counts['skip']} / 提示 {counts['warn']}"
         )
     if failures:
         print(f"\n[check] 失败：{len(failures)} 项（见上表）", file=sys.stderr)
         return 1
-    print("\n[check] CLI wheel 随包链路自检通过")
+    print("\n[check] 发布链路自检通过（CLI wheel + 桌面 win-unpacked zip）")
     return 0
 
 

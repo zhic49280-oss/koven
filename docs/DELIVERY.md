@@ -80,7 +80,7 @@
 
 | 项 | 状态 |
 |---|---|
-| NSIS 安装包 + 便携版 | WIP（`electron-builder.yml` / `installer.nsh` 已写，未真打） |
+| 桌面 win-unpacked 目录 + `koven-desktop-<ver>-win-x64-unpacked.zip`（无 NSIS） | 已接线（`scripts/build_installer.py` + `release.yml`；本机未做完整 electron-builder 打包） |
 | `devswarm` 终端命令（PATH shim，卸载可摘） | WIP（`build/devswarm.cmd.in` 已在 WIP 分支） |
 | 干净环境实测（`scripts/verify_clean_install.ps1`） | 未开始（无需 Sandbox，新本地用户/另一台机器皆可） |
 
