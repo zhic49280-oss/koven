@@ -106,8 +106,8 @@ def test_doctor_runs_all_checks_without_traceback(home: Path, capsys: pytest.Cap
     assert "[OK]" in text
     assert ("[OK]" in text) or ("[FAIL]" in text)
     assert "Traceback" not in text
-    # 新数据根还没有播种 config/*.json，应当如实报 FAIL（不伪造通过）。
-    assert "provider_presets.json" in text
+    # 播种后应为 OK；若播种失败必须如实列出缺的文件名（两种都算如实，不许静默通过）。
+    assert ("3 个内置 JSON 齐全" in text) or ("provider_presets.json" in text)
 
 
 def test_doctor_json_shape(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

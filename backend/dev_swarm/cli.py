@@ -1013,15 +1013,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    # 任何子命令都先播种配置：pip 安装的 CLI 没有仓库目录，不播种则第一次 doctor 全是 FAIL。
-    try:
-        from dev_swarm.storage.seed import seed_user_config
-
-        seed_user_config()
-    except Exception:  # noqa: BLE001 - 播种失败不阻断命令本身
-        pass
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    # 只在需要配置的命令上播种：`status` / `config get` 必须保持只读（提前创建数据目录会让用户意外）。
+    if getattr(args, "command", "") in {"doctor", "serve", "run", "config"}:
+        try:
+            from dev_swarm.storage.seed import seed_user_config
+
+            seed_user_config()
+        except Exception:  # noqa: BLE001 - 播种失败不阻断命令本身
+            pass
     handlers = {
         "run": _cmd_run,
         "status": _cmd_status,
