@@ -14,7 +14,7 @@
  *   的展示层继续复用（author→role、body→content、meta.tool_calls→tool_calls_json）。
  */
 
-import type { ChatTurn } from '@/types/swarm'
+import type { ChatTurn, ChatTurnSegment, ChatTurnSegments, SegmentedChatTurn } from '@/types/swarm'
 
 type Row = Record<string, unknown>
 
@@ -74,14 +74,32 @@ function toRecordArray(value: unknown): Array<Record<string, unknown>> | undefin
 }
 
 /**
+ * `segments_json`：后端 `_chat_turn_payload` 可能给已解析数组，DB 直出时是 JSON
+ * 字符串；两种都原样保留，由渲染层统一清洗。缺失/空串返回 undefined，触发旧渲染。
+ */
+function pickSegments(row: Row): ChatTurnSegments['segments_json'] {
+  const value = row.segments_json ?? row.segments
+  if (typeof value === 'string') {
+    return value.trim().length > 0 ? value : undefined
+  }
+  if (Array.isArray(value)) {
+    return value.filter(
+      (item): item is ChatTurnSegment =>
+        typeof item === 'object' && item !== null && !Array.isArray(item)
+    ) as ChatTurnSegment[]
+  }
+  return undefined
+}
+
+/**
  * `chat_turns` 行 → `ChatTurn`（新契约：`snapshot.messages`）。
  *
  * 字段保持后端 `_chat_turn_payload` 的 `*_json` 键名；同时兼容 DB 层的
  * `attachments` / `tool_calls` 别名，避免读边界随实现漂移。
  */
-export function toChatTurnFromTurn(row: Row): ChatTurn {
+export function toChatTurnFromTurn(row: Row): SegmentedChatTurn {
   const seq = pickNumber(row, ['seq'])
-  const turn: ChatTurn = {
+  const turn: SegmentedChatTurn = {
     id: pickString(row, ['id']) || `turn-${String(seq)}`,
     session_id: pickString(row, ['session_id']),
     seq,
@@ -90,6 +108,11 @@ export function toChatTurnFromTurn(row: Row): ChatTurn {
     attachments_json: toRecordArray(row.attachments_json ?? row.attachments),
     tool_calls_json: toRecordArray(row.tool_calls_json ?? row.tool_calls),
     created_at: pickNumber(row, ['created_at']),
+  }
+
+  const segments = pickSegments(row)
+  if (segments !== undefined) {
+    turn.segments_json = segments
   }
 
   const runId = pickString(row, ['run_id'])

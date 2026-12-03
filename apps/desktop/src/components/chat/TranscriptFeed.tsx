@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import type { ChatTurn } from '@/types/swarm'
+import type { ChatTurn, ChatTurnSegments } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useRelativeLabel } from '@/components/sidebar/format'
 import { renderMarkdown } from './markdown'
@@ -55,21 +55,76 @@ export function summarizeToolCalls(raw: Array<Record<string, unknown>> | undefin
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 /**
- * 一轮消息的渲染段：正文块在前，工具组紧随其后。
+ * 一轮消息的渲染段：正文块与工具组按真实顺序交错。
  *
- * 后端 `chat_turns` 只落 `joined_text`（多轮 text_parts 拼好的完整答复）和一份
- * 扁平的 `tool_calls_json`，没有「工具调用发生在第几段文字之后」的偏移信息。
- * 所以渲染层**绝不按工具调用切正文**：正文保持完整一块，工具组作为它后面
- * 独立的一段出现，长回复的段落不会被工具项切碎。
+ * 新数据带 `chat_turns.segments_json`（`[{"kind":"text","text":...},
+ * {"kind":"tool","name":...,"call_id":...}]`），按段还原「先说一段 → 调工具 →
+ * 再接着说」的真实顺序。旧行 / 旧调用该列为空，退回老行为：正文整块在前，
+ * 一轮的全部工具调用折叠成后置的一组。
  */
 export type TurnBlock =
   | { kind: 'text'; key: string; content: string }
   | { kind: 'tools'; key: string; tools: ToolCallView[] }
 
-/** 同一轮的工具调用在库里是连续的列表，整段折叠成一组。 */
-export function buildTurnBlocks(
-  turn: Pick<ChatTurn, 'id' | 'content' | 'tool_calls_json'>,
-): TurnBlock[] {
+/** 解析后的稳定片段：只保留正文与带名称的工具调用，空正文直接丢弃。 */
+export type TurnSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'tool'; name: string; call_id: string }
+
+function normalizeSegment(value: unknown): TurnSegment | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const kind = typeof value.kind === 'string' ? value.kind.trim().toLowerCase() : ''
+  if (kind === 'text') {
+    const text = typeof value.text === 'string' ? value.text : ''
+    // 空白正文不产生段：连续工具之间夹空文本时不能拆成两组。
+    return text.trim().length > 0 ? { kind: 'text', text } : null
+  }
+  if (kind === 'tool') {
+    const name = typeof value.name === 'string' ? value.name.trim() : ''
+    if (name.length === 0) {
+      return null
+    }
+    const callId = typeof value.call_id === 'string' ? value.call_id.trim() : ''
+    return { kind: 'tool', name, call_id: callId }
+  }
+  return null
+}
+
+/**
+ * `segments_json` 适配：数组或 JSON 字符串都接受；缺失、空串、坏 JSON 一律
+ * 返回空数组，调用方据此回退旧渲染，绝不把整轮正文变空。
+ */
+export function parseTurnSegments(value: unknown): TurnSegment[] {
+  let raw = value
+  if (typeof raw === 'string') {
+    if (raw.trim().length === 0) {
+      return []
+    }
+    try {
+      raw = JSON.parse(raw) as unknown
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const segments: TurnSegment[] = []
+  for (const item of raw) {
+    const segment = normalizeSegment(item)
+    if (segment !== null) {
+      segments.push(segment)
+    }
+  }
+  return segments
+}
+
+type TurnBlockSource = Pick<ChatTurn, 'id' | 'content' | 'tool_calls_json'> & ChatTurnSegments
+
+/** 旧格式：正文整块在前，扁平 `tool_calls_json` 折叠成后置的一组。 */
+function legacyTurnBlocks(turn: TurnBlockSource): TurnBlock[] {
   const blocks: TurnBlock[] = []
   if (turn.content.length > 0) {
     blocks.push({ kind: 'text', key: `${turn.id}:text`, content: turn.content })
@@ -77,6 +132,65 @@ export function buildTurnBlocks(
   const tools = summarizeToolCalls(turn.tool_calls_json)
   if (tools.length > 0) {
     blocks.push({ kind: 'tools', key: `${turn.id}:tools`, tools })
+  }
+  return blocks
+}
+
+export function buildTurnBlocks(turn: TurnBlockSource): TurnBlock[] {
+  const segments = parseTurnSegments(turn.segments_json ?? turn.segments)
+  if (segments.length === 0) {
+    return legacyTurnBlocks(turn)
+  }
+
+  // 片段里只有 name/call_id；若扁平 tool_calls_json 有同 call_id 的明细，
+  // 沿用其真实状态与参数，避免展开时只看到占位 JSON。
+  const detailsByCallId = new Map<string, ToolCallView>()
+  for (const tool of summarizeToolCalls(turn.tool_calls_json)) {
+    detailsByCallId.set(tool.key, tool)
+  }
+
+  const blocks: TurnBlock[] = []
+  let pending: ToolCallView[] = []
+  const flushTools = (): void => {
+    if (pending.length === 0) {
+      return
+    }
+    blocks.push({
+      kind: 'tools',
+      key: `${turn.id}:segtools${String(blocks.length)}`,
+      tools: pending,
+    })
+    pending = []
+  }
+
+  segments.forEach((segment, index) => {
+    if (segment.kind === 'text') {
+      flushTools()
+      blocks.push({
+        kind: 'text',
+        key: `${turn.id}:segtext${String(index)}`,
+        content: segment.text,
+      })
+      return
+    }
+    const detail = segment.call_id.length > 0 ? detailsByCallId.get(segment.call_id) : undefined
+    pending.push({
+      key: segment.call_id.length > 0 ? segment.call_id : `tool-seg-${String(index)}`,
+      name: segment.name,
+      status: detail?.status ?? 'done',
+      payload:
+        detail?.payload ??
+        ({ kind: 'tool', name: segment.name, ...(segment.call_id ? { call_id: segment.call_id } : {}) } as Record<
+          string,
+          unknown
+        >),
+    })
+  })
+  flushTools()
+
+  // 防御：片段存在但没有任何正文段时，正文不能丢（旧数据之外的坏行也显示出来）。
+  if (turn.content.length > 0 && !blocks.some((block) => block.kind === 'text')) {
+    blocks.unshift({ kind: 'text', key: `${turn.id}:text`, content: turn.content })
   }
   return blocks
 }

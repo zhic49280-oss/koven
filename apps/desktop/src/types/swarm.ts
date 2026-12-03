@@ -249,6 +249,14 @@ export interface Card {
   updated_at: number
 }
 
+/**
+ * `chat_turns.segments_json` 的有序片段：正文与工具调用按模型真实输出顺序交错。
+ * 旧行 / 旧调用该列为空串，读边界解析为空数组后回退「一轮一组」的旧渲染。
+ */
+export type ChatTurnSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'tool'; name: string; call_id?: string }
+
 export interface ChatTurn {
   id: string
   session_id: string
@@ -263,6 +271,18 @@ export interface ChatTurn {
   compacted_group_id?: string
   created_at: number
 }
+
+/**
+ * 读边界追加到 `ChatTurn` 上的有序片段（不改变 Pydantic `ChatTurn` 契约）。
+ * 后端可能给已解析数组，旧直出路径也可能给 JSON 字符串；缺失/空串表示旧行。
+ */
+export interface ChatTurnSegments {
+  segments_json?: ChatTurnSegment[] | string
+  /** DB 层 `segments` 别名（`list_turns` 解析后的数组）。 */
+  segments?: ChatTurnSegment[]
+}
+
+export type SegmentedChatTurn = ChatTurn & ChatTurnSegments
 
 export interface BoardMessage {
   seq: number

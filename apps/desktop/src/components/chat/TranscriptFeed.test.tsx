@@ -4,12 +4,12 @@
 
 import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
-import type { ChatTurn } from '@/types/swarm'
+import type { ChatTurnSegment, SegmentedChatTurn } from '@/types/swarm'
 import TranscriptFeed, { summarizeToolCalls } from './TranscriptFeed'
 import { renderMarkdown } from './markdown'
 import type { WaveCardData } from './waves'
 
-function turn(overrides: Partial<ChatTurn>): ChatTurn {
+function turn(overrides: Partial<SegmentedChatTurn>): SegmentedChatTurn {
   return {
     id: 't1',
     session_id: 's1',
@@ -133,5 +133,108 @@ describe('TranscriptFeed', () => {
       <TranscriptFeed messages={[]} waves={[]} empty={<span>空对话</span>} />
     )
     expect(html).toContain('空对话')
+  })
+})
+
+describe('按 segments_json 还原真实顺序', () => {
+  const summaryCount = (html: string): number =>
+    html.match(/data-testid="tool-summary"/g)?.length ?? 0
+
+  it('新格式多段：正文与工具组按片段顺序交错，不再一轮一组', () => {
+    const segments: ChatTurnSegment[] = [
+      { kind: 'text', text: '先读文件。' },
+      { kind: 'tool', name: 'read_file', call_id: 'call_1' },
+      { kind: 'text', text: '再查日志。' },
+      { kind: 'tool', name: 'run_command', call_id: 'call_2' },
+    ]
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[turn({ content: '先读文件。再查日志。', segments_json: segments })]}
+        waves={[]}
+      />
+    )
+    const firstText = html.indexOf('先读文件。')
+    const firstTools = html.indexOf('data-testid="tool-summary"')
+    const secondText = html.indexOf('再查日志。')
+    const secondTools = html.lastIndexOf('data-testid="tool-summary"')
+
+    expect(firstText).toBeGreaterThanOrEqual(0)
+    expect(firstText).toBeLessThan(firstTools)
+    expect(firstTools).toBeLessThan(secondText)
+    expect(secondText).toBeLessThan(secondTools)
+    expect(summaryCount(html)).toBe(2)
+  })
+
+  it('segments_json 为 JSON 字符串时同样按段还原', () => {
+    const segments: ChatTurnSegment[] = [
+      { kind: 'text', text: '先解释。' },
+      { kind: 'tool', name: 'read_file', call_id: 'call_1' },
+      { kind: 'text', text: '然后总结。' },
+    ]
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[
+          turn({ content: '先解释。然后总结。', segments_json: JSON.stringify(segments) }),
+        ]}
+        waves={[]}
+      />
+    )
+    expect(html.indexOf('先解释。')).toBeLessThan(html.indexOf('data-testid="tool-summary"'))
+    expect(html.indexOf('data-testid="tool-summary"')).toBeLessThan(html.indexOf('然后总结。'))
+    expect(summaryCount(html)).toBe(1)
+  })
+
+  it('旧格式（segments 缺失或空串）回退：正文整块在前，工具组一轮一组', () => {
+    const raw = [{ name: 'read_file', status: 'completed', args: { path: 'a.py' } }]
+
+    const emptySegments = renderMarkup(
+      <TranscriptFeed
+        messages={[turn({ content: '旧数据正文', tool_calls_json: raw, segments_json: '' })]}
+        waves={[]}
+      />
+    )
+    expect(emptySegments).toContain('旧数据正文')
+    expect(emptySegments).toContain('调用了 1 次工具')
+    expect(summaryCount(emptySegments)).toBe(1)
+    expect(emptySegments.indexOf('旧数据正文')).toBeLessThan(
+      emptySegments.indexOf('data-testid="tool-summary"')
+    )
+
+    const missing = renderMarkup(
+      <TranscriptFeed messages={[turn({ content: '旧数据正文', tool_calls_json: raw })]} waves={[]} />
+    )
+    expect(missing).toContain('旧数据正文')
+    expect(summaryCount(missing)).toBe(1)
+  })
+
+  it('连续工具段之间夹空文本时不拆成两组', () => {
+    const segments: ChatTurnSegment[] = [
+      { kind: 'tool', name: 'read_file', call_id: 'call_1' },
+      { kind: 'text', text: '   ' },
+      { kind: 'tool', name: 'read_file', call_id: 'call_2' },
+    ]
+    const html = renderMarkup(
+      <TranscriptFeed messages={[turn({ segments_json: segments })]} waves={[]} />
+    )
+    expect(summaryCount(html)).toBe(1)
+    expect(html).toContain('调用了 2 次工具')
+  })
+
+  it('片段工具按 call_id 复用扁平明细的真实参数与状态', () => {
+    const segments: ChatTurnSegment[] = [
+      { kind: 'text', text: '跑测试。' },
+      { kind: 'tool', name: 'run_command', call_id: 'call_9' },
+    ]
+    const raw = [
+      { id: 'call_9', name: 'run_command', status: 'error', args: { cmd: 'pytest -q' } },
+    ]
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[turn({ content: '跑测试。', segments_json: segments, tool_calls_json: raw })]}
+        waves={[]}
+      />
+    )
+    expect(html).toContain('&quot;pytest -q&quot;')
+    expect(html).toContain('出错')
   })
 })

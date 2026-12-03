@@ -546,6 +546,8 @@ class SessionManager:
                 turn.get("attachments_json") or turn.get("attachments") or []
             ),
             "tool_calls_json": list(turn.get("tool_calls_json") or turn.get("tool_calls") or []),
+            #: v11 有序片段：DB 层已解析成 ``segments``；旧行给空列表（前端回退旧渲染）。
+            "segments_json": list(turn.get("segments_json") or turn.get("segments") or []),
             "token_count": int(turn.get("token_count") or 0),
             "is_compacted": int(turn.get("is_compacted") or 0),
             "compacted_group_id": str(turn.get("compacted_group_id") or ""),

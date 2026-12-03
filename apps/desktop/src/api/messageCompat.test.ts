@@ -52,6 +52,25 @@ describe('toChatTurnFromTurn（chat_turns 全文）', () => {
     expect(turn.tool_calls_json).toEqual([{ name: 'run_command' }])
   })
 
+  it('保留 segments_json（数组或字符串），空串不产生字段以触发旧渲染', () => {
+    const segments = [
+      { kind: 'text', text: '先读。' },
+      { kind: 'tool', name: 'read_file', call_id: 'call_1' },
+    ]
+    const asArray = toChatTurnFromTurn({ seq: 1, content: '先读。', segments_json: segments })
+    expect(asArray.segments_json).toEqual(segments)
+
+    const asString = toChatTurnFromTurn({
+      seq: 2,
+      content: '先读。',
+      segments: JSON.stringify(segments),
+    })
+    expect(asString.segments_json).toBe(JSON.stringify(segments))
+
+    const legacy = toChatTurnFromTurn({ seq: 3, content: '旧行', segments_json: '' })
+    expect(legacy.segments_json).toBeUndefined()
+  })
+
   it('缺字段不崩：id 回落到 seq，role 回落 system，可选字段不伪造', () => {
     const turn = toChatTurnFromTurn({ seq: 5, content: '只有正文' })
     expect(turn.id).toBe('turn-5')
