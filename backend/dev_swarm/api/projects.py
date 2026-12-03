@@ -7,6 +7,7 @@
 - ``GET    /projects/{project_id}``          单项目详情
 - ``DELETE /projects/{project_id}``          仅移除 DB 记录（**不删磁盘源码**）
 - ``GET    /projects/{project_id}/git-status`` 实时分支/脏状态/unborn HEAD 探测
+- ``POST   /projects/{project_id}/init-git``   非 Git 文件夹就地 ``git init`` + 首个空提交
 
 分层约束（ARCHITECTURE §2.2）：本层只做 HTTP 映射，**禁止**出现 SQL、
 ``subprocess`` 或文件读写；全部业务在 :mod:`dev_swarm.core.project_manager`
@@ -121,6 +122,22 @@ class ApiErrorOut(BaseModel):
     path: str | None = None
 
 
+class InitGitOut(BaseModel):
+    """``POST /projects/{id}/init-git``：真实初始化结果（分支 + 首个提交 SHA）。
+
+    字段全部来自 ``git`` 的真实输出；失败走 ``ProjectError`` → HTTP 错误，
+    不存在「ok=true 但没有提交」这种假成功。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    project_id: str
+    root_path: str
+    branch: str
+    commit: str
+
+
 # ---------------------------------------------------------------------------
 # 线程隔离与错误映射
 # ---------------------------------------------------------------------------
@@ -208,3 +225,19 @@ async def get_git_status(project_id: str) -> ProjectGitStatusOut:
     except ProjectError as exc:
         raise _http_error(exc) from exc
     return ProjectGitStatusOut(**status)
+
+
+@router.post("/projects/{project_id}/init-git", response_model=InitGitOut)
+async def init_project_git(project_id: str) -> InitGitOut:
+    """把非 Git 文件夹就地初始化成仓库（``git init`` + 首个空提交）。
+
+    错误码：目录已不存在 ``PATH_NOT_FOUND``（400）；已有 ``.git``
+    ``ALREADY_GIT``（409，绝不动用户历史）；git 执行失败 ``GIT_INIT_FAILED``（500，
+    ``message`` 带真实 stderr）。成功后 ``vcs_type`` 原地刷新为 ``git``，
+    前端重新拉 git-status 即可解锁「独立分支」。
+    """
+    try:
+        result = await _call(lambda manager: manager.init_git(project_id))
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return InitGitOut(**result)

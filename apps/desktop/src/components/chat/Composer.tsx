@@ -5,7 +5,7 @@
  * - `Enter` 发送、`Shift+Enter` 换行；发送成功回调让上层拉 snapshot 校准。
  */
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, JSX, KeyboardEvent } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
@@ -75,6 +75,15 @@ export default function Composer({
   const [uploading, setUploading] = useState(0)
   const [sending, setSending] = useState(false)
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const textarea = useRef<HTMLTextAreaElement | null>(null)
+
+  // 新建/切换会话后立刻能打字：输入框从禁用变可用时把焦点交过去。
+  // 为什么不是 autoFocus：Composer 只在应用启动时挂载一次，那时还没有会话。
+  useEffect(() => {
+    if (sessionId !== null) {
+      textarea.current?.focus()
+    }
+  }, [sessionId])
 
   const canSend =
     sessionId !== null && !sending && uploading === 0 && (text.trim().length > 0 || drafts.length > 0)
@@ -257,6 +266,7 @@ export default function Composer({
       <div className="ds-input ds-input-drop" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
         <div className="ds-input-main">
           <textarea
+            ref={textarea}
             className="ds-input-area"
             value={text}
             placeholder={

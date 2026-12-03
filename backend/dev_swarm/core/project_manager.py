@@ -172,6 +172,30 @@ def _run_git(root_path: str, args: list[str]) -> Optional[str]:
     return completed.stdout.strip()
 
 
+def _run_git_write(root_path: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+    """执行会改仓库的 git 命令（``init`` / ``commit``），失败由调用方判读。
+
+    与只读探测分开：写命令必须拿到真实 stderr 才能给用户可执行的报错，
+    不能像 :func:`_run_git` 那样静默降级成 ``None``（初始化失败却报成功＝伪造）。
+    """
+    command = ["git", *_GIT_BASE_ARGS, *args]
+    env = dict(os.environ)
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_TERMINAL_PROMPT"] = "0"  # 绝不因凭据提示卡住后台进程
+    return subprocess.run(
+        command,
+        cwd=root_path,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=GIT_TIMEOUT_SECONDS,
+        check=False,
+        env=env,
+    )
+
+
 def _local_branches(root_path: str) -> list[str]:
     raw = _run_git(root_path, ["for-each-ref", "--format=%(refname:short)", "refs/heads/"])
     if not raw:
@@ -404,6 +428,127 @@ class ProjectManager:
         return status
 
     # ---- 写入 ---------------------------------------------------------
+
+    def init_git(self, project_id: str) -> dict[str, Any]:
+        """把已注册的非 Git 文件夹就地初始化成 Git 仓库（``POST /projects/{id}/init-git``）。
+
+        为什么需要：plain 项目在「新建对话」里「独立分支」被置灰，用户既不知道
+        原因也没有可点的出口；这里给一条可执行修复路径 —— ``git init`` + 首个
+        空提交，让 ``isolated_worktree`` 立即可用，不需要用户自己开终端敲命令。
+
+        约束与诚实性（05 P2-03 防敷衍红线）：
+
+        - 只有「目录里没有 ``.git``」时才初始化，已有仓库返回 ``ALREADY_GIT``（409），
+          **绝不动用户已有历史**；
+        - ``git init`` / ``commit`` 失败时把真实 stderr 带回 API（``GIT_INIT_FAILED``），
+          不返回假成功；
+        - 成功后原地刷新 DB 的 ``vcs_type``/``default_base_branch``，否则会话创建
+          仍会按旧的 ``plain`` 快照拒绝独立分支。
+        """
+        project = self.require_project(project_id)
+        root_path = str(project["root_path"])
+        if not os.path.isdir(root_path):
+            raise ProjectError(
+                "PATH_NOT_FOUND",
+                f"项目目录已不存在：{root_path}",
+                "该文件夹可能被移动或删除；请在文件管理器中恢复路径，或从列表移除后重新添加项目。",
+                path=root_path,
+            )
+
+        marker = Path(root_path) / ".git"
+        try:
+            already_git = marker.is_dir() or marker.is_file()
+        except OSError:
+            already_git = False
+        if already_git:
+            raise ProjectError(
+                "ALREADY_GIT",
+                f"该文件夹已经是 Git 仓库：{root_path}",
+                "刷新项目状态后即可直接使用独立分支，无需再次初始化。",
+                status_code=409,
+                path=root_path,
+            )
+
+        try:
+            initialized = _run_git_write(root_path, ["init", "-q"])
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ProjectError(
+                "GIT_INIT_FAILED",
+                f"无法执行 git init：{exc}",
+                "请确认已安装 Git 并加入 PATH（终端里能运行 git --version）后重试。",
+                status_code=500,
+                path=root_path,
+            ) from exc
+        if initialized.returncode != 0:
+            detail = (initialized.stderr or initialized.stdout or "").strip()
+            raise ProjectError(
+                "GIT_INIT_FAILED",
+                f"git init 失败（退出码 {initialized.returncode}）：{detail or '无输出'}",
+                "请检查文件夹权限，或先在终端里手动运行 git init 看具体报错。",
+                status_code=500,
+                path=root_path,
+            )
+
+        # 空提交：没有它 HEAD 仍是 unborn，`git worktree add` 无法基于 HEAD 建工作树。
+        # 身份用 -c 临时注入，绝不写用户全局 gitconfig。
+        try:
+            committed = _run_git_write(
+                root_path,
+                [
+                    "-c",
+                    "user.name=Dev Swarm",
+                    "-c",
+                    "user.email=dev-swarm@localhost",
+                    "commit",
+                    "--allow-empty",
+                    "-q",
+                    "-m",
+                    "init",
+                ],
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ProjectError(
+                "GIT_INIT_FAILED",
+                f"git commit 无法执行：{exc}",
+                "仓库已 git init 但首个提交未创建；请检查 Git 安装后在终端运行 git status 排查。",
+                status_code=500,
+                path=root_path,
+            ) from exc
+        if committed.returncode != 0:
+            detail = (committed.stderr or committed.stdout or "").strip()
+            raise ProjectError(
+                "GIT_INIT_FAILED",
+                f"首个提交失败（退出码 {committed.returncode}）：{detail or '无输出'}",
+                "仓库已 git init 但缺少首个提交；请按上面的 git 报错处理后重试。",
+                status_code=500,
+                path=root_path,
+            )
+
+        status = probe(root_path)
+        branch = str(status.get("current_branch") or "")
+        commit_sha = str(status.get("head_sha") or "")
+        if not branch or not commit_sha:
+            raise ProjectError(
+                "GIT_INIT_FAILED",
+                f"git init 完成但无法读取分支/HEAD（branch={branch!r}, head={commit_sha!r}）",
+                "请在该文件夹运行 git status 与 git log -1 后反馈，不要据此认为初始化成功。",
+                status_code=500,
+                path=root_path,
+            )
+
+        self._db.update_project(
+            project_id,
+            vcs_type="git",
+            default_base_branch=str(status.get("default_base_branch") or branch),
+            agents_md_sha256=str(status.get("agents_md_sha256") or ""),
+        )
+        return {
+            "ok": True,
+            "project_id": project_id,
+            "root_path": root_path,
+            "branch": branch,
+            "commit": commit_sha,
+        }
 
     def add_project(
         self,

@@ -9,9 +9,13 @@ import {
   addProject,
   buildCreateSessionBody,
   buildForkBody,
+  buildQuickSessionInput,
   createSwarmSession,
   forkSwarmSession,
+  initProjectGit,
 } from './sidebarApi'
+import type { InitGitResult } from './sidebarApi'
+import type { Project } from '@/types/swarm'
 
 const SESSION: SwarmSession = {
   id: 'sess-1',
@@ -82,5 +86,69 @@ describe('addProject', () => {
     }
     await addProject('E:/demo', post)
     expect(calls).toEqual([{ path: '/projects', body: { root_path: 'E:/demo' } }])
+  })
+})
+
+const GIT_PROJECT: Project = {
+  id: 'p1',
+  name: 'demo',
+  root_path: 'E:/demo',
+  vcs_type: 'git',
+  default_base_branch: 'main',
+  created_at: 1,
+  updated_at: 1,
+}
+
+describe('buildQuickSessionInput', () => {
+  it('Git 项目「点一下即建」直接开独立分支', () => {
+    expect(buildQuickSessionInput(GIT_PROJECT, '新对话')).toEqual({
+      title: '新对话',
+      workspaceMode: 'isolated_worktree',
+    })
+  })
+
+  it('plain 项目降级只读，不假装能开独立分支', () => {
+    expect(
+      buildQuickSessionInput({ ...GIT_PROJECT, vcs_type: 'plain' }, '  新对话  ')
+    ).toEqual({ title: '新对话', workspaceMode: 'readonly_head' })
+  })
+
+  it('点一下即建：Git 项目直接发 isolated_worktree 创建请求', async () => {
+    const calls: Array<{ path: string; body: unknown }> = []
+    const post = <T,>(path: string, body: unknown): Promise<T> => {
+      calls.push({ path, body })
+      return Promise.resolve(SESSION as T)
+    }
+
+    await createSwarmSession(GIT_PROJECT.id, buildQuickSessionInput(GIT_PROJECT, '新对话'), post)
+
+    expect(calls).toEqual([
+      {
+        path: '/projects/p1/sessions',
+        body: { title: '新对话', workspace_mode: 'isolated_worktree', base_branch: '' },
+      },
+    ])
+  })
+})
+
+describe('initProjectGit', () => {
+  it('POST /projects/{id}/init-git，返回真实 branch/commit', async () => {
+    const result: InitGitResult = {
+      ok: true,
+      project_id: 'p2',
+      root_path: 'E:/notes',
+      branch: 'master',
+      commit: 'b'.repeat(40),
+    }
+    const calls: Array<{ path: string; body: unknown }> = []
+    const post = <T,>(path: string, body: unknown): Promise<T> => {
+      calls.push({ path, body })
+      return Promise.resolve(result as T)
+    }
+
+    const created = await initProjectGit('p2', post)
+
+    expect(created.commit).toBe('b'.repeat(40))
+    expect(calls).toEqual([{ path: '/projects/p2/init-git', body: {} }])
   })
 })

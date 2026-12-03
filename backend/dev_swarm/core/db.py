@@ -200,6 +200,16 @@ _MERGE_JSON_COLUMNS = {
     "notify",
 }
 
+# 项目可写列白名单（P1 初始化 git 后原地刷新 VCS 判定）：
+# 只有「探测结果」类字段可改；id / root_path / created_at 一旦注册就不再变。
+_PROJECT_WRITABLE = {
+    "name",
+    "vcs_type",
+    "default_base_branch",
+    "default_dod_commands_json",
+    "agents_md_sha256",
+}
+
 # 会话可写列白名单（P2-05 会话 CRUD）：workspace_mode / 分支 / worktree 只由
 # SessionManager 在创建阶段一次写定，PATCH 不允许事后改动隔离策略。
 _SESSION_WRITABLE = {
@@ -412,6 +422,30 @@ class SwarmDB:
                 return None
             conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
         return self._project(row)
+
+    def update_project(self, project_id: str, **fields: Any) -> Optional[dict[str, Any]]:
+        """更新项目行（仅探测结果类字段，如 ``vcs_type`` / ``default_base_branch``）。
+
+        为什么需要：用户对非 Git 文件夹点了「初始化 git 仓库」之后，DB 里
+        ``vcs_type=plain`` 的旧快照会让会话创建被核心层拒成只读；这里原地刷新，
+        不必让用户删除再重加项目（那会丢掉项目下的历史会话）。
+        """
+        if not fields:
+            return self.get_project(project_id)
+        mapped: dict[str, Any] = {}
+        for key, value in fields.items():
+            if key not in _PROJECT_WRITABLE:
+                raise ValueError(f"projects 不可写字段：{key}")
+            mapped[key] = value
+        mapped["updated_at"] = _now()
+        cols = ", ".join(f"{key} = ?" for key in mapped)
+        with self.tx() as conn:
+            conn.execute(
+                f"UPDATE projects SET {cols} WHERE id = ?",
+                list(mapped.values()) + [project_id],
+            )
+            row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        return self._project(row) if row else None
 
     # ---- SwarmSession -------------------------------------------------
 

@@ -29,7 +29,13 @@ import EmptyOnboarding from './components/onboarding/EmptyOnboarding'
 import { listProviders } from './components/onboarding/onboardingApi'
 import type { ProviderSummary } from './components/onboarding/onboardingApi'
 import Sidebar from './components/sidebar/Sidebar'
-import { fetchProjectGitStatus, forkSwarmSession, pickAndAddProject } from './components/sidebar/sidebarApi'
+import {
+  buildQuickSessionInput,
+  createSwarmSession,
+  fetchProjectGitStatus,
+  forkSwarmSession,
+  pickAndAddProject,
+} from './components/sidebar/sidebarApi'
 import type { ForkOptions } from './components/sidebar/sidebarApi'
 import { settingsStore, useSettings } from './stores/settingsStore'
 import TeamPanel from './components/team/TeamPanel'
@@ -52,7 +58,7 @@ import {
   workspaceStore,
 } from './stores/workspaceStore'
 import type { MemoryItem } from './stores/workspaceStore'
-import type { ProjectGitStatus, SwarmSession } from './types/swarm'
+import type { Project, ProjectGitStatus, SwarmSession } from './types/swarm'
 
 type BootState = 'connecting' | 'ready' | 'offline'
 
@@ -121,6 +127,7 @@ export default function App(): JSX.Element {
   const [providers, setProviders] = useState<ProviderSummary[] | null>(null)
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null)
   const [addingProject, setAddingProject] = useState(false)
+  const [creatingSession, setCreatingSession] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [regrounding, setRegrounding] = useState(false)
   const [memoryBusyId, setMemoryBusyId] = useState<string | null>(null)
@@ -335,6 +342,54 @@ export default function App(): JSX.Element {
     void loadSnapshot(session.id)
   }
 
+  /**
+   * 「点一下即建」：不弹表单，直接按项目 VCS 类型发创建请求并切到新会话。
+   * 标题给通用占位（新对话），用户想改名字再走 PATCH/高级新建，不阻塞开工。
+   */
+  const handleQuickCreateSession = (project: Project): void => {
+    if (creatingSession) {
+      return
+    }
+    setCreatingSession(true)
+    void (async () => {
+      try {
+        const created = await createSwarmSession(
+          project.id,
+          buildQuickSessionInput(project, t('chat.untitled'))
+        )
+        adoptSession(created)
+      } catch (error) {
+        reportError(describeError(error, t))
+      } finally {
+        setCreatingSession(false)
+      }
+    })()
+  }
+
+  /**
+   * 高级新建里初始化了 git：重新拉 git-status + 项目列表。
+   * 为什么不只改本地状态：会话创建要按 DB 里的 vcs_type 校验，本地假装解锁会
+   * 在真正建会话时再失败一次。
+   */
+  const refreshAfterGitInit = useCallback((): void => {
+    if (activeProjectId === null) {
+      return
+    }
+    void (async () => {
+      try {
+        const [status, list] = await Promise.all([
+          fetchProjectGitStatus(activeProjectId),
+          listProjects(),
+        ])
+        setGitStatus(status)
+        workspaceStore.setProjects(list)
+        setNotice(t('newsession.gitReady'))
+      } catch (error) {
+        reportError(describeError(error, t))
+      }
+    })()
+  }, [activeProjectId, reportError, t])
+
   const handleAddProject = (): void => {
     setAddingProject(true)
     void (async () => {
@@ -462,6 +517,7 @@ export default function App(): JSX.Element {
             loadingProjects={loading.projects}
             loadingSessions={loading.sessions}
             addingProject={addingProject}
+            creatingSession={creatingSession}
             engineLabel={engineLabelOf(boot, t)}
             engineState={connectivityOf(boot) === 'connected' ? 'connected' : boot === 'connecting' ? 'connecting' : 'offline'}
             onSelectProject={(projectId) => {
@@ -474,6 +530,8 @@ export default function App(): JSX.Element {
               handleFork(sessionId)
             }}
             onSessionCreated={adoptSession}
+            onQuickCreateSession={handleQuickCreateSession}
+            onGitInitialized={refreshAfterGitInit}
             onOpenSettings={() => {
               settingsStore.open('models')
             }}

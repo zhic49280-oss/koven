@@ -49,6 +49,40 @@ export async function createSwarmSession(
   )
 }
 
+/**
+ * 「点一下就建」的默认输入：Git 项目直接开独立分支，plain 项目降级只读。
+ *
+ * 为什么不用弹窗里的表单：新建会话是高频动作，每次都填标题/选模式会把
+ * 「想开始干活」拖成三步。标题先给一个通用占位（新对话），用户改不改都行。
+ */
+export function buildQuickSessionInput(project: Project, title: string): CreateSessionInput {
+  return {
+    title: title.trim(),
+    workspaceMode: project.vcs_type === 'git' ? 'isolated_worktree' : 'readonly_head',
+  }
+}
+
+export interface InitGitResult {
+  ok: boolean
+  project_id: string
+  root_path: string
+  branch: string
+  commit: string
+}
+
+/**
+ * `POST /projects/{id}/init-git`：非 Git 文件夹就地初始化（`git init` + 首个空提交）。
+ *
+ * 成功后后端已把项目 `vcs_type` 刷成 git；前端需重新拉 git-status/项目列表，
+ * 独立分支才会真正解锁（不能只改本地布尔，否则创建会话仍会被拒）。
+ */
+export async function initProjectGit(
+  projectId: string,
+  post: PostJson = postJson
+): Promise<InitGitResult> {
+  return post<InitGitResult>(`/projects/${encodeURIComponent(projectId)}/init-git`, {})
+}
+
 export interface ForkOptions {
   /** 从某条 chat_turn 检查点 Fork。 */
   fromTurnId?: string

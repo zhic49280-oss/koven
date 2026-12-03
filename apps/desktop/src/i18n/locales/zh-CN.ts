@@ -155,6 +155,15 @@ export const zhCN = {
   'form.plainHint': '这个文件夹不是 Git 仓库，只能新建只读对话。',
   'form.creating': '正在新建…',
 
+  // 新建对话：点一下即建 + 高级新建 + 非 git 项目初始化
+  'newsession.advancedTitle': '高级新建对话',
+  'newsession.advancedHint': '直接点「新建对话」会立刻建好一条；这里用来指定标题和工作方式。',
+  'newsession.advancedShortcut': 'Ctrl+Shift+N 或右键「新建对话」打开高级新建',
+  'newsession.notGit': '这个文件夹还不是 git 仓库，独立分支不可用。',
+  'newsession.initGit': '初始化 git 仓库',
+  'newsession.initGitBusy': '正在初始化…',
+  'newsession.gitReady': '已初始化 git 仓库，现在可以新建独立分支对话。',
+
   // 对话头部 / 上下文
   'chat.untitled': '新对话',
   'chat.branchHint': '当前对话使用的分支',

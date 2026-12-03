@@ -16,9 +16,14 @@ export interface SessionListProps {
   archivedSessions: SwarmSession[]
   activeSessionId: string | null
   loading: boolean
+  /** 一键新建进行中：按钮置灰，防止连点。 */
+  creating?: boolean
   onSelect: (sessionId: string) => void
   onFork: (sessionId: string) => void
+  /** 点一下即建。 */
   onNewSession: () => void
+  /** 高级新建（指定标题/隔离方式）；右键「新建对话」或 Ctrl+Shift+N 触发。 */
+  onNewSessionAdvanced?: () => void
 }
 
 function SessionRow({
@@ -93,9 +98,11 @@ export default function SessionList({
   archivedSessions,
   activeSessionId,
   loading,
+  creating = false,
   onSelect,
   onFork,
   onNewSession,
+  onNewSessionAdvanced,
 }: SessionListProps): JSX.Element {
   const t = useT()
   const [archivedOpen, setArchivedOpen] = useState(false)
@@ -106,7 +113,21 @@ export default function SessionList({
         <span>
           {t('nav.chats')} <b>{sessions.length}</b>
         </span>
-        <button type="button" className="ds-new-session" onClick={onNewSession} data-testid="new-session">
+        <button
+          type="button"
+          className="ds-new-session"
+          onClick={onNewSession}
+          disabled={creating}
+          title={t('newsession.advancedShortcut')}
+          onContextMenu={(event) => {
+            // 右键 = 高级新建：不额外做一个不可发现的菜单项，鼠标党也能找到。
+            if (onNewSessionAdvanced !== undefined) {
+              event.preventDefault()
+              onNewSessionAdvanced()
+            }
+          }}
+          data-testid="new-session"
+        >
           {t('empty.newChat')}
         </button>
       </div>

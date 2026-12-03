@@ -1165,6 +1165,23 @@ button {
   line-height: var(--lh-normal);
 }
 
+/* 非 git 项目的可操作提示：一句原因 + 一个「初始化 git 仓库」按钮。
+   为什么要边框/底色：纯一行小字容易被当成无关说明，用户会以为「独立分支坏了」。 */
+.ds-git-init {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--card-r-sm);
+  background: var(--ds-surface-1);
+}
+
+.ds-git-init .ds-field-hint {
+  color: var(--ds-text-secondary);
+}
+
 .ds-dialog-actions {
   display: flex;
   justify-content: flex-end;

@@ -155,6 +155,16 @@ export const enUS: Record<MessageKey, string> = {
   'form.plainHint': 'This folder is not a Git repository, so only read-only chats are available.',
   'form.creating': 'Creating…',
 
+  // New chat: one-click create, advanced dialog, git init for plain folders
+  'newsession.advancedTitle': 'New chat (advanced)',
+  'newsession.advancedHint':
+    'Clicking “New chat” creates one instantly; use this to set a title or how it runs.',
+  'newsession.advancedShortcut': 'Ctrl+Shift+N or right-click “New chat” opens advanced new chat',
+  'newsession.notGit': 'This folder is not a git repository yet, so own-branch chats are unavailable.',
+  'newsession.initGit': 'Initialize git repository',
+  'newsession.initGitBusy': 'Initializing…',
+  'newsession.gitReady': 'Git initialized — own-branch chats are now available.',
+
   // Chat header / context
   'chat.untitled': 'New chat',
   'chat.branchHint': 'Branch used by this chat',
