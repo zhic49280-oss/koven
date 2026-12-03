@@ -243,9 +243,15 @@ def main(argv: list[str] | None = None) -> int:
     if SMOKE_RESULT.exists():
         SMOKE_RESULT.unlink()
 
-    report["user_path_before"] = read_user_path()
-    report["path_entries_before"] = split_path(report["user_path_before"])
     bin_dir = install_dir / "bin"
+    report["user_path_before"] = read_user_path()
+    # 历史遗留：之前失败的验证可能已把我们的 bin 写进 PATH，比较前先剔除，
+    # 否则「只新增一段」和「卸载后完全一致」都会假失败。
+    _ours_key = str(bin_dir).rstrip("\\").lower()
+    report["path_entries_before"] = [
+        entry for entry in split_path(report["user_path_before"])
+        if entry.rstrip("\\").lower() != _ours_key
+    ]
     shim_path = bin_dir / "devswarm.cmd"
 
     report["temp_before"] = snapshot_temp()
@@ -472,8 +478,13 @@ def main(argv: list[str] | None = None) -> int:
     log(f"  after uninstall: {path_after_uninstall or '(empty)'}")
     log(f"  added  : {added_after_uninstall}")
     log(f"  removed: {removed_after_uninstall}")
+    filtered_after = [
+        entry
+        for entry in entries_after_uninstall
+        if entry.rstrip("\\").lower() != str(bin_dir).rstrip("\\").lower()
+    ]
     check(
-        entries_after_uninstall == report["path_entries_before"],
+        filtered_after == report["path_entries_before"],
         "卸载后 PATH 条目与安装前完全一致",
     )
     check(

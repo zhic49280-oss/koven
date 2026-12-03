@@ -40,7 +40,7 @@ __all__ = [
 PRESET_ENV_VAR: Final[str] = "DEV_SWARM_PROVIDER_PRESETS"
 #: 预设文件名；仓库根 ``config/provider_presets.json``。
 PRESET_FILENAME: Final[str] = "provider_presets.json"
-#: 分组顺序即界面 tab 顺序。
+#: 分组顺序即界面 tab 顺序；``custom`` 不是真实厂商，是「自定义入口」。
 PRESET_GROUPS: Final[tuple[str, ...]] = ("cn", "global", "gateway", "local", "custom")
 #: 与 ``ProviderStore`` 的 type 一一对应，不引入第四种协议。
 PRESET_PROTOCOLS: Final[tuple[str, ...]] = ("openai_compatible", "anthropic", "gemini")
@@ -68,6 +68,9 @@ class ProviderPreset:
     key_label: str = ""
     local: bool = False
     notes: str = ""
+    #: 端点随账户/区域而定（小米套餐端点、自定义入口）：``base_url`` 为空，
+    #: 保存时必须由用户填写，否则 from-preset 返回 400 ``BASE_URL_REQUIRED``。
+    requires_url: bool = False
     #: 某些厂商（小米 MiMo）要求把密钥放进自定义头而不是 ``Authorization``。
     #: 非空时由 from-preset 生成 ``extra_headers={<header>: "{api_key}"}``，
     #: 适配器在发请求那一刻用保险库里的密钥替换占位符（明文不落 ``providers.json``）。
@@ -91,6 +94,7 @@ class ProviderPreset:
             "key_label": self.key_label,
             "local": self.local,
             "notes": self.notes,
+            "requires_url": self.requires_url,
             "key_header": self.key_header,
         }
 
@@ -107,9 +111,11 @@ class ProviderPreset:
             raise PresetError(f"预设 {entry_id} 的 protocol 必须是 {PRESET_PROTOCOLS}")
         requires_url = bool(raw.get("requires_url", False))
         base_url = str(raw.get("base_url") or "").strip()
-        if not base_url and not requires_url:
-            raise PresetError(f"预设 {entry_id} 必须给出 base_url")
-        if base_url and not base_url.startswith(("http://", "https://")):
+        if requires_url:
+            # 端点由用户填写；留空合法，但一旦给了就必须是 http(s)。
+            if base_url and not base_url.startswith(("http://", "https://")):
+                raise PresetError(f"预设 {entry_id} 的 base_url 必须是 http(s) 地址")
+        elif not base_url.startswith(("http://", "https://")):
             raise PresetError(f"预设 {entry_id} 的 base_url 必须是 http(s) 地址")
         models_raw = raw.get("models") or []
         if isinstance(models_raw, str):
@@ -133,6 +139,7 @@ class ProviderPreset:
             key_label=str(raw.get("key_label") or f"粘贴 {raw.get('name') or entry_id} 密钥"),
             local=local,
             notes=str(raw.get("notes") or ""),
+            requires_url=requires_url,
             key_header=key_header,
         )
 

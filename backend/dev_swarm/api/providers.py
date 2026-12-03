@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 import httpx
@@ -19,7 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from dev_swarm.providers.errors import LLMError
 from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.presets import PresetError, get_preset, load_presets
+from dev_swarm.providers.presets import (
+    PRESET_PROTOCOLS,
+    PresetError,
+    get_preset,
+    load_presets,
+)
 from dev_swarm.providers.store import ProviderStore, ProviderStoreError
 
 __all__ = ["router"]
@@ -78,6 +84,7 @@ class ProviderPresetOut(BaseModel):
     key_label: str = ""
     local: bool = False
     notes: str = ""
+    requires_url: bool = False
     key_header: str = ""
 
 
@@ -94,19 +101,15 @@ class ProviderPresetsOut(BaseModel):
 
 
 class ProviderFromPresetIn(BaseModel):
-    """只贴 Key 即可建供应商；高级区可覆盖 base_url / 模型。"""
+    """只贴 Key 即可建供应商；高级区可覆盖 base_url / 模型 / 名称 / 协议。"""
 
     model_config = ConfigDict(extra="forbid")
     preset_id: str = Field(min_length=1, max_length=64)
     api_key: str | None = Field(default=None, max_length=8_192, repr=False)
     base_url: str | None = None
     model: str | None = None
-
-
-class ProviderFromPresetOut(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    provider: ProviderOut
-    test: "ProviderTestOut"
+    name: str | None = Field(default=None, max_length=80)
+    protocol: str | None = None
 
 
 class ProviderTestOut(BaseModel):
@@ -120,6 +123,12 @@ class ProviderTestOut(BaseModel):
     message: str = ""
     preview: str = ""
     usage: dict[str, int] = Field(default_factory=dict)
+
+
+class ProviderFromPresetOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    provider: ProviderOut
+    test: ProviderTestOut
 
 
 class ProviderModelsOut(BaseModel):
@@ -175,6 +184,112 @@ async def _with_store(action):
 async def list_providers() -> list[ProviderOut]:
     records = await _with_store(lambda store: store.list())
     return [ProviderOut(**record) for record in records]
+
+
+def _error(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def _slug(text: str) -> str:
+    """把自定义名称压成合法 id 片段；纯中文名称落到 ``custom``。"""
+
+    cleaned = re.sub(r"[^a-z0-9]+", "-", text.strip().lower()).strip("-")
+    return cleaned[:40].strip("-") or "custom"
+
+
+def _unique_provider_id(existing: set[str], base: str) -> str:
+    if base not in existing:
+        return base
+    index = 2
+    while f"{base}-{index}" in existing:
+        index += 1
+    return f"{base}-{index}"
+
+
+@router.get("/providers/presets", response_model=ProviderPresetsOut)
+async def list_provider_presets() -> ProviderPresetsOut:
+    """28 条静态预设（含 ``custom`` 自定义入口）；不含任何密钥。"""
+
+    try:
+        catalog = await asyncio.to_thread(load_presets)
+    except PresetError as exc:
+        raise _error(500, "PRESET_CATALOG_INVALID", str(exc)) from exc
+    return ProviderPresetsOut(
+        groups=[PresetGroupOut(**group) for group in catalog.groups],
+        presets=[ProviderPresetOut(**preset.to_dict()) for preset in catalog.presets],
+    )
+
+
+@router.post("/providers/from-preset", response_model=ProviderFromPresetOut, status_code=201)
+async def create_provider_from_preset(payload: ProviderFromPresetIn) -> ProviderFromPresetOut:
+    """按预设建供应商：写元数据 + 存 Key，然后用真实最小请求探一次。
+
+    保存本身不做「乐观可用」：返回的 ``test`` 是真实探测结果，失败照样 201（供应商
+    已落盘），界面必须按 ``test.ok`` 决定状态灯。
+    """
+
+    try:
+        preset = get_preset(payload.preset_id)
+    except PresetError as exc:
+        raise _error(404, "PRESET_NOT_FOUND", str(exc)) from exc
+
+    base_url = (payload.base_url or preset.base_url or "").strip().rstrip("/")
+    if not base_url:
+        raise _error(
+            400,
+            "BASE_URL_REQUIRED",
+            f"「{preset.name}」的端点随账户而定，请先填写 base_url",
+        )
+    if not base_url.startswith(("http://", "https://")):
+        raise _error(400, "INVALID_BASE_URL", "base_url 必须是 http(s) 地址")
+
+    model = (payload.model or preset.default_model or "").strip()
+    if not model:
+        raise _error(400, "MODEL_REQUIRED", f"「{preset.name}」必须指定一个模型")
+
+    api_key = (payload.api_key or "").strip()
+    if not preset.local and not api_key:
+        raise _error(400, "API_KEY_REQUIRED", f"「{preset.name}」需要填写密钥")
+
+    protocol = (payload.protocol or preset.protocol).strip()
+    if protocol not in PRESET_PROTOCOLS:
+        raise _error(400, "PROTOCOL_INVALID", f"协议必须是 {PRESET_PROTOCOLS}")
+
+    name = (payload.name or preset.name).strip() or preset.name
+    store = await _with_store(lambda item: item)
+    existing = {str(record.get("id")) for record in await asyncio.to_thread(store.list)}
+    provider_id = preset.id
+    if preset.id == "custom":
+        provider_id = _unique_provider_id(existing, f"custom-{_slug(name)}")
+    elif provider_id in existing:
+        raise _error(409, "PROVIDER_EXISTS", f"「{name}」已经添加过了")
+
+    models = [model, *(item for item in preset.models if item != model)]
+    data: dict[str, Any] = {
+        "id": provider_id,
+        "name": name,
+        "type": protocol,
+        "base_url": base_url,
+        "default_model": model,
+        "models": models,
+        "enabled": True,
+        "extra_headers": {preset.key_header: "{api_key}"} if preset.key_header else {},
+    }
+    try:
+        record = await asyncio.to_thread(store.create, data, api_key or None)
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+
+    client = _client()
+    gateway = _gateway(store, client)
+    try:
+        result = await gateway.probe(provider_id, model)
+    finally:
+        await gateway.aclose()
+    return ProviderFromPresetOut(
+        provider=ProviderOut(**record),
+        test=ProviderTestOut(**result),
+    )
 
 
 @router.post("/providers", response_model=ProviderOut, status_code=201)

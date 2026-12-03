@@ -30,6 +30,47 @@ export interface ProviderTestResult {
   message: string
 }
 
+/** 静态预设：只描述「怎么连」，不含密钥（`api_key_prefix` 只是格式提示）。 */
+export interface ProviderPresetRecord {
+  id: string
+  name: string
+  group: string
+  protocol: string
+  base_url: string
+  models: string[]
+  api_key_prefix: string
+  docs_url: string
+  key_label: string
+  local: boolean
+  notes: string
+  requires_url: boolean
+  key_header: string
+}
+
+export interface PresetGroupRecord {
+  id: string
+  label: string
+}
+
+export interface PresetCatalogRecord {
+  groups: PresetGroupRecord[]
+  presets: ProviderPresetRecord[]
+}
+
+export interface PresetCreateInput {
+  preset_id: string
+  api_key?: string
+  base_url?: string
+  model?: string
+  name?: string
+  protocol?: string
+}
+
+export interface PresetCreateResult {
+  provider: ProviderRecord
+  test: ProviderTestResult
+}
+
 export interface RoleProfileRecord {
   role: RoleId
   provider_id: string
@@ -257,8 +298,55 @@ export function toImportSources(payload: unknown): ImportSource[] {
   }))
 }
 
+export function toPresetCatalog(payload: unknown): PresetCatalogRecord {
+  if (!isRecord(payload) || !Array.isArray(payload.presets)) {
+    return { groups: [], presets: [] }
+  }
+  return {
+    groups: Array.isArray(payload.groups)
+      ? payload.groups.filter(isRecord).map((row) => ({
+          id: asString(row.id),
+          label: asString(row.label, asString(row.id)),
+        }))
+      : [],
+    presets: payload.presets.filter(isRecord).map((row) => ({
+      id: asString(row.id),
+      name: asString(row.name, asString(row.id)),
+      group: asString(row.group, 'custom'),
+      protocol: asString(row.protocol, 'openai_compatible'),
+      base_url: asString(row.base_url),
+      models: asStringList(row.models),
+      api_key_prefix: asString(row.api_key_prefix),
+      docs_url: asString(row.docs_url),
+      key_label: asString(row.key_label),
+      local: asBoolean(row.local),
+      notes: asString(row.notes),
+      requires_url: asBoolean(row.requires_url),
+      key_header: asString(row.key_header),
+    })),
+  }
+}
+
 export async function fetchProviders(signal?: AbortSignal): Promise<ProviderRecord[]> {
   return toProviders(await getJson<unknown>('/providers', signal))
+}
+
+export async function fetchProviderPresets(signal?: AbortSignal): Promise<PresetCatalogRecord> {
+  return toPresetCatalog(await getJson<unknown>('/providers/presets', signal))
+}
+
+export async function createProviderFromPreset(
+  input: PresetCreateInput
+): Promise<PresetCreateResult> {
+  const payload = await postJson<unknown>('/providers/from-preset', input)
+  if (!isRecord(payload) || !isRecord(payload.provider)) {
+    throw new Error('from-preset 响应缺少 provider 字段')
+  }
+  const provider = toProviders([payload.provider])[0]
+  if (provider === undefined) {
+    throw new Error('from-preset 响应里的 provider 无法解析')
+  }
+  return { provider, test: toTestResult(payload.test) }
 }
 
 export async function testProvider(providerId: string): Promise<ProviderTestResult> {
