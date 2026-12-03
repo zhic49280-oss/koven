@@ -57,7 +57,7 @@
 | frontend / backend | `read_file, write_file, run_command, search_code` |
 | security | `readonly, read_file, search_code` |
 | docs | `read_file, write_file`（仅 `docs/**`、`*.md`） |
-| verifier | `judge, read_file, run_command`（禁静默改码） |
+| verifier | `judge, read_file, run_command, web_search, web_extract, browser_*`（禁静默改码） |
 
 ---
 

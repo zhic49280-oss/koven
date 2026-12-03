@@ -42,7 +42,7 @@ from dev_swarm.runtime.tool_sandbox import (
     is_readonly_command,
 )
 from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools import builtin_tools
+from dev_swarm.tools import builtin_tools, web_tools
 from dev_swarm.tools.base import ComposedExecutor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -205,6 +205,40 @@ def test_forbidden_roles_have_no_write_tools_in_schema(env: SimpleNamespace) -> 
         else:
             assert names.isdisjoint(EXEC_TOOLS), f"{role} 拿到了执行工具：{names}"
         assert READ_TOOL_NAMES & names, f"{role} 应保留只读工具"
+
+
+def test_verifier_schema_has_web_tools_without_touching_write_surface(
+    env: SimpleNamespace,
+) -> None:
+    """B-D16：verifier 补齐 ``web`` 组后能拿到联网只读工具，且写/执行面不变。
+
+    ToolSandbox 下发的 schema 必须同时满足：
+    - 含 ``web_search`` / ``web_extract``（结构化信源 + ``used_source`` 审计）；
+    - 新增的只有 web 组，写/执行簇与加组前完全一致（不扩大写权限）。
+    """
+
+    baseline = make_sandbox(
+        env,
+        role="verifier",
+        ownership=(),
+        executor=ComposedExecutor([builtin_tools]),
+    )
+    baseline_names = {str(item["name"]) for item in baseline.tool_definitions()}
+
+    executor = ComposedExecutor([builtin_tools, web_tools])
+    sandbox = make_sandbox(env, role="verifier", ownership=(), executor=executor)
+    names = {str(item["name"]) for item in sandbox.tool_definitions()}
+
+    assert {"web_search", "web_extract"} <= names, f"verifier 没拿到 web 工具：{sorted(names)}"
+    # web 组只带来只读联网工具，不新增任何写/执行工具。
+    assert names - baseline_names == {"web_search", "web_extract"}
+    assert names & WRITE_EXEC_TOOLS == baseline_names & WRITE_EXEC_TOOLS == {
+        "write_file",
+        "edit_file",
+        "run_command",
+    }
+    # delete_file 仍受 ToolSpec.roles 限制，verifier 依旧拿不到。
+    assert "delete_file" not in names
 
 
 # ---------------------------------------------------------------------------

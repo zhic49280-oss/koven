@@ -409,3 +409,37 @@ async def test_nested_delegation_is_rejected_with_structured_error(
     assert {"child_session_id", "output", "evidence_count", "role", "turns"} <= set(payload)
     # 只跑了第一层，第二个 spec 没发给 runtime
     assert len(runtime.specs) == 1
+
+
+async def test_verifier_worker_sandbox_exposes_web_tools(
+    home: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """生产组合根必须把 web_tools 挂进 worker 执行器，否则角色白名单配了也用不上。
+
+    曾经的断点：`_executor_factory` 只组合 `[builtin_tools, swarm_tools]`，
+    verifier 的 `desired_toolsets` 里虽然有 `web`，schema 里却永远没有 web_search。
+    """
+
+    db, project, session = _seed(home, workspace)
+    service = SwarmService(AppPaths(str(home)), db=db, gateway=ScriptedGateway([]))
+    runtime = _StubRuntime()
+    monkeypatch.setattr(delegation, "_CHILD_SESSIONS", set())
+
+    result = await delegation.delegate(
+        "verifier",
+        "核对一下这个 API 的版本号",
+        ownership=("**",),
+        runtime=runtime,
+        spec_factory=service._spec_factory,
+        working_directory=str(workspace),
+        parent_session_id=session,
+        project_id=project,
+        db=db,
+    )
+
+    assert result.ok is True, result.as_dict()
+    sandbox = service._executor_factory(runtime.specs[0])
+    names = {str(item["name"]) for item in sandbox.tool_definitions()}
+    assert {"web_search", "web_extract"} <= names, names
+    # verifier 的 file 能力组本来就含写工具（现有设计），这里只锁定「web 补齐」这件事，
+    # 不顺手改它的写权限；是否收回写权限属产品决策，另议。

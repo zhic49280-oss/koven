@@ -723,7 +723,9 @@ class SwarmService:
         return WorkerTaskSpec(**kwargs)
 
     def _executor_factory(self, spec: WorkerTaskSpec) -> ToolSandbox:
-        executor: Any = ComposedExecutor(cast(Any, [builtin_tools, swarm_tools]))
+        #: 组合根要把**所有**工具模块都挂进来，再让 ToolSandbox 按角色能力组裁剪；
+        #: 少挂一个模块（例如曾经漏了 web_tools）时，白名单里配了也用不上。
+        executor: Any = ComposedExecutor(cast(Any, [builtin_tools, web_tools, swarm_tools]))
         if not bool(getattr(self.config.agent, "allow_writes", True)):
             # agent.allow_writes=false：worker 侧直接看不到写工具（只读沙箱）。
             executor = _ReadOnlyToolExecutor(executor)
