@@ -1754,6 +1754,134 @@ button {
   line-height: var(--lh-tight);
 }
 
+/* --- 本轮结果卡（P3）------------------------------------------------------
+   run 收口后贴在对话流与输入框之间：沿用结算卡的卡片密度，只按 phase 换左条色。 */
+
+.ds-run-summary-slot {
+  flex: none;
+  padding: 0 var(--sp-6) var(--sp-3);
+  background: var(--ds-surface-0);
+}
+
+.ds-run-summary[data-phase='interrupted'] {
+  border-left-color: var(--st-idle);
+}
+
+.ds-run-summary[data-phase='blocked'] {
+  border-left-color: var(--st-blocked);
+}
+
+.ds-run-summary[data-phase='failed'] {
+  border-left-color: var(--st-error);
+}
+
+.ds-run-summary__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 650;
+  line-height: var(--lh-title);
+}
+
+.ds-run-summary__conclusion {
+  margin: 0;
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ds-run-summary__row,
+.ds-run-summary__error {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-run-summary__label,
+.ds-run-summary__error-label {
+  flex: none;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-run-summary__error {
+  color: var(--st-error);
+}
+
+.ds-run-summary__error-text {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.ds-run-summary__code {
+  flex: none;
+  padding: 0 var(--sp-1);
+  border-radius: 4px;
+  background: var(--st-error-soft);
+  color: var(--st-error);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  font-weight: 700;
+}
+
+.ds-run-summary__evidence {
+  min-width: 0;
+}
+
+.ds-run-summary__evidence-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  width: fit-content;
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  list-style: none;
+  cursor: pointer;
+}
+
+.ds-run-summary__evidence-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ds-run-summary__evidence[open] .ds-run-summary__caret {
+  transform: rotate(90deg);
+}
+
+.ds-run-summary__caret {
+  color: var(--ds-text-muted);
+  transition: transform 120ms ease;
+}
+
+.ds-run-summary__evidence.is-quiet {
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-run-summary__file-list {
+  margin: 0;
+  padding-left: var(--sp-4);
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-meta);
+  word-break: break-all;
+}
+
+.ds-run-summary__evidence-body {
+  margin-top: var(--sp-1);
+}
+
 /* --- 记忆抽屉 ----------------------------------------------------------- */
 
 .ds-drawer-scrim {

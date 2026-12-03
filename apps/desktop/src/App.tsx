@@ -21,6 +21,7 @@ import ContextHealthBar from './components/chat/ContextHealthBar'
 import MemoryInspectorDrawer from './components/chat/MemoryInspectorDrawer'
 import StaleContextBanner from './components/chat/StaleContextBanner'
 import TranscriptFeed from './components/chat/TranscriptFeed'
+import RunSummary, { selectFinishedRun } from './components/chat/RunSummary'
 import { deriveContextHealth } from './components/chat/contextHealth'
 import { extractWaveCards } from './components/chat/waves'
 import type { WaveCardData } from './components/chat/waves'
@@ -143,6 +144,8 @@ export default function App(): JSX.Element {
   const activeRun =
     runs.find((run) => ['planning', 'running', 'verifying'].includes(String(run.phase ?? ''))) ?? null
   const runActive = activeRun !== null
+  // 本轮已结束（最近一轮是终态）时，在输入框上方给结论卡；还在跑就不出。
+  const finishedRun = selectFinishedRun(runs)
   const workspaceMode = (activeSession?.workspace_mode ?? null) as 'readonly_head' | 'isolated_worktree' | null
 
   useEffect(() => {
@@ -614,6 +617,8 @@ export default function App(): JSX.Element {
               }}
               onForkWave={handleWaveFork}
             />
+
+            {finishedRun !== null ? <RunSummary run={finishedRun} /> : null}
 
             <Composer
               projectId={activeProjectId}
