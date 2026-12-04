@@ -11,11 +11,41 @@ import { useCallback, useEffect, useState } from 'react'
 import type { JSX } from 'react'
 
 import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import { settingsStore } from '@/stores/settingsStore'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 import { fetchSearchSources, probeSearchSource, putSystemConfig, selectSearchSource } from './settingsApi'
 import type { SearchProbeRecord, SearchSourcesState } from './settingsApi'
+
+const SEARCH_CAPABILITY_KEYS: Record<string, MessageKey> = {
+  search: 'settings.tools.capability.search',
+  extract: 'settings.tools.capability.extract',
+}
+
+export interface SearchCapabilityChip {
+  id: string
+  key: MessageKey
+}
+
+/**
+ * 能力 chip 由后端按执行器清单声明（search / extract）；界面只翻译认识的项，
+ * 去重且保持后端顺序。旧后端缺字段时按「所有源都能搜索」的最小事实兜底。
+ */
+export function searchCapabilityChips(capabilities: readonly string[]): SearchCapabilityChip[] {
+  const declared = capabilities.length > 0 ? capabilities : ['search']
+  const seen = new Set<string>()
+  const chips: SearchCapabilityChip[] = []
+  for (const capability of declared) {
+    const key = SEARCH_CAPABILITY_KEYS[capability]
+    if (key === undefined || seen.has(capability)) {
+      continue
+    }
+    seen.add(capability)
+    chips.push({ id: capability, key })
+  }
+  return chips
+}
 
 export interface SearchSourceRowProps {
   source: SearchSourcesState['providers'][number]
@@ -55,6 +85,7 @@ export function SearchSourceRow({
   const statusLabel = configured
     ? t('settings.tools.state.configured')
     : t('settings.tools.state.empty')
+  const capabilities = searchCapabilityChips(source.capabilities)
   return (
     <article
       className="ds-cfg-search-row"
@@ -64,8 +95,13 @@ export function SearchSourceRow({
     >
       <div className="ds-cfg-search-row__main">
         <div className="ds-cfg-table__id">
-          <span className={`ds-cfg-dot${configured ? ' is-ok' : ''}`} aria-hidden="true" />
+          <span className="ds-cfg-dot${configured ? ' is-ok' : ''}" aria-hidden="true" />
           <span className="ds-cfg-table__name">{source.name}</span>
+          {capabilities.map((item) => (
+            <span key={item.id} className="ds-cfg-chip" data-search-cap={item.id}>
+              {t(item.key)}
+            </span>
+          ))}
           {source.selected ? (
             <span className="ds-cfg-tag" data-search-main>
               {t('settings.search.main')}

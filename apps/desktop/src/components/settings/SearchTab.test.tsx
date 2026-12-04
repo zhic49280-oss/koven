@@ -11,7 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { resetRuntimeCache } from '@/api/client'
 import { I18nProvider } from '@/i18n'
-import { SearchSourceRow, SearchView, applyPrimarySearchSource } from './SearchTab'
+import { SearchSourceRow, SearchView, applyPrimarySearchSource, searchCapabilityChips } from './SearchTab'
 import { fetchSearchSources, selectSearchSource } from './settingsApi'
 import type { SearchProbeRecord, SearchSourceRecord, SearchSourcesState } from './settingsApi'
 
@@ -56,13 +56,14 @@ function source(overrides: Partial<SearchSourceRecord> = {}): SearchSourceRecord
     selected: false,
     docs_url: 'https://docs.tavily.com',
     note: 'AI 原生搜索',
+    capabilities: ['search'],
     ...overrides,
   }
 }
 
 const SOURCES: SearchSourcesState = {
   providers: [
-    source({ id: 'tavily', name: 'Tavily', selected: true }),
+    source({ id: 'tavily', name: 'Tavily', selected: true, capabilities: ['search', 'extract'] }),
     source({ id: 'brave', name: 'Brave Search', priority: 20 }),
     source({
       id: 'exa',
@@ -71,6 +72,7 @@ const SOURCES: SearchSourcesState = {
       secret_ref: 'cred:search:exa',
       configured: false,
       available: false,
+      capabilities: ['search', 'extract'],
     }),
     source({
       id: 'firecrawl',
@@ -79,6 +81,7 @@ const SOURCES: SearchSourcesState = {
       secret_ref: 'cred:search:firecrawl',
       configured: false,
       available: false,
+      capabilities: ['search', 'extract'],
     }),
   ],
   selected: 'tavily',
@@ -156,6 +159,43 @@ describe('SearchSourceRow', () => {
     expect(html).toContain('data-search-main')
     expect(html).toContain('主用')
     expect(buttonTag(html, 'data-search-select="tavily"')).toContain('disabled')
+  })
+
+  it('名称旁按后端能力清单渲染 搜索 / 抓取 chip', () => {
+    const both = render(
+      <SearchSourceRow
+        source={source({ id: 'firecrawl', name: 'Firecrawl', capabilities: ['search', 'extract'] })}
+        probe={null}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(both).toContain('data-search-cap="search"')
+    expect(both).toContain('data-search-cap="extract"')
+    expect(both).toContain('>搜索<')
+    expect(both).toContain('>抓取<')
+
+    const searchOnly = render(
+      <SearchSourceRow
+        source={source({ id: 'brave', name: 'Brave Search', capabilities: ['search'] })}
+        probe={null}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(searchOnly).toContain('data-search-cap="search"')
+    expect(searchOnly).not.toContain('data-search-cap="extract"')
+    expect(searchOnly).not.toContain('>抓取<')
+  })
+
+  it('未知能力不打印原始枚举，重复能力只保留一个 chip', () => {
+    expect(
+      searchCapabilityChips(['search', 'search', 'browser', 'extract']).map((item) => item.id)
+    ).toEqual(['search', 'extract'])
   })
 
   it('真实探测结果如实显示延迟 / 结果数 / 错误码', () => {
@@ -325,6 +365,7 @@ describe('settingsApi · 搜索来源', () => {
       selected: false,
       docs_url: '',
       note: '',
+      capabilities: [],
     })
   })
 

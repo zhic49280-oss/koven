@@ -27,6 +27,7 @@ from dev_swarm.integrations.browser_runtime import get_browser_adapters
 from dev_swarm.integrations.web_search import (
     DEFAULT_MAX_CHARS,
     DEFAULT_MAX_RESULTS,
+    EXTRACT_ENGINE_ORDER,
     WebSearchRouter,
     default_role_allows_search,
     has_trafilatura,
@@ -207,6 +208,28 @@ async def list_sources() -> dict[str, Any]:
     }
 
 
+def search_provider_capabilities(provider_id: str) -> list[str]:
+    """按真实执行器声明能力：所有源都能搜索，只有抓取引擎才追加 ``extract``。
+
+    抓取引擎清单以 :data:`EXTRACT_ENGINE_ORDER` 为唯一事实源，不按品牌名猜；
+    ``builtin`` / ``browser`` 等非抓取引擎永远只有 ``search``。
+    """
+
+    capabilities = ["search"]
+    if provider_id in EXTRACT_ENGINE_ORDER:
+        capabilities.append("extract")
+    return capabilities
+
+
+def _with_capabilities(providers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """只读补充：注册表元数据保持原样，能力由 API 层按执行器清单标注。"""
+
+    return [
+        {**item, "capabilities": search_provider_capabilities(str(item.get("id", "")))}
+        for item in providers
+    ]
+
+
 @router.get("/search/providers")
 async def list_search_providers() -> dict[str, Any]:
     """搜索源注册表：四家的 Key 配置状态、优先级与当前主源（无 Key 即不可用）。"""
@@ -216,7 +239,7 @@ async def list_search_providers() -> dict[str, Any]:
         config = ConfigStore(AppPaths()).read("search.json")
         selected = search_registry.resolve_selected(vault, config)
         return {
-            "providers": search_registry.registry_status(vault, selected),
+            "providers": _with_capabilities(search_registry.registry_status(vault, selected)),
             "selected": selected,
             "chain": search_registry.chain(vault, config),
         }
@@ -243,7 +266,7 @@ async def select_search_provider(payload: SearchProviderIn) -> dict[str, Any]:
         store.update("search.json", lambda data: {**data, "provider": item.id})
         config = store.read("search.json")
         return {
-            "providers": search_registry.registry_status(vault, item.id),
+            "providers": _with_capabilities(search_registry.registry_status(vault, item.id)),
             "selected": item.id,
             "chain": search_registry.chain(vault, config),
         }

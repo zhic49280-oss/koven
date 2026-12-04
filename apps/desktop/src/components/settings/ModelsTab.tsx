@@ -190,41 +190,8 @@ export function lastTestFromResult(
 }
 
 /**
- * 能力 chip 的展示文案：供应商声明了 search / extract 才显示，未知能力不打印原始枚举。
- * 能力字段由后端按需提供；缺省时界面显示「—」，不按品牌猜。
+ * 协议标签：与供应商名重复时不渲染（OpenAI 行不再出现「OpenAI」小标）。
  */
-export function providerCapabilityLabelKey(capability: string): MessageKey | null {
-  switch (capability) {
-    case 'search':
-      return 'settings.tools.capability.search'
-    case 'extract':
-      return 'settings.tools.capability.extract'
-    default:
-      return null
-  }
-}
-
-export interface ProviderCapabilityChip {
-  id: string
-  key: MessageKey
-}
-
-/** 去重并只保留可翻译的能力，顺序按后端声明。 */
-export function providerCapabilityChips(provider: ProviderRecord): ProviderCapabilityChip[] {
-  const seen = new Set<string>()
-  const chips: ProviderCapabilityChip[] = []
-  for (const capability of provider.capabilities ?? []) {
-    const key = providerCapabilityLabelKey(capability)
-    if (key === null || seen.has(capability)) {
-      continue
-    }
-    seen.add(capability)
-    chips.push({ id: capability, key })
-  }
-  return chips
-}
-
-export /** 协议标签：与供应商名重复时不渲染（OpenAI 行不再出现「OpenAI」小标）。 */
 function protocolChipText(
   provider: { name: string; type: string },
   t: (key: never) => string
@@ -258,7 +225,7 @@ interface ProviderCardProps {
   modelsBusy?: boolean
 }
 
-/** 一行 Provider（od-11）：服务 · 能力 · 密钥（掩码 + 更换/清除）· 状态 + 操作。 */
+/** 一行 Provider（od-11）：服务 · 密钥（掩码 + 更换/清除）· 状态 + 操作。 */
 export function ProviderCard({
   provider,
   testing,
@@ -285,7 +252,6 @@ export function ProviderCard({
     : last === null
       ? t('settings.provider.untested')
       : lastTestText(last, t)
-  const capabilities = providerCapabilityChips(provider)
   const modelsTitle =
     provider.models.length === 0
       ? undefined
@@ -317,21 +283,6 @@ export function ProviderCard({
             </button>
           )}
         </div>
-      </div>
-      <div
-        className="ds-cfg-table__caps"
-        role="cell"
-        data-provider-caps={capabilities.length === 0 ? undefined : capabilities.map((item) => item.id).join(',')}
-      >
-        {capabilities.length === 0 ? (
-          <span className="ds-cfg-cap-none">—</span>
-        ) : (
-          capabilities.map((item) => (
-            <span key={item.id} className="ds-cfg-chip">
-              {t(item.key)}
-            </span>
-          ))
-        )}
       </div>
       <div className="ds-cfg-table__key" role="cell">
         {provider.has_key ? (
@@ -487,7 +438,7 @@ export function ProviderCard({
   )
 }
 
-/** 提供方表（od-11）：表头固定四列，空态只留一行字 + 一个主按钮。 */
+/** 提供方表（od-11）：表头固定三列，空态只留一行字 + 一个主按钮。 */
 export interface ProviderTableProps {
   providers: readonly ProviderRecord[]
   testingId: string | null
@@ -557,7 +508,6 @@ export function ProviderTable({
     >
       <div className="ds-cfg-table__head" role="row">
         <span role="columnheader">{t('settings.provider.colService')}</span>
-        <span role="columnheader">{t('settings.provider.colCapability')}</span>
         <span role="columnheader">{t('settings.provider.colKey')}</span>
         <span role="columnheader">{t('settings.provider.colStatusActions')}</span>
       </div>

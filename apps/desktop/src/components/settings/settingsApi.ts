@@ -24,11 +24,6 @@ export interface ProviderRecord {
   timeout_s: number
   /** 上次测试结果；旧后端或从未测试时为 null/缺省。 */
   last_test?: ProviderLastTest | null
-  /**
-   * 这个服务声明的能力（search / extract）。旧后端没有该字段时保持空数组，
-   * 界面显示「—」，不按品牌猜能力。
-   */
-  capabilities?: string[]
 }
 
 export interface ProviderTestResult {
@@ -233,7 +228,6 @@ export function toProviders(payload: unknown): ProviderRecord[] {
     key_pending_allowlist: asBoolean(row.key_pending_allowlist),
     timeout_s: typeof row.timeout_s === 'number' ? row.timeout_s : 120,
     last_test: toLastTest(row.last_test),
-    capabilities: asStringList(row.capabilities),
   }))
 }
 
@@ -901,6 +895,8 @@ export interface SearchSourceRecord {
   selected: boolean
   docs_url: string
   note: string
+  /** 真实执行器能力：所有源都有 search，只有抓取引擎才有 extract。 */
+  capabilities: string[]
 }
 
 export interface SearchSourcesState {
@@ -934,6 +930,7 @@ function toSearchSource(row: Record<string, unknown>): SearchSourceRecord {
     selected: asBoolean(row.selected),
     docs_url: asString(row.docs_url),
     note: asString(row.note),
+    capabilities: asStringList(row.capabilities),
   }
 }
 

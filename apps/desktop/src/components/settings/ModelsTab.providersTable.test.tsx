@@ -1,16 +1,13 @@
 /**
- * 提供方列表按 od-11 收口：四列（服务 / 能力 / 密钥 / 状态 + 操作）、
- * 能力 chip、行内状态与空态。SSR 渲染真实组件，不依赖 jsdom。
+ * 提供方列表按 od-11 收口：三列（服务 / 密钥 / 状态 + 操作）、行内状态与空态。
+ * 能力列已移出提供方表（能力归属搜索页的搜索源），这里同时守住「不再出现」。
+ * SSR 渲染真实组件，不依赖 jsdom。
  */
 
 import { describe, expect, it } from 'vitest'
 
 import { renderMarkup } from '@/test/render'
-import {
-  providerCapabilityChips,
-  providerCapabilityLabelKey,
-  ProviderTable,
-} from './ModelsTab'
+import { ProviderTable } from './ModelsTab'
 import { toProviders } from './settingsApi'
 import type { ProviderRecord } from './settingsApi'
 
@@ -60,38 +57,17 @@ function count(html: string, needle: string): number {
   return html.split(needle).length - 1
 }
 
-describe('提供方表 · 四列结构', () => {
-  it('表头固定为 服务 / 能力 / 密钥 / 状态 + 操作', () => {
+describe('提供方表 · 三列结构', () => {
+  it('表头固定为 服务 / 密钥 / 状态 + 操作，能力列已移除', () => {
     const html = table([provider()])
-    expect(headers(html)).toEqual(['服务', '能力', '密钥', '状态 + 操作'])
+    expect(headers(html)).toEqual(['服务', '密钥', '状态 + 操作'])
+    expect(headers(html)).not.toContain('能力')
     expect(html).toContain('ds-cfg-table--providers')
-    // 每一行仍是四个 cell，不残留旧的 Base URL / 模型列。
-    expect(count(html, 'role="cell"')).toBe(4)
-  })
-
-  it('能力列只渲染后台声明的 search / extract chip，缺省显示 —', () => {
-    const withCaps = table([provider({ capabilities: ['search', 'extract'] })])
-    expect(withCaps).toContain('data-provider-caps="search,extract"')
-    expect(withCaps).toContain('>搜索<')
-    expect(withCaps).toContain('>抓取<')
-
-    const withoutCaps = table([provider()])
-    expect(withoutCaps).not.toContain('data-provider-caps=')
-    expect(withoutCaps).toContain('ds-cfg-cap-none')
-    expect(withoutCaps).toContain('—')
-  })
-
-  it('未知能力不打印原始枚举，重复能力只保留一个 chip', () => {
-    expect(providerCapabilityLabelKey('search')).toBe('settings.tools.capability.search')
-    expect(providerCapabilityLabelKey('browser')).toBeNull()
-    expect(
-      providerCapabilityChips(
-        provider({ capabilities: ['search', 'search', 'browser', 'extract'] })
-      ).map((item) => item.id)
-    ).toEqual(['search', 'extract'])
-    const html = table([provider({ capabilities: ['search', 'search', 'browser'] })])
-    expect(count(html, '>搜索<')).toBe(1)
-    expect(html).not.toContain('browser')
+    // 每一行是三个 cell，不残留能力列或旧的 Base URL / 模型列。
+    expect(count(html, 'role="cell"')).toBe(3)
+    expect(html).not.toContain('data-provider-caps=')
+    expect(html).not.toContain('ds-cfg-table__caps')
+    expect(html).not.toContain('ds-cfg-cap-none')
   })
 })
 
@@ -170,13 +146,13 @@ describe('提供方表 · 密钥与空态', () => {
   })
 })
 
-describe('toProviders · 能力字段', () => {
-  it('透传 capabilities，未知字段仍被丢弃', () => {
+describe('toProviders · 字段收窄', () => {
+  it('只保留已知字段，能力等多余字段被丢弃', () => {
     const [row] = toProviders([
       { id: 'a', has_key: true, capabilities: ['search', 'extract'], api_key: 'sk-leak' },
     ])
-    expect(row?.capabilities).toEqual(['search', 'extract'])
-    const [legacy] = toProviders([{ id: 'b', has_key: false }])
-    expect(legacy?.capabilities).toEqual([])
+    expect(row).not.toHaveProperty('capabilities')
+    expect(row?.has_key).toBe(true)
+    expect(row).not.toHaveProperty('api_key')
   })
 })

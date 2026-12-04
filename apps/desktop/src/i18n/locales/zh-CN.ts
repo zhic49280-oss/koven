@@ -1252,7 +1252,6 @@ export const zhCN = {
   'settings.gateway.port': '端口',
   'settings.config.invalidText': '不能为空',
   'settings.provider.colService': '服务',
-  'settings.provider.colCapability': '能力',
   'settings.provider.colStatusActions': '状态 + 操作',
   'settings.provider.emptyLine': '还没有提供方。',
   'settings.provider.protocolNative': '官方',

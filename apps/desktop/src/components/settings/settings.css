@@ -1676,15 +1676,14 @@
 }
 
 /* ---------------------------------------------------------------------------
- * 提供方表（od-11）：服务 / 能力 / 密钥 / 状态 + 操作。
+ * 提供方表（od-11）：服务 / 密钥 / 状态 + 操作。
  * 56px 行高、整行 hover、28px 高按钮；颜色只用既有令牌。
  * ------------------------------------------------------------------------- */
 
 .ds-cfg-table--providers .ds-cfg-table__head,
 .ds-cfg-table--providers .ds-cfg-table__row {
   grid-template-columns:
-    minmax(220px, 1.15fr) minmax(104px, 0.55fr)
-    minmax(238px, 1fr) minmax(300px, 1.45fr);
+    minmax(260px, 1.35fr) minmax(238px, 1fr) minmax(300px, 1.45fr);
   gap: var(--sp-3);
   padding: 0 var(--sp-2);
 }
@@ -1743,18 +1742,6 @@
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
-}
-
-.ds-cfg-table__caps {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-
-.ds-cfg-cap-none {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
 }
 
 .ds-cfg-table__statusacts {

@@ -96,6 +96,20 @@ def test_get_providers_endpoint_defaults_to_empty_selection(client: TestClient) 
     assert body["chain"] == []
 
 
+def test_provider_capabilities_follow_extract_engine_order(client: TestClient) -> None:
+    """能力来自真实执行器清单：三家有抓取，Brave 只有搜索。"""
+
+    body = client.get("/api/v1/search/providers", headers=AUTH).json()
+    capabilities = {item["id"]: item["capabilities"] for item in body["providers"]}
+    assert capabilities["firecrawl"] == ["search", "extract"]
+    assert capabilities["tavily"] == ["search", "extract"]
+    assert capabilities["exa"] == ["search", "extract"]
+    assert capabilities["brave"] == ["search"]
+    # 注册表之外的零 Key 兜底源同样不能自称能抓取。
+    assert search_api.search_provider_capabilities("builtin") == ["search"]
+    assert search_api.search_provider_capabilities("browser") == ["search"]
+
+
 def test_selecting_unconfigured_source_is_rejected_with_400(
     client: TestClient, data_home: Path
 ) -> None:

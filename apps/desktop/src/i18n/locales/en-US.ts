@@ -1253,7 +1253,6 @@ export const enUS: Record<MessageKey, string> = {
   'settings.gateway.port': 'Port',
   'settings.config.invalidText': 'Must not be empty',
   'settings.provider.colService': 'Service',
-  'settings.provider.colCapability': 'Capabilities',
   'settings.provider.colStatusActions': 'Status & actions',
   'settings.provider.emptyLine': 'No providers yet.',
   'settings.provider.protocolNative': 'Native',
