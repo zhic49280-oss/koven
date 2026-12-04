@@ -1803,6 +1803,82 @@ button {
   gap: var(--card-gap);
 }
 
+.ds-rejection-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+/* B-A4: amber rejection card; whole card is the locate action. */
+.ds-rejection-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--card-pad);
+  border: var(--card-border);
+  border-left: 3px solid var(--st-blocked);
+  border-radius: var(--card-r);
+  background: var(--st-blocked-soft);
+  box-shadow: var(--card-shadow);
+  color: var(--ds-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-rejection-card:hover,
+.ds-rejection-card:focus-visible {
+  border-color: var(--st-blocked);
+  outline: none;
+}
+
+.ds-rejection-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-rejection-badge {
+  padding: 0 var(--sp-1);
+  border-radius: 4px;
+  background: var(--st-blocked);
+  color: var(--ds-accent-fg);
+  font-weight: 700;
+}
+
+.ds-rejection-id {
+  color: var(--ds-text-muted);
+}
+
+.ds-rejection-time {
+  margin-left: auto;
+  color: var(--ds-text-muted);
+}
+
+.ds-rejection-reason {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ds-rejection-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--ds-text-muted);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-rejection-locate {
+  color: var(--st-blocked);
+  font-weight: 700;
+}
+
 /* 阶段结算块 = 卡片 + 状态色左条 */
 .ds-wave-card {
   display: flex;

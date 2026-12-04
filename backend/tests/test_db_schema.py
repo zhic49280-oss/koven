@@ -55,6 +55,7 @@ EXPECTED_TABLES = {
     "llm_requests",
     "compaction_runs",
     "anchor_events",
+    "card_rejections",
 }
 
 REQUIRED_INDEXES = {
@@ -88,6 +89,8 @@ REQUIRED_INDEXES = {
     "idx_compaction_runs_open",
     "idx_anchor_events_path",
     "idx_anchor_events_seq",
+    "idx_rejections_session",
+    "idx_rejections_card",
 }
 
 

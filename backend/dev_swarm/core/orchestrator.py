@@ -1277,6 +1277,14 @@ class DevSwarmOrchestrator:
         if breaker:
             updates["blocked_reason"] = f"打回熔断：{rejections}/{limit} 次仍未通过；{reason_text[:400]}"
         self.db.update_card(sid, str(card["id"]), **updates)
+        # B-A4：累计值之外再留事件（谁/何时/为何），快照据此渲染独立打回卡。
+        self.db.record_rejection(
+            session_id=sid,
+            run_id=str(run["id"]),
+            card_id=str(card["id"]),
+            reason=reason_text,
+            author="verifier",
+        )
         own_ids = [str(item) for item in (getattr(report, "evidence_ids", ()) or ())]
         meta: dict[str, Any] = {}
         if report is not None:
@@ -1436,6 +1444,15 @@ class DevSwarmOrchestrator:
             if key in data and data[key] is not None:
                 updates[key] = data[key]
         updated = self.db.update_card(sid, card_id, **updates) if updates else card
+        if data.get("rejection_reason"):
+            # B-A4：人工/总控打回也留事件；缺 ``by`` 时按调用方默认 human。
+            self.db.record_rejection(
+                session_id=sid,
+                run_id=run_id,
+                card_id=card_id,
+                reason=str(data["rejection_reason"])[:2000],
+                author=str(data.get("by") or data.get("author") or "human"),
+            )
         return {"ok": True, "card": updated, "circuit_breaker": breaker}
 
     # ------------------------------------------------------------- 成本/水位

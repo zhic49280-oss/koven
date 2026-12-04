@@ -962,4 +962,8 @@ export const zhCN = {
   'settings.appearance.dark': '深色',
   // 对话流压缩分隔行：N = 该组真实折叠轮数。
   'chat.compaction.divider': '更早 {n} 轮已压缩为索引',
+  // 打回独立卡（B-A4）：按事件渲染，点击定位到右栏任务卡。
+  'chat.rejectionAria': '打回 {id}，点击定位任务卡',
+  'chat.rejectionBy': '来自 {who}',
+  'chat.rejectionLocate': '定位任务卡',
 } as const

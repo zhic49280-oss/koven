@@ -35,6 +35,7 @@ __all__ = [
     "SCHEMA_V5",
     "SCHEMA_V6",
     "SCHEMA_V11",
+    "SCHEMA_V12",
     "SCHEMA_V7",
     "SCHEMA_V8",
     "SCHEMA_V9",
@@ -677,6 +678,29 @@ SCHEMA_V11: Final = """
 ALTER TABLE chat_turns ADD COLUMN segments_json TEXT NOT NULL DEFAULT '';
 """
 
+# ---------------------------------------------------------------------------
+# v12：打回流水（B-A4 中栏独立「打回」卡的数据源）
+# ---------------------------------------------------------------------------
+#: ``cards.rejections`` 只存累计次数、``last_rejection_reason`` 只存最后一次原因，
+#: 无法还原「谁在什么时候因为什么打回」。本表按事件追加一行（只 INSERT，不 UPDATE），
+#: 供快照聚合 ``rejections``（card_id / reason / at / by）。
+SCHEMA_V12: Final = """
+CREATE TABLE IF NOT EXISTS card_rejections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES swarm_sessions(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL DEFAULT '',
+    card_id TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    author TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rejections_session
+    ON card_rejections(session_id, run_id, id);
+CREATE INDEX IF NOT EXISTS idx_rejections_card
+    ON card_rejections(card_id, id);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -690,6 +714,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (9, SCHEMA_V9, "v9: board_messages delivery envelope (correlation/requires_reply/deadline/priority/status)"),
     (10, SCHEMA_V10, "v10: swarm_sessions agent_mode + workspace_path for chat-first sessions"),
     (11, SCHEMA_V11, "v11: chat_turns.segments_json ordered text/tool segments"),
+    (12, SCHEMA_V12, "v12: card_rejections append-only log for B-A4 rejection cards"),
 ]
 
 

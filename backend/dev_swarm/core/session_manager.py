@@ -523,6 +523,8 @@ class SessionManager:
         memory = self._memory_partitions(session_id)
         # B-A3：会话卡进度（单条聚合 SQL，不遍历卡片、不按卡查询）。
         session_payload = {**session, "cards": self._db.card_counts(session_id)}
+        # B-A4：本会话全部打回事件（按 run_id 落库，快照按会话聚合；中栏独立卡据此渲染）。
+        rejections = self._db.list_rejections(session_id, limit=1000)
         return {
             "project": project,
             "session": session_payload,
@@ -534,6 +536,7 @@ class SessionManager:
             "turns": turns,
             "anchors": anchors,
             "memory": memory,
+            "rejections": rejections,
         }
 
     def board_messages(

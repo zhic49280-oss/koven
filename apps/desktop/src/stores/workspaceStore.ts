@@ -12,7 +12,7 @@
  */
 
 import { useRef, useSyncExternalStore } from 'react'
-import type { BoardMessage, ChatTurn, Project, SwarmSession } from '@/types/swarm'
+import type { BoardMessage, CardRejection, ChatTurn, Project, SwarmSession } from '@/types/swarm'
 import type {
   SessionSnapshot,
   SnapshotAnchorOverview,
@@ -62,6 +62,8 @@ export interface WorkspaceState {
   anchors: SnapshotAnchorOverview | null
   /** `snapshot.runs`（带 waves/cards）；TranscriptFeed 的 Wave 结算卡用它。 */
   runs: SnapshotRun[]
+  /** `snapshot.rejections`（B-A4 打回事件，按时间升序独立成卡）。 */
+  rejections: CardRejection[]
   /** `snapshot.memory` 归一化后的四分区（P4-04 MemoryInspectorDrawer）。 */
   memory: SessionMemory
   cost: WorkspaceCost
@@ -84,6 +86,7 @@ const INITIAL_STATE: WorkspaceState = {
   turns: [],
   anchors: null,
   runs: [],
+  rejections: [],
   memory: {},
   cost: EMPTY_COST,
   snapshotSeq: 0,
@@ -112,7 +115,7 @@ function deriveCost(snapshot: SessionSnapshot): WorkspaceCost {
 /** 会话级切片：切换会话时必须整体复位。 */
 function sessionSliceReset(): Pick<
   WorkspaceState,
-  'messages' | 'board' | 'turns' | 'anchors' | 'runs' | 'memory' | 'cost' | 'snapshotSeq' | 'lastError'
+  'messages' | 'board' | 'turns' | 'anchors' | 'runs' | 'rejections' | 'memory' | 'cost' | 'snapshotSeq' | 'lastError'
 > {
   return {
     messages: [],
@@ -120,6 +123,7 @@ function sessionSliceReset(): Pick<
     turns: [],
     anchors: null,
     runs: [],
+    rejections: [],
     memory: {},
     cost: EMPTY_COST,
     snapshotSeq: 0,
@@ -276,6 +280,7 @@ export class WorkspaceStore {
       turns: snapshot.turns,
       anchors: snapshot.anchors,
       runs: snapshot.runs,
+      rejections: snapshot.rejections ?? [],
       memory: normalizeMemory(snapshot.memory ?? {}),
       cost: deriveCost(snapshot),
       snapshotSeq: snapshot.snapshot_seq,
@@ -316,6 +321,7 @@ export const selectTurns = (state: WorkspaceState): SnapshotTurnSummary[] => sta
 export const selectAnchors = (state: WorkspaceState): SnapshotAnchorOverview | null =>
   state.anchors
 export const selectRuns = (state: WorkspaceState): SnapshotRun[] => state.runs
+export const selectRejections = (state: WorkspaceState): CardRejection[] => state.rejections
 export const selectMemory = (state: WorkspaceState): SessionMemory => state.memory
 export const selectCost = (state: WorkspaceState): WorkspaceCost => state.cost
 export const selectSnapshotSeq = (state: WorkspaceState): number => state.snapshotSeq

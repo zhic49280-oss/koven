@@ -1025,7 +1025,84 @@ class SwarmDB:
             ).fetchone()
         return self._card(row)
 
-    # ---- Board messages / chat turns ---------------------------------
+    # ---- Card rejection log (B-A4) -----------------------------------
+
+    def record_rejection(
+        self,
+        *,
+        session_id: str,
+        card_id: str,
+        reason: str = "",
+        author: str = "",
+        run_id: str = "",
+        created_at: float | None = None,
+    ) -> dict[str, Any]:
+        """追加一条打回事件（只 INSERT，不改历史行）。
+
+        ``cards.rejections`` / ``last_rejection_reason`` 只保留累计值与最后一因，
+        无法回答「谁、何时、为何」；本表按事件留痕，供快照的 ``rejections`` 聚合。
+        """
+        sid = require_session_id(session_id)
+        cid = str(card_id or "").strip()
+        if not cid:
+            raise ValueError("card_rejections.card_id 必填")
+        ts = float(created_at) if created_at is not None else _now()
+        with self.tx() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO card_rejections (
+                    session_id, run_id, card_id, reason, author, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sid,
+                    str(run_id or ""),
+                    cid,
+                    str(reason or ""),
+                    str(author or ""),
+                    ts,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM card_rejections WHERE id = ?", (int(cur.lastrowid or 0),)
+            ).fetchone()
+        return self._rejection(row)
+
+    def list_rejections(
+        self,
+        session_id: str,
+        *,
+        run_id: str = "",
+        card_id: str = "",
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """按会话（可选 run / card）列出打回事件，时间升序。"""
+        sid = require_session_id(session_id)
+        sql = "SELECT * FROM card_rejections WHERE session_id = ?"
+        params: list[Any] = [sid]
+        if run_id:
+            sql += " AND run_id = ?"
+            params.append(str(run_id))
+        if card_id:
+            sql += " AND card_id = ?"
+            params.append(str(card_id))
+        sql += " ORDER BY created_at ASC, id ASC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [self._rejection(row) for row in rows]
+
+    @staticmethod
+    def _rejection(row: Any) -> dict[str, Any]:
+        """``card_rejections`` 行 → 前端 ``CardRejection`` 形状（``at``/``by``）。"""
+        if row is None:
+            return {"card_id": "", "reason": "", "at": 0.0, "by": ""}
+        return {
+            "card_id": str(row["card_id"] or ""),
+            "reason": str(row["reason"] or ""),
+            "at": float(row["created_at"] or 0.0),
+            "by": str(row["author"] or ""),
+        }
 
     def post_message(
         self,

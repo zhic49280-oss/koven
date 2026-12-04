@@ -15,6 +15,7 @@ import type {
   ApiErrorDetail,
   BoardMessage,
   Card,
+  CardRejection,
   ChatTurn,
   Project,
   Run,
@@ -347,6 +348,8 @@ export interface SessionSnapshot {
   turns: SnapshotTurnSummary[]
   anchors: SnapshotAnchorOverview
   memory: Record<string, Array<Record<string, unknown>>>
+  /** B-A4：本会话打回事件；旧后端没有该字段，缺省按空数组处理。 */
+  rejections?: CardRejection[]
 }
 
 export function fetchSessionSnapshot(
@@ -366,6 +369,8 @@ export function fetchSessionSnapshot(
     messages: toChatTurnsFromTurns(snapshot.messages),
     // board 是独立的协作板数据，原样透传，不与对话流混用。
     board: Array.isArray(snapshot.board) ? snapshot.board : [],
+    // B-A4：旧后端没有 rejections 字段，按空数组处理，前端不渲染空卡。
+    rejections: Array.isArray(snapshot.rejections) ? snapshot.rejections : [],
   }))
 }
 

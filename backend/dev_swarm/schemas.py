@@ -41,6 +41,7 @@ __all__ = [
     "Run",
     "Wave",
     "Card",
+    "CardRejection",
     "ChatTurn",
     "BoardMessage",
     "ContextAnchor",
@@ -295,6 +296,19 @@ class Card(BaseModel):
     last_activity_at: float
     created_at: float
     updated_at: float
+
+
+class CardRejection(BaseModel):
+    """``card_rejections`` 事件（B-A4：会话/run 打回聚合，供中栏独立卡渲染）。
+
+    只追加、不覆盖：``cards.rejections`` 是累计次数，本模型还原每次
+    「谁（``by``）在何时（``at``）因为什么（``reason``）打回了哪张卡（``card_id``）」。
+    """
+
+    card_id: str
+    reason: str = ""
+    at: float
+    by: str = ""
 
 
 class ChatTurn(BaseModel):
@@ -563,6 +577,7 @@ MODEL_NAMES: tuple[str, ...] = (
     "Run",
     "Wave",
     "Card",
+    "CardRejection",
     "ChatTurn",
     "BoardMessage",
     "ContextAnchor",

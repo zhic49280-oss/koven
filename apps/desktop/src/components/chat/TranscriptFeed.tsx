@@ -10,7 +10,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import type { ChatTurn, ChatTurnSegments } from '@/types/swarm'
+import type { ChatTurn, ChatTurnSegments, CardRejection } from '@/types/swarm'
 import { canonicalToolName } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useRelativeLabel } from '@/components/sidebar/format'
@@ -576,6 +576,47 @@ function MessageRow({
   )
 }
 
+function RejectionCard({
+  rejection,
+  onLocateCard,
+}: {
+  rejection: CardRejection
+  onLocateCard?: (cardId: string) => void
+}): JSX.Element {
+  const t = useT()
+  const timeLabel = useRelativeLabel()
+  const reason = (rejection.reason ?? '').trim()
+  const by = (rejection.by ?? '').trim()
+  const cardId = rejection.card_id
+  return (
+    <button
+      type="button"
+      className="ds-rejection-card"
+      data-testid="rejection-card"
+      data-card-id={cardId}
+      aria-label={t('chat.rejectionAria', { id: cardId })}
+      onClick={() => {
+        if (onLocateCard !== undefined && cardId.length > 0) {
+          onLocateCard(cardId)
+        }
+      }}
+    >
+      <span className="ds-rejection-head">
+        <span className="ds-rejection-badge">{t('chat.rejected')}</span>
+        <span className="ds-rejection-id">#{cardId}</span>
+        <span className="ds-rejection-time">{timeLabel(rejection.at)}</span>
+      </span>
+      {reason.length > 0 ? <span className="ds-rejection-reason">{reason}</span> : null}
+      <span className="ds-rejection-foot">
+        {by.length > 0 ? <span>{t('chat.rejectionBy', { who: by })}</span> : null}
+        {onLocateCard !== undefined ? (
+          <span className="ds-rejection-locate">{t('chat.rejectionLocate')}</span>
+        ) : null}
+      </span>
+    </button>
+  )
+}
+
 function WaveCard({
   wave,
   onForkWave,
@@ -631,20 +672,26 @@ function WaveCard({
 export interface TranscriptFeedProps {
   messages: ChatTurn[]
   waves: WaveCardData[]
+  /** B-A4：打回事件（按时间升序）；空数组/缺省时不渲染任何打回卡。 */
+  rejections?: CardRejection[]
   /** 已发出但还没回显的用户消息（乐观气泡）。 */
   pendingText?: string | null
   empty?: ReactNode
   onForkTurn?: (turnId: string) => void
   onForkWave?: (wave: WaveCardData) => void
+  /** 点击打回卡：切到任务板并打开对应卡片抽屉。 */
+  onLocateCard?: (cardId: string) => void
 }
 
 export default function TranscriptFeed({
   messages,
   waves,
+  rejections = [],
   pendingText = null,
   empty,
   onForkTurn,
   onForkWave,
+  onLocateCard,
 }: TranscriptFeedProps): JSX.Element {
   const t = useT()
   const feedRef = useRef<HTMLDivElement>(null)
@@ -660,12 +707,12 @@ export default function TranscriptFeed({
     if (distance < 80) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages.length, waves.length, pendingText])
+  }, [messages.length, waves.length, rejections.length, pendingText])
 
   return (
     <div className="ds-feed" data-testid="transcript-feed" ref={feedRef}>
       <div className="ds-feed__inner">
-        {messages.length === 0 && waves.length === 0 ? empty : null}
+        {messages.length === 0 && waves.length === 0 && rejections.length === 0 ? empty : null}
 
         {messages.map((turn) => {
           const group = compactionDividers.get(turn.id)
@@ -688,6 +735,18 @@ export default function TranscriptFeed({
             </div>
           </article>
         )}
+
+        {rejections.length > 0 ? (
+          <div className="ds-rejection-list" aria-label={t('chat.rejected')}>
+            {rejections.map((rejection, index) => (
+              <RejectionCard
+                key={`${rejection.card_id}:${String(index)}`}
+                rejection={rejection}
+                onLocateCard={onLocateCard}
+              />
+            ))}
+          </div>
+        ) : null}
 
         {waves.length > 0 ? (
           <div className="ds-wave-list" aria-label={t('chat.stageSummary')}>

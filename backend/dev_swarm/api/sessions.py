@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from dev_swarm.core.lock_manager import LockError
 from dev_swarm.core.session_fork import SessionForker
 from dev_swarm.core.session_manager import SessionError, SessionManager
-from dev_swarm.schemas import SessionCardStats
+from dev_swarm.schemas import CardRejection, SessionCardStats
 
 __all__ = ["router"]
 
@@ -232,6 +232,8 @@ class SessionSnapshotOut(BaseModel):
     turns: list[dict[str, Any]] = Field(default_factory=list)
     anchors: dict[str, Any] = Field(default_factory=dict)
     memory: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    #: B-A4：本会话打回事件（card_id / reason / at / by），中栏独立琥珀卡数据源。
+    rejections: list[CardRejection] = Field(default_factory=list)
 
 
 class SessionBoardOut(BaseModel):

@@ -134,6 +134,43 @@ describe('TranscriptFeed', () => {
     )
     expect(html).toContain('空对话')
   })
+
+  it('有打回事件时渲染琥珀卡：谁/原因/时间/卡片 id 都在', () => {
+    const rejection = {
+      card_id: 'card-a4-01',
+      reason: '证据不足：缺测试输出',
+      at: Date.now() / 1000 - 30,
+      by: 'verifier',
+    }
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[]}
+        waves={[]}
+        rejections={[rejection]}
+        empty={<span>空对话</span>}
+        onLocateCard={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="rejection-card"')
+    expect(html).toContain('data-card-id="card-a4-01"')
+    expect(html).toContain('打回')
+    expect(html).toContain('证据不足：缺测试输出')
+    expect(html).toContain('来自 verifier')
+    expect(html).toContain('定位任务卡')
+    expect(html).not.toContain('空对话')
+  })
+
+  it('无打回事件时不渲染打回卡（不补空卡）', () => {
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[turn({ content: '正常对话' })]}
+        waves={[]}
+        rejections={[]}
+      />
+    )
+    expect(html).not.toContain('data-testid="rejection-card"')
+    expect(html).not.toContain('定位任务卡')
+  })
 })
 
 describe('压缩分隔行（BACKLOG B-A2）', () => {

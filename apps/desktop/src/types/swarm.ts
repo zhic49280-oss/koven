@@ -272,6 +272,17 @@ export interface Card {
 }
 
 /**
+ * `card_rejections` 事件（B-A4）：快照 `rejections[]` 的 TS 镜像。
+ * `reason` / `by` 后端有默认空串，故可选；`at` 是 Unix 秒。
+ */
+export interface CardRejection {
+  card_id: string
+  reason?: string
+  at: number
+  by?: string
+}
+
+/**
  * `chat_turns.segments_json` 的有序片段：正文与工具调用按模型真实输出顺序交错。
  * 旧行 / 旧调用该列为空串，读边界解析为空数组后回退「一轮一组」的旧渲染。
  */

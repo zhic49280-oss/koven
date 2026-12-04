@@ -963,4 +963,8 @@ export const enUS: Record<MessageKey, string> = {
   'settings.appearance.dark': 'Dark',
   // Compaction divider: N is the real number of folded turns in this group.
   'chat.compaction.divider': 'Earlier {n} turns compacted into an index',
+  // Rejection cards (B-A4): one card per event; click locates the task card.
+  'chat.rejectionAria': 'Rejection {id}; click to locate the task card',
+  'chat.rejectionBy': 'by {who}',
+  'chat.rejectionLocate': 'Locate task card',
 }

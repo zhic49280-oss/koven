@@ -40,6 +40,7 @@ import {
 import type { ForkOptions } from './components/sidebar/sidebarApi'
 import { settingsStore, useSettings } from './stores/settingsStore'
 import TeamPanel from './components/team/TeamPanel'
+import { locateCardInBoard } from './components/chat/locateCard'
 import { ApiError, fetchSessionSnapshot, interruptRun, listProjects, listSessions, steerSession } from './api/client'
 import { WsClient } from './api/wsClient'
 import {
@@ -53,6 +54,7 @@ import {
   selectMemory,
   selectMessages,
   selectProjects,
+  selectRejections,
   selectRuns,
   selectVisibleSessions,
   useWorkspace,
@@ -118,6 +120,7 @@ export default function App(): JSX.Element {
   const messages = useWorkspace(selectMessages)
   const anchors = useWorkspace(selectAnchors)
   const runs = useWorkspace(selectRuns)
+  const rejections = useWorkspace(selectRejections)
   const memory = useWorkspace(selectMemory)
   const loading = useWorkspace(selectLoading)
   const lastError = useWorkspace(selectLastError)
@@ -467,6 +470,11 @@ export default function App(): JSX.Element {
     })
   }
 
+  // B-A4: jump from a rejection card to the task card in the right-side board.
+  const handleLocateCard = (cardId: string): void => {
+    locateCardInBoard(cardId)
+  }
+
   const showOnboarding =
     boot === 'ready' && (projects.length === 0 || (providers !== null && providers.length === 0))
 
@@ -607,6 +615,7 @@ export default function App(): JSX.Element {
             <TranscriptFeed
               messages={messages}
               waves={waves}
+              rejections={rejections}
               pendingText={pendingText}
               empty={feedEmpty}
               onForkTurn={(turnId) => {
@@ -615,6 +624,7 @@ export default function App(): JSX.Element {
                 }
               }}
               onForkWave={handleWaveFork}
+              onLocateCard={handleLocateCard}
             />
 
             {finishedRun !== null ? (
