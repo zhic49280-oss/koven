@@ -1,7 +1,8 @@
 /**
  * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 九页签：通用 / 模型 / 提供方 / 工具与密钥 / 搜索 / 账号与登录 / 角色 / 扩展 / 关于。
+ * 九个页签按五组呈现：通用（通用）/ 模型与账号（模型 / 提供方 / 登录与订阅）/
+ * 能力（工具与密钥 / 搜索 / 扩展）/ 团队（角色）/ 关于（关于 Koven）。
  * 入口仍由标题栏齿轮与 `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责
  * 壳与页签路由。
  *
@@ -25,6 +26,7 @@ import SearchTab from './SearchTab'
 import { ToolsTab } from './ToolsTab'
 import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
+import MemoryTab from './MemoryTab'
 import './settings.css'
 
 interface NavGroup {
@@ -35,14 +37,24 @@ interface NavGroup {
 
 /**
  * 设置左导航的分组即信息架构（UI 语言 v1 §1.3）：
- * 基础 / 能力 / 团队 / 关于。组内顺序同时也是键盘 Tab 顺序，
- * 调整顺序等于改导航，不要把它当成纯样式改动。
+ * 通用 / 模型与账号 / 能力 / 团队 / 关于。组内顺序同时也是键盘 Tab 顺序，
+ * 调整顺序等于改导航，不要把它当成纯样式改动。页签 id 不变，分组只决定归属。
  */
 const NAV_GROUPS: readonly NavGroup[] = [
   {
-    id: 'basic',
-    labelKey: 'settings.nav.group.basic',
-    tabs: ['general', 'models', 'providers'],
+    id: 'general',
+    labelKey: 'settings.nav.group.general',
+    tabs: ['general'],
+  },
+  {
+    id: 'modelAccount',
+    labelKey: 'settings.nav.group.modelAccount',
+    tabs: ['models', 'providers', 'account'],
+  },
+  {
+    id: 'agent',
+    labelKey: 'settings.nav.group.agent',
+    tabs: ['memory'],
   },
   {
     id: 'capability',
@@ -52,7 +64,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'team',
     labelKey: 'settings.nav.group.team',
-    tabs: ['roles', 'account'],
+    tabs: ['roles'],
   },
   {
     id: 'about',
@@ -69,6 +81,7 @@ const TAB_SUBTITLE: Record<SettingsTab, string> = {
   search: 'settings.subtitle.search',
   account: 'settings.subtitle.account',
   roles: 'settings.subtitle.roles',
+  memory: 'settings.subtitle.memory',
   // 扩展页已拆成四个二级页签，副标题用独立 key 描述这四类，不再复用旧的“按需安装”。
   extensions: 'settings.subtitle.extensions.groups',
   about: 'settings.subtitle.about',
@@ -109,6 +122,8 @@ export default function SettingsDialog(): JSX.Element | null {
         return <AccountTab />
       case 'roles':
         return <RolesTab />
+      case 'memory':
+        return <MemoryTab />
       case 'extensions':
         return <ExtensionsTab />
       case 'about':

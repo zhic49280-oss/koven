@@ -1343,3 +1343,69 @@ export async function setPluginEnabled(pluginId: string, enabled: boolean): Prom
 export async function uninstallPlugin(pluginId: string): Promise<void> {
   await apiRequest<unknown>({ method: 'DELETE', path: `/plugins/${encodeURIComponent(pluginId)}` })
 }
+
+// ---- 长期记忆：可看可清（GET/DELETE /memory）------------------------------
+
+/** 记忆目标只认两个：长期事实 / 用户画像。 */
+export type MemoryTarget = 'memory' | 'user'
+
+export interface MemoryFileRecord {
+  target: MemoryTarget
+  /** 相对数据根的路径标签，如 `memories/MEMORY.md`。 */
+  path: string
+  content: string
+  /** 只算正文（标题/引用/空行不计）；模板为 0。 */
+  chars: number
+  limit: number
+  exists: boolean
+}
+
+export interface MemoryState {
+  files: MemoryFileRecord[]
+  enabled: boolean
+}
+
+export interface MemoryClearResult {
+  target: MemoryTarget
+  chars: number
+}
+
+function toMemoryTarget(value: unknown): MemoryTarget {
+  return value === 'user' ? 'user' : 'memory'
+}
+
+function toMemoryFile(row: Record<string, unknown>): MemoryFileRecord {
+  return {
+    target: toMemoryTarget(row.target),
+    path: asString(row.path),
+    content: asString(row.content),
+    chars: typeof row.chars === 'number' ? row.chars : 0,
+    limit: typeof row.limit === 'number' ? row.limit : 0,
+    exists: row.exists === true,
+  }
+}
+
+/** 只收窄已知字段；缺 `files` 视为空列表，不臆造内容。 */
+export function toMemoryState(payload: unknown): MemoryState {
+  if (!isRecord(payload) || !Array.isArray(payload.files)) {
+    return { files: [], enabled: true }
+  }
+  return {
+    files: payload.files.filter(isRecord).map(toMemoryFile),
+    enabled: payload.enabled !== false,
+  }
+}
+
+export async function fetchMemory(signal?: AbortSignal): Promise<MemoryState> {
+  return toMemoryState(await getJson<unknown>('/memory', signal))
+}
+
+/** 清空一个记忆文件（后端写回模板）；返回清空后的正文占用（应为 0）。 */
+export async function clearMemory(target: MemoryTarget): Promise<MemoryClearResult> {
+  const raw = await apiRequest<unknown>({ method: 'DELETE', path: `/memory/${target}` })
+  const record = isRecord(raw) ? raw : {}
+  return {
+    target: toMemoryTarget(record.target),
+    chars: typeof record.chars === 'number' ? record.chars : 0,
+  }
+}

@@ -15,6 +15,7 @@ export type SettingsTab =
   | 'search'
   | 'account'
   | 'roles'
+  | 'memory'
   | 'extensions'
   | 'about'
 

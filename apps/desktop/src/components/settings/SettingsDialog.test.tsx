@@ -78,7 +78,7 @@ describe('SettingsDialog', () => {
     expect(search).toContain('搜索来源')
   })
 
-  it('左导航按基础/能力/团队/关于四组渲染', () => {
+  it('左导航按通用/模型与账号/代理/能力/团队/关于六组渲染', () => {
     settingsStore.open('general')
     const nav = navOf(render('zh-CN'))
     expect(nav).not.toBe('')
@@ -86,25 +86,57 @@ describe('SettingsDialog', () => {
     const labels = [...nav.matchAll(/class="ds-settings__nav-label">([^<]+)</g)].map(
       (match) => match[1]
     )
-    expect(labels).toEqual(['基础', '能力', '团队', '关于'])
-    expect(nav).toContain('data-nav-group="basic"')
+    expect(labels).toEqual(['通用', '模型与账号', '代理', '能力', '团队', '关于'])
+    expect(nav).toContain('data-nav-group="general"')
+    expect(nav).toContain('data-nav-group="modelAccount"')
+    expect(nav).toContain('data-nav-group="agent"')
     expect(nav).toContain('data-nav-group="capability"')
     expect(nav).toContain('data-nav-group="team"')
     expect(nav).toContain('data-nav-group="about"')
+    expect(nav).not.toContain('data-nav-group="basic"')
 
-    // 键盘顺序与视觉顺序一致：能力组（工具/搜索/扩展）在团队组（角色/账号）之前。
+    // 键盘顺序与视觉顺序一致：账号页跟在模型/提供方之后，能力组在团队组之前。
     const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
     expect(ids).toEqual([
       'general',
       'models',
       'providers',
+      'account',
+      'memory',
       'tools',
       'search',
       'extensions',
       'roles',
-      'account',
       'about',
     ])
+  })
+
+  it('账号页归入模型与账号组，并改名「登录与订阅」', () => {
+    settingsStore.open('account')
+    const html = render('zh-CN')
+    const nav = navOf(html)
+
+    const group =
+      nav.match(
+        /<div class="ds-settings__nav-group" data-nav-group="modelAccount">[\s\S]*?<\/div>/
+      )?.[0] ?? ''
+    expect(group).toContain('id="settings-tab-account"')
+    expect(group).not.toContain('id="settings-tab-roles"')
+
+    // 导航、页内标题都改新名，旧名不再出现在设置界面里。
+    expect(nav).toContain('登录与订阅')
+    expect(html).toContain('data-pane="account"')
+    expect(html).toContain('登录与订阅')
+    expect(html).not.toContain('账号与登录')
+  })
+
+  it('英文导航同样按五组渲染并改名', () => {
+    settingsStore.open('account')
+    const nav = navOf(render('en-US'))
+    expect(nav).toContain('General')
+    expect(nav).toContain('Models &amp; accounts')
+    expect(nav).toContain('Sign-in &amp; subscription')
+    expect(nav).not.toContain('Accounts')
   })
 
   it('当前页签带 aria-current 与 data-active，其它页签不带', () => {

@@ -24,8 +24,9 @@ from dev_swarm.api.capabilities import router as capabilities_router
 from dev_swarm.api.diagnostics import router as diagnostics_router
 from dev_swarm.api.evolution import router as evolution_router
 from dev_swarm.api.imports import router as imports_router
-from dev_swarm.api.merges import router as merges_router
 from dev_swarm.api.mcp import router as mcp_router
+from dev_swarm.api.memory import router as memory_router
+from dev_swarm.api.merges import router as merges_router
 from dev_swarm.api.nous_auth import router as nous_auth_router
 from dev_swarm.api.oauth import router as oauth_router
 from dev_swarm.api.plugins import router as plugins_router
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(oauth_router)
     app.include_router(nous_auth_router)
     app.include_router(mcp_router)
+    app.include_router(memory_router)
     app.include_router(skills_router)
     app.include_router(evolution_router)
     app.include_router(imports_router)
