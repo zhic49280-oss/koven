@@ -2,7 +2,7 @@
 
 为什么要独立一层：引导器要拿两类资产——
 
-* CLI：``dev_swarm_backend-<ver>-py3-none-any.whl``
+* CLI：``koven_agent-<ver>-py3-none-any.whl``
 * 桌面预构建包：``koven-desktop-<ver>-win-x64-unpacked.zip``
 
 认证顺序与 ``scripts/install.ps1`` 保持一致：``GITHUB_TOKEN`` / ``GH_TOKEN``

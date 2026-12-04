@@ -442,7 +442,7 @@ def check_asset_picker() -> None:
                 "browser_download_url": "https://example.invalid/b",
             },
             {
-                "name": f"dev_swarm_backend-{version}-py3-none-any.whl",
+                "name": f"koven_agent-{version}-py3-none-any.whl",
                 "browser_download_url": "https://example.invalid/c",
             },
             {"name": expected, "browser_download_url": "https://example.invalid/d"},

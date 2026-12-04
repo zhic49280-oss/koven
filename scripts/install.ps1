@@ -13,11 +13,11 @@
        安装脚本、不写 %USERPROFILE%\.local\bin**（那些都算借用用户环境）。
     2) 拿托管解释器：`uv python install --no-bin 3.12`（uv 下载 CPython，落在
        <home>\runtime\python），再 `uv python find` 取真实解释器路径。
-    3) 装 CLI（发行版名 dev-swarm-backend，console script 叫 koven）：
-         uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend
+    3) 装 CLI（发行版名 koven-agent，console script 叫 koven）：
+         uv tool install --python <解释器> --from <wheel 或 git 地址> koven-agent
        所有 uv 命令都带全套变量：UV_PYTHON_INSTALL_DIR / UV_TOOL_DIR /
        UV_TOOL_BIN_DIR / UV_CACHE_DIR 全部指向 <home>。
-       优先 GitHub Release 的 dev_swarm_backend-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
+       优先 GitHub Release 的 koven_agent-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
        拿不到时（或 -Source git）退回 git+ssh 子目录源码。
        幂等：已装同版本跳过；旧版加 --force 原地换新；-Force 强制重装。
        装完把 <home>\bin 写进 **HKCU 用户 PATH**（幂等，不改系统 PATH）。
@@ -70,7 +70,7 @@
 .EXAMPLE
   # 离线：用本地真实 wheel
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 `
-      -WheelPath .tmp\release\wheel\dev_swarm_backend-0.2.4-py3-none-any.whl
+      -WheelPath .tmp\release\wheel\koven_agent-0.2.4-py3-none-any.whl
 
 .EXAMPLE
   # 只看会做什么
@@ -102,13 +102,13 @@ $ProgressPreference = 'SilentlyContinue'
 #: 发布仓库与两处安装来源：与 docs/INSTALL.md、docs/packaging.md 保持一致。
 $RepoSlug = 'zhic49280-oss/koven'
 $GitSource = 'git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend'
-$DistName = 'dev-swarm-backend'
-$WheelPattern = 'dev_swarm_backend-*.whl'
+$DistName = 'koven-agent'
+$WheelPattern = 'koven_agent-*.whl'
 #: uv 官方独立版（单个 exe 的 zip）：我们**自己下载到 <home>\runtime\uv**，
 #: 不走 winget、也不跑 astral 安装脚本（那两个都会写用户级目录）。
 $UvStandaloneUrl = 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip'
 #: 默认下载地址就是 GitHub Release 资产 URL（私有仓库带 GITHUB_TOKEN / 本机 gh 认证）：
-#: https://github.com/<owner>/<repo>/releases/download/<tag>/dev_swarm_backend-<版本>-py3-none-any.whl
+#: https://github.com/<owner>/<repo>/releases/download/<tag>/koven_agent-<版本>-py3-none-any.whl
 $ReleaseDownloadBase = "https://github.com/$RepoSlug/releases/download"
 
 #: 工具链落点：与 backend `storage.toolchain.managed_uv_paths` 一一对应，
@@ -333,7 +333,7 @@ function Get-ManagedPythonExe {
   return ''
 }
 
-#: 从 `uv tool list` 读已装版本（首行形如 `dev-swarm-backend v0.2.4`）。
+#: 从 `uv tool list` 读已装版本（首行形如 `koven-agent v0.2.4`）。
 function Get-ToolVersion([string]$UvExe) {
   if (-not $UvExe) { return '' }
   $result = Invoke-NativeCapture @($UvExe, 'tool', 'list')
@@ -346,10 +346,10 @@ function Get-ToolVersion([string]$UvExe) {
   return ''
 }
 
-#: wheel 文件名 -> 版本（dev_swarm_backend-0.2.4-py3-none-any.whl -> 0.2.4）；读不到返回空。
+#: wheel 文件名 -> 版本（koven_agent-0.2.4-py3-none-any.whl -> 0.2.4）；读不到返回空。
 function Get-WheelVersion([string]$Path) {
   $name = [System.IO.Path]::GetFileName($Path)
-  if ($name -match '^dev_swarm_backend-([0-9][^-]*)-.*\.whl$') { return $Matches[1] }
+  if ($name -match '^koven_agent-([0-9][^-]*)-.*\.whl$') { return $Matches[1] }
   return ''
 }
 
@@ -645,7 +645,7 @@ if ($pythonExe) {
 #: 后面拼计划/命令统一用 $uvExe / $pythonExe（DryRun 时 uv 可能就是字面量 'uv'）。
 
 # === 3. 安装 CLI ===
-Write-Step 3 '安装 CLI（uv tool install：dev-swarm-backend → koven）'
+Write-Step 3 '安装 CLI（uv tool install：koven-agent → koven）'
 $wheelSource = ''
 $sourcePending = $false
 #: 从 Release 下载到临时目录的 wheel：装完就删，别在 %TEMP% 留副本。
@@ -662,7 +662,7 @@ if ($wheelFull) {
     # DryRun 不联网：只打印实跑时的尝试顺序，来源留到实跑再定。
     Write-Host '==> 计划：从 GitHub Release 取 wheel（DryRun 未下载）' -ForegroundColor Gray
     Write-Plan ('1) gh release download --repo {0} --pattern "{1}" -D <临时目录>' -f $RepoSlug, $WheelPattern)
-    Write-Plan ('   下载地址就是 Release 资产 URL：{0}/<tag>/dev_swarm_backend-<版本>-py3-none-any.whl' -f $ReleaseDownloadBase)
+    Write-Plan ('   下载地址就是 Release 资产 URL：{0}/<tag>/koven_agent-<版本>-py3-none-any.whl' -f $ReleaseDownloadBase)
     Write-Plan '   （私有仓库需要 GITHUB_TOKEN；有本机 gh 登录时走上面第 1 条）'
     Write-Plan '2) GITHUB_TOKEN + GitHub API 选资产（tag / 文件名和版本不一致时用这条）'
     Write-Plan '3) 匿名 GitHub API（仓库公开后）'
@@ -686,9 +686,9 @@ if ($wheelFull) {
         $failTag = Get-ReleaseTag $Version
         if (-not $failTag) { $failTag = '<tag>（如 v0.2.4）' }
         Fail-Step 'CLI 安装' '按 -Source release 只允许 Release wheel，但没拿到' @(
-          'gh release download --repo zhic49280-oss/koven --pattern "dev_swarm_backend-*.whl" -D .',
-          ('直接下载（私有仓库带 token）：Invoke-WebRequest -Uri "{0}/{1}/dev_swarm_backend-<版本>-py3-none-any.whl" -Headers @{{Authorization="Bearer $env:GITHUB_TOKEN"}} -OutFile .' -f $ReleaseDownloadBase, $failTag),
-          ('uv tool install --python "{0}" --from .\dev_swarm_backend-<版本>-py3-none-any.whl {1}' -f $pythonExe, $DistName),
+          'gh release download --repo zhic49280-oss/koven --pattern "koven_agent-*.whl" -D .',
+          ('直接下载（私有仓库带 token）：Invoke-WebRequest -Uri "{0}/{1}/koven_agent-<版本>-py3-none-any.whl" -Headers @{{Authorization="Bearer $env:GITHUB_TOKEN"}} -OutFile .' -f $ReleaseDownloadBase, $failTag),
+          ('uv tool install --python "{0}" --from .\koven_agent-<版本>-py3-none-any.whl {1}' -f $pythonExe, $DistName),
           ('uv tool install --python "{0}" --from "{1}" {2}' -f $pythonExe, $GitSource, $DistName)
         )
       }
@@ -723,7 +723,7 @@ if ($sourcePending) {
   # DryRun 且来源未定：把两条真实命令都写出来，用户知道会执行哪一个。
   $common = @($uvExe, 'tool', 'install', '--python', $pythonExe)
   if ($installAction -ne 'install') { $common += '--force' }
-  Write-Plan ('Release 可得时：' + (Format-Command (@($common) + @('--from', '<下载到的 dev_swarm_backend-*.whl>', $DistName))))
+  Write-Plan ('Release 可得时：' + (Format-Command (@($common) + @('--from', '<下载到的 koven_agent-*.whl>', $DistName))))
   if ($Source -eq 'auto') {
     Write-Plan ('回退 git 时：' + (Format-Command (@($common) + @('--from', $GitSource, $DistName))))
   }
@@ -776,7 +776,7 @@ if (-not $kovenExe) {
   } else {
     $manual = @(
       'uv tool dir --bin',
-      'uv tool install --python "<uv 托管的 3.12 解释器>" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" dev-swarm-backend',
+      'uv tool install --python "<uv 托管的 3.12 解释器>" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" koven-agent',
       'koven --version',
       ('# 把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH，重开终端再试')
     )

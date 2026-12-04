@@ -11,10 +11,10 @@
 #   2) 拿托管解释器：uv python install --no-bin 3.12（uv 下载 CPython，落在
 #      <home>/runtime/python），再在该目录里扫描真实解释器路径（不用 uv python
 #      find：它会搜到用户级旧解释器）。
-#   3) 装 CLI：uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend
+#   3) 装 CLI：uv tool install --python <解释器> --from <wheel 或 git 地址> koven-agent
 #      所有 uv 命令都带 uv 全套变量：UV_PYTHON_INSTALL_DIR / UV_TOOL_DIR /
 #      UV_TOOL_BIN_DIR / UV_CACHE_DIR 全部指向 <home>（koven 落到 <home>/bin）。
-#      优先 GitHub Release 的 dev_swarm_backend-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
+#      优先 GitHub Release 的 koven_agent-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
 #      拿不到时（或 --source git）退回 git+ssh 子目录源码。
 #   4) 初始化：koven setup（--home / --no-desktop 透传）。
 #   5) 验收：koven --version。
@@ -25,8 +25,8 @@ set -euo pipefail
 
 REPO_SLUG="zhic49280-oss/koven"
 GIT_SOURCE="git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
-DIST_NAME="dev-swarm-backend"
-WHEEL_PATTERN="dev_swarm_backend-*.whl"
+DIST_NAME="koven-agent"
+WHEEL_PATTERN="koven_agent-*.whl"
 RELEASE_DOWNLOAD_BASE="https://github.com/${REPO_SLUG}/releases/download"
 
 HOME_DIR=""
@@ -64,7 +64,7 @@ usage() {
 
 示例：
   scripts/install.sh --home ~/.koven --no-desktop
-  scripts/install.sh --wheel ./dev_swarm_backend-0.2.4-py3-none-any.whl
+  scripts/install.sh --wheel ./koven_agent-0.2.4-py3-none-any.whl
   scripts/install.sh --dry-run
 EOF
 }
@@ -145,7 +145,7 @@ if [ -n "$WHEEL_PATH" ]; then
         *) arg_error "--wheel 不是 .whl：${WHEEL_PATH}" ;;
     esac
     WHEEL_FULL="$(cd "$(dirname "$WHEEL_PATH")" && pwd)/$(basename "$WHEEL_PATH")"
-    TARGET_VERSION="$(basename "$WHEEL_FULL" | sed -n 's/^dev_swarm_backend-\([0-9][^-]*\)-.*\.whl$/\1/p')"
+    TARGET_VERSION="$(basename "$WHEEL_FULL" | sed -n 's/^koven_agent-\([0-9][^-]*\)-.*\.whl$/\1/p')"
 fi
 
 #: python_supported 3.12 → true；只认 3.11–3.13（与 requires-python 一致）。
@@ -265,7 +265,7 @@ resolve_managed_python() {
     printf '%s\n' "$cand"
 }
 
-#: uv tool list 里的已装版本（首行形如 `dev-swarm-backend v0.2.4`）。
+#: uv tool list 里的已装版本（首行形如 `koven-agent v0.2.4`）。
 installed_tool_version() {
     local uv_exe="$1"
     "$uv_exe" tool list 2>/dev/null | awk -v name="$DIST_NAME" '
@@ -319,11 +319,11 @@ download_release_wheel() {
     if [ -n "$token" ]; then
         asset_url="$(curl -fsSL -H "Authorization: Bearer ${token}" -H 'Accept: application/vnd.github+json' \
             -H 'User-Agent: koven-install-sh' "$api" \
-            | tr ',' '\n' | grep 'browser_download_url' | grep 'dev_swarm_backend-' | head -n 1 \
+            | tr ',' '\n' | grep 'browser_download_url' | grep 'koven_agent-' | head -n 1 \
             | sed 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//; s/"$//' || true)"
     else
         asset_url="$(curl -fsSL -H 'User-Agent: koven-install-sh' "$api" \
-            | tr ',' '\n' | grep 'browser_download_url' | grep 'dev_swarm_backend-' | head -n 1 \
+            | tr ',' '\n' | grep 'browser_download_url' | grep 'koven_agent-' | head -n 1 \
             | sed 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//; s/"$//' || true)"
     fi
     if [ -z "$asset_url" ]; then
@@ -433,7 +433,7 @@ else
 fi
 
 # === 3. 安装 CLI ===
-step '3. 安装 CLI（uv tool install：dev-swarm-backend → koven）'
+step '3. 安装 CLI（uv tool install：koven-agent → koven）'
 WHEEL_SOURCE=""
 SOURCE_PENDING=0
 RELEASE_TMP=""
@@ -451,7 +451,7 @@ else
     if [ "$DRY_RUN" -eq 1 ]; then
         log '==> 计划：从 GitHub Release 取 wheel（DryRun 未下载）' >&2
         plan "1) gh release download --repo ${REPO_SLUG} --pattern \"${WHEEL_PATTERN}\" -D <临时目录>"
-        plan "   下载地址就是 Release 资产 URL：${RELEASE_DOWNLOAD_BASE}/<tag>/dev_swarm_backend-<版本>-py3-none-any.whl"
+        plan "   下载地址就是 Release 资产 URL：${RELEASE_DOWNLOAD_BASE}/<tag>/koven_agent-<版本>-py3-none-any.whl"
         plan '   （私有仓库需要 GITHUB_TOKEN；有本机 gh 登录时走上面第 1 条）'
         plan '2) GITHUB_TOKEN + GitHub API 选资产'
         plan '3) 匿名 GitHub API（仓库公开后）'
@@ -467,7 +467,7 @@ else
         log '==> 尝试从 GitHub Release 取 wheel' >&2
         WHEEL_SOURCE="$(download_release_wheel "$RELEASE_TMP" || true)"
         if [ -n "$WHEEL_SOURCE" ] && [ -f "$WHEEL_SOURCE" ]; then
-            TARGET_VERSION="$(basename "$WHEEL_SOURCE" | sed -n 's/^dev_swarm_backend-\([0-9][^-]*\)-.*\.whl$/\1/p')"
+            TARGET_VERSION="$(basename "$WHEEL_SOURCE" | sed -n 's/^koven_agent-\([0-9][^-]*\)-.*\.whl$/\1/p')"
             if [ -n "$TARGET_VERSION" ]; then
                 ok "来源：GitHub Release wheel ${WHEEL_SOURCE}（版本 ${TARGET_VERSION}）"
             else
@@ -478,7 +478,7 @@ else
             if [ "$SOURCE" = "release" ]; then
                 fail_step 'CLI 安装' '按 --source release 只允许 Release wheel，但没拿到' \
                     "gh release download --repo ${REPO_SLUG} --pattern \"${WHEEL_PATTERN}\" -D ." \
-                    "uv tool install --python \"${PYTHON_EXE}\" --from ./dev_swarm_backend-<版本>-py3-none-any.whl ${DIST_NAME}" \
+                    "uv tool install --python \"${PYTHON_EXE}\" --from ./koven_agent-<版本>-py3-none-any.whl ${DIST_NAME}" \
                     "uv tool install --python \"${PYTHON_EXE}\" --from \"${GIT_SOURCE}\" ${DIST_NAME}"
             fi
             WHEEL_SOURCE="$GIT_SOURCE"
@@ -511,7 +511,7 @@ fi
 if [ "$SOURCE_PENDING" -eq 1 ]; then
     FORCE_ARG=""
     if [ "$INSTALL_ACTION" != "install" ]; then FORCE_ARG=" --force"; fi
-    plan "Release 可得时：${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from <下载到的 dev_swarm_backend-*.whl> ${DIST_NAME}"
+    plan "Release 可得时：${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from <下载到的 koven_agent-*.whl> ${DIST_NAME}"
     if [ "$SOURCE" = "auto" ]; then
         plan "回退 git 时：${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from ${GIT_SOURCE} ${DIST_NAME}"
     fi

@@ -144,7 +144,9 @@ DESKTOP_EXE_NAMES = ("Koven.exe", "Hermes.exe")
 DESKTOP_SHORTCUT_NAME = "Koven"
 #: ``koven update`` 里 CLI 自身的发行版名（pipx / uv tool / pip 升级命令都用它）。
 #: ``source``/``pip`` 安装只打印建议命令，不自动执行；``pipx``/``uv tool`` 才会自动升级。
-CLI_DIST_NAME = "dev-swarm-backend"
+CLI_DIST_NAME = "koven-agent"
+#: 旧发行名（2026-12-04 之前叫 dev-swarm-backend）：只用于检测与迁移，不再新装。
+CLI_LEGACY_DIST_NAME = "dev-swarm-backend"
 #: CLI 自升级的持久目录（**不能**用 TemporaryDirectory：helper 在父进程退出后才跑，
 #: 临时目录那时可能已被回收）。wheel 与 helper 脚本都落在这里，下次升级覆盖同名文件。
 CLI_UPGRADE_CACHE_REL = Path("cache") / "cli-upgrade"

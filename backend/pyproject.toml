@@ -3,9 +3,9 @@ requires = ["hatchling>=1.33,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "dev-swarm-backend"
+name = "koven-agent"
 version = "0.2.13"
-description = "Dev Swarm Desktop 本地后端 Sidecar（FastAPI REST + WebSocket + AgentRuntime）"
+description = "Koven 本地后端 Sidecar（FastAPI REST + WebSocket + AgentRuntime）"
 requires-python = ">=3.11,<3.14"
 license = { text = "Proprietary" }
 # 所有依赖必须带固定上界：禁止 litellm / win32-job / 无上界通配

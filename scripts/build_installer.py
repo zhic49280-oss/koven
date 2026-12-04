@@ -279,7 +279,7 @@ def build_backend_wheel() -> Path:
       没有 uv 时才退回 ``<venv python> -m pip wheel --no-deps``。
     * 产物固定落 ``.tmp/release/wheel/``，每次先清空：旧版本的 wheel 一起发出去
       会让用户装错版本。
-    * 文件名保持 PEP 427 原样（``dev_swarm_backend-<ver>-py3-none-any.whl``）。
+    * 文件名保持 PEP 427 原样（``koven_agent-<ver>-py3-none-any.whl``）。
       **不要**改名成 ``koven-<ver>-py3-none-any.whl``：pip/uv 会校验 dist-info
       目录前缀与文件名是否一致，改名后直接拒装。
     """

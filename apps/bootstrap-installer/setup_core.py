@@ -36,7 +36,7 @@ EXIT_USAGE = 2
 
 #: 与 backend/pyproject.toml 的 requires-python 对齐（3.11–3.13 都行，引导器钉 3.12）。
 PYTHON_VERSION = "3.12"
-WHEEL_PATTERN = "dev_swarm_backend-*.whl"
+WHEEL_PATTERN = "koven_agent-*.whl"
 #: 桌面预构建包的命名由 scripts/build_installer.py 决定，这里只认它。
 DESKTOP_ZIP_PATTERNS = ("koven-desktop-*-win-x64-unpacked.zip", "koven-desktop-*.zip")
 DESKTOP_EXE_NAME = "Koven.exe"
