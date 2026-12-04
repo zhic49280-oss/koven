@@ -240,6 +240,70 @@ def test_serve_rejects_bad_token_file(home: Path, capsys: pytest.CaptureFixture[
 
 
 # ---------------------------------------------------------------------------
+# serve 参数矩阵：监听地址与 token 文件的安全边界（不起服务，只验解析 + 校验）
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
+def test_serve_validate_accepts_loopback_without_token(host: str) -> None:
+    """回环地址允许不带 token：token 由 CLI 现场生成写进 state（仅本机可读）。"""
+    args = cli.build_parser().parse_args(["serve", "--host", host, "--port", "8765"])
+
+    assert cli._validate_serve(args) == (host, 8765, None, None)
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.20", "gateway.internal"])
+def test_serve_validate_rejects_every_non_loopback_without_token(host: str) -> None:
+    """任何非回环地址（IPv4/IPv6 通配、局域网 IP、主机名）都必须先有 token。"""
+    args = cli.build_parser().parse_args(["serve", "--host", host])
+
+    with pytest.raises(cli.CliUsageError) as excinfo:
+        cli._validate_serve(args)
+
+    message = str(excinfo.value)
+    assert "--token-file" in message
+    assert "回环" in message
+
+
+def test_serve_validate_rejects_blank_host() -> None:
+    args = cli.build_parser().parse_args(["serve", "--host", "  "])
+
+    with pytest.raises(cli.CliUsageError) as excinfo:
+        cli._validate_serve(args)
+
+    assert "不能为空" in str(excinfo.value)
+
+
+def test_serve_validate_reads_padded_token_file(tmp_path: Path) -> None:
+    """token 文件常带首尾空白/换行；读入后 strip，非回环地址据此放行。"""
+    token = "ab" * 32
+    token_file = tmp_path / "token"
+    token_file.write_text(f"  {token}\n", encoding="utf-8")
+    args = cli.build_parser().parse_args(
+        ["serve", "--host", "0.0.0.0", "--port", "0", "--token-file", str(token_file)]
+    )
+
+    host, port, parsed, path = cli._validate_serve(args)
+
+    assert (host, port, parsed) == ("0.0.0.0", 0, token)
+    assert path == token_file
+
+
+def test_serve_validate_rejects_empty_token_file(tmp_path: Path) -> None:
+    """空 token 文件等于没给 token：非回环地址必须拒启。"""
+    token_file = tmp_path / "token"
+    token_file.write_text("\n", encoding="utf-8")
+    args = cli.build_parser().parse_args(
+        ["serve", "--host", "0.0.0.0", "--token-file", str(token_file)]
+    )
+
+    with pytest.raises(cli.CliUsageError) as excinfo:
+        cli._validate_serve(args)
+
+    assert "hex" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
 # setup-browser：浏览器安装不能依赖 pip 一定存在（uv 建的 venv 就没有 pip）
 # ---------------------------------------------------------------------------
 
