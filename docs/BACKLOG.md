@@ -50,7 +50,7 @@
 | `B-D7` | 订阅模型复用的合规提示缺失 | 有技术路径但没说清风险 | 导入前必须显示 `risk_note`；默认关闭；诊断包与日志不含凭据 |
 | `B-D8a` | 没有「CLI 作为单轮推理后端」（问答/摘要/评审打分） | 只有 HTTP API；没有 Key 就用不了 | `cli_agent` 单轮模式：扫描 7 种 CLI、显示版本、prompt 走 stdin、超时杀进程树；该模式下**明确无工具**，只借模型能力 |
 | `B-D8b` | 没有「CLI 作为卡片执行器」（worker 兜底） | 订阅模型无法参与真正的编码任务 | 卡片 → 独立 worktree → CLI 执行 → **我们跑 DoD + 证据门禁验收**，CLI 自述不参与判定。**已交付 2026-12-04**：`type=cli_worker` + `CliWorkerRunner`（超时杀进程树、不可写/未安装显式失败）；`tests/test_cli_worker.py` 11 passed（含假 CLI 说谎路径） |
-| `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=dev-swarm-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8b`（把卡片交给已登录的 `hermes` CLI 执行，我们用证据门禁验收）而不是冒用 `hermes-cli` |
+| `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=koven-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8b`（把卡片交给已登录的 `hermes` CLI 执行，我们用证据门禁验收）而不是冒用 `hermes-cli` |
 | `B-D11` | `researcher` 角色档案禁止 `run_command`（`WRITE_FORBIDDEN`），而证据门禁只认命令证据 | researcher 卡**永远无法合法交卷**，E2E 只能跑 architect → backend → verifier | 给只读角色开放「只读白名单命令」（`git log`/`grep`/`cat`）或引入 `read_evidence` 类型证据（阅读即证据），不放开写 | **已修复 2026-12-03**：只读角色保留 run_command，但调用期只放行只读白名单（git status/log/diff/show、rg、grep、ls、cat/head/tail/wc/find/tree/pwd/echo），其余 `READONLY_COMMAND_DENIED`；`tests/test_tool_sandbox.py` 24 passed |
 | `B-D12` | advance / merges 在渲染层没有 UI 控件 | 用户只能靠自动推进，无法手动「启动验收 / 合入」 | 在 Wave 检查点面板加 `启动验收`、在卡详情加 `合入 main`，都走既有 REST | **已修复 2026-12-03**：团队面板新增「启动验收 / 合入 main」按钮，走既有 advance 与 merges 接口，失败原地显示错误码 |
 | `B-D13` | 看板卡的 `evidenceCount` 恒为 0 | 证据门禁与 ToolLogs 都证明真实执行了，卡片上仍显示「依据 0」 | snapshot 回填 `evidence_records` 计数（按 card_id + attempt） | **已修复并验证 2026-12-03**：`evidence_counts(session, run_id)` 聚合正常（实测 `{'card-b54932': 5}`），E2E 看板截图显示卡上「依据 1」，不再是 0 |
@@ -78,7 +78,7 @@
 ## F. 2026-12-04 同步（追加，不改 A–E 的判断）
 
 > 写入时点为 2026-12-04。本轮是文档卡：未跑测试、未打包；下面「已交付」只以代码/迁移为准，不以本轮实测为准。
-> 详细文件清单见 `docs/archive/HANDOFF-2026-12-03.md` §9（历史存档）。库版本上限现为 **10**（`backend/dev_swarm/core/migrations.py`）。
+> 详细文件清单见 `docs/archive/HANDOFF-2026-12-03.md` §9（历史存档）。库版本上限现为 **10**（`backend/koven/core/migrations.py`）。
 
 ### F.1 已交付（从欠账表移出，保留记录）
 
@@ -88,7 +88,7 @@
 | 迁移 v9 | 协作板投递信封五列 + `(session_id, status, deadline_at)` 索引；`core/board.py` 超时扫描 + ack 幂等 |
 | 迁移 v10 | `swarm_sessions.agent_mode`（默认 `chat`）+ `workspace_path` |
 | chat 模式默认 | `api/swarm_service.py` 按模式分流；`harness/loop.py` 多轮全文；前端删「只读 / 自动」入口 |
-| devswarm_delegate | `harness/delegation.py` + `tools/swarm_tools.py`，默认只读、禁止递归 |
+| koven_delegate | `harness/delegation.py` + `tools/swarm_tools.py`，默认只读、禁止递归 |
 | 搜索降级链 | `integrations/web_search.py` + `integrations/browser_runtime.py`（Playwright 搜索/提取）+ `web_extract`（1..5 URL） |
 | 工具白名单 | `roles/registry.py` toolsets 映射 + `runtime/tool_sandbox.py` 二次裁切 |
 | 能力真实探测 | `api/capabilities.py`：playwright / 浏览器 / UIA 真探测，缺失给 `degraded` + 中文 reason |
@@ -101,7 +101,7 @@
 
 | ID | 欠账 | 现状 / 根因 | 验收方式 |
 |---|---|---|---|
-| `B-D16` | verifier 无 web 工具（待定） | `roles/registry.py` 里 verifier 的 `desired_toolsets` 只有 file / terminal / browser / devswarm，没有 `web`；只能 `browser_*` 看页面，拿不到 `web_search` / `web_extract` 的结构化信源与 `used_source` | 二选一：给 verifier 补 `web` 组，或明确「verifier 只走 browser」并写进角色边界；用一张 verifier 卡验证信源证据可审计 |
+| `B-D16` | verifier 无 web 工具（待定） | `roles/registry.py` 里 verifier 的 `desired_toolsets` 只有 file / terminal / browser / koven，没有 `web`；只能 `browser_*` 看页面，拿不到 `web_search` / `web_extract` 的结构化信源与 `used_source` | 二选一：给 verifier 补 `web` 组，或明确「verifier 只走 browser」并写进角色边界；用一张 verifier 卡验证信源证据可审计 |
 | `B-D17` | playwright 未随包 | playwright 只在 `backend/pyproject.toml` 的 `[project.optional-dependencies].browser` 里，不是默认依赖 → 普通 `pipx install` 装出来的 CLI `get_browser_adapters()` 恒为 `(None, None)`，降级链 browser 档不可用（`python -m playwright install chromium` 也救不了，因为环境里没有 playwright 包）。sidecar 已删，随包问题现在是「wheel 默认依赖带不带」 | 决定随包或明确降级；随包需验安装后 `capabilities.browser.available=true` 且 `web_search` 的 attempts 里出现 browser 档 |
 | `B-D18` | `web_fetch` 别名残留 | 规范名已是 `web_extract`，但后端 `tools/base.py`、`schemas.py`（`ACTIVITY_KIND_BY_TOOL` / `ATOMIC_TOOL_NAMES`）、`roles/registry.py` 仍登记旧名；前端 `TranscriptFeed.tsx`、`settingsModel.ts`、`stores/teamStore.ts`、`types/swarm.ts`、i18n `tools.web_fetch` 也在用 | 定保留窗口：先把 UI 全部归一到 `web_extract`，再删后端登记；删完跑工具白名单与文案测试。**已修复并验证 2026-12-04**：注册表/原子清单/活动映射只留 `web_extract`，`web_fetch` 仅 `web_tools.execute` 入参别名（结果标 `web_extract`，模型侧 `TOOL_NOT_FOUND`）；前端 `canonicalToolName` 归一历史记录，i18n 只留 `tools.web_extract`「网页提取」；后端 20 passed、前端定向 69 passed |
 | `B-D19` | `.worktrees` 下测试被 vitest 误收 | 主仓 `.worktrees/` 检查时有 37 个 worktree 副本；`.gitignore` 只挡 git。`apps/desktop/vitest.config.mts` 的 include 只在 apps/desktop 为 root 时生效，仓库根无 vitest 配置/exclude，从根跑 `npx vitest` 会收进副本且缺 `@` 别名 | 根加 `exclude: ['.worktrees/**']`（或 vitest workspace 只含 apps/desktop）；验收：根跑 vitest 不出现 `.worktrees` 路径 |
@@ -221,3 +221,35 @@ worktree 已删除；分支本身保留作为回退线索。
 | `hermes-subagent/subagent-sa-3-603a9308` | f1a87df fix(settings): 设置页文案第二遍清理，行内解释句只留名称/值/操作 |
 | `hermes-subagent/subagent-sa-3-ca975c66` | 1b2d3e5 fix(composer): 移除运行方式 pill；运行中只留停止按钮；turn 请求体不再带 mode |
 | `hermes-subagent/subagent-sa-5-958be797` | 8931fd9 feat(providers): 状态列落行内上次测试，删除占位按钮与重复诊断区 |
+
+## 2026-12-04 全量更名
+
+项目由 `dev-swarm` / `DevSwarmDesktop` 统一更名为 `koven-agent`。
+
+**已改**
+- Python 包名 `dev_swarm` → `koven`（`backend/koven/`，wheel 名 `koven_agent-<version>-py3-none-any.whl`，entry point `koven.cli:main`）。
+- 环境变量 `DEV_SWARM_HOME` → `KOVEN_HOME`，`DEV_SWARM_*` → `KOVEN_*`，`DEVSWARM_*` → `KOVEN_*`（CI 的 `KOVEN_RG_PATH` 同步）。
+- 数据目录 `DevSwarmDesktop` → `Koven`；示例路径 `E:\dev-swarm-data` → `E:\koven-data`。
+- 旧发行名兼容代码删除：`CLI_LEGACY_DIST_NAME`、`_uninstall_legacy_cli_dist`、`scripts/install.ps1` 的 `Get-LegacyToolVersion` 与迁移块；不再自动卸载 `dev-swarm-backend`。
+- 脚本 / CI / 引导器中的包名、模块名、产物名残留统一为 `koven`；`release.yml` 的 CLI wheel 名改为 `koven_agent-<version>-py3-none-any.whl`。
+
+**未改（有意保留）**
+- `docs/archive/`、`docs/baseline/`：历史存档快照，保持旧名原样。
+- `docs/design/01..05_*.md`：5 个只读设计底稿（chmod 444），未随更名改动。
+- 字符串 `hermes-dev-swarm`：另一个只读参考仓库的路径，保留原样。
+
+**验证方式**
+- 四个门禁：`check_i18n.py --strict`、`check_ui_copy.py`、`check_schema_sync.py`、`check_import_layers.py`。
+- 脚本自检：`check_cli_bundle.py --no-build`、`check_mode_policy.py`、`check_od_views.py`、`verify_mcp_catalog.py --help`、`install.ps1` PowerShell 解析。
+- 回归：后端 `pytest`、前端 `vitest`、`typecheck`。
+
+
+### F.6 更名批次子代理提交（2026-12-04，已文件级合并）
+
+| 分支 | commit | 内容 | 合并方式 |
+|---|---|---|---|
+| `hermes-subagent/subagent-sa-0-2cec3e10` | `7080ffd` | `test_cli_uninstall.py` 的 `from koven import cli` | 手工应用同一行 |
+| `hermes-subagent/subagent-sa-1-d7ff7d1e` | `3138f03` | `apps/desktop` 6 处收尾（品牌 / 数据家目录 / sidecar 测试隔离） | `git checkout 3138f03 -- <6 files>` |
+| `hermes-subagent/subagent-sa-2-3a7fb53e` | `6277d10` / `90b2ea2` | `scripts/`、CI、`docs/BACKLOG.md`、README/INSTALL 旧名清理 | 4 个文件 checkout，其余与主树已一致 |
+
+worktree 已删、分支已删；上表 hash 即回退索引。

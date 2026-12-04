@@ -1,7 +1,7 @@
 # AGENTS.md — 给「改这个仓库的 AI 编码助手」的约定
 
 > 这份文件是**开发期**约定，不是 Koven 产品运行时对终端用户的提示词。
-> 产品自己的角色提示词在 `backend/dev_swarm/roles/`，两者不要混。
+> 产品自己的角色提示词在 `backend/koven/roles/`，两者不要混。
 
 ## 这个仓库是什么
 
@@ -9,9 +9,16 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 
 | 层 | 位置 | 职责 |
 |---|---|---|
-| CLI / 引擎 | `backend/dev_swarm/` | 会话、harness 主循环、工具、搜索降级链、MCP、技能；`koven serve` 提供 HTTP/WS |
+| CLI / 引擎 | `backend/koven/` | 会话、harness 主循环、工具、搜索降级链、MCP、技能；`koven serve` 提供 HTTP/WS |
 | 桌面壳 | `apps/desktop/` | Electron + React，只做界面与引擎进程管理，不自己实现业务 |
 | CLI 与壳之间 | `api/` + `apps/desktop/shared/engine.ts` | Bearer 鉴权、探测、健康检查 |
+
+> **改名说明（2026-12-04）**：项目已由 `dev-swarm` / `DevSwarmDesktop` 统一更名为
+> **koven-agent**——Python 包名 `koven`（`backend/koven/`）、数据目录 `%LOCALAPPDATA%\Koven`、
+> 环境变量 `KOVEN_*`、MCP 工具前缀 `koven_*`、npm 包 `koven-desktop`。代码/命令里不该再出现
+> `dev_swarm` / `dev-swarm` / `DEV_SWARM` / `devswarm` 字样。
+> 例外：`docs/archive/` 与 `docs/baseline/` 是历史存档、`docs/design/01..05_*.md` 是只读设计底稿
+> （均保持旧名原样），`hermes-dev-swarm` 是另一个只读参考仓的路径；读到这些旧名按「已更名」理解。
 
 ## 提交纪律（血泪教训）
 
@@ -30,7 +37,7 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 ## 契约双写（改了必红）
 
 - **i18n**：`MessageKey = keyof typeof zhCN`，`en-US` 是 `Record<MessageKey, string>`。改文案必须**中英同改**，只**追加**、不重排。合并 i18n 冲突时**按 key 合**，不要整文件覆盖。
-- **类型镜像**：`backend/dev_swarm/schemas.py` 的 `MODEL_NAMES` 里每个模型，在 `apps/desktop/src/types/swarm.ts` 必须同名 interface、同字段名与可选性。`scripts/check_schema_sync.py` 会卡。
+- **类型镜像**：`backend/koven/schemas.py` 的 `MODEL_NAMES` 里每个模型，在 `apps/desktop/src/types/swarm.ts` 必须同名 interface、同字段名与可选性。`scripts/check_schema_sync.py` 会卡。
 - **工具名**：对外统一 `web_extract`；`web_fetch` 只是兼容别名，新代码不要再用。
 - **迁移**：`core/migrations.py` 只允许追加 `(version, SCHEMA_Vn, description)`，已发布的 SQL 与版本号不可改。
 
