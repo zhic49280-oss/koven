@@ -529,6 +529,13 @@ if ($uvUsable) {
 
 # === 2. uv 托管的 Python ===
 Write-Step 2 '拿 uv 托管的 Python（不依赖系统 Python）'
+# 解释器也放进 Koven 自己的家目录（与 Node/浏览器一致）：不跟本机其它 uv 工具
+# 共用一份，卸载时删家目录即可干净。显式设了环境变量则尊重用户选择。
+if (-not $env:UV_PYTHON_INSTALL_DIR) {
+  $runtimeRoot = if ($HomeDir) { $HomeDir } else { Join-Path $env:LOCALAPPDATA 'Koven' }
+  $env:UV_PYTHON_INSTALL_DIR = Join-Path $runtimeRoot 'runtime\python'
+  Write-Ok ("Python 安装目录：{0}" -f $env:UV_PYTHON_INSTALL_DIR)
+}
 if ($pythonExe) {
   $probe = Get-PythonProbe $pythonExe
   if ($null -eq $probe) {

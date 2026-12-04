@@ -114,6 +114,14 @@ case "$SOURCE" in
     *) arg_error "--source 只接受 auto / release / git，收到：${SOURCE}" ;;
 esac
 
+# 解释器也放进 Koven 自己的家目录（与 Node/浏览器一致），不跟本机其它 uv 工具共用。
+# 必须放在参数解析之后：--home 会改变落点。
+if [ -z "${UV_PYTHON_INSTALL_DIR:-}" ]; then
+    _runtime_root="${HOME_DIR:-${DEV_SWARM_HOME:-$HOME/.koven}}"
+    UV_PYTHON_INSTALL_DIR="$_runtime_root/runtime/python"
+    export UV_PYTHON_INSTALL_DIR
+fi
+
 WHEEL_FULL=""
 TARGET_VERSION=""
 if [ -n "$WHEEL_PATH" ]; then

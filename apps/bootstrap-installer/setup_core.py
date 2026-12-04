@@ -311,6 +311,9 @@ class SetupContext:
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         env.setdefault("UV_CACHE_DIR", str(self.home / "cache" / "uv"))
         env.setdefault("PIP_CACHE_DIR", str(self.home / "cache" / "pip"))
+        # 解释器也放进 Koven 自己的家目录，与 Node/浏览器一致：
+        # 不跟本机其它 uv 工具共用一份，卸载时删 <home> 即可干净。
+        env["UV_PYTHON_INSTALL_DIR"] = str(self.home / "runtime" / "python")
         if self.path_dirs:
             existing = env.get("PATH", "")
             prefix = [str(item) for item in self.path_dirs]
