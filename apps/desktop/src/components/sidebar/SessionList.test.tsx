@@ -7,7 +7,6 @@ import { renderMarkup } from '@/test/render'
 import type { SwarmSession } from '@/types/swarm'
 import SessionList from './SessionList'
 import { relativeTime, sessionBranchChip, sessionStatus } from './format'
-import type { SessionFilter } from './sessionFilter'
 
 function session(overrides: Partial<SwarmSession>): SwarmSession {
   return {
@@ -45,25 +44,6 @@ function render(archived: SwarmSession[] = [ARCHIVED]): string {
       archivedSessions={archived}
       activeSessionId="s-wt"
       loading={false}
-      onSelect={() => undefined}
-      onFork={() => undefined}
-      onNewSession={() => undefined}
-    />
-  )
-}
-
-function renderFiltered(
-  filter: SessionFilter,
-  sessions: SwarmSession[] = [WT, RO],
-  archived: SwarmSession[] = []
-): string {
-  return renderMarkup(
-    <SessionList
-      sessions={sessions}
-      archivedSessions={archived}
-      activeSessionId={null}
-      loading={false}
-      filter={filter}
       onSelect={() => undefined}
       onFork={() => undefined}
       onNewSession={() => undefined}
@@ -150,69 +130,59 @@ describe('SessionList', () => {
     expect(unknown).not.toContain('data-testid="session-task-count"')
   })
 
-  it('无会话时显示空态而不是假数据', () => {
+  it('无会话时显示父组件给的空态文案，不补假数据', () => {
     const html = renderMarkup(
       <SessionList
         sessions={[]}
         archivedSessions={[]}
         activeSessionId={null}
         loading={false}
+        emptyHint="这个项目还没有对话。"
         onSelect={() => undefined}
         onFork={() => undefined}
         onNewSession={() => undefined}
       />
     )
-    expect(html).toContain('还没有对话')
+    expect(html).toContain('<span class="ds-empty-title">这个项目还没有对话。</span>')
     expect(html).toContain('新建对话')
+  })
+
+  it('没有项目时新建入口置灰并提示先添加文件夹', () => {
+    const html = renderMarkup(
+      <SessionList
+        sessions={[]}
+        archivedSessions={[]}
+        activeSessionId={null}
+        loading={false}
+        newSessionDisabled
+        newSessionNeedsFolder
+        emptyHint="还没有项目。添加一个文件夹。"
+        onSelect={() => undefined}
+        onFork={() => undefined}
+        onNewSession={() => undefined}
+      />
+    )
+    expect(html).toContain('<span class="ds-empty-title">还没有项目。添加一个文件夹。</span>')
+    expect(html).toContain('先添加一个文件夹')
+    expect(html).toContain('disabled=""')
   })
 })
 
-describe('SessionList 筛选（B-A1）', () => {
-  it('渲染虚线大按钮与三个筛选 chip，计数取真实会话数据', () => {
+describe('SessionList 状态筛选行已移除', () => {
+  it('不再渲染筛选 chip 行，状态徽章仍留在会话行上', () => {
     const html = render()
     expect(html).toContain('data-testid="new-session-lg"')
-    expect(html).toContain('data-testid="session-filters"')
-    // WT is live (in progress), RO is blocked → 2 / 1 / 1.
-    expect(html).toContain('全部<b>2</b>')
-    expect(html).toContain('进行中<b>1</b>')
-    expect(html).toContain('阻塞<b>1</b>')
-    // Default filter is "all".
-    expect(html).toContain('aria-pressed="true" data-testid="session-filter-all"')
+    expect(html).not.toContain('data-testid="session-filters"')
+    expect(html).not.toContain('进行中')
+    expect(html).not.toContain('data-testid="filter-empty"')
+    // Status badges survive on the rows themselves.
+    expect(html).toContain('data-status="live"')
+    expect(html).toContain('data-status="blocked"')
+    expect(rowCount(html)).toBe(2)
   })
 
-  it('切到「进行中」：列表条数 2 → 1，只剩进行中的会话', () => {
-    const all = renderFiltered('all')
-    expect(rowCount(all)).toBe(2)
-    const active = renderFiltered('active')
-    expect(rowCount(active)).toBe(1)
-    expect(active).toContain('写任务')
-    expect(active).not.toContain('只读调研')
-    expect(active).toContain('aria-pressed="true" data-testid="session-filter-active"')
-    // Section heading count follows the filtered list.
-    expect(active).toContain('对话 <b>1</b>')
-  })
-
-  it('切到「阻塞」：条数 2 → 1，只剩受阻会话', () => {
-    const blocked = renderFiltered('blocked')
-    expect(rowCount(blocked)).toBe(1)
-    expect(blocked).toContain('只读调研')
-    expect(blocked).not.toContain('写任务')
-    expect(blocked).toContain('aria-pressed="true" data-testid="session-filter-blocked"')
-  })
-
-  it('筛选结果为空时显示筛选空态（不是「还没有对话」）', () => {
-    const html = renderFiltered('active', [RO])
-    expect(rowCount(html)).toBe(0)
-    expect(html).toContain('data-testid="filter-empty"')
-    expect(html).toContain('没有符合筛选的对话')
-    expect(html).toContain('data-testid="filter-reset"')
-    expect(html).toContain('显示全部')
-    // The "no chats at all" empty state must not be reused here.
-    expect(html).not.toContain('还没有对话')
-  })
-
-  it('已有会话时不再显示整体空态', () => {
-    expect(render()).not.toContain('data-testid="filter-empty"')
+  it('已有会话时不显示空态', () => {
+    expect(render()).not.toContain('data-testid="session-empty"')
     expect(render()).not.toContain('还没有对话')
   })
 })

@@ -1026,13 +1026,6 @@ export const zhCN = {
   // 停止运行后的说明：设计上不回滚已改文件。
   'chat.runSummary.stoppedFilesRetained': '已停止。改过的文件保留在工作区，不会自动恢复',
 
-  // 左栏会话筛选（B-A1）：计数来自真实会话数据。
-  'sidebar.filter.label': '按状态筛选对话',
-  'sidebar.filter.all': '全部',
-  'sidebar.filter.active': '进行中',
-  'sidebar.filter.blocked': '阻塞',
-  'sidebar.filter.empty': '没有符合筛选的对话',
-  'sidebar.filter.reset': '显示全部',
   // 设置 → 外观：三态单选（跟随系统 / 浅色 / 深色）。
   'settings.appearance.system': '跟随系统',
   'settings.appearance.light': '浅色',
@@ -1067,7 +1060,6 @@ export const zhCN = {
   'mode.dev': '开发',
   'mode.normalHint': '默认工作区里直接对话，不用选文件夹。',
   'mode.devHint': '选择文件夹，交给团队协作。',
-  'mode.defaultWorkspace': '默认工作区',
   'mode.defaultMissing': '默认工作区未就绪',
   'mode.defaultMissingHint': '默认工作区还没准备好，稍后重试。',
   'mode.retry': '重试',
@@ -1255,4 +1247,10 @@ export const zhCN = {
   'settings.provider.colStatusActions': '状态 + 操作',
   'settings.provider.emptyLine': '还没有提供方。',
   'settings.provider.protocolNative': '官方',
+  // 普通 / 开发两套模式的空态（计划 §4：一句话、句号结尾）。
+  'sidebar.empty.noProjects': '还没有项目。添加一个文件夹。',
+  'sidebar.empty.pickProject': '选一个项目看它的对话。',
+  'sidebar.empty.projectSessions': '这个项目还没有对话。',
+  'sidebar.empty.noSessions': '还没有对话。',
+  'sidebar.newChatNeedsFolder': '先添加一个文件夹',
 } as const

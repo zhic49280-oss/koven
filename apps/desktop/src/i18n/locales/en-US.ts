@@ -1027,13 +1027,6 @@ export const enUS: Record<MessageKey, string> = {
   // Explains stop semantics: changed files are intentionally not rolled back.
   'chat.runSummary.stoppedFilesRetained': 'Stopped. Changed files remain in the workspace and will not be restored automatically',
 
-  // Sidebar session filters (B-A1): counts come from real session data.
-  'sidebar.filter.label': 'Filter chats by status',
-  'sidebar.filter.all': 'All',
-  'sidebar.filter.active': 'In progress',
-  'sidebar.filter.blocked': 'Blocked',
-  'sidebar.filter.empty': 'No chats match this filter',
-  'sidebar.filter.reset': 'Show all',
   // Settings → Appearance: three-state choice (system / light / dark).
   'settings.appearance.system': 'System',
   'settings.appearance.light': 'Light',
@@ -1068,7 +1061,6 @@ export const enUS: Record<MessageKey, string> = {
   'mode.dev': 'Dev',
   'mode.normalHint': 'Chat in the default workspace; no folder picking.',
   'mode.devHint': 'Pick a folder and work with the team.',
-  'mode.defaultWorkspace': 'Default workspace',
   'mode.defaultMissing': 'Default workspace not ready',
   'mode.defaultMissingHint': 'The default workspace is not ready yet. Try again shortly.',
   'mode.retry': 'Retry',
@@ -1256,4 +1248,10 @@ export const enUS: Record<MessageKey, string> = {
   'settings.provider.colStatusActions': 'Status & actions',
   'settings.provider.emptyLine': 'No providers yet.',
   'settings.provider.protocolNative': 'Native',
+  // Empty states for the normal / dev modes (plan §4).
+  'sidebar.empty.noProjects': 'No projects yet. Add a folder.',
+  'sidebar.empty.pickProject': 'Pick a project to see its chats.',
+  'sidebar.empty.projectSessions': 'This project has no chats yet.',
+  'sidebar.empty.noSessions': 'No chats yet.',
+  'sidebar.newChatNeedsFolder': 'Add a folder first',
 }

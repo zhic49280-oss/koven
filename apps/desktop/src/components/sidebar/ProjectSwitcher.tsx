@@ -61,75 +61,81 @@ export default function ProjectSwitcher({
         </button>
       </div>
 
-      <div className="ds-project-list" role="list">
-        {projects.map((project) => {
-          const active = project.id === activeProjectId
-          const git = isGitProject(project)
-          const live = active ? gitStatus : null
-          const branch = live?.current_branch ?? project.default_base_branch ?? 'main'
-          const dirty = live?.is_dirty === true
-          const count = active ? sessionCount : null
-          return (
-            <button
-              key={project.id}
-              type="button"
-              role="listitem"
-              className={`ds-project${active ? ' is-active' : ''}`}
-              title={project.root_path}
-              onClick={() => {
-                onSelect(project.id)
-              }}
-              data-testid="project-row"
-              data-project-id={project.id}
-            >
-              <span className="ds-project-icon" aria-hidden="true">
-                {initials(project.name)}
-              </span>
-              <span className="ds-project-body">
-                <span className="ds-project-name">{project.name}</span>
-                <span className="ds-project-meta">
-                  {git ? (
-                    <>
-                      <span className="ds-project-vcs">git</span>
-                      <span className="ds-project-sep" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="ds-project-branch" title={t('sidebar.currentBranch')}>
-                        {branch}
-                      </span>
-                      {dirty ? (
-                        <span
-                          className="ds-dirty-dot is-dirty"
-                          title={t('sidebar.dirty')}
-                          aria-label={t('sidebar.dirty')}
-                        />
-                      ) : (
-                        <span className="ds-dirty-dot" title={t('sidebar.clean')} aria-label={t('sidebar.clean')} />
-                      )}
-                      {count !== null ? (
-                        <>
-                          <span className="ds-project-sep" aria-hidden="true">
-                            ·
-                          </span>
-                          <span>{t('sidebar.sessionCount', { count })}</span>
-                        </>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span className="ds-plain-badge">{t('titlebar.folder')}</span>
-                  )}
-                  <span className="ds-project-time">{timeLabel(project.updated_at)}</span>
+      {projects.length === 0 ? (
+        <div className="ds-empty" data-testid="projects-empty">
+          <span className="ds-empty-title">{t('sidebar.empty.noProjects')}</span>
+        </div>
+      ) : (
+        <div className="ds-project-list" role="list">
+          {projects.map((project) => {
+            const active = project.id === activeProjectId
+            const git = isGitProject(project)
+            const live = active ? gitStatus : null
+            const branch = live?.current_branch ?? project.default_base_branch ?? 'main'
+            const dirty = live?.is_dirty === true
+            const count = active ? sessionCount : null
+            return (
+              <button
+                key={project.id}
+                type="button"
+                role="listitem"
+                className={`ds-project${active ? ' is-active' : ''}`}
+                title={project.root_path}
+                onClick={() => {
+                  onSelect(project.id)
+                }}
+                data-testid="project-row"
+                data-project-id={project.id}
+              >
+                <span className="ds-project-icon" aria-hidden="true">
+                  {initials(project.name)}
                 </span>
-              </span>
-              {active && live?.unborn_head === true ? (
-                <span className="ds-project-flag" title={t('sidebar.noCommits')}>
-                  {t('sidebar.noCommits')}
+                <span className="ds-project-body">
+                  <span className="ds-project-name">{project.name}</span>
+                  <span className="ds-project-meta">
+                    {git ? (
+                      <>
+                        <span className="ds-project-vcs">git</span>
+                        <span className="ds-project-sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="ds-project-branch" title={t('sidebar.currentBranch')}>
+                          {branch}
+                        </span>
+                        {dirty ? (
+                          <span
+                            className="ds-dirty-dot is-dirty"
+                            title={t('sidebar.dirty')}
+                            aria-label={t('sidebar.dirty')}
+                          />
+                        ) : (
+                          <span className="ds-dirty-dot" title={t('sidebar.clean')} aria-label={t('sidebar.clean')} />
+                        )}
+                        {count !== null ? (
+                          <>
+                            <span className="ds-project-sep" aria-hidden="true">
+                              ·
+                            </span>
+                            <span>{t('sidebar.sessionCount', { count })}</span>
+                          </>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="ds-plain-badge">{t('titlebar.folder')}</span>
+                    )}
+                    <span className="ds-project-time">{timeLabel(project.updated_at)}</span>
+                  </span>
                 </span>
-              ) : null}
-            </button>
-          )
-        })}
-      </div>
+                {active && live?.unborn_head === true ? (
+                  <span className="ds-project-flag" title={t('sidebar.noCommits')}>
+                    {t('sidebar.noCommits')}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </section>
   )
 }

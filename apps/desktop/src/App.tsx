@@ -2,11 +2,11 @@
  * 应用外壳（P4-04）：36px TitleBar + 三栏工作台（左栏 / 中栏 / 右栏占位）。
  *
  * 本阶段接线：
- * - 左栏 `components/sidebar/*`：项目切换 / 多会话 / 新建 / Fork / 设置入口；
+ * - 左栏 `components/sidebar/*`：模式切换 / 项目（仅开发模式）/ 多会话 / 新建 / Fork / 设置入口；
  * - 中栏 `components/chat/*`：健康条 / 陈旧横幅 / 记忆抽屉 / 对话流 / 贴图输入；
- * - `projects.length === 0 || providers.length === 0` → `EmptyOnboarding`（OD-06）；
- * - 所有网络失败只写 `workspaceStore.lastError`（顶部错误条），不抛白屏；
- * - 右栏仍为 P4-03 占位（P4-05 接手 `components/team/**`，本卡不触碰）。
+ * - `providers.length === 0` → `EmptyOnboarding`（OD-06）；没有项目时左栏自己给空态；
+ * - 右栏 TeamPanel 只在开发模式渲染；普通模式整列不出现；
+ * - 所有网络失败只写 `workspaceStore.lastError`（顶部错误条），不抛白屏。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -229,12 +229,9 @@ export default function App(): JSX.Element {
     writeWorkMode(workMode)
   }, [workMode])
 
-  // 普通模式：项目列表一旦包含 default 就自动选中；缺失时清空选择（左下会话
-  // 列表随之作废），由左栏显示「默认工作区未就绪」+ 重试，不偷选第一个项目。
+  // 模式 → 项目：普通固定落到 default；开发保持用户选择，但 `default` 只是
+  // 存取目录、不是用户项目，落在它上面时清空选择（由左栏提示先选项目）。
   useEffect(() => {
-    if (workMode !== 'normal') {
-      return
-    }
     const target = projectIdForMode(projects, workMode, activeProjectId)
     if (target !== activeProjectId) {
       workspaceStore.setActiveProject(target)
@@ -548,12 +545,10 @@ export default function App(): JSX.Element {
     locateCardInBoard(cardId)
   }
 
-  // Normal mode with zero projects must still show the sidebar's "default workspace
-  // not ready" retry state, so the project-empty onboarding only applies to dev.
+  // 开发模式没有任何用户项目时不再整页替换成引导页：左栏项目区自己显示
+  // 「还没有项目。添加一个文件夹。」（引导页只在没配任何模型服务时出现）。
   const showOnboarding =
-    boot === 'ready' &&
-    ((workMode === 'dev' && projects.length === 0) ||
-      (providers !== null && providers.length === 0))
+    boot === 'ready' && providers !== null && providers.length === 0
 
   const titleBarProject = workspaceProject?.name ?? t('app.noProject')
   const titleBarSession = activeSession?.title ?? t('chat.untitled')
@@ -769,8 +764,9 @@ export default function App(): JSX.Element {
             />
           </section>
 
-          {/* Right pane: P4-05 TeamPanel is self-contained (team.css owns its density). */}
-          <TeamPanel sessionId={activeSessionId ?? undefined} />
+          {/* Right pane belongs to dev mode only: normal chats are a single agent,
+              so the column is not rendered at all and the centre pane takes the width. */}
+          {workMode === 'dev' ? <TeamPanel sessionId={activeSessionId ?? undefined} /> : null}
         </div>
       )}
     </div>
