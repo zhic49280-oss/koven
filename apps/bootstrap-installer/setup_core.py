@@ -753,11 +753,12 @@ def _fetch_release_asset(ctx: SetupContext, spec: str, dest_dir: Path) -> Path:
     command = [gh, "release", "download"]
     if release.normalize_tag(tag):
         command.append(release.normalize_tag(tag))
+    command += ["--repo", release.REPO_SLUG]
+    # 一个 --pattern 只接一个通配符：拼成 "a b" 会被 gh 当成单个模式，直接
+    # 报 "no assets match the file pattern"（实测踩过）。
+    for pattern in patterns:
+        command += ["--pattern", pattern]
     command += [
-        "--repo",
-        release.REPO_SLUG,
-        "--pattern",
-        " ".join(patterns),
         "--dir",
         str(dest_dir),
         "--clobber",

@@ -378,6 +378,38 @@ def test_fetch_asset_falls_back_to_gh(tmp_path: Path, monkeypatch) -> None:
     assert downloaded == [result]
 
 
+def test_fetch_asset_gh_uses_one_pattern_per_flag(tmp_path: Path, monkeypatch) -> None:
+    """多 pattern 必须拆成多个 `--pattern`：拼成 "a b" 会被 gh 当成单个模式，实测报 no assets match。"""
+    ctx, _recorder, log = make_ctx(tmp_path, fake_repo=None, prebuilt=True)
+
+    def boom(*_args, **_kwargs):
+        raise koven_release.ReleaseError("HTTP 403（匿名限流）")
+
+    monkeypatch.setattr(setup_core.release, "fetch_release", boom)
+    monkeypatch.setattr(setup_core.shutil, "which", lambda name: "C:/fake/gh.exe" if name == "gh" else None)
+
+    seen: list[list[str]] = []
+
+    def gh_runner(argv, cwd, env):  # noqa: ANN001
+        seen.append(list(argv))
+        dest_dir = Path(argv[argv.index("--dir") + 1])
+        target = dest_dir / WHEEL_NAME
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x")
+        return 0
+
+    ctx.runner = gh_runner  # type: ignore[assignment]
+    setup_core._fetch_release_asset(
+        ctx, setup_core.WHEEL_PATTERN + "|koven-desktop-*.zip", tmp_path / "dl"
+    )
+    log.close()
+
+    argv = seen[0]
+    values = [argv[i + 1] for i, item in enumerate(argv) if item == "--pattern"]
+    assert values == [setup_core.WHEEL_PATTERN, "koven-desktop-*.zip"]
+    assert all(" " not in value for value in values)
+
+
 # ---------------------------------------------------------------------------
 # scripts/build_setup_exe.py：只验计划与版本来源（不真跑 PyInstaller）
 # ---------------------------------------------------------------------------
