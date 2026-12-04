@@ -201,3 +201,23 @@
 | `.worktrees/subagent-sa-0-fc6c54a4` | `hermes-subagent/subagent-sa-0-fc6c54a4` | `86918ea8` refactor(tools): 收敛 web_fetch 别名为执行层输入，注册表只保留 web_extract |
 
 分支保留，目录删除（2026-12-04）。
+
+## §F.6 子代理分支与 worktree 清理（2026-12-04 晚）
+
+以下分支的改动已按文件级合并进 main（逐个 `git checkout <branch> -- <files>`，见对应 commit），
+worktree 已删除；分支本身保留作为回退线索。
+
+| 分支 | 最新提交 |
+|---|---|
+| `hermes-subagent/subagent-sa-0-0533a34c` | 8e81a6b feat(config): 设置页可写配置键 8 -> 26，新增 float 类型与范围/枚举校验 |
+| `hermes-subagent/subagent-sa-0-0a789290` | 0e134cf fix(sessions): 未指定 workspace_mode 时按项目类型选隔离策略 |
+| `hermes-subagent/subagent-sa-0-5d0fe307` | be9fad6 feat(providers): expose key source (vault/.env) in API and models table |
+| `hermes-subagent/subagent-sa-0-b05370bc` | fdd281e feat(settings): 左导航按通用/模型与账号/能力/团队/关于重排，账号页改名登录与订阅 |
+| `hermes-subagent/subagent-sa-0-f2e6dcba` | 4425b55 feat(settings): 对话与上下文页落地 — 四行真实配置 + 高级折叠 + chat 页签 |
+| `hermes-subagent/subagent-sa-1-47c9e7dc` | 0da7a5e style(ui): 细节收口 — send hover、工具行合一、圆角/字号/遮罩令牌化 |
+| `hermes-subagent/subagent-sa-2-096d55d3` | 8d3af95 feat(providers): 持久化上次连接测试结果 last_test |
+| `hermes-subagent/subagent-sa-3-0e7a9e6f` | f409279 feat(tools): 能力字段与真实校验状态，去掉 unsupported 测试按钮 |
+| `hermes-subagent/subagent-sa-3-2d32e96b` | dc72229 test(audit): 回归覆盖 chat 工具集 / prompt 预算截断 / 压缩保留窗口 |
+| `hermes-subagent/subagent-sa-3-603a9308` | f1a87df fix(settings): 设置页文案第二遍清理，行内解释句只留名称/值/操作 |
+| `hermes-subagent/subagent-sa-3-ca975c66` | 1b2d3e5 fix(composer): 移除运行方式 pill；运行中只留停止按钮；turn 请求体不再带 mode |
+| `hermes-subagent/subagent-sa-5-958be797` | 8931fd9 feat(providers): 状态列落行内上次测试，删除占位按钮与重复诊断区 |
