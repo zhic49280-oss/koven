@@ -1,8 +1,10 @@
 /**
  * 同项目多 Swarm 会话列表（03 §2.2-2）：
- * 状态徽章 + `wt:`/`ro:` 分支标签 + 归档折叠 + 每行 Fork 入口。
+ * 新建大按钮 + 全部/进行中/阻塞筛选行 + 状态徽章 + `wt:`/`ro:` 分支标签 +
+ * 归档折叠 + 每行 Fork 入口。
  *
  * 只读 `sessions` 真实字段；归档折叠默认收起，避免活跃列表被历史淹没。
+ * 筛选计数与列表都由 `sessionFilter` 从真实会话状态算出，不补占位数字。
  */
 
 import { useState } from 'react'
@@ -10,6 +12,12 @@ import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import type { SwarmSession } from '@/types/swarm'
 import { sessionBranchChip, sessionStatus, useRelativeLabel } from './format'
+import {
+  SESSION_FILTERS,
+  applySessionFilter,
+  sessionFilterCounts,
+  type SessionFilter,
+} from './sessionFilter'
 
 export interface SessionListProps {
   sessions: SwarmSession[]
@@ -24,6 +32,11 @@ export interface SessionListProps {
   onNewSession: () => void
   /** 高级新建（指定标题/隔离方式）；右键「新建对话」或 Ctrl+Shift+N 触发。 */
   onNewSessionAdvanced?: () => void
+  /** 没有项目时新建入口置灰（弹窗无项目可用）。 */
+  newSessionDisabled?: boolean
+  /** 受控筛选：传了就以它为准，否则用组件内部状态。 */
+  filter?: SessionFilter
+  onFilterChange?: (filter: SessionFilter) => void
 }
 
 function SessionRow({
@@ -103,15 +116,66 @@ export default function SessionList({
   onFork,
   onNewSession,
   onNewSessionAdvanced,
+  newSessionDisabled = false,
+  filter,
+  onFilterChange,
 }: SessionListProps): JSX.Element {
   const t = useT()
   const [archivedOpen, setArchivedOpen] = useState(false)
+  const [innerFilter, setInnerFilter] = useState<SessionFilter>('all')
+  const activeFilter = filter ?? innerFilter
+  const changeFilter = (next: SessionFilter): void => {
+    if (filter === undefined) {
+      setInnerFilter(next)
+    }
+    onFilterChange?.(next)
+  }
+  const counts = sessionFilterCounts(sessions)
+  const visibleSessions = applySessionFilter(sessions, activeFilter)
+  // 大按钮走「高级新建」弹窗；没注入弹窗回调时才退回到点一下即建。
+  const openNewDialog = onNewSessionAdvanced ?? onNewSession
 
   return (
     <section className="ds-left-section ds-left-grow" data-testid="session-list">
+      <button
+        type="button"
+        className="ds-new-session-lg"
+        onClick={openNewDialog}
+        disabled={creating || newSessionDisabled}
+        data-testid="new-session-lg"
+      >
+        <span className="ds-new-session-lg-plus" aria-hidden="true">
+          +
+        </span>
+        {t('empty.newChat')}
+      </button>
+
+      <div
+        className="ds-session-filters"
+        role="group"
+        aria-label={t('sidebar.filter.label')}
+        data-testid="session-filters"
+      >
+        {SESSION_FILTERS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className="ds-filter-chip"
+            aria-pressed={activeFilter === id}
+            onClick={() => {
+              changeFilter(id)
+            }}
+            data-testid={`session-filter-${id}`}
+          >
+            {t(`sidebar.filter.${id}`)}
+            <b>{counts[id]}</b>
+          </button>
+        ))}
+      </div>
+
       <div className="ds-sec-label">
         <span>
-          {t('nav.chats')} <b>{sessions.length}</b>
+          {t('nav.chats')} <b>{visibleSessions.length}</b>
         </span>
         <button
           type="button"
@@ -120,7 +184,7 @@ export default function SessionList({
           disabled={creating}
           title={t('newsession.advancedShortcut')}
           onContextMenu={(event) => {
-            // 右键 = 高级新建：不额外做一个不可发现的菜单项，鼠标党也能找到。
+            // Right click = advanced new session, so mouse users can find it too.
             if (onNewSessionAdvanced !== undefined) {
               event.preventDefault()
               onNewSessionAdvanced()
@@ -143,8 +207,24 @@ export default function SessionList({
         </div>
       ) : null}
 
+      {!loading && sessions.length > 0 && visibleSessions.length === 0 ? (
+        <div className="ds-empty" data-testid="filter-empty">
+          <span className="ds-empty-title">{t('sidebar.filter.empty')}</span>
+          <button
+            type="button"
+            className="ds-btn-primary ds-btn-sm"
+            onClick={() => {
+              changeFilter('all')
+            }}
+            data-testid="filter-reset"
+          >
+            {t('sidebar.filter.reset')}
+          </button>
+        </div>
+      ) : null}
+
       <div className="ds-session-list" role="list">
-        {sessions.map((session) => (
+        {visibleSessions.map((session) => (
           <SessionRow
             key={session.id}
             session={session}

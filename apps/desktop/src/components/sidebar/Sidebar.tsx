@@ -1,9 +1,9 @@
 /**
  * 左栏（P4-04）：项目切换器 + 同项目多会话列表 + 新建/Fork + 底部连接状态。
  *
- * 「新建对话」默认**点一下即建**（高频动作，不再弹表单）：由 App 注入的
- * `onQuickCreateSession` 负责发请求并把新会话切到前台；旧对话框降级为
- * 「高级新建」—— Ctrl+Shift+N 或右键「新建对话」打开，用来指定标题/隔离方式。
+ * 「新建对话」有两层入口：列表上方虚线大按钮 + 列表头小按钮。大按钮打开既有
+ * `NewSessionDialog`（可指定标题/隔离方式），小按钮保持「点一下即建」的高频路径
+ * （由 App 注入的 `onQuickCreateSession` 负责发请求并把新会话切到前台）。
  *
  * 本组件不直接发请求：所有写操作由 App 注入的回调执行，错误统一回落到
  * App 顶部错误条（03 §2.2）；左栏只负责结构与局部弹层状态。
@@ -125,6 +125,7 @@ export default function Sidebar({
         activeSessionId={activeSessionId}
         loading={loadingSessions}
         creating={creatingSession}
+        newSessionDisabled={activeProject === null}
         onSelect={onSelectSession}
         onFork={onForkSession}
         onNewSession={quickCreate}

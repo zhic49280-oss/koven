@@ -947,4 +947,12 @@ export const zhCN = {
 
   // 停止运行后的说明：设计上不回滚已改文件。
   'chat.runSummary.stoppedFilesRetained': '已停止。改过的文件保留在工作区，不会自动恢复',
+
+  // 左栏会话筛选（B-A1）：计数来自真实会话数据。
+  'sidebar.filter.label': '按状态筛选对话',
+  'sidebar.filter.all': '全部',
+  'sidebar.filter.active': '进行中',
+  'sidebar.filter.blocked': '阻塞',
+  'sidebar.filter.empty': '没有符合筛选的对话',
+  'sidebar.filter.reset': '显示全部',
 } as const

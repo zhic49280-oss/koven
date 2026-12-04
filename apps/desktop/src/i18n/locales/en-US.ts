@@ -948,4 +948,12 @@ export const enUS: Record<MessageKey, string> = {
 
   // Explains stop semantics: changed files are intentionally not rolled back.
   'chat.runSummary.stoppedFilesRetained': 'Stopped. Changed files remain in the workspace and will not be restored automatically',
+
+  // Sidebar session filters (B-A1): counts come from real session data.
+  'sidebar.filter.label': 'Filter chats by status',
+  'sidebar.filter.all': 'All',
+  'sidebar.filter.active': 'In progress',
+  'sidebar.filter.blocked': 'Blocked',
+  'sidebar.filter.empty': 'No chats match this filter',
+  'sidebar.filter.reset': 'Show all',
 }
