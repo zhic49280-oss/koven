@@ -148,7 +148,7 @@ async def test_catalog_exposes_risk_note_before_enabling(
 def test_cli_import_requires_confirm_and_returns_risk_note(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """本机登录态导入同样默认关闭：confirm=false 拒绝，confirm=true 才写入。"""
+    """官方 CLI 登录同样默认关闭：confirm=false 拒绝，confirm=true 才写入。"""
 
     monkeypatch.delenv("CODEX_HOME", raising=False)
     token = "sk-bd7-cli-token-1234567890"

@@ -312,7 +312,7 @@ def test_test_endpoint_unsupported_is_explicit(client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# CLI 登录态只读导入
+# 官方 CLI 登录令牌只读读取
 # ---------------------------------------------------------------------------
 
 FAKE_CODEX = "sk-codex-test-1111aaaa2222bbbb"
@@ -329,29 +329,24 @@ def _write(path: Path, content: str) -> Path:
 
 
 def _fake_home(root: Path) -> Path:
-    """造 6 个「已登录」的 CLI 源 + 一个格式损坏的源。"""
+    """造 3 个官方 CLI 已登录文件 + 1 个「有文件但不该读」的 Gemini。"""
     _write(
         root / ".codex" / "auth.json",
         json.dumps({"OPENAI_API_KEY": FAKE_CODEX, "tokens": {"access_token": FAKE_CODEX}}),
     )
     _write(
         root / ".qwen" / "oauth_creds.json",
-        json.dumps({"access_token": FAKE_QWEN, "refresh_token": "refresh-not-imported", "expiry_date": 1893456000000}),
-    )
-    _write(
-        root / ".config" / "gh" / "hosts.yml",
-        "github.com:\n    oauth_token: " + FAKE_GH + "\n    user: octocat\n",
+        json.dumps({"access_token": FAKE_QWEN, "refresh_token": "refresh-not-read", "expiry_date": 1893456000000}),
     )
     _write(
         root / ".claude" / ".credentials.json",
         json.dumps({"claudeAiOauth": {"accessToken": FAKE_CLAUDE, "expiresAt": 1893456000000}}),
     )
+    # Gemini 有本地凭据文件，但官方没有可复用令牌路径 → 必须 unsupported 且不读。
     _write(
         root / ".gemini" / "oauth_creds.json",
         json.dumps({"access_token": FAKE_GEMINI, "refresh_token": "r", "expiry_date": 1800000000}),
     )
-    # 格式变了：不是合法 JSON → status=unreadable
-    _write(root / ".hermes" / "auth.json", "{not-json")
     return root
 
 
@@ -361,27 +356,36 @@ def _sha256(path: Path) -> str:
 
 def test_scan_sources_detects_without_leaking_values(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     home = _fake_home(tmp_path / "home")
 
     sources = {item["source"]: item for item in cli_import.scan_sources(home=home)}
-    assert len(sources) == 8
-    assert set(sources) == {"codex", "qwen", "hermes", "claude", "gemini", "gh", "cursor", "windsurf"}
+    assert len(sources) == 5
+    assert set(sources) == {"codex", "qwen", "anthropic", "gemini", "copilot"}
+    # hermes 已移除：Nous 走原生设备码登录，不再从 Hermes 账号库读凭据。
+    assert "hermes" not in sources
 
     assert sources["codex"]["detected"] is True
     assert sources["codex"]["status"] == "ok"
     assert sources["qwen"]["entries"][0]["kind"] == "oauth_access_token"
     assert sources["qwen"]["entries"][0]["expires_at"] == "2030-01-01T00:00:00Z"
-    assert sources["gh"]["entries"][0]["name"] == "github.com.oauth_token"
-    assert sources["claude"]["detected"] is True
-    assert sources["gemini"]["detected"] is True
-    assert sources["hermes"]["status"] == "unreadable"
-    assert sources["hermes"]["detected"] is False
-    assert sources["cursor"]["status"] == "missing"
-    assert sources["windsurf"]["status"] == "missing"
-    assert all(item["risk_note"] for item in sources.values())
+    assert sources["anthropic"]["detected"] is True
+    assert sources["anthropic"]["action_label"] == "已登录"
+    # Gemini/Copilot 官方没有令牌路径：即使本地有凭据文件也不读。
+    assert sources["gemini"]["status"] == "unsupported"
+    assert sources["gemini"]["detected"] is False
+    assert sources["gemini"]["entries"] == []
+    assert sources["gemini"]["unsupported_reason"]
+    assert sources["copilot"]["status"] == "unsupported"
+
+    for item in sources.values():
+        assert item["risk_note"]
+        assert item["how_to"]
+        assert item["group"] == "official_cli"
+        assert item["group_label"] == "官方 CLI 登录"
 
     serialized = json.dumps(sources, ensure_ascii=False)
-    for secret in (FAKE_CODEX, FAKE_QWEN, FAKE_GH, FAKE_CLAUDE, FAKE_GEMINI):
+    for secret in (FAKE_CODEX, FAKE_QWEN, FAKE_CLAUDE, FAKE_GEMINI):
         assert secret not in serialized
 
 
@@ -423,8 +427,8 @@ def test_import_does_not_copy_source_into_project_dir(tmp_path: Path, vault: Mem
     repo_root = Path(__file__).resolve().parents[2]
     before = {path.name for path in repo_root.glob("auth.json")}
 
-    cli_import.import_source("gh", confirm=True, vault=vault, home=home)
-    assert vault.get("cred:provider:github") == FAKE_GH
+    cli_import.import_source("anthropic", confirm=True, vault=vault, home=home)
+    assert vault.get("cred:provider:anthropic") == FAKE_CLAUDE
     assert {path.name for path in repo_root.glob("auth.json")} == before
 
 
@@ -432,16 +436,18 @@ def test_scan_endpoint_and_import_endpoint(
     tmp_path: Path, client: TestClient, vault: MemoryVault, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     home = _fake_home(tmp_path / "home")
     secrets_api.set_cli_home(home)
 
     scan = client.get("/api/v1/secrets/import/cli", headers=AUTH)
     assert scan.status_code == 200, scan.text
     body = scan.json()
-    assert body["detected_count"] == 5
-    assert len(body["sources"]) == 8
+    assert body["detected_count"] == 3
+    assert len(body["sources"]) == 5
+    assert body["group_label"] == "官方 CLI 登录"
     assert body["risk_note"]
-    for secret in (FAKE_CODEX, FAKE_QWEN, FAKE_GH, FAKE_CLAUDE, FAKE_GEMINI):
+    for secret in (FAKE_CODEX, FAKE_QWEN, FAKE_CLAUDE, FAKE_GEMINI):
         assert secret not in scan.text
 
     denied = client.post(

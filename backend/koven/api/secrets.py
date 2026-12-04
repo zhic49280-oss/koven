@@ -5,7 +5,7 @@
 - ``PUT    /api/v1/secrets/{id}``          写 DPAPI 保险库，响应同样只回掩码；
 - ``DELETE /api/v1/secrets/{id}``          删除；
 - ``POST   /api/v1/secrets/{id}/test``     **真发请求**，返回真实状态码/错误摘要；
-- ``GET    /api/v1/secrets/import/cli``    只读扫描 Codex/Qwen/gh/Hermes（不返回凭据）；
+- ``GET    /api/v1/secrets/import/cli``    只读扫描官方 CLI 登录（codex/qwen/anthropic；不返回凭据）；
 - ``POST   /api/v1/secrets/import/cli``    ``{source, confirm:true}`` 才写入保险库。
 
 **明文绝不回传**：请求体里的值写进保险库后立即丢弃，响应只给 :func:`mask_secret`
@@ -22,7 +22,16 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..secrets.catalog import CatalogError
-from ..secrets.cli_import import RISK_NOTE, CliImportError, import_source, scan_sources
+from ..secrets.cli_import import (
+    ACTION_LABEL_LOGGED_IN,
+    ACTION_LABEL_READ,
+    RISK_NOTE,
+    SOURCE_GROUP,
+    SOURCE_GROUP_LABEL,
+    CliImportError,
+    import_source,
+    scan_sources,
+)
 from ..secrets.service import SecretService, SecretServiceError
 from ..providers.vault import create_default_vault
 from ..storage.paths import AppPaths
@@ -152,11 +161,12 @@ async def list_catalog() -> dict[str, Any]:
 
 @router.get("/secrets/import/cli")
 async def scan_cli_sources() -> dict[str, Any]:
-    """只读探测本机 8 个 CLI 登录态来源。
+    """只读探测官方 CLI 登录（codex / qwen / anthropic，其余标 unsupported）。
 
-    返回 ``sources`` 每项含 ``status``（``ok``/``empty``/``partial``/``unreadable``/
-    ``missing``）与 ``entries``（只有名称/种类/过期时间），**不含凭据本体**；
-    界面先展示「检测到 N 项」，再由用户勾选并带 ``confirm:true`` 导入。
+    返回 ``sources`` 每项含 ``status``（``ok``/``empty``/``unreadable``/``missing``/
+    ``unsupported``）、``how_to``（怎么让官方 CLI 登录）、``entries``（只有名称/种类/
+    过期时间），**不含凭据本体**；界面先展示「已登录 N 项」，再由用户勾选并带
+    ``confirm:true`` 读取。
     """
 
     try:
@@ -166,13 +176,17 @@ async def scan_cli_sources() -> dict[str, Any]:
     return {
         "sources": sources,
         "detected_count": sum(1 for item in sources if item.get("detected")),
+        "group": SOURCE_GROUP,
+        "group_label": SOURCE_GROUP_LABEL,
+        "action_label": ACTION_LABEL_READ,
+        "action_label_logged_in": ACTION_LABEL_LOGGED_IN,
         "risk_note": RISK_NOTE,
     }
 
 
 @router.post("/secrets/import/cli")
 async def import_cli_source(payload: ImportIn) -> dict[str, Any]:
-    """把 CLI 登录态复制进保险库（源文件只读；必须显式 ``confirm``）。"""
+    """把官方 CLI 的登录令牌复制进保险库（源文件只读；必须显式 ``confirm``）。"""
 
     def work() -> dict[str, Any]:
         service = get_secret_service()
