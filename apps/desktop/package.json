@@ -1,6 +1,6 @@
 {
   "name": "dev-swarm-desktop",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "private": true,
   "description": "Dev Swarm Desktop — Electron 壳 + React 渲染层",
   "author": "Dev Swarm",
