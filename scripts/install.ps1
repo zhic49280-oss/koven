@@ -614,7 +614,6 @@ if ($uvUsable) {
     Write-Plan ('解压 uv.exe 到 ' + $script:UvDir)
     $uvExe = Join-Path $script:UvDir 'uv.exe'
   } else {
-    Write-Host '==> uv 未安装，下载到 <home>' -ForegroundColor Gray
     $uvExe = Install-ManagedUv
     if (-not $uvExe -or -not (Test-UvUsable $uvExe)) {
       Fail-Step 'uv 安装' ('下载 {0} 失败或 uv.exe 跑不起来' -f $UvStandaloneUrl) $manualUv
@@ -655,7 +654,8 @@ if ($pythonExe) {
       Write-Plan (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec))
       $managed = Join-Path $script:PythonDir ("cpython-{0}-windows-x86_64-none\python.exe" -f $pythonSpec)
     } else {
-      $code = Invoke-NativeStream @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)
+      $pyResult = Invoke-NativeQuiet @($uvExe, 'python', 'install', '--no-bin', $pythonSpec) -PassThruOnFailure
+      $code = $pyResult.Code
       if ($code -ne 0) {
         Fail-Step 'Python 安装' ("uv python install 退出码 {0}" -f $code) @(
           (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
