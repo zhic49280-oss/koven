@@ -16,6 +16,29 @@
 
 ---
 
+## 0.5 进度快照（2026-12-04 16:0x）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 非 Git 不再报 Worktree；不传 workspace_mode 时按项目类型选 | 已完成 | `sessions.py` / `session_manager.py`，pytest 4 例 |
+| 普通聊天身份改读 `<home>/AGENTS.md` + 工作区 AGENTS.md | 已完成 | `swarm_service.py`，pytest 13 例 |
+| 供应商测试结果持久化 `last_test` | 已完成 | `providers/store.py`，UI 显示「成功 · 412ms · 3 分钟前」 |
+| 输入框去掉「协作/自动」、单按钮、请求体不带 mode | 已完成 | `Composer.tsx` / `chatApi.ts` |
+| 两级模型选择（提供方→模型→思考）三处共用 | 已完成 | `settings/ModelPicker.tsx`，角色卡补思考强度 |
+| 提供方页删占位按钮/重复测试卡 | 已完成 | `ModelsTab.tsx` |
+| 默认工作区 `id=default` | 已完成 | `project_manager.ensure_default_project` |
+| 普通/开发模式切换 | 已完成 | `sidebar/ModeSwitch.tsx` + `workMode.ts` |
+| 设置左导航四组 + accent 选中态 | 已完成 | `SettingsDialog.tsx` / `settings.css` |
+| 工具与密钥页：能力 chip、删灰测试、保存即验证 | 已完成 | `ToolsTab.tsx` + 目录 `capabilities` |
+| 账号页：Hermes 图标、风险收敛、OpenRouter 双入口 | 已完成 | `AccountTab.tsx` + `assets/providers/hermes.png` |
+| 扩展页紧凑行 | 已完成 | `ExtensionsTab.tsx` + `extensions.css` |
+| 配置接口不再下发开发者话 | 已完成 | `api/system_config.py` |
+| 浏览器能力探测假阴性 | 已完成 | `capabilities.py` 加 `<home>/runtime/browser` |
+| 开发/发布隔离 | 文档已完成，启动守卫进行中 | `docs/DEV-VS-RELEASE.md` |
+| 团队可见性 / 统一确认弹窗 / 压缩与工具注册回归 | 进行中（第三波） | — |
+
+---
+
 ## 1. 现象 → 根因 → 证据（全部已定位到代码）
 
 | # | 你看到的 | 根因 | 代码位置 | 严重度 |

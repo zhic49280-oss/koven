@@ -333,7 +333,7 @@ describe('Live Activity 原子动作流', () => {
     expect(logs[0]?.durationMs).toBe(800)
   })
 
-  it('活动流渲染一行摘要且带时间戳与本地化标签', () => {
+  it('活动流渲染时间、成员、动作与本地化标签', () => {
     teamStore.ingestEvent({
       seq: 1,
       ts: 100,
@@ -342,8 +342,10 @@ describe('Live Activity 原子动作流', () => {
       payload: { tool: 'run_command', args: { command: 'pytest -q' } },
     })
     const html = render()
-    expect(html).toContain('backend 正在跑 pytest -q')
-    expect(html).toContain('ds-activity-summary')
+    expect(html).toContain('ds-activity-member')
+    expect(html).toContain('ds-activity-action')
+    expect(html).toContain(zhCN['roles.backend'])
+    expect(html).toContain('正在跑 pytest -q')
     expect(html).toContain(zhCN['activity.tag.start'])
     expect(html).toContain(zhCN['team.liveActivity'])
   })

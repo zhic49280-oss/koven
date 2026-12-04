@@ -46,3 +46,22 @@ python -c "import zipfile;z=zipfile.ZipFile('.tmp/release/wheel/dev_swarm_backen
 # 3) 安装版没被开发动过（对比 mtime/size）
 ls -l "$LOCALAPPDATA/Koven/db/swarm.db"
 ```
+
+## 5. 启动守卫：仓库内不许共用安装家目录
+
+`koven serve` / `koven doctor` / `koven setup`（以及 `python -m dev_swarm.server_main`，含
+`--stdio-handshake`）启动时判定，**三个条件同时成立**才拦：
+
+1. 当前工作目录在仓库内——从 cwd 向上找到同时含 `backend/dev_swarm` 与 `apps/desktop` 的目录；
+2. `DEV_SWARM_HOME` 为空；
+3. `default_home()` 解析后等于安装版家目录（`%LOCALAPPDATA%\Koven`）。
+
+命中后往 stderr 打印可复制的修复命令（`DEV_SWARM_HOME=<repo>\.tmp\dev-home`）并 **exit 2**；
+守卫在播种/建目录之前执行，不会创建 `<home>` 或打开 `swarm.db`。
+
+- 放行：`DEV_SWARM_HOME` 指向隔离目录；或在安装版目录下运行；或 `doctor`/`setup` 显式带 `--home <dir>`。
+- 临时关闭守卫（只警告不退出，CI/打包验证用）：`DEV_SWARM_ALLOW_SHARED_HOME=1`。
+- 其它组合（cwd 不在仓库、已设 `DEV_SWARM_HOME`）保持原行为；`status` / `config get` 等只读命令不拦。
+- 判定在 `backend/dev_swarm/cli.py`（`shared_home_conflict`）与 `backend/dev_swarm/server_main.py`
+  各有一份（两个进程入口不互相 import），用例见 `backend/tests/test_dev_home_guard.py`。
+

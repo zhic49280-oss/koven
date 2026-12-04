@@ -104,6 +104,8 @@ CHAT_MAX_COST_USD = 5.0
 AGENTS_MD_READ_BYTES = 32 * 1024
 #: 家目录 AGENTS.md 进入 system prompt 的最大字符数（超出截断，不报错）。
 CHAT_IDENTITY_MAX_CHARS = 8_000
+#: ``harness.build_system_prompt`` 给角色指令段的预算（超出从尾部裁）。
+_CHAT_ROLE_BUDGET = 4000
 #: 工作区 AGENTS.md 的字符上限；比身份段更小，避免两份规则挤掉对话预算。
 CHAT_PROJECT_MAX_CHARS = 4_000
 #: 两个 AGENTS.md 都缺失/不可读时的内置最小提示词（不含角色人格）。
@@ -540,21 +542,37 @@ def read_agents_md(path: str | os.PathLike[str] | None, limit: int) -> str:
 
 
 def compose_chat_system_prompt(identity: str, project: str = "") -> str:
-    """纯拼装：全局身份 → 项目约定 → 固定行为约束。
+    """纯拼装：固定行为约束 → 全局身份 → 项目约定。
+
+    行为约束放在**最前面**：``harness.build_system_prompt`` 会给角色指令段一个
+    4000 字符预算并从尾部裁，放末尾时它会被整段截掉（见回归审计 P1）。
+    身份与项目约定按剩余预算各自截断，带「（已截断）」标记。
 
     不做任何 IO，方便单测；身份为空时退回 :data:`CHAT_MINIMAL_PROMPT`。
     """
 
-    parts: list[str] = []
-    identity_text = str(identity or "").strip()
-    if identity_text:
-        parts.append("## 全局身份（来自家目录 AGENTS.md）\n" + identity_text)
-    else:
-        parts.append("## 全局身份\n" + CHAT_MINIMAL_PROMPT)
+    rules = CHAT_BEHAVIOR_RULES
+    # 4000 是 harness 的角色段预算；留 200 给段标题与分隔符。
+    remaining = max(600, _CHAT_ROLE_BUDGET - len(rules) - 200)
+    raw_identity = str(identity or "").strip()
+    identity_text = raw_identity or CHAT_MINIMAL_PROMPT
+    identity_header = (
+        "## 全局身份（来自家目录 AGENTS.md）" if raw_identity else "## 全局身份"
+    )
     project_text = str(project or "").strip()
+
+    identity_cap = remaining if not project_text else max(400, remaining // 2)
+    project_cap = max(0, remaining - min(len(identity_text), identity_cap))
+
+    def clip(text: str, cap: int) -> str:
+        if cap <= 0:
+            return ""
+        return text if len(text) <= cap else text[: max(0, cap - 8)].rstrip() + "…（已截断）"
+
+    parts: list[str] = [rules]
+    parts.append(identity_header + "\n" + clip(identity_text, identity_cap))
     if project_text:
-        parts.append("## 项目约定（来自会话工作区 AGENTS.md）\n" + project_text)
-    parts.append(CHAT_BEHAVIOR_RULES)
+        parts.append("## 项目约定（来自会话工作区 AGENTS.md）\n" + clip(project_text, project_cap))
     return "\n\n".join(parts)
 
 

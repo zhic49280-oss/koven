@@ -15,6 +15,7 @@
 import { useRef, useSyncExternalStore } from 'react'
 import type { ActivityKind, Card, CardStatus, RoleId, Run } from '@/types/swarm'
 import { ACTIVITY_KINDS, ACTIVITY_KIND_BY_TOOL, CARD_STATUSES, ROLE_IDS, canonicalToolName } from '@/types/swarm'
+import type { MessageKey } from '@/i18n/types'
 import type { SessionSnapshot, SnapshotRun, SnapshotWave } from '@/api/client'
 
 export type TeamTab = 'overview' | 'board' | 'members'
@@ -88,7 +89,16 @@ export interface TeamCardView {
   updatedAt: number
 }
 
-export type ActivityKindTag = 'tool-start' | 'tool-result' | 'message' | 'merge' | 'stale' | 'steer'
+export type ActivityKindTag =
+  | 'tool-start'
+  | 'tool-result'
+  | 'message'
+  | 'merge'
+  | 'stale'
+  | 'steer'
+  | 'card'
+  | 'run'
+  | 'wave'
 
 export interface LiveActivity {
   id: string
@@ -101,6 +111,18 @@ export interface LiveActivity {
   cardId: string | null
   /** 一行原子动作句，例如「researcher 读了 core/db.py」。 */
   summary: string
+  /** 去掉成员名后的动作短语（渲染实时动态行用）；缺省时由 `actionFromSummary` 推导。 */
+  action?: string
+  /** 事件里直接带上来的任务卡标题；没有则渲染层按 `cardId` 从卡片快照解析。 */
+  cardTitle?: string | null
+  /** 有 i18n 文案时优先用它（store 不写死中文）；`actionVars` 为插值参数。 */
+  actionKey?: MessageKey
+  actionVars?: Record<string, string | number>
+  /** 卡片状态变化的 from/to；渲染层翻成 `task.*` 文案后填入 `actionVars`。 */
+  fromStatus?: CardStatus
+  toStatus?: CardStatus
+  /** 运行阶段 id；渲染层按 `runPhaseKey` 翻译，未知则原样显示。 */
+  runPhase?: string
   detail: string | null
   durationMs: number | null
   ok: boolean
@@ -350,6 +372,76 @@ export function formatClock(ts: number): string {
   const mm = String(date.getMinutes()).padStart(2, '0')
   const ss = String(date.getSeconds()).padStart(2, '0')
   return `${hh}:${mm}:${ss}`
+}
+
+/* ----------------------------- 实时动态行 ----------------------------- */
+
+/** 右栏「实时动态」最多展示 20 条；store 内仍保留更长的历史供抽屉使用。 */
+export const LIVE_FEED_LIMIT = 20
+
+/** 取最新 N 条动作流（store 已按最新在前排序，这里只截断，不重排）。 */
+export function liveFeedActivities(
+  activities: readonly LiveActivity[],
+  limit = LIVE_FEED_LIMIT
+): LiveActivity[] {
+  return activities.slice(0, Math.max(0, limit))
+}
+
+/**
+ * 从原子句里去掉成员名前缀，得到「动作」短语。
+ * 句子里本来就没有成员名（system 合并/变更提示）时原样返回，绝不裁剪内容。
+ */
+export function actionFromSummary(summary: string, actor: string): string {
+  const trimmed = summary.trim()
+  if (actor.length === 0 || !trimmed.startsWith(actor)) {
+    return trimmed
+  }
+  const rest = trimmed.slice(actor.length).trim()
+  return rest.length > 0 ? rest : trimmed
+}
+
+/** 任务卡标题：优先用事件自带标题，其次按 cardId 从快照解析；都没有返回 null。 */
+export function resolveActivityCardTitle(
+  activity: Pick<LiveActivity, 'cardId' | 'cardTitle'>,
+  cards: readonly TeamCardView[]
+): string | null {
+  if (activity.cardTitle !== undefined && activity.cardTitle !== null && activity.cardTitle.length > 0) {
+    return activity.cardTitle
+  }
+  if (activity.cardId === null) {
+    return null
+  }
+  return cards.find((card) => card.id === activity.cardId)?.title ?? null
+}
+
+const CARD_STATUS_KEYS: Record<CardStatus, MessageKey> = {
+  contract: 'task.todo',
+  developing: 'task.doing',
+  review: 'task.review',
+  done: 'task.done',
+  blocked: 'task.blocked',
+  interrupted: 'activity.cardStatus.interrupted',
+}
+
+/** 运行阶段 label key；未知阶段一律原样显示 phase id，不猜。 */
+const RUN_PHASE_KEYS: Record<string, MessageKey> = {
+  planning: 'activity.phase.planning',
+  contract_locked: 'activity.phase.contract_locked',
+  running: 'activity.phase.running',
+  paused: 'activity.phase.paused',
+  completed: 'activity.phase.completed',
+  cancelled: 'activity.phase.cancelled',
+  interrupted: 'activity.phase.interrupted',
+  verifying: 'activity.phase.verifying',
+}
+
+export function cardStatusKey(status: CardStatus): MessageKey {
+  return CARD_STATUS_KEYS[status]
+}
+
+/** 运行阶段 → i18n key；未知阶段返回 null（渲染层显示原始 id）。 */
+export function runPhaseKey(phase: string): MessageKey | null {
+  return RUN_PHASE_KEYS[phase] ?? null
 }
 
 /* ----------------------------- 卡片映射 ----------------------------- */
@@ -862,6 +954,8 @@ export class TeamStore {
           tool: null,
           cardId,
           summary,
+          action: actionFromSummary(summary, actor),
+          cardTitle: card?.title ?? null,
           detail: body,
           durationMs: null,
           ok: true,
@@ -897,11 +991,93 @@ export class TeamStore {
         break
       }
       case 'card.updated': {
-        this.applyCardUpdate(payload)
+        const change = this.applyCardUpdate(payload)
+        if (change !== null) {
+          const title = change.card.title
+          const changed = change.previousStatus !== change.card.status
+          // Locale-neutral summary; the UI renders `actionKey` through i18n.
+          this.pushActivity({
+            seq,
+            ts,
+            tag: 'card',
+            actor,
+            role,
+            tool: null,
+            cardId: change.card.id,
+            summary: `${actor} ${title}`,
+            actionKey: changed ? 'activity.card.moved' : 'activity.card.updated',
+            actionVars: { title },
+            fromStatus: change.previousStatus,
+            toStatus: change.card.status,
+            cardTitle: title,
+            detail: null,
+            durationMs: null,
+            ok: change.card.column !== 'blocked',
+          })
+        }
         break
       }
       case 'run.updated': {
         this.applyRunUpdate(payload)
+        const phase = stringValue(payload.phase)
+        this.pushActivity({
+          seq,
+          ts,
+          tag: 'run',
+          actor,
+          role,
+          tool: null,
+          cardId,
+          summary: phase === null ? `${actor} run updated` : `${actor} run ${phase}`,
+          actionKey: phase === null ? 'activity.run.updated' : 'activity.run.phase',
+          actionVars: {},
+          runPhase: phase ?? undefined,
+          detail: null,
+          durationMs: null,
+          ok: true,
+        })
+        break
+      }
+      case 'wave.updated': {
+        const wave = numberValue(payload.wave)
+        const status = stringValue(payload.status)
+        const waveNumber = wave === null ? null : Math.round(wave)
+        let actionKey: MessageKey
+        const actionVars: Record<string, string | number> = {}
+        if (waveNumber === null) {
+          if (status === null) {
+            actionKey = 'activity.wave.updated'
+          } else {
+            actionKey = 'activity.wave.status'
+            actionVars.status = status
+          }
+        } else {
+          actionVars.wave = waveNumber
+          if (status === null) {
+            actionKey = 'activity.wave.line'
+          } else {
+            actionKey = 'activity.wave.lineStatus'
+            actionVars.status = status
+          }
+        }
+        this.pushActivity({
+          seq,
+          ts,
+          tag: 'wave',
+          actor,
+          role,
+          tool: null,
+          cardId,
+          summary:
+            waveNumber === null
+              ? `${actor} wave updated`
+              : `${actor} wave ${String(waveNumber)}${status === null ? '' : ` ${status}`}`,
+          actionKey,
+          actionVars,
+          detail: null,
+          durationMs: null,
+          ok: true,
+        })
         break
       }
       default:
@@ -957,6 +1133,8 @@ export class TeamStore {
         tool: info.tool,
         cardId,
         summary,
+        action: actionFromSummary(summary, actor),
+        cardTitle: card?.title ?? null,
         detail: null,
         durationMs: null,
         ok: true,
@@ -1047,6 +1225,8 @@ export class TeamStore {
         tool: info.tool,
         cardId,
         summary,
+        action: actionFromSummary(summary, actor),
+        cardTitle: card?.title ?? null,
         detail: null,
         durationMs: observedMs,
         ok: info.ok,
@@ -1101,15 +1281,17 @@ export class TeamStore {
     })
   }
 
-  private applyCardUpdate(payload: Record<string, unknown>): void {
+  private applyCardUpdate(
+    payload: Record<string, unknown>
+  ): { card: TeamCardView; previousStatus: CardStatus } | null {
     const raw = isRecord(payload.card) ? payload.card : payload
     const id = stringValue(raw.id)
     if (id === null) {
-      return
+      return null
     }
     const existing = this.state.cards.find((card) => card.id === id)
     if (existing === undefined) {
-      return
+      return null
     }
     const statusRaw = stringValue(raw.status)
     const status = statusRaw !== null && isCardStatus(statusRaw) ? statusRaw : existing.status
@@ -1127,6 +1309,7 @@ export class TeamStore {
     this.commit({
       cards: this.state.cards.map((card) => (card.id === id ? updated : card)),
     })
+    return { card: updated, previousStatus: existing.status }
   }
 
   private applyRunUpdate(payload: Record<string, unknown>): void {
@@ -1273,6 +1456,9 @@ export const teamStore = new TeamStore()
 export const selectTeamTab = (state: TeamState): TeamTab => state.tab
 export const selectTeamCards = (state: TeamState): TeamCardView[] => state.cards
 export const selectTeamActivities = (state: TeamState): LiveActivity[] => state.activities
+/** 右栏实时动态：最新在前，最多 20 条。 */
+export const selectLiveFeed = (state: TeamState): LiveActivity[] =>
+  liveFeedActivities(state.activities, LIVE_FEED_LIMIT)
 export const selectTeamMembers = (state: TeamState): TeamMemberView[] => state.members
 export const selectToolLogs = (state: TeamState): ToolLogView[] => state.toolLogs
 export const selectTeamRun = (state: TeamState): TeamRunView | null => state.run

@@ -58,7 +58,7 @@ def test_home_agents_md_becomes_identity(tmp_path) -> None:  # noqa: ANN001
     assert "## 全局身份（来自家目录 AGENTS.md）" in prompt
     assert CHAT_MINIMAL_PROMPT not in prompt
     # 固定行为约束始终在尾部
-    assert prompt.endswith(CHAT_BEHAVIOR_RULES)
+    assert prompt.startswith(CHAT_BEHAVIOR_RULES)
 
 
 # ---------------------------------------------------------------------------
@@ -74,7 +74,7 @@ def test_missing_home_agents_md_falls_back_to_minimal_prompt(tmp_path) -> None: 
     assert CHAT_MINIMAL_PROMPT in prompt
     assert "## 全局身份（来自家目录 AGENTS.md）" not in prompt
     assert "## 项目约定" not in prompt
-    assert prompt.endswith(CHAT_BEHAVIOR_RULES)
+    assert prompt.startswith(CHAT_BEHAVIOR_RULES)
 
 
 def test_empty_home_agents_md_falls_back_to_minimal_prompt(tmp_path) -> None:  # noqa: ANN001
@@ -102,7 +102,7 @@ def test_workspace_agents_md_is_appended_after_identity(tmp_path) -> None:  # no
     assert "先查证再回答" in prompt  # 身份
     assert "测试用 pytest" in prompt  # 项目
     assert "## 项目约定（来自会话工作区 AGENTS.md）" in prompt
-    assert prompt.index("先查证再回答") < prompt.index("测试用 pytest") < prompt.index("## 行为约束")
+    assert prompt.index("## 行为约束") < prompt.index("先查证再回答") < prompt.index("测试用 pytest")
 
     # 工作区没文件时不多出空段，也不报错
     plain_prompt = build_chat_system_prompt(
@@ -151,7 +151,7 @@ def test_unreadable_file_degrades(
     prompt = build_chat_system_prompt(home_root=paths.root)
 
     assert CHAT_MINIMAL_PROMPT in prompt
-    assert prompt.endswith(CHAT_BEHAVIOR_RULES)
+    assert prompt.startswith(CHAT_BEHAVIOR_RULES)
 
 
 def test_broken_encoding_does_not_raise(tmp_path) -> None:  # noqa: ANN001
@@ -161,7 +161,7 @@ def test_broken_encoding_does_not_raise(tmp_path) -> None:  # noqa: ANN001
     prompt = build_chat_system_prompt(home_root=paths.root)
 
     assert "## 全局身份（来自家目录 AGENTS.md）" in prompt
-    assert prompt.endswith(CHAT_BEHAVIOR_RULES)
+    assert prompt.startswith(CHAT_BEHAVIOR_RULES)
 
 
 def test_oversized_home_agents_md_is_truncated(tmp_path) -> None:  # noqa: ANN001
@@ -170,9 +170,10 @@ def test_oversized_home_agents_md_is_truncated(tmp_path) -> None:  # noqa: ANN00
 
     prompt = build_chat_system_prompt(home_root=paths.root)
 
+    # 2026-12-04：行为约束前置后，身份段按 harness 剩余预算（约 3k）截断。
     assert "已截断" in prompt
-    assert "A" * CHAT_IDENTITY_MAX_CHARS in prompt
-    assert "A" * (CHAT_IDENTITY_MAX_CHARS + 1) not in prompt
+    assert len(prompt) <= 4200, len(prompt)
+    assert CHAT_BEHAVIOR_RULES.rstrip() in prompt
 
 
 def test_read_agents_md_rejects_none_and_directory(tmp_path) -> None:  # noqa: ANN001
@@ -183,7 +184,7 @@ def test_read_agents_md_rejects_none_and_directory(tmp_path) -> None:  # noqa: A
 def test_compose_is_pure_and_ordered() -> None:
     prompt = compose_chat_system_prompt("身份正文", "项目正文")
 
-    assert prompt.index("身份正文") < prompt.index("项目正文") < prompt.index("## 行为约束")
+    assert prompt.index("## 行为约束") < prompt.index("身份正文") < prompt.index("项目正文")
     assert compose_chat_system_prompt("") == compose_chat_system_prompt("  ")
 
 

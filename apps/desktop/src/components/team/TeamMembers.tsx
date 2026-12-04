@@ -9,6 +9,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useT } from '@/i18n'
+import type { ActivityKind } from '@/types/swarm'
 import SteerComposer from './SteerComposer'
 import type { SteerPayload } from './steerTypes'
 import {
@@ -23,6 +24,19 @@ import { steerSession } from '@/api/client'
 
 export interface TeamMembersProps {
   onSteer?: (payload: SteerPayload) => Promise<void> | void
+}
+
+/** Activities that mean the member is actively working (breathing animation gate). */
+const WORKING_ACTIVITIES: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
+  'reading',
+  'writing',
+  'running_cmd',
+  'searching',
+  'thinking',
+])
+
+export function isMemberWorking(activity: ActivityKind): boolean {
+  return WORKING_ACTIVITIES.has(activity)
 }
 
 function MemberCard({
@@ -68,9 +82,10 @@ function MemberCard({
 
   return (
     <article
-      className={`ds-member-card${focused ? ' is-focused' : ''}`}
+      className={`ds-member-card${focused ? ' is-focused' : ''}${isMemberWorking(member.activity) ? ' is-working' : ''}`}
       data-member-role={member.role}
       data-member-activity={member.activity}
+      data-member-working={isMemberWorking(member.activity) ? 'true' : 'false'}
     >
       <div className="ds-member-head">
         <RoleAvatar role={member.role} size={32} activity={member.activity} />

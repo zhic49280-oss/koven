@@ -1,6 +1,6 @@
 /** 配置中心 · 模型与供应商（od-04）。 */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import {
@@ -40,6 +40,7 @@ import {
 } from './settingsModel'
 import type { PresetDraft, PresetGroupFilter } from './settingsModel'
 import { ProviderLogo } from './ProviderLogo'
+import { ConfirmDialog } from './ConfirmDialog'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 
@@ -56,6 +57,79 @@ export function scheduleNoticeClear(dismiss: () => void, ms = PRESET_NOTICE_MS):
 
 /** 与 useT() 同形的翻译函数；抽成类型便于纯函数单测。 */
 export type Translate = (key: MessageKey, vars?: MessageVars) => string
+
+/**
+ * Destructive provider actions always go through a dialog. The button click only
+ * dispatches `request`; the actual API call runs from the dialog's confirm path,
+ * never from the button itself.
+ */
+export type ProviderConfirmKind = 'delete' | 'clear-key'
+
+export interface ProviderConfirmIntent {
+  kind: ProviderConfirmKind
+  provider: ProviderRecord
+}
+
+export type ProviderConfirmAction =
+  | { type: 'request'; kind: ProviderConfirmKind; provider: ProviderRecord }
+  | { type: 'cancel' }
+
+export function providerConfirmReducer(
+  _state: ProviderConfirmIntent | null,
+  action: ProviderConfirmAction
+): ProviderConfirmIntent | null {
+  switch (action.type) {
+    case 'request':
+      return { kind: action.kind, provider: action.provider }
+    case 'cancel':
+      return null
+  }
+}
+
+export interface ProviderConfirmHandlers {
+  onDelete?: (provider: ProviderRecord) => void
+  onClearKey?: (provider: ProviderRecord) => void
+}
+
+/** Run the confirmed action exactly once, with the provider captured at request time. */
+export function resolveProviderConfirm(
+  intent: ProviderConfirmIntent,
+  handlers: ProviderConfirmHandlers
+): void {
+  if (intent.kind === 'delete') {
+    handlers.onDelete?.(intent.provider)
+    return
+  }
+  handlers.onClearKey?.(intent.provider)
+}
+
+export interface ProviderConfirmCopy {
+  title: string
+  body: string
+  confirmLabel: string
+}
+
+/** Dialog copy for the current intent; null when nothing is pending. */
+export function providerConfirmCopy(
+  intent: ProviderConfirmIntent | null,
+  t: Translate
+): ProviderConfirmCopy | null {
+  if (intent === null) {
+    return null
+  }
+  if (intent.kind === 'delete') {
+    return {
+      title: t('settings.provider.deleteConfirmTitle'),
+      body: t('settings.provider.deleteConfirmBody'),
+      confirmLabel: t('settings.provider.delete'),
+    }
+  }
+  return {
+    title: t('settings.provider.clearKeyConfirmTitle'),
+    body: t('settings.provider.clearKeyConfirmBody'),
+    confirmLabel: t('settings.provider.clearKey'),
+  }
+}
 
 export interface RelativeAgo {
   key: MessageKey
@@ -148,8 +222,8 @@ export function ProviderCard({
   const t = useT()
   const [keyOpen, setKeyOpen] = useState(false)
   const [keyDraft, setKeyDraft] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [confirm, dispatchConfirm] = useReducer(providerConfirmReducer, null)
+  const confirmCopy = providerConfirmCopy(confirm, t)
   const last = provider.last_test ?? null
   const tone = testing || last === null ? 'idle' : last.ok ? 'ok' : 'fail'
   const statusText = testing
@@ -158,6 +232,7 @@ export function ProviderCard({
       ? t('settings.provider.untested')
       : lastTestText(last, t)
   return (
+    <>
     <article className="ds-cfg-table__row" role="row" data-provider-id={provider.id}>
       <div className="ds-cfg-table__id" role="cell">
         <ProviderLogo id={provider.id} size={20} />
@@ -200,22 +275,11 @@ export function ProviderCard({
             type="button"
             className="ds-cfg-btn ds-cfg-btn--sm ds-cfg-btn--danger"
             data-provider-key-clear={provider.id}
-            data-provider-key-clear-confirm={confirmClear ? 'true' : 'false'}
             disabled={keyBusy}
             title={t('settings.provider.clearKeyHint')}
-            onClick={() => {
-              // 两段确认：先变「确认清除」，再点一次才真的删（删了没法撤销）。
-              if (confirmClear) {
-                setConfirmClear(false)
-                onClearKey(provider)
-                return
-              }
-              setConfirmClear(true)
-            }}
+            onClick={() => dispatchConfirm({ type: 'request', kind: 'clear-key', provider })}
           >
-            {confirmClear
-              ? t('settings.provider.confirmClearKey')
-              : t('settings.provider.clearKey')}
+            {t('settings.provider.clearKey')}
           </button>
         ) : null}
         {onSaveKey === undefined ? null : (
@@ -250,15 +314,9 @@ export function ProviderCard({
             className="ds-cfg-btn ds-cfg-btn--danger"
             data-provider-delete={provider.id}
             disabled={deleting}
-            onClick={() => {
-              if (confirmDelete) {
-                onDelete(provider)
-                return
-              }
-              setConfirmDelete(true)
-            }}
+            onClick={() => dispatchConfirm({ type: 'request', kind: 'delete', provider })}
           >
-            {confirmDelete ? t('settings.provider.confirmDelete') : t('settings.provider.delete')}
+            {t('settings.provider.delete')}
           </button>
         )}
         <Switch
@@ -306,6 +364,22 @@ export function ProviderCard({
         </div>
       ) : null}
     </article>
+    <ConfirmDialog
+      open={confirmCopy !== null}
+      title={confirmCopy?.title ?? ''}
+      body={confirmCopy?.body ?? ''}
+      confirmLabel={confirmCopy?.confirmLabel ?? ''}
+      cancelLabel={t('common.cancel')}
+      tone="danger"
+      onConfirm={() => {
+        if (confirm !== null) {
+          resolveProviderConfirm(confirm, { onDelete, onClearKey })
+        }
+        dispatchConfirm({ type: 'cancel' })
+      }}
+      onCancel={() => dispatchConfirm({ type: 'cancel' })}
+    />
+    </>
   )
 }
 

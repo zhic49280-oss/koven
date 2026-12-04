@@ -15,7 +15,7 @@ import { canonicalToolName } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useRelativeLabel } from '@/components/sidebar/format'
 import { renderMarkdown } from './markdown'
-import { roleKey } from './roles'
+import { isKnownRole, knownRoleKey, roleKey } from './roles'
 import MessageAttachments from './MessageAttachments'
 import { messageAttachmentItems } from './attachmentItems'
 import { fetchAttachmentObjectUrl } from './chatApi'
@@ -527,12 +527,20 @@ function MessageRow({
   const mine = turn.role === 'user'
   const blocks = buildTurnBlocks(turn)
   const attachments = messageAttachmentItems(turn.attachments_json)
+  // Role label comes straight from `turn.role`: known roles get a label, unknown/empty
+  // roles get none (never fall back to a fake "unknown role" badge).
+  const roleLabel = knownRoleKey(turn.role)
+  const avatarRole = isKnownRole(turn.role) ? turn.role : null
   return (
     <article className={`ds-msg${mine ? ' is-user' : ''}`} data-testid="message-row">
-      {mine ? null : <RoleAvatar role="architect" size={24} activity="idle" />}
+      {avatarRole === null ? null : <RoleAvatar role={avatarRole} size={24} activity="idle" />}
       <div className="ds-msg-body">
         <div className="ds-msg-role">
-          <span className="ds-msg-who">{roleText(turn.role, t)}</span>
+          {roleLabel === null ? null : (
+            <span className="ds-msg-who" data-testid="message-role-label">
+              {t(roleLabel)}
+            </span>
+          )}
           <span className="ds-msg-seq">#{String(turn.seq)}</span>
           <span className="ds-msg-time">{timeLabel(turn.created_at)}</span>
         </div>

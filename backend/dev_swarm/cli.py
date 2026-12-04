@@ -380,6 +380,123 @@ def _home(args: argparse.Namespace) -> Path:
     return Path(raw).expanduser().resolve() if raw else default_home().expanduser().resolve()
 
 
+# ---------------------------------------------------------------------------
+# 开发/发布隔离守卫（docs/DEV-VS-RELEASE.md §2）
+#
+# 为什么需要：开发版不设 ``DEV_SWARM_HOME`` 时 ``default_home()`` 就是安装版的
+# ``%LOCALAPPDATA%\\Koven``，在仓库里跑一次 serve/doctor/setup 就会打开安装版的
+# ``db/swarm.db`` 与 ``config.yaml``（实测会污染用户数据）。这里只拦**这一种组合**：
+# 当前目录在仓库内 + 未设 ``DEV_SWARM_HOME`` + 目标就是安装家目录；其余情况原样放行。
+# ``DEV_SWARM_ALLOW_SHARED_HOME=1`` 是逃生阀：只警告不退出（CI/打包验证要用）。
+# ---------------------------------------------------------------------------
+
+#: 关闭守卫的环境变量（只警告，不退出）。CI/打包测试可以被它豁免。
+SHARED_HOME_ALLOW_ENV = "DEV_SWARM_ALLOW_SHARED_HOME"
+#: 判定「在仓库内」的标记：两个目录都存在才算（缺一个就不是本仓库）。
+REPO_MARKERS = (Path("backend") / "dev_swarm", Path("apps") / "desktop")
+#: 需要走守卫的命令。``status``/``config get`` 等只读命令不拦。
+GUARDED_COMMANDS = frozenset({"serve", "doctor", "setup"})
+
+
+def _allow_shared_home() -> bool:
+    return os.environ.get(SHARED_HOME_ALLOW_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def find_repo_root(start: Path | None = None) -> Path | None:
+    """从 ``start``（默认 cwd）向上找同时含 ``backend/dev_swarm`` 与 ``apps/desktop`` 的目录。
+
+    必须向上找：开发态真实工作目录是 ``<repo>/backend``（桌面壳就是这么派生子进程的），
+    只看 cwd 本身会漏掉最常见的踩坑路径。
+    """
+
+    try:
+        current = (Path(start) if start is not None else Path.cwd()).resolve()
+    except OSError:  # pragma: no cover - 路径不可解析时保守放行
+        return None
+    for candidate in (current, *current.parents):
+        if all((candidate / marker).is_dir() for marker in REPO_MARKERS):
+            return candidate
+    return None
+
+
+def platform_install_home() -> Path:
+    """安装版的默认家目录；与 ``storage.paths.default_home`` 的平台默认分支同一规则。"""
+
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        return (Path(local_app_data) / "Koven").expanduser()
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    if xdg:
+        return (Path(xdg) / "Koven").expanduser()
+    return (Path.home() / "AppData" / "Local" / "Koven").expanduser()
+
+
+def shared_home_conflict(start: Path | None = None) -> tuple[Path, Path] | None:
+    """命中守卫时返回 ``(repo_root, install_home)``，否则 ``None``（放行）。
+
+    三个条件必须同时成立：仓库内启动、``DEV_SWARM_HOME`` 为空、``default_home()``
+    解析后等于安装版家目录。任一不满足都返回 ``None``，不改变原行为。
+    """
+
+    if os.environ.get("DEV_SWARM_HOME", "").strip():
+        return None
+    repo_root = find_repo_root(start)
+    if repo_root is None:
+        return None
+    home = default_home().expanduser()
+    try:
+        if home.resolve() != platform_install_home().resolve():
+            return None
+    except OSError:  # pragma: no cover - 不可解析时保守放行
+        return None
+    return repo_root, home
+
+
+def shared_home_message(repo_root: Path, home: Path) -> str:
+    """守卫文案：说清为什么拒绝、改成什么、怎么临时关闭，都能直接复制。"""
+
+    dev_home = repo_root / ".tmp" / "dev-home"
+    return "\n".join(
+        [
+            "开发版与安装版会共用同一个数据家目录：",
+            f"  仓库：{repo_root}",
+            f"  安装版家目录：{home}（未设 DEV_SWARM_HOME 时的默认值）",
+            f"  继续跑会打开 {home / 'db' / 'swarm.db'} 与 {home / 'config.yaml'}，污染安装版数据。",
+            "改为隔离的开发家目录（推荐）：",
+            f'  PowerShell：$env:DEV_SWARM_HOME = "{dev_home}"',
+            f'  bash：      export DEV_SWARM_HOME="{dev_home}"',
+            f"或在安装版目录（{home}）下运行安装版 koven。",
+            f"确需共用安装家目录：设 {SHARED_HOME_ALLOW_ENV}=1（只警告，不退出）。",
+        ]
+    )
+
+
+def enforce_shared_home_guard(
+    start: Path | None = None, *, explicit_home: str = ""
+) -> int | None:
+    """执行守卫：命中返回退出码 ``2``；放行返回 ``None``。
+
+    ``explicit_home`` 非空（命令带 ``--home``）时目标不是安装家目录，直接放行。
+    设了 ``DEV_SWARM_ALLOW_SHARED_HOME`` 时只往 stderr 打警告，仍然放行。
+    """
+
+    if str(explicit_home or "").strip():
+        return None
+    conflict = shared_home_conflict(start)
+    if conflict is None:
+        return None
+    repo_root, home = conflict
+    message = shared_home_message(repo_root, home)
+    if _allow_shared_home():
+        print(
+            f"警告：{SHARED_HOME_ALLOW_ENV} 已设置，仅警告继续（共用安装版家目录）。\n{message}",
+            file=sys.stderr,
+        )
+        return None
+    print(f"错误：拒绝启动（exit 2），避免开发版污染安装版数据。\n{message}", file=sys.stderr)
+    return 2
+
+
 def _state_path(home: Path) -> Path:
     return home / GATEWAY_STATE_REL
 
@@ -4392,6 +4509,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         sys.stdout.flush()
         return 2
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    # 开发/发布隔离守卫：必须在播种（会写家目录）与任何启动装配之前。
+    # 只拦 serve/doctor/setup 这一组会写/读数据家目录的命令；--home 显式指定则放行。
+    if getattr(args, "command", "") in GUARDED_COMMANDS:
+        blocked = enforce_shared_home_guard(
+            explicit_home=str(getattr(args, "home", "") or "")
+        )
+        if blocked is not None:
+            return blocked
 
     # 只在需要配置的命令上播种：`status` / `config get` 必须保持只读。
     # `config` 不播种：get 零副作用，set 由 storage.app_config.write_config 自己建文件。

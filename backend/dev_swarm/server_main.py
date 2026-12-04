@@ -25,8 +25,8 @@
 5. 守护线程持续监测 ``stdin`` EOF 与 ``parent_pid`` 退出，任一发生即置
    ``server.should_exit`` 优雅停机。
 
-退出码：``0`` 自监护正常停机；``2`` 握手失败/超时；``3`` uvicorn 启动失败；
-``4`` 端口绑定失败。
+退出码：``0`` 自监护正常停机；``2`` 握手失败/超时，或开发态在仓库内共用安装家目录被拒；
+``3`` uvicorn 启动失败；``4`` 端口绑定失败。
 """
 
 from __future__ import annotations
@@ -71,6 +71,8 @@ EXIT_STARTUP_FAILED = 3
 EXIT_BIND_FAILED = 4
 #: ``config.yaml`` 语法错误：继续跑只会得到莫名其妙的行为，明确拒绝启动。
 EXIT_CONFIG_FAILED = 5
+#: 开发态在仓库内共用安装版家目录被拒（与握手失败同码 2：都是「启动被拒绝」）。
+EXIT_SHARED_HOME = 2
 
 #: 握手 token 的兼容镜像；**权威值**在 ``runtime.handshake``（P1-04 鉴权读它）。
 HANDSHAKE_TOKEN: str | None = None
@@ -86,6 +88,101 @@ def get_handshake_token() -> str | None:
 
 def _warn(message: str) -> None:
     print(f"[sidecar] {message}", file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------------------
+# 开发/发布隔离守卫（docs/DEV-VS-RELEASE.md §2）
+#
+# 判定与文案必须和 ``cli.shared_home_conflict`` / ``cli.shared_home_message`` 一致；
+# 这里刻意重复实现而不是 import cli：sidecar 不能为了一个守卫把整条 CLI 依赖链
+# （BatchRunner / orchestrator …）拖进进程，反向 import server_main 又会让 CLI
+# 每次启动都加载 uvicorn+FastAPI。两边都只依赖标准库 + ``storage.paths``。
+# ---------------------------------------------------------------------------
+
+#: 关闭守卫的环境变量（只警告，不退出）。CI/打包验证用。
+SHARED_HOME_ALLOW_ENV = "DEV_SWARM_ALLOW_SHARED_HOME"
+#: 判定「在仓库内」的标记：两个目录都存在才算本仓库。
+_REPO_MARKERS = (Path("backend") / "dev_swarm", Path("apps") / "desktop")
+
+
+def _allow_shared_home() -> bool:
+    return os.environ.get(SHARED_HOME_ALLOW_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _find_repo_root(start: Path | None = None) -> Path | None:
+    """从 ``start``（默认 cwd）向上找同时含两个仓库标记的目录。"""
+    try:
+        current = (Path(start) if start is not None else Path.cwd()).resolve()
+    except OSError:  # pragma: no cover
+        return None
+    for candidate in (current, *current.parents):
+        if all((candidate / marker).is_dir() for marker in _REPO_MARKERS):
+            return candidate
+    return None
+
+
+def _platform_install_home() -> Path:
+    """安装版默认家目录；与 ``storage.paths.default_home`` 的平台默认分支同一规则。"""
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        return (Path(local_app_data) / "Koven").expanduser()
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    if xdg:
+        return (Path(xdg) / "Koven").expanduser()
+    return (Path.home() / "AppData" / "Local" / "Koven").expanduser()
+
+
+def shared_home_conflict(start: Path | None = None) -> tuple[Path, Path] | None:
+    """命中守卫时返回 ``(repo_root, install_home)``；其它组合返回 ``None``。"""
+    if os.environ.get("DEV_SWARM_HOME", "").strip():
+        return None
+    repo_root = _find_repo_root(start)
+    if repo_root is None:
+        return None
+    from dev_swarm.storage.paths import default_home  # noqa: PLC0415 - 只有守卫需要
+
+    home = default_home().expanduser()
+    try:
+        if home.resolve() != _platform_install_home().resolve():
+            return None
+    except OSError:  # pragma: no cover
+        return None
+    return repo_root, home
+
+
+def shared_home_message(repo_root: Path, home: Path) -> str:
+    """拒绝/警告文案（与 ``cli.shared_home_message`` 同一份措辞）。"""
+    dev_home = repo_root / ".tmp" / "dev-home"
+    return "\n".join(
+        [
+            "开发版与安装版会共用同一个数据家目录：",
+            f"  仓库：{repo_root}",
+            f"  安装版家目录：{home}（未设 DEV_SWARM_HOME 时的默认值）",
+            f"  继续跑会打开 {home / 'db' / 'swarm.db'} 与 {home / 'config.yaml'}，污染安装版数据。",
+            "改为隔离的开发家目录（推荐）：",
+            f'  PowerShell：$env:DEV_SWARM_HOME = "{dev_home}"',
+            f'  bash：      export DEV_SWARM_HOME="{dev_home}"',
+            f"或在安装版目录（{home}）下运行安装版 koven。",
+            f"确需共用安装家目录：设 {SHARED_HOME_ALLOW_ENV}=1（只警告，不退出）。",
+        ]
+    )
+
+
+def enforce_shared_home_guard(start: Path | None = None) -> int | None:
+    """命中返回 :data:`EXIT_SHARED_HOME`；放行返回 ``None``（允许变量下只警告）。"""
+    conflict = shared_home_conflict(start)
+    if conflict is None:
+        return None
+    repo_root, home = conflict
+    message = shared_home_message(repo_root, home)
+    if _allow_shared_home():
+        _warn(
+            f"警告：{SHARED_HOME_ALLOW_ENV} 已设置，仅警告继续（共用安装版家目录）。\n{message}"
+        )
+        return None
+    _warn(f"错误：拒绝启动（exit 2），避免开发版污染安装版数据。\n{message}")
+    return EXIT_SHARED_HOME
+
 
 
 class HandshakeError(ValueError):
@@ -478,6 +575,11 @@ def run_stdio_handshake(
         _warn(f"stdio handshake 只允许回环地址，拒绝 host={host!r}")
         return EXIT_HANDSHAKE_FAILED
 
+    # 守卫必须在 ``_seed_user_config`` 之前：播种会往家目录写 config。
+    blocked = enforce_shared_home_guard()
+    if blocked is not None:
+        return blocked
+
     _seed_user_config()
 
     watcher = _StdinWatcher(parser=parse_stdio_request)
@@ -718,6 +820,12 @@ def main(argv: list[str] | None = None) -> int:
     # 用户 shell 里残留的 DEV_SWARM_GATEWAY 抢走。
     if "--stdio-handshake" in candidates:
         return run_stdio_handshake()
+
+    # 开发/发布隔离守卫：在播种与启动装配之前拒绝「仓库内 + 未设 DEV_SWARM_HOME
+    # + 目标是安装家目录」的组合（stdio 模式已在上面的入口里自己守过）。
+    blocked = enforce_shared_home_guard()
+    if blocked is not None:
+        return blocked
 
     if argv and len(argv) > 1:
         _warn(f"ignoring unsupported argv: {argv[1:]} (secrets must come from stdin)")

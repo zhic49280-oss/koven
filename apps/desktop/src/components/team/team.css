@@ -401,6 +401,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 320px;
+  overflow-y: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -450,12 +452,39 @@
 .ds-activity-tag.ds-tag-stale { background: var(--ds-blocked-soft); color: var(--ds-blocked); }
 .ds-activity-tag.ds-tag-merge { background: var(--ds-info-soft); color: var(--ds-info); }
 .ds-activity-tag.ds-tag-steer { background: var(--ds-accent-soft); color: var(--ds-accent); }
+.ds-activity-tag.ds-tag-card { background: var(--ds-info-soft); color: var(--ds-info); }
+.ds-activity-tag.ds-tag-run { background: var(--ds-accent-soft); color: var(--ds-accent); }
+.ds-activity-tag.ds-tag-wave { background: var(--ds-surface-2); color: var(--ds-text-secondary); }
 
-.ds-activity-summary {
+.ds-activity-member {
+  flex: none;
+  max-width: 64px;
+  overflow: hidden;
+  color: var(--ds-text);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-activity-action {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   color: var(--ds-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 任务卡标题：只显示标题本身，完整标题靠 title 提示，不做二次包装。 */
+.ds-activity-card {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ds-surface-2);
+  color: var(--ds-text-muted);
+  font-size: 9.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -701,6 +730,19 @@
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
+  animation: ds-task-card-in 180ms ease-out both;
+}
+
+/* 新建任务卡 180ms 淡入；只在 React 挂载该节点时播放一次。 */
+@keyframes ds-task-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .ds-task-card:hover { border-color: var(--ds-border-strong); }
@@ -811,6 +853,23 @@
 .ds-member-card.is-focused {
   border-color: var(--ds-accent);
   box-shadow: 0 0 0 1px var(--ds-accent) inset;
+}
+
+/* 「工作中」成员卡呼吸动效：1.6s 一轮，只动边框与阴影，不影响布局。 */
+.ds-member-card.is-working {
+  animation: ds-member-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes ds-member-breathe {
+  0%,
+  100% {
+    border-color: var(--ds-border);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    border-color: var(--ds-working);
+    box-shadow: 0 0 0 3px var(--ds-working-soft);
+  }
 }
 
 .ds-member-head {
@@ -1509,6 +1568,11 @@
   .ds-roster-tile,
   .ds-activity-row {
     transition: none;
+  }
+
+  .ds-task-card,
+  .ds-member-card.is-working {
+    animation: none;
   }
 }
 

@@ -29,9 +29,15 @@ import TeamMembers from './TeamMembers'
 import { CardDetailDrawer, ToolLogsDrawer } from './TeamDrawers'
 import type { SteerPayload } from './steerTypes'
 import {
+  LIVE_FEED_LIMIT,
   TEAM_TABS,
+  actionFromSummary,
+  cardStatusKey,
   formatClock,
   formatUsd,
+  liveFeedActivities,
+  resolveActivityCardTitle,
+  runPhaseKey,
   selectConnection,
   selectMergeQueue,
   selectSteerNotice,
@@ -64,6 +70,9 @@ export interface TeamPanelProps {
 
 type RunStatus = 'live' | 'planning' | 'paused' | 'blocked' | 'done' | 'idle'
 
+/** Snapshot poll interval used as a fallback when a backend event type does not exist. */
+const SNAPSHOT_POLL_MS = 5_000
+
 const RUN_STATUS_KEY: Record<RunStatus, MessageKey> = {
   live: 'status.live',
   planning: 'status.planning',
@@ -88,6 +97,9 @@ const ACTIVITY_TAG_KEY: Record<ActivityKindTag, MessageKey> = {
   merge: 'activity.tag.merge',
   stale: 'activity.tag.stale',
   steer: 'roles.you',
+  card: 'activity.tag.card',
+  run: 'activity.tag.run',
+  wave: 'activity.tag.wave',
 }
 
 const TEAM_TAB_KEY: Record<(typeof TEAM_TABS)[number], MessageKey> = {
@@ -174,7 +186,7 @@ function Overview({
     return { done, blocked, todo, working, total: cards.length }
   }, [cards])
 
-  const recent = activities.slice(0, 4)
+  const recent = liveFeedActivities(activities, LIVE_FEED_LIMIT)
   const activeCount = counts.working
   const total = counts.total
   const done = counts.done
@@ -270,31 +282,64 @@ function Overview({
             <span>{t('team.noActivityHint')}</span>
           </div>
         ) : (
-          <ol className="ds-activity">
-            {recent.map((activity) => (
-              <li key={activity.id}>
-                <button
-                  type="button"
-                  className="ds-activity-row"
-                  data-activity-tag={activity.tag}
-                  onClick={() => {
-                    if (activity.cardId !== null) {
-                      teamStore.openCard(activity.cardId)
-                    } else if (activity.role !== null) {
-                      teamStore.focusMember(activity.role)
-                    }
-                  }}
-                >
-                  <span className="ds-activity-time">{formatClock(activity.ts)}</span>
-                  <span className={`ds-activity-tag ds-tag-${activity.tag}`}>
-                    {t(ACTIVITY_TAG_KEY[activity.tag])}
-                  </span>
-                  <span className="ds-activity-summary" title={activity.summary}>
-                    {activity.summary}
-                  </span>
-                </button>
-              </li>
-            ))}
+          <ol className="ds-activity" data-testid="live-activity">
+            {recent.map((activity) => {
+              const member =
+                activity.role !== null
+                  ? t(`roles.${activity.role}`)
+                  : activity.actor === 'user'
+                    ? t('roles.you')
+                    : activity.actor === 'system' || activity.actor.length === 0
+                      ? t('team.actorSystem')
+                      : activity.actor
+              const actionText = ((): string => {
+                if (activity.actionKey === undefined) {
+                  return activity.action ?? actionFromSummary(activity.summary, activity.actor)
+                }
+                const vars: Record<string, string | number> = { ...(activity.actionVars ?? {}) }
+                if (activity.fromStatus !== undefined) {
+                  vars.from = t(cardStatusKey(activity.fromStatus))
+                }
+                if (activity.toStatus !== undefined) {
+                  vars.to = t(cardStatusKey(activity.toStatus))
+                }
+                if (activity.runPhase !== undefined) {
+                  const phaseKey = runPhaseKey(activity.runPhase)
+                  vars.phase = phaseKey === null ? activity.runPhase : t(phaseKey)
+                }
+                return t(activity.actionKey, vars)
+              })()
+              const cardTitle = resolveActivityCardTitle(activity, cards)
+              return (
+                <li key={activity.id} data-testid="live-activity-row" data-activity-tag={activity.tag}>
+                  <button
+                    type="button"
+                    className="ds-activity-row"
+                    onClick={() => {
+                      if (activity.cardId !== null) {
+                        teamStore.openCard(activity.cardId)
+                      } else if (activity.role !== null) {
+                        teamStore.focusMember(activity.role)
+                      }
+                    }}
+                  >
+                    <span className="ds-activity-time">{formatClock(activity.ts)}</span>
+                    <span className={`ds-activity-tag ds-tag-${activity.tag}`}>
+                      {t(ACTIVITY_TAG_KEY[activity.tag])}
+                    </span>
+                    <span className="ds-activity-member">{member}</span>
+                    <span className="ds-activity-action" title={actionText}>
+                      {actionText}
+                    </span>
+                    {cardTitle === null ? null : (
+                      <span className="ds-activity-card" title={cardTitle}>
+                        {cardTitle}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
           </ol>
         )}
       </section>
@@ -528,6 +573,26 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
       }, 400)
     }
 
+    // Fallback for events the backend never publishes (card creation / status, run start):
+    // a slow snapshot poll keeps the board and run line on real data without inventing rows.
+    let polling = false
+    const pollTimer = setInterval(() => {
+      if (polling) {
+        return
+      }
+      polling = true
+      void fetchSessionSnapshot(current)
+        .then((snapshot) => {
+          if (alive) {
+            teamStore.hydrateSnapshot(snapshot)
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          polling = false
+        })
+    }, SNAPSHOT_POLL_MS)
+
     const client = new WsClient({
       sessionId: current,
       sinceSeq: teamStore.getState().lastSeq,
@@ -556,6 +621,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
         clearTimeout(refreshTimer)
         refreshTimer = null
       }
+      clearInterval(pollTimer)
       client.dispose()
     }
   }, [sessionId])

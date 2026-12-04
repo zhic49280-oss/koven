@@ -111,7 +111,7 @@ describe('配置中心 · Provider 卡', () => {
     expect(html).not.toContain('SECRET')
   })
 
-  it('清除密钥是两段确认：首屏只显示「清除」，确认态由点击驱动', () => {
+  it('清除密钥不再靠按钮文字变身：首屏无对话框，按钮保持「清除」', () => {
     const html = render(
       <ProviderCard
         provider={PROVIDERS[0]}
@@ -123,9 +123,10 @@ describe('配置中心 · Provider 卡', () => {
       />
     )
     expect(html).toContain('data-provider-key-clear="' + PROVIDERS[0].id + '"')
-    expect(html).toContain('data-provider-key-clear-confirm="false"')
     expect(html).toContain('清除')
     expect(html).not.toContain('确认清除')
+    expect(html).not.toContain('data-provider-key-clear-confirm')
+    expect(html).not.toContain('role="dialog"')
   })
 
   it('真实失败结果渲染错误码，不显示「可用」', () => {
