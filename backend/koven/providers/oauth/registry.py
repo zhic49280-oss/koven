@@ -3,18 +3,21 @@
 来源与冻结口径（照抄 Hermes 0.21.4 的 ``hermes_cli/auth_constants.py`` 与本机
 ``auth_*.py`` 实现，不自行猜测端点）：
 
-- ``nous``：**unsupported**（B-D9：不冒用 Hermes 的 ``hermes-cli``，Portal 无公开
-  client 注册文档）；
+- ``nous``：RFC 8628 设备码，复用 Hermes 的公开 OAuth client ``hermes-cli``
+  （用户已确认自担条款/风控风险；Portal 端点与 scope 来自本机 Hermes 源码）；
 - ``xai``：设备码 + OIDC discovery（token 端点由 discovery 给出）；
 - ``minimax``：user_code 流程（``grant_type=urn:...:user_code``，需要 PKCE）；
 - ``openrouter``：loopback PKCE，换回的是**普通 API Key**，没有 refresh_token；
 - ``codex`` / ``qwen`` / ``anthropic``：**不实现**（见 ``unsupported_reason``）。
 
 硬规则：没有官方端点/文档能支撑的流程一律 ``flow="unsupported"``，绝不猜端点。
+唯一例外是 ``nous``：它复用 Hermes 已公开的 OAuth client（``hermes-cli``），
+风险由用户显式确认后自担，端点/scope 均逐字来自本机 Hermes 源码。
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Final, Literal, Mapping
@@ -25,6 +28,7 @@ __all__ = [
     "PROVIDER_SPECS",
     "ProviderSpec",
     "SUPPORTED_PROVIDERS",
+    "build_nous_spec",
     "get_spec",
 ]
 
@@ -109,21 +113,57 @@ _RISK_UNSUPPORTED: Final[str] = (
     "费用仍计入你的订阅账号。"
 )
 
-_NOUS = ProviderSpec(
-    name="nous",
-    label="Nous Portal",
-    flow="unsupported",
-    risk_note=_RISK_UNSUPPORTED,
-    unsupported_reason=(
-        "Nous Portal 没有面向第三方的公开 OAuth client 注册文档；Hermes 的 hermes-cli "
-        "client_id 属于他人注册，复用属冒用（B-D9），本应用不做。请改用 API Key，"
-        "或走 B-D3 复用本机已登录的 CLI 凭据。"
-    ),
-    notes=(
-        "历史版本曾默认 hermes-cli；按 B-D9 已移除，注册表里不再保留任何外借 client_id。",
-        "如 Portal 将来开放公开 client 注册，再以真实文档为准加回。",
-    ),
+_RISK_NOUS: Final[str] = (
+    "合规提示：本登录复用 Hermes Agent 已公开的 OAuth 客户端标识（client_id=hermes-cli）"
+    "向 Nous Portal 申请设备码授权，这种复用可能违反 Nous 的服务条款；由此带来的账号限流、"
+    "订阅限制或封禁风险由你自行承担。所有推理费用计入你的 Nous 订阅账号，建议使用专用账号。"
 )
+
+_NOUS_PORTAL_DEFAULT: Final[str] = "https://portal.nousresearch.com"
+#: Nous 推理网关（token 不用于此处之外的登录态判断）。
+_NOUS_INFERENCE_BASE_URL: Final[str] = "https://inference-api.nousresearch.com/v1"
+
+
+def _nous_portal_base() -> str:
+    """Portal 基址：``HERMES_PORTAL_BASE_URL`` / ``NOUS_PORTAL_BASE_URL`` 可覆盖。"""
+    for name in ("HERMES_PORTAL_BASE_URL", "NOUS_PORTAL_BASE_URL"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value.rstrip("/")
+    return _NOUS_PORTAL_DEFAULT
+
+
+def build_nous_spec() -> ProviderSpec:
+    """构造 ``nous`` spec（每次调用读取当前环境变量，便于测试 portal 覆盖）。
+
+    ``client_id`` / ``scope`` / 端点形状逐字对齐本机 Hermes 源码：
+    ``hermes-cli`` + ``inference:invoke`` + ``POST /api/oauth/device/code``；
+    换 token 同一 portal 的 ``POST /api/oauth/token``（RFC 8628 device_code grant）。
+    """
+    portal = _nous_portal_base()
+    return ProviderSpec(
+        name="nous",
+        label="Nous Portal",
+        flow="device_code",
+        client_id="hermes-cli",
+        scope="inference:invoke",
+        device_code_url=f"{portal}/api/oauth/device/code",
+        token_url=f"{portal}/api/oauth/token",
+        inference_base_url=_NOUS_INFERENCE_BASE_URL,
+        provider_id="nous",
+        provider_name="Nous Portal",
+        credential_ref="nous:access_token",
+        # Portal 的 token 响应带 refresh_token（Hermes auth.json 同字段），支持刷新。
+        supports_refresh=True,
+        risk_note=_RISK_NOUS,
+        notes=(
+            "client_id=hermes-cli 复用 Hermes 公开客户端，用户须先勾选确认风险（accept_risk）。",
+            "Portal 基址可用 HERMES_PORTAL_BASE_URL / NOUS_PORTAL_BASE_URL 覆盖。",
+        ),
+    )
+
+
+_NOUS = build_nous_spec()
 
 _XAI = ProviderSpec(
     name="xai",

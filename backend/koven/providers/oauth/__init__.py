@@ -7,7 +7,8 @@
 - :mod:`service`：内存会话、vault 落地、自动建 Provider。
 
 新增一家 provider 只需要在 ``registry.PROVIDER_SPECS`` 加一条 spec；没有官方
-端点/文档的一律 ``flow="unsupported"`` 并写清原因。
+端点/文档的一律 ``flow="unsupported"`` 并写清原因（``nous`` 是唯一例外：复用
+Hermes 已公开的 client，风险由用户显式确认后自担）。
 """
 
 from __future__ import annotations

@@ -4,8 +4,11 @@
 本模块只把 ``/api/v1/nous/login/*`` 三个路径映射到同一个 ``nous`` provider，
 保证旧前端/旧测试不改也能用。**不新增逻辑**，``device_code`` 同样只留在内存。
 
+``nous`` 现在走真实 RFC 8628 设备码（client_id=hermes-cli，scope=inference:invoke，
+风险由用户勾选 ``accept_risk`` 后自担）：
+
 - ``POST /api/v1/nous/login/start``  → user_code + verification_uri + risk_note
-- ``GET  /api/v1/nous/login/status`` → pending|authorized|expired|denied|unsupported
+- ``GET  /api/v1/nous/login/status`` → pending|authorized|expired|denied|error
 - ``POST /api/v1/nous/logout``       → 删三个 ``nous:*`` ref
 """
 
