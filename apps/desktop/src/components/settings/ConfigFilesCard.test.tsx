@@ -193,10 +193,12 @@ describe('配置卡片 · 渲染', () => {
   it('只渲染 writable_keys 里的键，文件值原样显示，null 显示「未设置」', () => {
     const html = renderView(serverConfig())
 
-    expect(html).toContain('data-config-row="agent.max_turns"')
-    expect(html).toContain('data-config-value="agent.max_turns">40<')
-    expect(html).toContain('data-config-unset="agent.allow_writes"')
-    expect(html).toContain('未设置')
+    expect(html).toContain('data-config-row="gateway.host"')
+    expect(html).toContain('data-config-value="gateway.host">127.0.0.1<')
+    expect(html).toContain('data-config-row="gateway.port"')
+    // 已迁到独立页面的键不再在这张卡出现（单一入口）。
+    expect(html).not.toContain('data-config-row="agent.max_turns"')
+    expect(html).not.toContain('data-config-row="web.search.primary"')
     // values 里有、但 writable_keys 没有的键绝不渲染。
     expect(html).not.toContain('data-config-row="not.writable"')
     expect(html).not.toContain('leak')
@@ -205,11 +207,8 @@ describe('配置卡片 · 渲染', () => {
   it('按类型给出开关 / 下拉 / 数字输入', () => {
     const html = renderView(serverConfig())
 
-    expect(html).toMatch(/data-config-input="agent\.allow_writes"><button[^>]*role="switch"/)
-    expect(html).toContain('data-config-input="web.search.primary"')
-    expect(html).toContain('<select')
-    expect(html).toMatch(/data-config-input="agent\.max_turns"[^>]*type="number"/)
     expect(html).toMatch(/data-config-input="gateway\.host"[^>]*type="text"/)
+    expect(html).toMatch(/data-config-input="gateway\.port"[^>]*type="number"/)
   })
 
   it('model.* 归「设置→模型」管，不在这张卡重复渲染（后端仍照旧返回）', () => {
@@ -253,15 +252,15 @@ describe('配置卡片 · 渲染', () => {
   it('422 失败展示字段与后端消息，不静默', () => {
     const failures: ConfigSaveFailure[] = [
       {
-        key: 'agent.max_turns',
-        field: 'agent.max_turns',
-        message: '配置项 agent.max_turns 非法：不能小于 1',
+        key: 'gateway.port',
+        field: 'gateway.port',
+        message: '配置项 gateway.port 非法：不能小于 1',
         status: 422,
       },
     ]
     const html = renderView(serverConfig(), { failures })
 
-    expect(html).toContain('data-config-error="agent.max_turns"')
+    expect(html).toContain('data-config-error="gateway.port"')
     expect(html).toContain('不能小于 1')
     expect(html).toContain('HTTP 422')
   })
@@ -284,12 +283,12 @@ describe('collectConfigChanges · 保存请求体', () => {
     drafts['agent.allow_writes'] = true
     drafts['model.provider'] = 'nous'
     drafts['gateway.port'] = '9000'
+    drafts['gateway.host'] = '0.0.0.0'
     // Nested key not in writable_keys must be ignored.
     drafts['not.writable'] = 'changed'
 
     expect(collectConfigChanges(config, drafts)).toEqual([
-      { key: 'agent.allow_writes', value: true },
-      { key: 'agent.max_turns', value: 120 },
+      { key: 'gateway.host', value: '0.0.0.0' },
       { key: 'gateway.port', value: 9000 },
     ])
   })
@@ -297,9 +296,9 @@ describe('collectConfigChanges · 保存请求体', () => {
   it('非整数的数字输入不猜类型，原样交给后端校验', () => {
     const config = serverConfig()
     const drafts = configDrafts(config)
-    drafts['agent.max_turns'] = 'abc'
+    drafts['gateway.port'] = 'abc'
 
-    expect(collectConfigChanges(config, drafts)).toEqual([{ key: 'agent.max_turns', value: 'abc' }])
+    expect(collectConfigChanges(config, drafts)).toEqual([{ key: 'gateway.port', value: 'abc' }])
   })
 
   it('没有改动时不提交任何键', () => {
@@ -312,16 +311,16 @@ describe('saveConfigDrafts · 逐键 PUT 与回读', () => {
   it('按可写键顺序逐个提交，成功后重新 GET 一次', async () => {
     const config = serverConfig()
     const drafts = configDrafts(config)
-    drafts['agent.max_turns'] = '120'
-    drafts['agent.allow_writes'] = true
+    drafts['gateway.host'] = '0.0.0.0'
+    drafts['gateway.port'] = '9000'
 
     const put = vi.fn(async (_key: string, _value: unknown) => undefined)
     const reload = vi.fn(async () => serverConfig())
     const outcome = await saveConfigDrafts(config, drafts, { put, reload })
 
     expect(put.mock.calls).toEqual([
-      ['agent.allow_writes', true],
-      ['agent.max_turns', 120],
+      ['gateway.host', '0.0.0.0'],
+      ['gateway.port', 9000],
     ])
     expect(reload).toHaveBeenCalledTimes(1)
     expect(outcome.failures).toEqual([])
@@ -331,18 +330,18 @@ describe('saveConfigDrafts · 逐键 PUT 与回读', () => {
   it('单个键 422 不中断其余键，失败保留 field，且仍重新 GET', async () => {
     const config = serverConfig()
     const drafts = configDrafts(config)
-    drafts['agent.max_turns'] = '0'
-    drafts['gateway.port'] = '9000'
+    drafts['gateway.host'] = '0.0.0.0'
+    drafts['gateway.port'] = '0'
     const rejected = new ApiError(
       422,
       'INVALID_CONFIG_VALUE',
-      '配置项 agent.max_turns 非法：不能小于 1',
+      '配置项 gateway.port 非法：不能小于 1',
       '/api/v1/system/config',
       '',
-      { field: 'agent.max_turns' }
+      { field: 'gateway.port' }
     )
     const put = vi.fn(async (key: string) => {
-      if (key === 'agent.max_turns') {
+      if (key === 'gateway.port') {
         throw rejected
       }
     })
@@ -352,9 +351,9 @@ describe('saveConfigDrafts · 逐键 PUT 与回读', () => {
     expect(put).toHaveBeenCalledTimes(2)
     expect(outcome.failures).toEqual([
       {
-        key: 'agent.max_turns',
-        field: 'agent.max_turns',
-        message: '配置项 agent.max_turns 非法：不能小于 1',
+        key: 'gateway.port',
+        field: 'gateway.port',
+        message: '配置项 gateway.port 非法：不能小于 1',
         status: 422,
       },
     ])

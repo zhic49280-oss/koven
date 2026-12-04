@@ -36,18 +36,8 @@ export interface ConfigFieldSpec {
  * `writable_keys` are rendered; this table just decides the label/input shape.
  */
 export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
-  { key: 'agent.max_turns', kind: 'int', labelKey: 'settings.configFile.field.maxTurns' },
-  { key: 'agent.allow_writes', kind: 'bool', labelKey: 'settings.configFile.field.allowWrites' },
-  {
-    key: 'web.search.primary',
-    kind: 'enum',
-    labelKey: 'settings.configFile.field.searchPrimary',
-    options: ['firecrawl', 'tavily', 'brave', 'exa', 'builtin', 'browser'],
-    optionKeys: {
-      builtin: 'settings.configFile.search.builtin',
-      browser: 'settings.configFile.search.browser',
-    },
-  },
+  // 2026-12-04：其余键都已迁到各自页面（模型 / 对话与上下文 / 工具与权限…），
+  // 这里只保留暂时没有独立页面的网关地址与端口，避免同一设置出现两个入口。
   { key: 'gateway.host', kind: 'str', labelKey: 'settings.configFile.field.gatewayHost' },
   { key: 'gateway.port', kind: 'int', labelKey: 'settings.configFile.field.gatewayPort' },
 ]
@@ -61,6 +51,30 @@ export const CONFIG_KEYS_ELSEWHERE: readonly string[] = [
   'model.provider',
   'model.model',
   'model.reasoning_effort',
+  // 代理组各页（对话与上下文 / 工具与权限 / 子代理 / 终端与浏览器）
+  'agent.max_turns',
+  'agent.allow_writes',
+  'approvals.destructive_commands',
+  'compression.max_context_ratio',
+  'compression.keep_recent_turns',
+  'streaming.enabled',
+  'sessions.auto_title',
+  'delegation.max_concurrent_children',
+  'delegation.max_iterations',
+  'delegation.default_readonly',
+  'delegation.worktree_isolation',
+  'terminal.shell',
+  'terminal.timeout_s',
+  'browser.headless',
+  'browser.timeout_s',
+  'tools.computer_use',
+  // 记忆页
+  'memory.enabled',
+  'memory.user_profile_enabled',
+  'memory.memory_char_limit',
+  'memory.user_char_limit',
+  // 搜索页
+  'web.search.primary',
 ]
 
 export function configFieldSpec(key: string): ConfigFieldSpec | undefined {
@@ -161,7 +175,8 @@ export function collectConfigChanges(
   drafts: ConfigDrafts
 ): ConfigChange[] {
   const changes: ConfigChange[] = []
-  for (const key of config.writable_keys) {
+  // 只提交本卡片真正渲染的键：其它键归各自页面管，避免这里再提交一次。
+  for (const key of configRenderKeys(config)) {
     if (!Object.prototype.hasOwnProperty.call(drafts, key)) {
       continue
     }
