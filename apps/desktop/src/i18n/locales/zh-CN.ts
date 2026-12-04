@@ -229,7 +229,8 @@ export const zhCN = {
   'tools.search_code': '搜索代码',
   'tools.web_search': '联网搜索',
   // 旧名 web_fetch 的文案已随注册表下线删除；历史消息在渲染层归一为 web_extract 后取本 key。
-  'tools.web_extract': '提取网页',
+  // 名称与后端 capabilities 的扩展卡一致（网页提取），避免两处叫法不同。
+  'tools.web_extract': '网页提取',
   'tools.other': '执行工具',
   'tool.done': '完成',
   'tool.running': '运行中',

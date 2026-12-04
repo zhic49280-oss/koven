@@ -102,7 +102,7 @@
 |---|---|---|---|
 | `B-D16` | verifier 无 web 工具（待定） | `roles/registry.py` 里 verifier 的 `desired_toolsets` 只有 file / terminal / browser / devswarm，没有 `web`；只能 `browser_*` 看页面，拿不到 `web_search` / `web_extract` 的结构化信源与 `used_source` | 二选一：给 verifier 补 `web` 组，或明确「verifier 只走 browser」并写进角色边界；用一张 verifier 卡验证信源证据可审计 |
 | `B-D17` | playwright 未随包 | playwright 只在 `backend/pyproject.toml` 的 `[project.optional-dependencies].browser` 里，不是默认依赖 → 普通 `pipx install` 装出来的 CLI `get_browser_adapters()` 恒为 `(None, None)`，降级链 browser 档不可用（`python -m playwright install chromium` 也救不了，因为环境里没有 playwright 包）。sidecar 已删，随包问题现在是「wheel 默认依赖带不带」 | 决定随包或明确降级；随包需验安装后 `capabilities.browser.available=true` 且 `web_search` 的 attempts 里出现 browser 档 |
-| `B-D18` | `web_fetch` 别名残留 | 规范名已是 `web_extract`，但后端 `tools/base.py`、`schemas.py`（`ACTIVITY_KIND_BY_TOOL` / `ATOMIC_TOOL_NAMES`）、`roles/registry.py` 仍登记旧名；前端 `TranscriptFeed.tsx`、`settingsModel.ts`、`stores/teamStore.ts`、`types/swarm.ts`、i18n `tools.web_fetch` 也在用 | 定保留窗口：先把 UI 全部归一到 `web_extract`，再删后端登记；删完跑工具白名单与文案测试 |
+| `B-D18` | `web_fetch` 别名残留 | 规范名已是 `web_extract`，但后端 `tools/base.py`、`schemas.py`（`ACTIVITY_KIND_BY_TOOL` / `ATOMIC_TOOL_NAMES`）、`roles/registry.py` 仍登记旧名；前端 `TranscriptFeed.tsx`、`settingsModel.ts`、`stores/teamStore.ts`、`types/swarm.ts`、i18n `tools.web_fetch` 也在用 | 定保留窗口：先把 UI 全部归一到 `web_extract`，再删后端登记；删完跑工具白名单与文案测试。**已修复并验证 2026-12-04**：注册表/原子清单/活动映射只留 `web_extract`，`web_fetch` 仅 `web_tools.execute` 入参别名（结果标 `web_extract`，模型侧 `TOOL_NOT_FOUND`）；前端 `canonicalToolName` 归一历史记录，i18n 只留 `tools.web_extract`「网页提取」；后端 20 passed、前端定向 69 passed |
 | `B-D19` | `.worktrees` 下测试被 vitest 误收 | 主仓 `.worktrees/` 检查时有 37 个 worktree 副本；`.gitignore` 只挡 git。`apps/desktop/vitest.config.mts` 的 include 只在 apps/desktop 为 root 时生效，仓库根无 vitest 配置/exclude，从根跑 `npx vitest` 会收进副本且缺 `@` 别名 | 根加 `exclude: ['.worktrees/**']`（或 vitest workspace 只含 apps/desktop）；验收：根跑 vitest 不出现 `.worktrees` 路径 |
 | `B-D20` | i18n 门禁不扫 `.ts` | `scripts/check_i18n.py --strict` 只 `SRC.rglob("*.tsx")`，硬编码中文在 `.ts`（toolSummary.ts / settingsModel.ts / stores）不被拦 | 扩到 `.ts` 并排除 `*.test.ts` 与 `i18n/`；先跑一次统计存量，再决定是否直接进 `--strict` |
 
@@ -110,4 +110,4 @@
 
 1. **下一轮 P0**：结果卡读 `summary_json`（HANDOFF §9 P0-1）、远程引擎探鉴权端点（§5-2）。
 2. **发版前**：`B-D17`（playwright 取舍）、`B-D19`、`B-D20`，再跑 E2E 与装/启/卸复验。
-3. **可排后**：`B-D16`、`B-D18`。
+3. **可排后**：`B-D16`（`B-D18` 已于 2026-12-04 闭环）。

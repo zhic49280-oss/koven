@@ -106,9 +106,21 @@ describe('web_extract 明细说人话', () => {
       'zh-CN',
       'web_fetch'
     )
-    expect(html).toContain('提取网页')
+    expect(html).toContain('网页提取')
     expect(html).toContain('data-testid="web-extract-results"')
     expect(html).toContain('提取 800 字')
+  })
+
+  it('新 web_extract 调用与历史 web_fetch 记录落到同一个标签', () => {
+    const results = [
+      { url: 'https://example.com/same', chars: 300, char_count: 300, truncated: false },
+    ]
+    const fresh = renderWebExtract(results, 'zh-CN', 'web_extract')
+    const legacy = renderWebExtract(results, 'zh-CN', 'web_fetch')
+    expect(fresh).toContain('网页提取')
+    expect(legacy).toContain('网页提取')
+    expect(fresh).not.toContain('执行工具')
+    expect(legacy).not.toContain('执行工具')
   })
 
   it('其它工具的明细仍是原始 JSON（行为不变）', () => {

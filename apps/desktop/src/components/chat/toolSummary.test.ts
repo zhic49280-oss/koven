@@ -95,8 +95,8 @@ describe('web_extract 升级与 web_fetch 别名', () => {
 
   it('搜索与提取用不同的中文名，旧名按新名取', () => {
     expect(networkToolLabelZh('web_search')).toBe('搜索网络')
-    expect(networkToolLabelZh('web_extract')).toBe('提取网页')
-    expect(networkToolLabelZh('web_fetch')).toBe('提取网页')
+    expect(networkToolLabelZh('web_extract')).toBe('网页提取')
+    expect(networkToolLabelZh('web_fetch')).toBe('网页提取')
     expect(networkToolLabelZh('read_file')).toBeNull()
   })
 
