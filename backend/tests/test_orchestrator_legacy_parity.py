@@ -647,7 +647,7 @@ def test_parity_desktop_plugin_js_allowlist_and_syntax() -> None:
     preload = (desktop / "electron" / "preload.ts").read_text(encoding="utf-8")
     main = (desktop / "electron" / "main.ts").read_text(encoding="utf-8")
 
-    allowed_imports = {"electron", "../shared/ipc"}
+    allowed_imports = {"electron", "../shared/ipc", "../shared/crashLog"}
     imports = set()
     for line in preload.splitlines():
         if not line.startswith("import "):
@@ -673,6 +673,8 @@ def test_parity_desktop_plugin_js_allowlist_and_syntax() -> None:
         "openInExplorer",
         "openInTerminal",
         "readClipboardImage",
+        "saveFile",
+        "writeCrashLog",
     }
     assert "ipcRenderer" not in bridge_keys and "require" not in bridge_keys
 

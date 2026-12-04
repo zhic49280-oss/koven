@@ -1531,8 +1531,9 @@ class WebSearchRouter:
                     query=text,
                     results=list(results[:limit]),
                     source=source.id,
-                    # 09 §2.3 规则 1：只有第一档命中才算没降级。
-                    degraded=index > 0,
+                    # 09 §2.3：有源真的失败过才算「降级命中」；零配置时 builtin 是
+                    # 正常档（中间那些 API 源只是缺 Key 被跳过，不是失败），不该标降级。
+                    degraded=bool(failures),
                     attempts=attempted,
                     failures=failures,
                     skipped=skipped,

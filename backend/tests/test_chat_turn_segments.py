@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dev_swarm.core.db import SwarmDB
+from dev_swarm.core.migrations import MIGRATIONS
 
 
 def _db(tmp_path: Path) -> tuple[SwarmDB, str]:
@@ -24,7 +25,7 @@ def _db(tmp_path: Path) -> tuple[SwarmDB, str]:
 def test_v11_adds_segments_column_and_round_trips_order(tmp_path: Path) -> None:
     db, session_id = _db(tmp_path)
     try:
-        assert db.schema_version == 11
+        assert db.schema_version == MIGRATIONS[-1][0]
         columns = {
             str(row["name"])
             for row in db.connection.execute("PRAGMA table_info(chat_turns)").fetchall()
