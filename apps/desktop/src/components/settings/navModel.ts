@@ -63,6 +63,19 @@ export const TAB_HUE: Record<SettingsTab, NavHue> = (() => {
   return map
 })()
 
+/**
+ * Groups visible in the current work mode.
+ *
+ * 团队（角色 / 团队预设 / 权限矩阵）只在开发模式出现：普通模式就是一个 agent
+ * 跟随主模型，给角色和预设入口只会让人以为有两套人格。
+ */
+export function navGroupsForMode(
+  groups: readonly NavGroup[],
+  workMode: 'normal' | 'dev'
+): readonly NavGroup[] {
+  return workMode === 'dev' ? groups : groups.filter((group) => group.id !== 'team')
+}
+
 /** Case-insensitive match against the tab label in the current language. */
 export function tabMatches(query: string, label: string): boolean {
   const needle = query.trim().toLocaleLowerCase()

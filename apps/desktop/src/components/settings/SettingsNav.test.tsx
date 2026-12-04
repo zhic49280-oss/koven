@@ -11,8 +11,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '@/i18n'
 import type { SettingsTab } from '@/stores/settingsStore'
 import { SettingsNavView } from './SettingsNav'
-import { TAB_HUE } from './navModel'
-import type { NavHue } from './navModel'
+import { NAV_GROUPS, TAB_HUE, navGroupsForMode } from './navModel'
+import type { NavGroup, NavHue } from './navModel'
 
 const NOOP = (): void => {}
 
@@ -21,14 +21,22 @@ interface RenderOptions {
   query?: string
   collapsed?: NavHue[]
   locale?: 'zh-CN' | 'en-US'
+  groups?: readonly NavGroup[]
 }
 
 function renderNav(options: RenderOptions = {}): string {
-  const { tab = 'general', query = '', collapsed = [], locale = 'zh-CN' } = options
+  const {
+    tab = 'general',
+    query = '',
+    collapsed = [],
+    locale = 'zh-CN',
+    groups = NAV_GROUPS,
+  } = options
   return renderToStaticMarkup(
     <I18nProvider initialLocale={locale}>
       <SettingsNavView
         tab={tab}
+        groups={groups}
         query={query}
         collapsed={new Set<NavHue>(collapsed)}
         onQueryChange={NOOP}
@@ -152,5 +160,20 @@ describe('SettingsNav footer', () => {
     expect(html).toContain('ds-settings__navfoot')
     expect(html).toContain(`v${__APP_VERSION__}`)
     expect(html).not.toContain('帮助')
+  })
+})
+
+
+describe('work mode gating', () => {
+  it('普通模式不出现团队分组与角色页', () => {
+    const html = renderNav({ groups: navGroupsForMode(NAV_GROUPS, 'normal') })
+    expect(html).not.toContain('settings-tab-roles')
+    expect(html).not.toContain('data-nav-group="team"')
+  })
+
+  it('开发模式保留团队分组', () => {
+    const html = renderNav({ groups: navGroupsForMode(NAV_GROUPS, 'dev') })
+    expect(html).toContain('settings-tab-roles')
+    expect(html).toContain('data-nav-group="team"')
   })
 })

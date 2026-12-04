@@ -34,13 +34,15 @@ import type { LucideIcon } from 'lucide-react'
 
 import { useI18n } from '@/i18n'
 import type { SettingsTab } from '@/stores/settingsStore'
+import { readWorkMode } from '../sidebar/workMode'
 import {
   NAV_GROUPS,
   TAB_HUE,
   isGroupOpen,
+  navGroupsForMode,
   visibleTabs,
 } from './navModel'
-import type { NavHue } from './navModel'
+import type { NavGroup, NavHue } from './navModel'
 
 const TAB_ICON: Record<SettingsTab, LucideIcon> = {
   general: SlidersHorizontal,
@@ -62,6 +64,8 @@ const TAB_ICON: Record<SettingsTab, LucideIcon> = {
 
 interface SettingsNavViewProps {
   tab: SettingsTab
+  /** Groups to render; the mode-aware wrapper filters the team group out of normal mode. */
+  groups: readonly NavGroup[]
   query: string
   collapsed: ReadonlySet<NavHue>
   onQueryChange: (query: string) => void
@@ -75,6 +79,7 @@ interface SettingsNavViewProps {
  */
 export function SettingsNavView({
   tab,
+  groups,
   query,
   collapsed,
   onQueryChange,
@@ -84,7 +89,7 @@ export function SettingsNavView({
   const { t } = useI18n()
   const labelOf = (item: SettingsTab): string => t(`settings.tab.${item}` as never)
 
-  const matches = NAV_GROUPS.map((group) => ({
+  const matches = groups.map((group) => ({
     group,
     tabs: visibleTabs(group, query, labelOf),
   })).filter((entry) => entry.tabs.length > 0)
@@ -182,6 +187,7 @@ interface SettingsNavProps {
 /** Stateful wrapper: owns the search query and the collapsed-group set. */
 export default function SettingsNav({ tab, onSelect }: SettingsNavProps): JSX.Element {
   const [query, setQuery] = useState('')
+  const groups = navGroupsForMode(NAV_GROUPS, readWorkMode())
   const [collapsed, setCollapsed] = useState<ReadonlySet<NavHue>>(() => new Set<NavHue>())
 
   const toggleGroup = (group: NavHue): void => {
@@ -199,6 +205,7 @@ export default function SettingsNav({ tab, onSelect }: SettingsNavProps): JSX.El
   return (
     <SettingsNavView
       tab={tab}
+      groups={groups}
       query={query}
       collapsed={collapsed}
       onQueryChange={setQuery}

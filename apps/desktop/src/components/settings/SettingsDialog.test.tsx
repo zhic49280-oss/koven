@@ -78,7 +78,7 @@ describe('SettingsDialog', () => {
     expect(search).toContain('搜索来源')
   })
 
-  it('左导航按基础/模型与账号/代理/能力/团队/关于六组渲染', () => {
+  it('普通模式左导航五组渲染，团队组不出现', () => {
     settingsStore.open('general')
     const nav = navOf(render('zh-CN'))
     expect(nav).not.toBe('')
@@ -86,12 +86,13 @@ describe('SettingsDialog', () => {
     const labels = [...nav.matchAll(/class="ds-settings__nav-label">([^<]+)</g)].map(
       (match) => match[1]
     )
-    expect(labels).toEqual(['基础', '模型与账号', '代理', '能力', '团队', '关于'])
+    expect(labels).toEqual(['基础', '模型与账号', '代理', '能力', '关于'])
     expect(nav).toContain('data-nav-group="general"')
     expect(nav).toContain('data-nav-group="modelAccount"')
     expect(nav).toContain('data-nav-group="agent"')
     expect(nav).toContain('data-nav-group="capability"')
-    expect(nav).toContain('data-nav-group="team"')
+    // 团队（角色 / 团队预设 / 权限矩阵）只在开发模式出现。
+    expect(nav).not.toContain('data-nav-group="team"')
     expect(nav).toContain('data-nav-group="about"')
     expect(nav).not.toContain('data-nav-group="basic"')
 
@@ -111,7 +112,6 @@ describe('SettingsDialog', () => {
       'tools',
       'search',
       'extensions',
-      'roles',
       'about',
     ])
   })

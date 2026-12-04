@@ -33,6 +33,7 @@ import AgentDelegateTab from './AgentDelegateTab'
 import AgentPermissionsTab from './AgentPermissionsTab'
 import AgentRuntimeTab from './AgentRuntimeTab'
 import MemoryTab from './MemoryTab'
+import { readWorkMode } from '../sidebar/workMode'
 import SettingsNav from './SettingsNav'
 import './settings.css'
 
@@ -76,8 +77,12 @@ export default function SettingsDialog(): JSX.Element | null {
     return null
   }
 
+  // 团队页（角色 / 团队预设 / 权限矩阵）只在开发模式存在；普通模式跟随主模型，
+  // 选中的 tab 落在团队页时回落到通用页，避免出现一套“没用的人格配置”。
+  const activeTab: SettingsTab = tab === 'roles' && readWorkMode() !== 'dev' ? 'general' : tab
+
   const renderPane = (): JSX.Element => {
-    switch (tab) {
+    switch (activeTab) {
       case 'models':
         return <ModelTab />
       case 'providers':
@@ -120,7 +125,7 @@ export default function SettingsDialog(): JSX.Element | null {
         role="dialog"
         aria-modal="true"
         aria-label={t('settings.title')}
-        data-settings-tab={tab}
+        data-settings-tab={activeTab}
       >
         <header className="ds-settings__head">
           <button
@@ -135,7 +140,7 @@ export default function SettingsDialog(): JSX.Element | null {
           </button>
           <div className="ds-settings__titles">
             <h2>{t('settings.title')}</h2>
-            <p>{t(TAB_SUBTITLE[tab] as never)}</p>
+            <p>{t(TAB_SUBTITLE[activeTab] as never)}</p>
           </div>
           <span className="ds-settings__state">
             <span className="ds-cfg-dot is-live" aria-hidden="true" />
@@ -146,13 +151,13 @@ export default function SettingsDialog(): JSX.Element | null {
         </header>
 
         <div className="ds-settings__body">
-          <SettingsNav tab={tab} onSelect={(item) => settingsStore.setTab(item)} />
+          <SettingsNav tab={activeTab} onSelect={(item) => settingsStore.setTab(item)} />
 
           <div
             className="ds-cfg-pane"
             id="settings-pane"
             role="tabpanel"
-            aria-labelledby={`settings-tab-${tab}`}
+            aria-labelledby={`settings-tab-${activeTab}`}
           >
             {renderPane()}
           </div>
