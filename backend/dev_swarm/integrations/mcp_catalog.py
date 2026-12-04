@@ -222,7 +222,12 @@ class MCPRuntimeUnavailable(RuntimeError):
 
 
 def runtime_status(entry: CatalogEntry) -> dict[str, Any]:
-    """探测该条目需要的运行时是否可用（真实 ``which``，不做任何假成功）。"""
+    """探测该条目需要的运行时是否可用（真实查找，不做任何假成功）。
+
+    npx / npm / node 走 ``node_runtime.which_node_tool``：先看应用托管的
+    ``<home>/runtime/node``（``koven setup-node`` 装的），再看系统 PATH——与
+    ``child_env()`` 给子进程的 PATH 顺序一致，界面说可用就一定跑得起来。
+    """
     requires = entry.requires
     if requires == PYTHON_SENTINEL:
         from dev_swarm.storage.toolchain import is_frozen, resolve_python
@@ -233,6 +238,21 @@ def runtime_status(entry: CatalogEntry) -> dict[str, Any]:
             "available": bool(python),
             "path": python,
             "hint": "" if python else "当前环境没有可用的 Python 解释器",
+        }
+    if requires in ("npx", "npm", "node"):
+        from dev_swarm.storage.node_runtime import which_node_tool
+
+        found = which_node_tool(requires)
+        return {
+            "requires": requires,
+            "available": bool(found),
+            "path": found,
+            "hint": (
+                ""
+                if found
+                else f"未检测到 {requires}：自带 Node 运行时未安装；执行 koven setup-node 安装"
+                "（下载到 <home>/runtime/node，不需要系统 Node.js）"
+            ),
         }
     found = shutil.which(requires)
     return {

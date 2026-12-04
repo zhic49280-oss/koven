@@ -34,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from dev_swarm.core.plugins import PluginManager, create_skills_manager
 from dev_swarm.integrations.mcp_catalog import CATALOG, catalog_payload
 from dev_swarm.integrations.mcp_client import load_servers, public_record
+from dev_swarm.storage import node_runtime
 
 __all__ = ["router", "builtin_probe_snapshot"]
 
@@ -64,6 +65,22 @@ class BuiltinCapability(BaseModel):
     codes: list[str] = Field(default_factory=list)
 
 
+class NodeRuntimeOut(BaseModel):
+    """自带 Node 运行时（``koven setup-node``）的可用状态。
+
+    三态：可用（``available=true`` + 真实版本）/ 未装 / 装了但主程序丢了。前端在
+    ``available=false`` 时显示 ``reason``（未装时指向 ``koven setup-node``）。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    available: bool
+    #: 清单里记录的真实版本（如 ``22.11.0``）；读不到就是空串（未知），绝不补 0。
+    version: str = ""
+    #: 不可用的人话原因；可用时为空串。
+    reason: str = ""
+
+
 class CapabilitiesOut(BaseModel):
     """扩展中心聚合结果；四个列表都允许空（尚未安装/尚未扫描到条目）。"""
 
@@ -73,6 +90,8 @@ class CapabilitiesOut(BaseModel):
     mcp: list[dict[str, Any]]
     skills: list[dict[str, Any]]
     plugins: list[dict[str, Any]]
+    #: npx 型 MCP 依赖的 Node 运行时（应用托管，不用系统 Node）。
+    node: NodeRuntimeOut
 
 
 #: 内置能力清单（impl-spec §6.1）。前五项属于应用本体，不可关闭。
@@ -360,6 +379,24 @@ def _mcp_payload() -> list[dict[str, Any]]:
     return items
 
 
+def _probe_node() -> dict[str, Any]:
+    """自带 Node 运行时状态（只看清单 + 主程序是否存在，不 spawn 子进程）。
+
+    只报**应用托管**的那份（``<home>/runtime/node``）：npx 型 MCP 的子进程 PATH 由
+    ``child_env()`` 前插该目录。系统里另装的 Node 不算「可用」，否则界面说可用、
+    实际跑到别的版本，比诚实地报不可用更糟。
+    """
+    try:
+        status = node_runtime.node_status()
+    except Exception as exc:  # noqa: BLE001 - 探测异常不能拖垮聚合接口
+        return {"available": False, "version": "", "reason": f"Node 运行时探测失败：{exc}"}
+    return {
+        "available": bool(status.get("available")),
+        "version": str(status.get("version") or ""),
+        "reason": str(status.get("reason") or ""),
+    }
+
+
 def _collect() -> dict[str, Any]:
     """同步聚合（在线程池执行，避免 ``which`` / 文件扫描阻塞事件循环）。"""
     manager = PluginManager()
@@ -369,6 +406,7 @@ def _collect() -> dict[str, Any]:
         "mcp": _mcp_payload(),
         "skills": skills_manager.list_skills(),
         "plugins": manager.list_plugins(),
+        "node": _probe_node(),
     }
 
 

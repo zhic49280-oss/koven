@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, Final, Protocol, runtime_checkable
 
 from ..storage.config_store import ConfigStore
+from ..storage.node_runtime import which_node_tool
 from ..storage.paths import AppPaths
 
 __all__ = [
@@ -534,6 +535,20 @@ def resolve_env(
 _STREAM_CLOSED = object()
 
 
+def _resolve_spawn_command(command: str) -> str:
+    """解析裸命令：自带 Node 目录（``koven setup-node``）优先，其次系统 PATH。
+
+    ``shutil.which`` 只看**父进程**的 PATH，而托管 Node 只在 ``child_env()`` 里前插。
+    不在启动前补这一步，npx 型 MCP 就会出现「child_env 里有 npx、spawn 时 WinError 2」
+    的假可用（界面说可用，实际起不来）。
+
+    复用 :func:`node_runtime.which_node_tool`：它按 ``.exe`` → ``.cmd`` → 无扩展名
+    的顺序找（官方 zip 里同时有 Unix 版 ``npx`` 和 ``npx.cmd``，先拿到前者会执行失败），
+    与 ``/capabilities`` 展示的「可用」是同一份判断。
+    """
+    return which_node_tool(command)
+
+
 def spawn_argv(command: str, args: Iterable[str] | None = None) -> list[str]:
     """把 (command, args) 规范成可交给 ``subprocess.Popen`` 的 argv。
 
@@ -541,13 +556,16 @@ def spawn_argv(command: str, args: Iterable[str] | None = None) -> list[str]:
     ``.cmd`` 脚本，``CreateProcess`` 无法直接执行（``WinError 2`` 系统找不到指定的
     文件）。这类命令必须经 ``%COMSPEC% /d /c`` 启动，参数原样透传；真实 ``.exe``
     与脚本路径本身不做任何包装，保持零额外进程。
+
+    裸命令用 :func:`_resolve_spawn_command` 解析：自带 Node（``npx.cmd``）排在系统
+    PATH 之前，与 ``child_env()`` 给子进程的 PATH 顺序保持一致。
     """
     argv = [command, *(args or ())]
     if os.name != "nt":
         return argv
     resolved = command
     if Path(command).suffix.lower() not in WINDOWS_SCRIPT_SUFFIXES:
-        found = shutil.which(command)
+        found = _resolve_spawn_command(command)
         if not found or Path(found).suffix.lower() not in WINDOWS_SCRIPT_SUFFIXES:
             return argv
         resolved = found

@@ -8,6 +8,10 @@
 2. 随包 `runtime/python`、`runtime/node` 目录前插到 PATH（仅子进程）；
 3. npm / uv 的缓存与全局前缀改到应用数据目录，避免写用户目录。
 
+Node 有两份来源，顺序固定：``<home>/runtime/node``（``koven setup-node`` 下载的
+便携版，**优先**）→ 随包 ``runtime/node`` → 继承的系统 PATH。npx 型 MCP 因此不再
+依赖用户自己在系统里装的 Node，也不用改系统 PATH。
+
 冻结（PyInstaller）后 ``sys.executable`` 是 sidecar.exe，不能再当解释器用；
 内置 MCP 因此改成 ``sidecar.exe --mcp <id>`` 走同一份代码，无需外部 Python。
 """
@@ -17,6 +21,9 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+
+from dev_swarm.storage.node_runtime import node_bin_dirs, node_exe
+from dev_swarm.storage.paths import default_home
 
 __all__ = [
     "runtime_dirs",
@@ -79,6 +86,16 @@ def resolve_python() -> str:
 
 
 def resolve_node() -> str:
+    """可用的 Node 主程序绝对路径（``koven setup-node`` 装的优先）。
+
+    顺序：``<home>/runtime/node``（托管便携版）→ 随包 ``runtime/node`` → 空串。
+    **不看系统 PATH**：要么用我们管的运行时，要么如实报不可用。
+    """
+    managed = node_bin_dirs()
+    if managed:
+        exe = node_exe()
+        if exe is not None:
+            return str(exe)
     bundled = runtime_dirs().get("node")
     if bundled is not None:
         candidate = bundled / _exe("node")
@@ -121,18 +138,29 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     prefix.append(str(_exe_dir))
     if os.name == "nt" and (_exe_dir / "Scripts").is_dir():
         prefix.append(str(_exe_dir / "Scripts"))
+    # 托管 Node（``koven setup-node`` 装在 <home>/runtime/node）排在系统 PATH 之前，
+    # 这样 `npx -y <pkg>` 一定用我们下载的那个版本；用户系统里的 Node 只在
+    # **后面**兜底，不会被优先命中，也不污染用户环境。
+    prefix.extend(str(directory) for directory in node_bin_dirs())
     if "node" in dirs:
         prefix.append(str(dirs["node"]))
     if prefix:
         existing = env.get("PATH", "")
         env["PATH"] = os.pathsep.join(prefix + ([existing] if existing else []))
 
-    # npm / uv / pip 的缓存与全局目录：绝不住用户目录里塞东西
-    cache_root = Path(os.environ.get("DEV_SWARM_HOME", "")) or Path.home() / "AppData" / "Local" / "DevSwarmDesktop"
-    if "node" in dirs:
-        env.setdefault("npm_config_cache", str(cache_root / "cache" / "npm"))
+    # npm / uv / pip 的缓存与全局目录：绝不住用户目录里塞东西。
+    # 缓存根与 ``<home>/runtime/node`` 用同一个 home（``DEV_SWARM_HOME`` 或平台默认），
+    # 不会出现「Node 装在 Koven 下、缓存写到旧 DevSwarmDesktop 下」的两份。
+    cache_root = default_home()
+    node_cache = cache_root / "cache" / "npm"
+    node_platform = bool(node_bin_dirs()) or "node" in dirs
+    if node_platform:
+        env.setdefault("npm_config_cache", str(node_cache))
         env.setdefault("npm_config_prefix", str(cache_root / "cache" / "npm-global"))
         env.setdefault("npm_config_update_notifier", "false")
+        # NODE_PATH **强制**指向托管目录：继承来的旧值指用户全局 node_modules，
+        # 会让子进程加载到系统 Node 的包，违背「只用自带运行时」。
+        env["NODE_PATH"] = str(node_cache / "node_modules")
     env.setdefault("UV_CACHE_DIR", str(cache_root / "cache" / "uv"))
     env.setdefault("PIP_CACHE_DIR", str(cache_root / "cache" / "pip"))
 

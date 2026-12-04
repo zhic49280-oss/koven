@@ -8,10 +8,11 @@
     koven config set model.default gpt-5
     koven skills list
     koven tools test web_search --query "python asyncio"
-    koven setup                            # 一次装完：家目录 + 密钥 + 浏览器 + 桌面壳
+    koven setup                            # 一次装完：家目录 + 密钥 + 浏览器 + Node + 桌面壳
     koven update                           # 一条命令：CLI 自动升级 + 桌面壳换版 + 数据备份说明
     koven update --check                   # 只查版本/安装方式，不改任何东西
     koven setup-browser                    # 只装 Playwright/Chromium（别名）
+    koven setup-node                       # 只装/重装自带 Node LTS（npx 型 MCP 用）
     koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
     koven serve --stdio-handshake          # 桌面壳内部：stdin 握手 + stdout READY
     python -m dev_swarm.cli run --mode batch --project E:/repo --items items.json
@@ -41,6 +42,10 @@
 - ``setup-browser`` 用当前解释器 ``pip install playwright`` 后把 Chromium 装进
   ``<home>/runtime/browser``（``PLAYWRIGHT_BROWSERS_PATH``），并写
   ``<home>/runtime/browser.json``；失败给出可复制命令并 exit 1；
+- ``setup-node`` 把官方 Node LTS 便携版装进 ``<home>/runtime/node``（清单
+  ``<home>/runtime/node.json`` 记版本/来源/sha256），解压后**真跑** ``node --version``
+  才算成功；同版本已装直接跳过（``--force`` 重装、``--version`` 换版本），下载/校验
+  失败不动已有运行时。``setup`` 默认就调用它，``--no-node`` 可跳过；
 - ``update`` 是三段式统一入口：① CLI（报当前版本、按解释器路径识别 pipx / uv tool /
   源码安装；先取 Release 最新 wheel 并比较版本，**同版本直接跳过**，不执行 ``--force``；
   当前进程跑在受管环境（``sys.executable`` 位于 ``UV_TOOL_DIR`` / pipx venv 下）时
@@ -65,14 +70,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import ipaddress
 import json
 import os
+import platform
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import urllib.error
@@ -89,7 +97,9 @@ from dev_swarm.core.db import SwarmDB
 from dev_swarm.core.mode_policy import policy_for
 from dev_swarm.core.orchestrator import DevSwarmOrchestrator
 from dev_swarm.schemas import RunMode
+from dev_swarm.storage import node_runtime
 from dev_swarm.storage.paths import AppPaths, default_home
+from dev_swarm.storage.toolchain import child_env
 
 __all__ = ["build_parser", "main"]
 
@@ -233,13 +243,20 @@ def build_parser() -> argparse.ArgumentParser:
     tools_test.add_argument("--json", action="store_true", help="单行 JSON（便于脚本管道）")
 
     setup = sub.add_parser(
-        "setup", help="一次装完：家目录布局 + 密钥迁移 + 浏览器运行时 + 桌面壳"
+        "setup",
+        help="一次装完：家目录布局 + 密钥迁移 + 浏览器运行时 + Node 运行时 + 桌面壳",
     )
     setup.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
     setup.add_argument(
+        "--no-node",
+        dest="no_node",
+        action="store_true",
+        help="跳过自带 Node 运行时安装（npx 型 MCP 将不可用；之后可用 koven setup-node 补装）",
+    )
+    setup.add_argument(
         "--no-desktop",
         action="store_true",
-        help="跳过桌面壳安装（只装家目录 / .env / 浏览器）",
+        help="跳过桌面壳安装（只装家目录 / .env / 浏览器 / Node）",
     )
     setup.add_argument(
         "--desktop-from",
@@ -252,6 +269,17 @@ def build_parser() -> argparse.ArgumentParser:
         "setup-browser", help="只装浏览器：Playwright + Chromium 到 <home>/runtime/browser"
     )
     setup_browser.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+
+    setup_node = sub.add_parser(
+        "setup-node",
+        help="只装 / 重装自带 Node LTS（供 npx 型 MCP）：解压到 <home>/runtime/node",
+    )
+    setup_node.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+    setup_node.add_argument(
+        "--version", default="", help="指定 Node 版本（如 22.11.0；省略 = 官方最新 LTS）"
+    )
+    setup_node.add_argument("--force", action="store_true", help="同版本也重新下载覆盖")
+    setup_node.add_argument("--json", action="store_true", help="以 JSON 输出")
 
     serve = sub.add_parser("serve", help="起本地/远程引擎（HTTP+WS）")
     serve.add_argument("--host", default="127.0.0.1", help="监听地址（非回环时必须带 --token-file）")
@@ -1222,6 +1250,417 @@ def _cmd_setup_browser(args: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# setup-node / setup（自带 Node 运行时，供 npx 型 MCP 使用）
+#
+# 第三方 MCP 大量是 `npx -y <pkg>`：没有 Node 就装不上、跑不起来，而且以前连提示
+# 都没有。现在 Node LTS 便携版由 Koven 自己下载到 <home>/runtime/node：
+#
+# - **不写系统目录、不改系统 PATH**：只有 child_env() 给子进程前插 PATH；
+# - **幂等**：同版本已装就直接跳过，setup 每次重跑都不会重复下载 30MB；
+# - **失败不破坏已有运行时**：下载/校验/解压在 staging 目录完成，只有
+#   `node --version` 真跑通且版本一致才原子替换；任何一步失败旧目录一点没动。
+# ---------------------------------------------------------------------------
+
+#: Node 官方分发地址（只读 https，不做镜像猜测）。
+NODE_DIST_BASE = "https://nodejs.org/dist"
+#: LTS 版本索引（`[{"version": "v22.11.0", "lts": "Jod", "files": [...]}]`）。
+NODE_INDEX_URL = f"{NODE_DIST_BASE}/index.json"
+#: 下载超时：win-x64 zip 约 30MB，慢网也要留足余量。
+NODE_DOWNLOAD_TIMEOUT = 300
+
+
+def _node_platform_tag() -> tuple[str, str]:
+    """当前平台在 nodejs.org 上的标识与包格式：``("win-x64", "zip")``。
+
+    Windows 官方只发 zip（解压后 ``node.exe`` / ``npm.cmd`` / ``npx.cmd`` 都在根），
+    Linux/macOS 发 tar.gz（``bin/node`` + ``lib/node_modules``）。架构名按 Node 的
+    约定归一化，其余原样传给官方索引，让「没有这个包」在解析版本时就暴露。
+    """
+    machine = platform.machine().lower()
+    arch = {
+        "amd64": "x64",
+        "x86_64": "x64",
+        "arm64": "arm64",
+        "aarch64": "arm64",
+        "i386": "x86",
+        "i686": "x86",
+        "x86": "x86",
+    }.get(machine, machine)
+    if os.name == "nt":
+        return f"win-{arch}", "zip"
+    if sys.platform == "darwin":
+        return f"darwin-{arch}", "tar.gz"
+    return f"linux-{arch}", "tar.gz"
+
+
+def _node_urlopen(url: str, timeout: int) -> Any:
+    """打开一个 https 地址；网络/HTTP 错误统一转成 ``CliUsageError``。"""
+
+    request = urllib.request.Request(url, headers={"User-Agent": "koven-cli"})
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 - 固定 https 域名
+    except urllib.error.HTTPError as exc:
+        raise CliUsageError(f"请求 {url} 失败（HTTP {exc.code}）") from exc
+    except urllib.error.URLError as exc:
+        raise CliUsageError(f"无法连接 {url}（{exc.reason}）；检查网络/代理后重试") from exc
+    except OSError as exc:  # 读超时等
+        raise CliUsageError(f"请求 {url} 中断：{exc}") from exc
+
+
+def _node_index_key(tag: str, ext: str) -> str:
+    """``index.json`` 的 ``files`` 里对应键名（与下载文件名并不相同）。
+
+    官方 ``files`` 用的是发布物类型：Windows 为 ``win-x64-zip``，macOS 为
+    ``osx-arm64-tar``，Linux 才是裸 ``linux-x64``。写死 ``tag`` 会永远匹配不到
+    最新 LTS（实测第一次真机运行就撞上：索引里没有 ``win-x64``）。
+    """
+    if tag.startswith("darwin-"):
+        return tag.replace("darwin-", "osx-", 1) + "-tar"
+    if ext == "zip":
+        return f"{tag}-zip"
+    return tag
+
+
+def _latest_node_lts(index_key: str) -> str:
+    """从官方索引取**最新 LTS** 且该平台有包的版本号（去掉前导 ``v``）。"""
+
+    try:
+        with _node_urlopen(NODE_INDEX_URL, 30) as response:
+            rows = json.load(response)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise CliUsageError(f"{NODE_INDEX_URL} 返回的不是 JSON：{exc}") from exc
+    if not isinstance(rows, list):
+        raise CliUsageError(f"{NODE_INDEX_URL} 响应格式异常（不是数组）")
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("lts"):
+            continue
+        version = str(row.get("version") or "").strip().lstrip("v")
+        files = row.get("files") or []
+        if version and index_key in files:
+            return version
+    raise CliUsageError(
+        f"nodejs.org 的版本索引里没有 {index_key} 的 LTS 包（网络可能被劫持，或官方格式变了）"
+    )
+
+
+def _download_node_archive(url: str, dest: Path) -> None:
+    """下载 Node 分发包到 ``dest``；空文件视为失败（不把 0 字节当成功）。"""
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with _node_urlopen(url, NODE_DOWNLOAD_TIMEOUT) as response, open(dest, "wb") as sink:
+        shutil.copyfileobj(response, sink, 1024 * 1024)
+    size = dest.stat().st_size
+    if size == 0:
+        raise CliUsageError(f"下载 {url} 得到空文件：{dest}")
+
+
+def _sha256_file(path: Path) -> str:
+    """流式计算 sha256（Node 包几十 MB，不整体读进内存）。"""
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _node_checksums(version: str) -> dict[str, str]:
+    """官方 ``SHASUMS256.txt`` → ``{文件名: sha256}``；拿不到返回空字典。
+
+    拿不到不算失败（CDN 偶尔抽风），但调用方必须把「未与官方比对」如实告诉用户，
+    绝不假装校验过。
+    """
+
+    url = f"{NODE_DIST_BASE}/v{version}/SHASUMS256.txt"
+    try:
+        with _node_urlopen(url, 30) as response:
+            text = response.read().decode("utf-8", "replace")
+    except CliUsageError:
+        return {}
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            out[parts[1].lstrip("*")] = parts[0].strip().lower()
+    return out
+
+
+def _extract_tarball_safely(archive: Path, dest: Path) -> None:
+    """解压 ``.tar.gz`` 到 ``dest``：拒绝越界路径/设备文件，符号链接物化。
+
+    官方 Node tar.gz 的 ``bin/npm`` 是 ``../lib/node_modules/...`` 的符号链接；
+    Windows 上建符号链接需要开发者模式/管理员，所以这里**按内容物化**（复制目标
+    文件），既能用又不改变「不写系统目录」的约束。链接目标必须落在解压目录内。
+    """
+
+    dest.mkdir(parents=True, exist_ok=True)
+    try:
+        bundle = tarfile.open(archive, "r:gz")
+    except tarfile.TarError as exc:
+        raise CliUsageError(f"不是有效的 tar.gz：{archive}（{exc}）") from exc
+    symlinks: list[tuple[tarfile.TarInfo, Path]] = []
+    with bundle:
+        for member in bundle.getmembers():
+            raw_name = member.name.replace("\\", "/")
+            parts = [part for part in raw_name.split("/") if part not in ("", ".")]
+            if not parts:
+                continue
+            if raw_name.startswith("/") or ".." in parts or parts[0].endswith(":"):
+                raise CliUsageError(f"tar.gz 内含有越界路径，拒绝解压：{member.name!r}（{archive}）")
+            target = dest.joinpath(*parts)
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if member.issym() or member.islnk():
+                symlinks.append((member, target))
+                continue
+            if not member.isfile():
+                raise CliUsageError(
+                    f"tar.gz 内含特殊文件（设备/FIFO），拒绝解压：{member.name!r}（{archive}）"
+                )
+            source = bundle.extractfile(member)
+            if source is None:  # pragma: no cover - isfile() 已排除
+                raise CliUsageError(f"tar.gz 条目无法读取：{member.name!r}（{archive}）")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source, open(target, "wb") as sink:
+                shutil.copyfileobj(source, sink, 1024 * 1024)
+            # POSIX 上 node/npm 需要可执行位；Windows 忽略 chmod。
+            if member.mode & 0o111:
+                try:
+                    os.chmod(target, 0o755)
+                except OSError:  # pragma: no cover - 权限不足不影响读取
+                    pass
+
+    root = dest.resolve()
+    for member, target in symlinks:
+        link = member.linkname.replace("\\", "/")
+        resolved = (target.parent / link).resolve() if not os.path.isabs(link) else Path(link).resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            raise CliUsageError(
+                f"tar.gz 内符号链接指向解压目录之外，拒绝：{member.name!r} -> {member.linkname!r}"
+            ) from None
+        if not resolved.exists():
+            raise CliUsageError(
+                f"tar.gz 内符号链接目标不存在：{member.name!r} -> {member.linkname!r}（{archive}）"
+            )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if resolved.is_dir():
+            shutil.copytree(resolved, target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(resolved, target)
+
+
+def _node_exe_in(root: Path) -> Path | None:
+    """在某层目录里找 Node 主程序（zip 根布局 / tar.gz 的 bin 布局都认）。"""
+
+    for candidate in (root / node_runtime.node_exe_name(), root / "bin" / node_runtime.node_exe_name()):
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:  # pragma: no cover
+            continue
+    return None
+
+
+def _locate_node_root(base: Path) -> Path:
+    """官方包都带一层 ``node-vX-<platform>/``；找出真正含 Node 主程序的那层。"""
+
+    if _node_exe_in(base) is not None:
+        return base
+    depth_limit = 3
+    for dirpath, dirnames, _filenames in os.walk(base):
+        current = Path(dirpath)
+        depth = len(current.relative_to(base).parts)
+        if depth >= depth_limit:
+            dirnames[:] = []
+        if _node_exe_in(current) is not None:
+            return current
+    raise CliUsageError(
+        f"解压后的目录里找不到 {node_runtime.node_exe_name()}（{base}）；这不是可用的 Node 分发包"
+    )
+
+
+def _node_version_output(exe: Path) -> str:
+    """跑一次 ``node --version``：返回真实输出（失败返回空串）。
+
+    这是安装的**唯一验收标准**——文件解压出来不算数，二进制必须真的能跑。
+    """
+
+    try:
+        completed = subprocess.run(
+            [str(exe), "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            env=child_env(),
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if completed.returncode != 0:
+        return ""
+    return (completed.stdout or "").strip()
+
+
+def _print_node_recovery(home: Path) -> None:
+    """失败时的可复制重试命令（不猜镜像、不静默降级）。"""
+
+    print("请稍后重试（可复制）：", file=sys.stderr)
+    print(f'  koven setup-node --home "{home}"', file=sys.stderr)
+    print(
+        f"  兜底：自行安装 Node.js LTS 后重跑；或把官方 zip 解压到 {node_runtime.node_dir(home)}",
+        file=sys.stderr,
+    )
+
+
+def _cmd_setup_node(args: argparse.Namespace) -> int:
+    """``koven setup-node``：下载 Node LTS 便携版到 ``<home>/runtime/node``。
+
+    ``koven setup`` 默认就会调用它；单命令用于补装 / 换版本 / 修复被删的目录。
+    幂等：同版本已装且主程序能跑时**不联网**（除非 ``--force`` 或指定了别的版本）。
+    任何一步失败都不动已装好的运行时（staging 目录解压 + 校验通过才原子替换）。
+    """
+
+    home = _home(args)
+    force = bool(getattr(args, "force", False))
+    as_json = bool(getattr(args, "json", False))
+    explicit = str(getattr(args, "version", "") or "").strip().lstrip("v")
+    target_dir = node_runtime.node_dir(home)
+    manifest_path = node_runtime.node_manifest_path(home)
+
+    current = node_runtime.node_status(home)
+    if current["available"] and not force:
+        current_version = str(current["version"] or "")
+        if not explicit or explicit == current_version:
+            message = (
+                f"Node 运行时：已安装 {current_version or '未知版本'}，跳过"
+                "（幂等；换版本用 --version，强制重装用 --force）"
+            )
+            if as_json:
+                print(
+                    json.dumps(
+                        {"ok": True, "skipped": True, "reason": "already_installed", "message": message, **current},
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
+            else:
+                print(message)
+                print(f"  路径: {current['path']}")
+            return 0
+
+    tag, ext = _node_platform_tag()
+    try:
+        if explicit:
+            version = explicit
+        else:
+            index_key = _node_index_key(tag, ext)
+            print(f"Node 运行时：查询最新 LTS 版本（{index_key}）…", flush=True)
+            version = _latest_node_lts(index_key)
+    except CliUsageError as exc:
+        print(f"失败：{exc}", file=sys.stderr)
+        _print_node_recovery(home)
+        return 1
+
+    archive_name = f"node-v{version}-{tag}.{ext}"
+    url = f"{NODE_DIST_BASE}/v{version}/{archive_name}"
+    runtime_dir = target_dir.parent
+    try:
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"创建运行时目录失败：{runtime_dir}（{exc}）", file=sys.stderr)
+        return 1
+
+    work = Path(tempfile.mkdtemp(prefix=".node-staging-", dir=str(runtime_dir)))
+    try:
+        archive = work / archive_name
+        print(f"Node 运行时：下载 {url}", flush=True)
+        try:
+            _download_node_archive(url, archive)
+        except CliUsageError as exc:
+            print(f"失败：{exc}", file=sys.stderr)
+            _print_node_recovery(home)
+            return 1
+
+        digest = _sha256_file(archive)
+        checksums = _node_checksums(version)
+        expected = checksums.get(archive_name, "")
+        if expected and digest != expected:
+            print(
+                f"失败：{archive_name} 的 sha256 与 nodejs.org 公布的不一致"
+                f"（期望 {expected}，实际 {digest}）；下载被篡改或损坏则停止安装",
+                file=sys.stderr,
+            )
+            return 1
+        if not expected:
+            print(
+                "警告：拿不到官方 SHASUMS256.txt，只记录本地计算的 sha256（未与官方比对）",
+                file=sys.stderr,
+            )
+
+        extracted = work / "extracted"
+        print(f"Node 运行时：解压 {archive_name}", flush=True)
+        try:
+            if ext == "zip":
+                _extract_zip_safely(archive, extracted)
+            else:
+                _extract_tarball_safely(archive, extracted)
+            payload = _locate_node_root(extracted)
+            staged_exe = _node_exe_in(payload)
+            if staged_exe is None:  # pragma: no cover - _locate_node_root 已保证
+                raise CliUsageError(f"解压结果里找不到 {node_runtime.node_exe_name()}")
+            reported = _node_version_output(staged_exe)
+            actual = reported.lstrip("v")
+            if not reported:
+                raise CliUsageError("解压出的 node 无法执行 --version（文件损坏或平台不匹配）")
+            if actual != version:
+                raise CliUsageError(f"解压出的 node 报 {reported}，与下载的 {version} 不一致")
+        except CliUsageError as exc:
+            print(f"失败：{exc}", file=sys.stderr)
+            _print_node_recovery(home)
+            return 1
+
+        # 真校验通过后才替换：替换失败会自己回滚到旧目录（见 _swap_tree）。
+        _swap_tree(payload, target_dir)
+        exe = node_runtime.node_exe(home)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    record = {
+        "version": version,
+        # 二进制自报的原始输出（v22.11.0），排查「清单写的和跑的不一样」用。
+        "raw_version": reported,
+        "exe": str(exe) if exe else "",
+        "path": str(target_dir),
+        "source": url,
+        "archive": archive_name,
+        "sha256": digest,
+        "sha256_verified": bool(expected),
+        "installed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        _write_json_atomic(manifest_path, record)
+    except OSError as exc:
+        print(f"写入 {manifest_path} 失败：{exc}", file=sys.stderr)
+        return 1
+
+    if as_json:
+        print(json.dumps({"ok": True, "skipped": False, **record}, ensure_ascii=False, indent=2))
+        return 0
+    print(f"完成：Node {reported} 已安装到 {target_dir}")
+    print(f"  主程序: {exe}")
+    print(f"  来源: {url}")
+    print(f"  sha256: {digest}（{'已与官方 SHASUMS256.txt 比对' if expected else '未与官方比对'}）")
+    print(f"  清单: {manifest_path}")
+    print("提示：子进程的 PATH 由 child_env() 前插该目录，系统 PATH 不会被修改。")
+    return 0
+
+
 #: 迁移结果里 ``skipped`` 码的中文解释（不认识就原样打印，不编造）。
 _MIGRATION_SKIP_REASONS = {
     "env_exists": ".env 已存在，不覆盖用户现有密钥",
@@ -1343,9 +1782,10 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     """``koven setup``：一次装完，不要让用户到首次用工具时才发现缺东西。
 
     顺序固定：启动装配（家目录布局 → ``.env`` 白名单注入 → 旧密钥迁移 → ``config.yaml``）
-    → 浏览器运行时 → 桌面壳。装配每步失败只警告（都能重跑），``config.yaml`` 语法错与
-    浏览器安装失败才中止；桌面壳失败**只告警**（前面的家目录/.env/浏览器已完成，
-    不回滚），setup 仍 exit 0，并打印可重试命令。
+    → 浏览器运行时 → Node 运行时（npx 型 MCP 的硬依赖，默认装）→ 桌面壳。装配每步
+    失败只警告（都能重跑），``config.yaml`` 语法错与浏览器安装失败才中止；Node 与
+    桌面壳失败**只告警**（前面的家目录/.env/浏览器已完成，不回滚），setup 仍 exit 0，
+    并打印可重试命令。``--no-node`` / ``--no-desktop`` 可分别跳过后两步。
     """
 
     home = _home(args)
@@ -1387,6 +1827,21 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         print("初始化未完成：浏览器安装失败（可复制上面的命令手动执行后重跑 koven setup）", file=sys.stderr)
         return 1
 
+    # Node 是 npx 型 MCP 的硬依赖：**默认就装**（不靠用户机器上有没有）。
+    # 失败只告警、不回滚也不中止——家目录/.env/浏览器已经装好，而 Node 可随时用
+    # `koven setup-node` 补装；失败时旧运行时一点没动（替换在 staging 校验之后）。
+    if getattr(args, "no_node", False):
+        print("Node 运行时：已跳过（--no-node；npx 型 MCP 将不可用，可用 koven setup-node 补装）")
+        node_state = "skipped"
+    else:
+        node_state = "ok" if _cmd_setup_node(args) == 0 else "failed"
+        if node_state == "failed":
+            print(
+                "警告：Node 运行时未装上（npx 型 MCP 暂不可用）；"
+                "修好网络后重试 koven setup-node",
+                file=sys.stderr,
+            )
+
     # 桌面壳复用 desktop install/update；失败只告警，不回滚已完成的步骤，setup 仍 exit 0。
     if getattr(args, "no_desktop", False):
         print("桌面壳：已跳过（--no-desktop）")
@@ -1394,14 +1849,19 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     else:
         desktop_state = "ok" if _setup_desktop(home, args) else "failed"
 
+    node_note = {
+        "ok": "Node 运行时已就绪",
+        "skipped": "Node 运行时按 --no-node 跳过",
+        "failed": "Node 运行时未完成（可重试 koven setup-node）",
+    }[node_state]
     if desktop_state == "ok":
-        print("初始化完成：家目录、密钥、浏览器运行时与桌面壳均已就绪。")
+        print(f"初始化完成：家目录、密钥、浏览器运行时、{node_note}与桌面壳均已就绪。")
     elif desktop_state == "skipped":
-        print("初始化完成：家目录、密钥与浏览器运行时均已就绪；桌面壳按 --no-desktop 跳过。")
+        print(f"初始化完成：家目录、密钥与浏览器运行时均已就绪；{node_note}；桌面壳按 --no-desktop 跳过。")
     else:
         print(
             "初始化完成（部分）：家目录、密钥与浏览器运行时已就绪；"
-            "桌面壳未完成（见上面的警告，可重试 koven setup 或 koven desktop install）。"
+            f"{node_note}；桌面壳未完成（见上面的警告，可重试 koven setup 或 koven desktop install）。"
         )
     return 0
 
@@ -2434,22 +2894,26 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
     return payload, version, kind, label, method
 
 
-def _swap_desktop_payload(payload: Path, app_dir: Path) -> None:
-    """把 ``payload`` 目录原子换到 ``app_dir``；失败回滚到旧版本。"""
+def _swap_tree(payload: Path, target: Path) -> None:
+    """把 ``payload`` 目录原子换到 ``target``；失败回滚到旧目录。
 
-    app_dir.parent.mkdir(parents=True, exist_ok=True)
+    用于桌面壳 ``desktop/app`` 与 Node 运行时 ``runtime/node``：两者都是
+    「整目录替换、失败必须保留旧版」的语义。
+    """
+
+    target.parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
-    backup = app_dir.with_name(f".{app_dir.name}.old-{stamp}")
-    had_old = app_dir.is_dir()
+    backup = target.with_name(f".{target.name}.old-{stamp}")
+    had_old = target.is_dir()
     if had_old:
-        os.replace(app_dir, backup)
+        os.replace(target, backup)
     try:
-        os.replace(payload, app_dir)
+        os.replace(payload, target)
     except BaseException:
         # 新目录没换上去：把旧目录改回来（尽力而为，失败也让原始异常继续抛）。
-        if had_old and not app_dir.exists():
+        if had_old and not target.exists():
             try:
-                os.replace(backup, app_dir)
+                os.replace(backup, target)
             except OSError:
                 pass
         raise
@@ -2457,12 +2921,20 @@ def _swap_desktop_payload(payload: Path, app_dir: Path) -> None:
         shutil.rmtree(backup, ignore_errors=True)
 
 
-def _write_desktop_manifest(root: Path, payload: dict[str, Any]) -> Path:
-    """原子写 ``desktop.json``（写临时文件 + ``os.replace``）。"""
+def _swap_desktop_payload(payload: Path, app_dir: Path) -> None:
+    """把 ``payload`` 目录原子换到 ``app_dir``；失败回滚到旧版本。"""
 
-    target = root / DESKTOP_MANIFEST_NAME
-    root.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".desktop.", suffix=".tmp", dir=str(root))
+    _swap_tree(payload, app_dir)
+
+
+def _write_json_atomic(target: Path, payload: dict[str, Any]) -> Path:
+    """原子写 JSON 清单（临时文件 + ``fsync`` + ``os.replace``）。
+
+    清单是「装了什么」的唯一证据：写到一半断电不能留下半个 JSON。
+    """
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -2475,6 +2947,12 @@ def _write_desktop_manifest(root: Path, payload: dict[str, Any]) -> Path:
         tmp.unlink(missing_ok=True)
         raise
     return target
+
+
+def _write_desktop_manifest(root: Path, payload: dict[str, Any]) -> Path:
+    """原子写 ``desktop.json``（写临时文件 + ``os.replace``）。"""
+
+    return _write_json_atomic(root / DESKTOP_MANIFEST_NAME, payload)
 
 
 def _create_desktop_shortcut(exe: Path) -> Path:
@@ -3584,6 +4062,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "tools",
         "setup",
         "setup-browser",
+        "setup-node",
         "serve",
         "desktop",
         "update",
@@ -3613,6 +4092,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "tools": _cmd_tools,
         "setup": _cmd_setup,
         "setup-browser": _cmd_setup_browser,
+        "setup-node": _cmd_setup_node,
         "serve": _cmd_serve,
         "desktop": _cmd_desktop,
         "update": _cmd_update,

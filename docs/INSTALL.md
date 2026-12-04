@@ -59,7 +59,9 @@ bash scripts/install.sh
 
 > 三条路线选一条，别同时装两套引擎（用上面的一键脚本就不用看这里）。
 > **CLI 是主产物，桌面只是壳**：两种装法共用同一个家目录、同一份 `config.yaml` / `.env`。
-> 安装包**不带浏览器**，Playwright 也不随包，浏览器运行时由 `koven setup-browser` 单独装。
+> 安装包**不带浏览器**，Playwright 也不随包，浏览器运行时由 `koven setup-browser` 单独装；
+> 同理，npx 型 MCP 用的 Node 便携版由 `koven setup-node` 装进 `<家目录>/runtime/node`
+> （`koven setup` 默认就装，`--no-node` 可跳过）。两者都不写系统目录、不改系统 PATH。
 
 | 你的情况 | 走哪节 | 装完得到什么 |
 |---|---|---|
@@ -132,12 +134,18 @@ koven setup
 3. 旧版 DPAPI 密钥库一次性迁移到 `.env`（`best-effort`，失败只警告）；
 4. 解析并校验 `config.yaml`（**语法**错会中止，语义校验错回退默认值继续）；
 5. 装浏览器运行时：Playwright + Chromium 落到 `<家目录>/runtime/browser`。
+6. 装 Node 运行时（npx 型 MCP 的硬依赖）：官方 Node LTS 便携版落到
+   `<家目录>/runtime/node`，清单写 `<家目录>/runtime/node.json`（version / source / sha256）；
+   解压后**真跑** `node --version` 校验才算装好。同版本已装直接跳过；`--no-node` 跳过，
+   `koven setup-node` 单独补装 / 换版本（`--version 22.11.0`、`--force`）。
 
 第 5 步失败、或第 4 步遇到 `config.yaml` **语法**错，都会以 exit 1 结束；
-其余失败只打警告。只想补浏览器（不动别的）：
+其余失败只打警告（含第 6 步 Node 下载失败：旧运行时不动，打印 `koven setup-node` 重试）。
+只想补浏览器 / 补 Node（不动别的）：
 
 ```bash
 koven setup-browser
+koven setup-node
 ```
 
 ### 1.4 验收
@@ -167,7 +175,7 @@ koven serve --host 0.0.0.0 --port 8765 --token-file ~/.koven/token
 ### 1.5 命令面（全部子命令）
 
 `run`、`status`、`doctor`、`config get|set`、`skills list`、`tools test`、
-`setup`、`setup-browser`、`serve`。常用：
+`setup`、`setup-browser`、`setup-node`、`serve`。常用：
 
 ```bash
 koven config get model.provider
@@ -540,6 +548,8 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
   runtime/
     browser/               Chromium（koven setup-browser 装到这里）
     browser.json           浏览器清单（version / path / installed_at；doctor 据此判断）
+    node/                  Node LTS 便携版（koven setup-node / setup 装到这里；npx 型 MCP 用）
+    node.json              Node 清单（version / source / sha256 / installed_at）
   gateway/state.json       引擎运行态（serve 写，status/doctor 读）
   cli/                     旧安装器遗留的 CLI venv（`koven desktop` 不再写这里）
   CLI-INSTALL.txt          旧安装器遗留的 CLI 安装提示（新版本不再生成）

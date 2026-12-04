@@ -11,6 +11,7 @@
 7. ``serve`` 在「非回环 host 且无 token」时 exit 2（在 import uvicorn / bind 之前拒绝）；
 8. ``setup`` 末尾自动装桌面壳：默认最新 Release / ``--no-desktop`` / ``--desktop-from`` 本地包；
    同版本跳过、旧版换新、桌面壳失败只告警（setup 仍 exit 0）。
+   Node 运行时由 ``_stub_setup_node`` 打桩（真实下载/解压/校验见 ``test_node_runtime.py``）。
 """
 
 from __future__ import annotations
@@ -495,6 +496,27 @@ def _stub_setup_browser(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "_cmd_setup_browser", fake)
 
 
+def _stub_setup_node(monkeypatch: pytest.MonkeyPatch) -> None:
+    """setup 默认会装 Node 运行时：这里换成不联网的假安装。
+
+    本文件的用例只关心桌面壳那一段；Node 自身的下载/解压/校验在
+    ``test_node_runtime.py`` 里用假 zip/tar.gz 覆盖，不能在这里联网下 30MB。
+    """
+
+    def fake(args: object) -> int:
+        home = cli._home(args)  # type: ignore[arg-type]
+        node_dir = home / "runtime" / "node"
+        node_dir.mkdir(parents=True, exist_ok=True)
+        (node_dir / "node.exe").write_text("fake node", encoding="utf-8")
+        (home / "runtime" / "node.json").write_text(
+            json.dumps({"version": "22.11.0", "path": str(node_dir)}), encoding="utf-8"
+        )
+        print("Node 运行时：已安装 22.11.0，跳过（测试桩）")
+        return 0
+
+    monkeypatch.setattr(cli, "_cmd_setup_node", fake)
+
+
 def _stub_shortcut(monkeypatch: pytest.MonkeyPatch) -> None:
     """不真的调 powershell 建 .lnk（测试不得写用户桌面）。"""
 
@@ -513,6 +535,7 @@ def test_setup_installs_desktop_from_latest_release_by_default(
     """默认路径：Browser 之后从 GitHub Release latest 拉桌面壳，装进同一个 home。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
     _stub_shortcut(monkeypatch)
     archive = _make_unpacked_zip(tmp_path, "1.2.3")
     requested: list[str] = []
@@ -544,6 +567,7 @@ def test_setup_no_desktop_skips_desktop_install(
     """``--no-desktop``：完全不进桌面安装逻辑，家目录/.env/浏览器照常。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
 
     def must_not_install(*_args: object, **_kwargs: object) -> int:
         raise AssertionError("--no-desktop 不得安装桌面壳")
@@ -566,6 +590,7 @@ def test_setup_skips_when_same_desktop_version_already_installed(
     """已装同版本：第二次 setup 只提示跳过，绝不覆盖已有安装。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
     _stub_shortcut(monkeypatch)
     first = _make_unpacked(tmp_path / "first" / "win-unpacked", "1.0.0", marker="first")
     assert cli.main(["setup", "--desktop-from", str(first)]) == 0
@@ -589,6 +614,7 @@ def test_setup_replaces_older_desktop_without_prompt(
     """已装旧版：setup 按 update 语义直接换新，不需要用户加 --force/确认。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
     _stub_shortcut(monkeypatch)
     old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
     new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
@@ -614,6 +640,7 @@ def test_setup_desktop_failure_warns_but_exits_zero(
     """坏来源：桌面壳失败只告警 + 给重试命令，家目录/.env/浏览器不回滚，exit 0。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
     broken = tmp_path / "broken" / "win-unpacked"
     broken.mkdir(parents=True)  # 没有 Koven.exe，无法安装
 
@@ -637,6 +664,7 @@ def test_setup_survives_desktop_network_failure(
     """网络失败（默认 GitHub 下载抛 CliUsageError）不得把 setup 变成失败退出。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
 
     def fail_download(requested_version: str, work: Path) -> tuple[Path, str, str]:
         raise cli.CliUsageError("无法连接 GitHub API（连接超时）")
@@ -658,6 +686,7 @@ def test_setup_installs_desktop_from_local_zip(
     """``--desktop-from <zip>``：直接用本地包，绝不触发 GitHub 下载。"""
 
     _stub_setup_browser(monkeypatch)
+    _stub_setup_node(monkeypatch)
     _stub_shortcut(monkeypatch)
     archive = _make_unpacked_zip(tmp_path, "3.4.5")
 
