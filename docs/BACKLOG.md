@@ -253,3 +253,14 @@ worktree 已删除；分支本身保留作为回退线索。
 | `hermes-subagent/subagent-sa-2-3a7fb53e` | `6277d10` / `90b2ea2` | `scripts/`、CI、`docs/BACKLOG.md`、README/INSTALL 旧名清理 | 4 个文件 checkout，其余与主树已一致 |
 
 worktree 已删、分支已删；上表 hash 即回退索引。
+
+### F.7 桌面端分家批次（2026-12-05，已合并）
+
+| 分支 | commit | 内容 | 合并 |
+|---|---|---|---|
+| `hermes-subagent/subagent-sa-0-e8ec9231` | `ec2d534` | P1/P2：侧栏按模式分家、团队面板仅 dev、删「全部/进行中/阻塞」、§4 空态文案（14 文件） | main `3f41f05` |
+| `hermes-subagent/subagent-sa-1-c7e59387` | `346030a` | P6：backend 内 `Dev Swarm` → `Koven`（19 文件 / 26 处） | main `378229b` |
+| `hermes-subagent/subagent-sa-0-95616ebd` | `e892cbe` | 12 家订阅认证调研矩阵 | main `a54ebcd` |
+
+合并后自测：vitest 635 passed / tsc 无错 / node 12 项 15 passed / 4 门禁 PASS；后端全量 pytest 由父会话复核。
+worktree 与分支已删（`sa-0-e8ec9231` 目录因被占用残留，下次清理）。
