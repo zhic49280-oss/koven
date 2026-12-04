@@ -24,6 +24,7 @@ from oauth_support import OAuthEnv, api_client, oauth_env  # noqa: F401
 
 DEVICE_PATH = "/oauth2/device/code"
 DEVICE_CODE = "b-d7-device-code-never-leaks"
+NOUS_DEVICE_PATH = "/api/oauth/device/code"
 
 
 def _device_payload() -> dict[str, object]:
@@ -32,6 +33,17 @@ def _device_payload() -> dict[str, object]:
         "user_code": "RISK-0001",
         "verification_uri": "https://auth.x.ai/device",
         "verification_uri_complete": "https://auth.x.ai/device?code=RISK-0001",
+        "expires_in": 600,
+        "interval": 5,
+    }
+
+
+def _nous_device_payload() -> dict[str, object]:
+    return {
+        "device_code": DEVICE_CODE,
+        "user_code": "NOUS-0001",
+        "verification_uri": "https://portal.nousresearch.com/device",
+        "verification_uri_complete": "https://portal.nousresearch.com/device?code=NOUS-0001",
         "expires_in": 600,
         "interval": 5,
     }
@@ -88,19 +100,18 @@ async def test_oauth_start_with_risk_consent_starts_login(
     assert oauth_env.portal.count("POST", DEVICE_PATH) == 1
 
 
-async def test_legacy_nous_route_reports_unsupported(
+async def test_legacy_nous_route_requires_risk_consent(
     oauth_env: OAuthEnv, api_client: httpx.AsyncClient
 ) -> None:
-    """兼容路由 ``/nous/login/start`` 仍可访问，但 Nous 按 B-D9 已关停，直言不支持。"""
+    """兼容路由 ``/nous/login/start`` 现在是真实设备码：未勾选风险确认直接 400。"""
 
-    oauth_env.portal.add_json("POST", DEVICE_PATH, _device_payload())
+    oauth_env.portal.add_json("POST", NOUS_DEVICE_PATH, _nous_device_payload())
 
     response = await api_client.post("/api/v1/nous/login/start")
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["state"] == "unsupported"
-    assert body["reason"]
-    assert oauth_env.portal.count("POST", DEVICE_PATH) == 0
+    assert response.status_code == 400, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "OAUTH_RISK_UNCONFIRMED"
+    assert oauth_env.portal.count("POST", NOUS_DEVICE_PATH) == 0
 
 
 async def test_unsupported_provider_still_reports_reason_without_consent(
@@ -126,13 +137,12 @@ async def test_catalog_exposes_risk_note_before_enabling(
 
     assert response.status_code == 200
     rows = {row["provider"]: row for row in response.json()}
-    for name in ("xai", "minimax", "openrouter"):
+    for name in ("xai", "minimax", "openrouter", "nous"):
         assert rows[name]["supported"] is True
         assert rows[name]["risk_note"], f"{name} 缺少 risk_note"
         assert "条款" in rows[name]["risk_note"]
-    # Nous 按 B-D9 明确不支持（不冒用他人 client_id），但界面仍要拿到原因与 risk_note。
-    assert rows["nous"]["supported"] is False
-    assert rows["nous"]["risk_note"]
+    # Nous 走真实设备码（复用 Hermes 公开 client），界面仍必须先拿到 risk_note。
+    assert "hermes-cli" in rows["nous"]["risk_note"]
 
 
 def test_cli_import_requires_confirm_and_returns_risk_note(

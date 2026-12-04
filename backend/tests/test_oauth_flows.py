@@ -377,7 +377,8 @@ async def test_catalog_marks_unsupported_with_reason(api_client: httpx.AsyncClie
     rows = {row["provider"]: row for row in response.json()}
     assert set(rows) == set(PROVIDER_SPECS)
     assert rows["openrouter"]["supported"] is True
-    for name in ("nous", "codex", "qwen", "anthropic"):
+    assert rows["nous"]["supported"] is True
+    for name in ("codex", "qwen", "anthropic"):
         assert rows[name]["supported"] is False
         assert rows[name]["reason"]
 
