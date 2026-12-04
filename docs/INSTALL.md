@@ -359,6 +359,46 @@ KOVEN_CLI 环境变量
 
 ---
 
+## 2.5 更新（CLI 与桌面壳一起）
+
+```bash
+koven update          # 一条命令：CLI 升到 Release 最新 + 桌面壳换版，不询问
+koven update --check  # 只看版本与安装方式，不动任何文件
+koven update --desktop-only
+```
+
+判定逻辑（三档，别只看「命令没报错」）：
+
+| 情形 | 行为 |
+|---|---|
+| CLI 已是最新（版本与 latest wheel 相同） | 直接跳过，**不执行** `--force`，不碰环境 |
+| 当前进程跑在受管的 uv tool / pipx 环境里 | wheel 落 `<home>/cache/cli-upgrade/`，生成 helper，**退出本进程后**由分离进程安装；结果写 `<home>/logs/cli-upgrade.log` |
+| 其它环境（例如系统 env） | 就地强制安装 |
+
+为什么要「退出后安装」：在 Windows 上 `uv tool install --force` 会先删正在运行的
+`Lib/` 目录，命中「拒绝访问 (os error 5)」，会把装好的环境写成半残
+（`ModuleNotFoundError: No module named 'dev_swarm'`）。所以受管环境内只排队、不就地装。
+
+升级完成后自查：
+
+```bash
+koven --version                 # CLI 版本
+koven desktop status            # 壳版本 + 构建时间 + git short
+tail -20 <home>/logs/cli-upgrade.log   # 排队安装的真实结果
+```
+
+> **从 0.2.1 及更早版本升级的一次性动作**：那几版还没有「退出后安装」的保护，
+> 直接跑 `koven update` 会命中上面那个自毁问题。请先从环境外手动替换一次 CLI：
+>
+> ```bash
+> uv tool install --force --from <Release 里的 dev_swarm_backend-x.y.z-py3-none-any.whl> dev-swarm-backend
+> # 或：pipx install --force <同一个 wheel>
+> ```
+>
+> 之后 `koven update` 就能正常把 CLI 与桌面壳一起升了。
+
+---
+
 ## 3. 开发环境（源码）
 
 ### 3.1 前置
