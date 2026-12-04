@@ -123,7 +123,7 @@ class SecretService:
         if not entry.takes_key:
             raise SecretServiceError(
                 "SECRET_NOT_WRITABLE",
-                f"「{entry.name}」走订阅或本机登录态，不接受密钥",
+                f"「{entry.name}」走订阅或官方 CLI 登录，不接受密钥",
                 400,
             )
         cleaned = self._clean_value(value)

@@ -6,7 +6,7 @@
 - :mod:`koven.secrets.catalog` —— ``config/secrets_catalog.json`` 的只读加载；
 - :mod:`koven.secrets.service` —— 目录 + 保险库 + 掩码状态；
 - :mod:`koven.secrets.probe`   —— 发真实请求的「测试连接」；
-- :mod:`koven.secrets.cli_import` —— 只读扫描 Codex/Qwen/gh/Hermes 登录态。
+- :mod:`koven.secrets.cli_import` —— 只读读取官方 CLI 登录令牌（codex/qwen/anthropic）。
 
 **明文永不进响应、日志或项目目录**；保险库实现复用 :mod:`koven.providers.vault`。
 """
