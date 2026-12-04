@@ -27,6 +27,7 @@ from dev_swarm.api.imports import router as imports_router
 from dev_swarm.api.mcp import router as mcp_router
 from dev_swarm.api.memory import router as memory_router
 from dev_swarm.api.merges import router as merges_router
+from dev_swarm import __version__
 from dev_swarm.api.nous_auth import router as nous_auth_router
 from dev_swarm.api.oauth import router as oauth_router
 from dev_swarm.api.plugins import router as plugins_router
@@ -42,8 +43,9 @@ from dev_swarm.api.system import router as system_router
 from dev_swarm.api.system_config import router as system_config_router
 from dev_swarm.api.ws import router as ws_router
 
-#: Sidecar 版本串。与 ``apps/desktop`` 打包版本无强绑定，仅用于健康检查探测。
-APP_VERSION = "0.1.0-dev"
+#: Sidecar 版本串：与 ``koven --version`` 同源（``dev_swarm.__version__``）。
+#: 之前写死 "0.1.0-dev"，导致关于页与健康检查永远显示 0.1.0。
+APP_VERSION = __version__
 
 
 def create_app() -> FastAPI:

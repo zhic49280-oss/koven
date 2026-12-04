@@ -16,6 +16,8 @@ Python 子进程。
 
 from __future__ import annotations
 
+from dev_swarm import __version__
+
 import ctypes
 import json
 import os
@@ -228,7 +230,7 @@ def test_handshake_ready_then_health_matches_pid(sidecar_factory) -> None:
 
     response = httpx.get(HEALTH_URL.format(port=ready["port"]), timeout=5.0)
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "pid": ready["pid"], "version": "0.1.0-dev"}
+    assert response.json() == {"status": "ok", "pid": ready["pid"], "version": __version__}
 
     # 服务仍在运行（没有因为健康检查而误停）。
     assert sidecar.proc.poll() is None
