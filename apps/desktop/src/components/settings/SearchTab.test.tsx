@@ -1,0 +1,330 @@
+/**
+ * 搜索页（B-D4 / B-D5）行为测试：SSR 渲染 + 主源切换 + 真实探测结果展示。
+ *
+ * 关键约束：未配置的来源不能设为主用（按钮禁用，后端仍会 400）；测试失败显示
+ * 真实错误码，不显示绿点。
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JSX } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+import { resetRuntimeCache } from '@/api/client'
+import { I18nProvider } from '@/i18n'
+import { SearchSourceRow, SearchView, applyPrimarySearchSource } from './SearchTab'
+import { fetchSearchSources, selectSearchSource } from './settingsApi'
+import type { SearchProbeRecord, SearchSourceRecord, SearchSourcesState } from './settingsApi'
+
+const BASE = 'http://127.0.0.1:5099'
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function stubRuntime(): void {
+  vi.stubGlobal('window', {
+    ds: { getRuntime: async () => ({ baseUrl: BASE, token: 'test-token' }) },
+  })
+}
+
+beforeEach(() => {
+  resetRuntimeCache()
+  stubRuntime()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetRuntimeCache()
+})
+
+function render(node: JSX.Element, locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
+  return renderToStaticMarkup(<I18nProvider initialLocale={locale}>{node}</I18nProvider>)
+}
+
+function source(overrides: Partial<SearchSourceRecord> = {}): SearchSourceRecord {
+  return {
+    id: 'tavily',
+    name: 'Tavily',
+    priority: 10,
+    secret_ref: 'cred:search:tavily',
+    requires_key: true,
+    configured: true,
+    available: true,
+    selected: false,
+    docs_url: 'https://docs.tavily.com',
+    note: 'AI 原生搜索',
+    ...overrides,
+  }
+}
+
+const SOURCES: SearchSourcesState = {
+  providers: [
+    source({ id: 'tavily', name: 'Tavily', selected: true }),
+    source({ id: 'brave', name: 'Brave Search', priority: 20 }),
+    source({
+      id: 'exa',
+      name: 'Exa',
+      priority: 30,
+      secret_ref: 'cred:search:exa',
+      configured: false,
+      available: false,
+    }),
+    source({
+      id: 'firecrawl',
+      name: 'Firecrawl',
+      priority: 40,
+      secret_ref: 'cred:search:firecrawl',
+      configured: false,
+      available: false,
+    }),
+  ],
+  selected: 'tavily',
+  chain: ['tavily', 'brave'],
+}
+
+function buttonTag(html: string, marker: string): string {
+  const index = html.indexOf(marker)
+  if (index < 0) return ''
+  return html.slice(html.lastIndexOf('<button', index), html.indexOf('>', index) + 1)
+}
+
+function renderView(
+  overrides: Partial<Parameters<typeof SearchView>[0]> = {},
+  locale: 'zh-CN' | 'en-US' = 'zh-CN'
+): string {
+  return render(
+    <SearchView
+      sources={SOURCES}
+      probes={{}}
+      selectingId={null}
+      testingId={null}
+      loadError={null}
+      error={null}
+      notice={null}
+      onSelect={() => undefined}
+      onTest={() => undefined}
+      onRetry={() => undefined}
+      onGotoTools={() => undefined}
+      {...overrides}
+    />,
+    locale
+  )
+}
+
+describe('SearchSourceRow', () => {
+  it('已配置来源可设为主用，未配置来源按钮禁用', () => {
+    const configured = render(
+      <SearchSourceRow
+        source={source({ id: 'brave', name: 'Brave Search' })}
+        probe={null}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(buttonTag(configured, 'data-search-select="brave"')).not.toContain('disabled')
+
+    const missing = render(
+      <SearchSourceRow
+        source={source({ id: 'exa', configured: false, available: false })}
+        probe={null}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(buttonTag(missing, 'data-search-select="exa"')).toContain('disabled')
+    expect(missing).toContain('未配置')
+  })
+
+  it('主用来源显示标记且按钮不再可点', () => {
+    const html = render(
+      <SearchSourceRow
+        source={source({ selected: true })}
+        probe={null}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(html).toContain('data-search-main')
+    expect(html).toContain('主用')
+    expect(buttonTag(html, 'data-search-select="tavily"')).toContain('disabled')
+  })
+
+  it('真实探测结果如实显示延迟 / 结果数 / 错误码', () => {
+    const okProbe: SearchProbeRecord = {
+      source_id: 'tavily',
+      ok: true,
+      latency_ms: 312,
+      status_code: 200,
+      error_code: '',
+      message: '',
+      result_count: 3,
+      had_key: true,
+    }
+    const ok = render(
+      <SearchSourceRow
+        source={source()}
+        probe={okProbe}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(ok).toContain('312ms')
+    expect(ok).toContain('3 条结果')
+
+    const failProbe: SearchProbeRecord = {
+      ...okProbe,
+      ok: false,
+      latency_ms: 88,
+      status_code: 401,
+      error_code: 'HTTP_401',
+      message: 'invalid api key',
+    }
+    const fail = render(
+      <SearchSourceRow
+        source={source()}
+        probe={failProbe}
+        selecting={false}
+        testing={false}
+        onSelect={() => undefined}
+        onTest={() => undefined}
+      />
+    )
+    expect(fail).toContain('失败 · HTTP_401')
+    expect(fail).toContain('invalid api key')
+  })
+})
+
+describe('SearchView', () => {
+  it('列出四家来源、主用标记与真实回退顺序', () => {
+    const html = renderView()
+    expect(html).toContain('data-search-source="tavily"')
+    expect(html).toContain('data-search-source="brave"')
+    expect(html).toContain('data-search-source="exa"')
+    expect(html).toContain('data-search-source="firecrawl"')
+    expect(html).toContain('data-search-chain')
+    expect(html).toContain('Tavily → Brave Search')
+  })
+
+  it('没有可用来源时给出空态与去填密钥入口', () => {
+    const html = renderView({ sources: { providers: [], selected: '', chain: [] } })
+    expect(html).toContain('data-search-empty')
+    expect(html).toContain('还没有可用的搜索来源')
+    expect(html).toContain('data-search-goto-tools')
+  })
+
+  it('读取失败显示真实错误码并可重试', () => {
+    const html = renderView({
+      sources: null,
+      loadError: { code: 'SEARCH_STORE_UNAVAILABLE', message: '读取失败', status: 500, hint: '' },
+    })
+    expect(html).toContain('SEARCH_STORE_UNAVAILABLE')
+    expect(html).toContain('data-search-retry')
+  })
+
+  it('切换成功显示提示，切换失败显示后端消息', () => {
+    const ok = renderView({ notice: '主用来源已切换为 Brave Search' })
+    expect(ok).toContain('主用来源已切换为 Brave Search')
+    const fail = renderView({
+      error: { code: 'SEARCH_SOURCE_NOT_CONFIGURED', message: '尚未配置', status: 400, hint: '' },
+    })
+    expect(fail).toContain('SEARCH_SOURCE_NOT_CONFIGURED')
+    expect(fail).toContain('尚未配置')
+  })
+
+  it('英文界面不混中文', () => {
+    const html = renderView({}, 'en-US')
+    expect(html).toContain('Search sources')
+    expect(html).toContain('Primary')
+    expect(html).not.toContain('主用')
+  })
+})
+
+describe('applyPrimarySearchSource', () => {
+  it('先切换注册表，再把 web.search.primary 写进配置文件', async () => {
+    const select = vi.fn(async () => ({ ...SOURCES, selected: 'brave' }))
+    const putConfig = vi.fn(async (_key: string, _value: string) => undefined)
+
+    const next = await applyPrimarySearchSource('brave', { select, putConfig })
+
+    expect(next.selected).toBe('brave')
+    expect(select.mock.calls).toEqual([['brave']])
+    expect(putConfig.mock.calls).toEqual([['web.search.primary', 'brave']])
+  })
+
+  it('配置文件写入失败时抛出，不返回只写了一半的成功状态', async () => {
+    const putConfig = vi.fn(async () => {
+      throw new Error('CONFIG_WRITE_FAILED')
+    })
+    await expect(
+      applyPrimarySearchSource('brave', {
+        select: async () => ({ ...SOURCES, selected: 'brave' }),
+        putConfig,
+      })
+    ).rejects.toThrow('CONFIG_WRITE_FAILED')
+  })
+})
+
+describe('settingsApi · 搜索来源', () => {
+  it('GET 只收窄已知字段，缺字段不猜成已配置', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          providers: [
+            {
+              id: 'tavily',
+              configured: false,
+              available: false,
+              selected: false,
+            },
+          ],
+          selected: '',
+          chain: [],
+        })
+      )
+    )
+    const state = await fetchSearchSources()
+    expect(state.providers[0]).toEqual({
+      id: 'tavily',
+      name: 'tavily',
+      priority: 0,
+      secret_ref: '',
+      requires_key: true,
+      configured: false,
+      available: false,
+      selected: false,
+      docs_url: '',
+      note: '',
+    })
+  })
+
+  it('切换主源只发 {id} 到 /search/provider', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        providers: [{ id: 'brave', name: 'Brave Search', configured: true, available: true, selected: true }],
+        selected: 'brave',
+        chain: ['brave'],
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const state = await selectSearchSource('brave')
+    expect(state.selected).toBe('brave')
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`${BASE}/api/v1/search/provider`)
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({ id: 'brave' })
+  })
+})

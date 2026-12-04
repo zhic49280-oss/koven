@@ -502,9 +502,23 @@ export async function fetchSecretCatalog(signal?: AbortSignal): Promise<SecretCa
   }))
 }
 
+/**
+ * `/secrets` 的读边界：只保留 id / configured / masked。
+ * 即使后端将来多回一个 `value` 字段，明文也不会进入渲染层。
+ */
+export function toSecretStatuses(payload: unknown): SecretStatusItem[] {
+  if (!isRecord(payload) || !Array.isArray(payload.items)) {
+    return []
+  }
+  return payload.items.filter(isRecord).map((row) => ({
+    id: asString(row.id),
+    configured: asBoolean(row.configured),
+    masked: asString(row.masked),
+  }))
+}
+
 export async function fetchSecrets(signal?: AbortSignal): Promise<SecretStatusItem[]> {
-  const data = await getJson<{ items: SecretStatusItem[] }>('/secrets', signal)
-  return data.items ?? []
+  return toSecretStatuses(await getJson<unknown>('/secrets', signal))
 }
 
 export async function saveSecret(id: string, value: string): Promise<void> {
@@ -685,6 +699,96 @@ export async function putSystemConfig(
     config_file: asString(payload.config_file),
     backup: typeof payload.backup === 'string' ? payload.backup : null,
     limits: asStringList(payload.limits),
+  }
+}
+
+// ---- 搜索来源（B-D4 / B-D5）----------------------------------------------
+//
+// `GET /search/providers` 只回四家的配置状态与主用源，不含密钥；`PUT
+// /search/provider` 是唯一允许切换主源的入口，未配置 Key 的来源后端会 400
+// `SEARCH_SOURCE_NOT_CONFIGURED`，前端必须禁用按钮而不是先乐观切换。
+
+export interface SearchSourceRecord {
+  id: string
+  name: string
+  priority: number
+  secret_ref: string
+  requires_key: boolean
+  configured: boolean
+  available: boolean
+  selected: boolean
+  docs_url: string
+  note: string
+}
+
+export interface SearchSourcesState {
+  providers: SearchSourceRecord[]
+  /** 当前主用源 id；没有可用的已配置来源时为空串。 */
+  selected: string
+  /** 真实回退顺序（只含已配置来源）。 */
+  chain: string[]
+}
+
+export interface SearchProbeRecord {
+  source_id: string
+  ok: boolean
+  latency_ms: number
+  status_code: number | null
+  error_code: string
+  message: string
+  result_count: number
+  had_key: boolean
+}
+
+function toSearchSource(row: Record<string, unknown>): SearchSourceRecord {
+  return {
+    id: asString(row.id),
+    name: asString(row.name, asString(row.id)),
+    priority: typeof row.priority === 'number' ? row.priority : 0,
+    secret_ref: asString(row.secret_ref),
+    requires_key: row.requires_key !== false,
+    configured: asBoolean(row.configured),
+    available: asBoolean(row.available),
+    selected: asBoolean(row.selected),
+    docs_url: asString(row.docs_url),
+    note: asString(row.note),
+  }
+}
+
+export function toSearchSources(payload: unknown): SearchSourcesState {
+  if (!isRecord(payload) || !Array.isArray(payload.providers)) {
+    return { providers: [], selected: '', chain: [] }
+  }
+  return {
+    providers: payload.providers.filter(isRecord).map(toSearchSource),
+    selected: asString(payload.selected),
+    chain: asStringList(payload.chain),
+  }
+}
+
+export async function fetchSearchSources(signal?: AbortSignal): Promise<SearchSourcesState> {
+  return toSearchSources(await getJson<unknown>('/search/providers', signal))
+}
+
+/** 切换主用搜索源；返回切换后的真实状态（失败按 `ApiError` 抛给调用方）。 */
+export async function selectSearchSource(id: string): Promise<SearchSourcesState> {
+  return toSearchSources(
+    await apiRequest<unknown>({ method: 'PUT', path: '/search/provider', body: { id } })
+  )
+}
+
+/** 对单个来源发真实探测；失败也是 200，用 `ok/error_code` 表达。 */
+export async function probeSearchSource(id: string): Promise<SearchProbeRecord> {
+  const raw = await postJson<Record<string, unknown>>('/search/test', { source_id: id })
+  return {
+    source_id: asString(raw.source_id, id),
+    ok: asBoolean(raw.ok),
+    latency_ms: typeof raw.latency_ms === 'number' ? raw.latency_ms : 0,
+    status_code: typeof raw.status_code === 'number' ? raw.status_code : null,
+    error_code: asString(raw.error_code),
+    message: asString(raw.message),
+    result_count: typeof raw.result_count === 'number' ? raw.result_count : 0,
+    had_key: asBoolean(raw.had_key),
   }
 }
 

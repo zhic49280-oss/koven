@@ -6,7 +6,7 @@ import { I18nProvider } from '@/i18n'
 import { settingsStore } from '@/stores/settingsStore'
 import SettingsDialog from './SettingsDialog'
 
-function render(tab: 'tools' | 'account'): string {
+function render(tab: 'tools' | 'account' | 'providers' | 'search'): string {
   settingsStore.open(tab)
   return renderToStaticMarkup(
     <I18nProvider initialLocale="zh-CN">
@@ -37,5 +37,17 @@ describe('settings tabs (od-09 / od-10)', () => {
     const html = render('account')
     expect(html).toContain('data-pane="account"')
     expect(html).toContain('账号与登录')
+  })
+
+  it('exposes providers and search as their own panes', () => {
+    const providers = render('providers')
+    expect(providers).toContain('id="settings-tab-providers"')
+    expect(providers).toContain('data-pane="providers"')
+    expect(providers).toContain('提供方')
+
+    const search = render('search')
+    expect(search).toContain('id="settings-tab-search"')
+    expect(search).toContain('data-pane="search"')
+    expect(search).toContain('搜索来源')
   })
 })

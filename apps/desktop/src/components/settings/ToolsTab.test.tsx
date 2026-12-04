@@ -5,13 +5,36 @@
  * 真图标与 monogram 兜底、以及保存/测试按钮的可用性。
  */
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JSX } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { resetRuntimeCache } from '@/api/client'
 import { I18nProvider } from '@/i18n'
 import type { SecretCatalogItem } from './settingsApi'
+import { saveSecret, testSecret, toSecretStatuses } from './settingsApi'
 import { TOOL_GROUPS, ToolGroupSection, ToolRow, groupTools } from './ToolsTab'
 import type { ToolHandlers } from './ToolsTab'
+
+const BASE = 'http://127.0.0.1:5099'
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+beforeEach(() => {
+  resetRuntimeCache()
+  vi.stubGlobal('window', {
+    ds: { getRuntime: async () => ({ baseUrl: BASE, token: 'test-token' }) },
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetRuntimeCache()
+})
 
 function secret(overrides: Partial<SecretCatalogItem> = {}): SecretCatalogItem {
   return {
@@ -217,5 +240,55 @@ describe('ToolGroupSection', () => {
   it('renders nothing for an empty group', () => {
     const group = TOOL_GROUPS[0]
     expect(render(<ToolGroupSection group={group} items={[]} {...handlers()} />)).toBe('')
+  })
+})
+
+describe('settingsApi · 工具与密钥读写边界', () => {
+  it('GET /secrets 只保留 id / configured / masked，后端多给的明文被丢弃', () => {
+    const statuses = toSecretStatuses({
+      items: [
+        {
+          id: 'firecrawl',
+          configured: true,
+          masked: 'fc-5••••9d6c',
+          value: 'fc-5-plaintext-secret-9d6c',
+        },
+        { id: 'exa', configured: false, masked: '' },
+      ],
+    })
+    expect(statuses).toEqual([
+      { id: 'firecrawl', configured: true, masked: 'fc-5••••9d6c' },
+      { id: 'exa', configured: false, masked: '' },
+    ])
+    expect(JSON.stringify(statuses)).not.toContain('plaintext')
+  })
+
+  it('写入走 PUT /secrets/{id}，响应不进入返回值', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ id: 'firecrawl', configured: true, masked: 'fc-5••••9d6c' })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await saveSecret('firecrawl', 'fc-5-new-key')
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`${BASE}/api/v1/secrets/firecrawl`)
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({ value: 'fc-5-new-key' })
+  })
+
+  it('测试连接走 POST /secrets/{id}/test，返回真实延迟与错误', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, latency_ms: 142, masked: 'fc-5••••9d6c' }))
+      .mockResolvedValueOnce(jsonResponse({ ok: false, message: 'HTTP 401' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await testSecret('firecrawl')).toEqual({ ok: true, latency_ms: 142, message: undefined })
+    expect(await testSecret('github')).toEqual({ ok: false, latency_ms: undefined, message: 'HTTP 401' })
+
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(firstUrl).toBe(`${BASE}/api/v1/secrets/firecrawl/test`)
+    expect(firstInit.method).toBe('POST')
   })
 })

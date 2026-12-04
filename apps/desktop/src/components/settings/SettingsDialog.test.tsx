@@ -51,8 +51,20 @@ describe('SettingsDialog', () => {
     settingsStore.setTab('models')
     const html = render('zh-CN')
     expect(html).toContain('data-settings-tab="models"')
-    expect(html).toContain('模型与供应商')
+    expect(html).toContain('团队默认模型')
     expect(html).toContain('aria-selected="true"')
     expect(html).not.toContain('还在开发中')
+  })
+
+  it('提供方与搜索是独立页签，不挤在模型页里', () => {
+    settingsStore.open('providers')
+    const providers = render('zh-CN')
+    expect(providers).toContain('data-pane="providers"')
+    expect(providers).toContain('提供方')
+
+    settingsStore.setTab('search')
+    const search = render('zh-CN')
+    expect(search).toContain('data-pane="search"')
+    expect(search).toContain('搜索来源')
   })
 })

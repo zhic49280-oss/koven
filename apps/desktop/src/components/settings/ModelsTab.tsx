@@ -483,7 +483,7 @@ export function ProviderToolRow({
   return (
     <div className="ds-cfg-toolrow">
       <div className="ds-cfg-toolrow__title">
-        <h2>{t('settings.provider.providersTitle')}</h2>
+        <h2>{t('settings.providers.heading')}</h2>
         <span className="ds-cfg-count">{count}</span>
         <span className="ds-cfg-hint">{t('settings.provider.hint')}</span>
       </div>
@@ -878,7 +878,7 @@ export default function ModelsTab(): JSX.Element {
 
   const list = providers ?? []
   return (
-    <div className="ds-cfg-page ds-cfg-page--models">
+    <div className="ds-cfg-page ds-cfg-page--models" data-pane="providers">
       <ProviderToolRow
         count={list.length}
         presetOpen={presetOpen}

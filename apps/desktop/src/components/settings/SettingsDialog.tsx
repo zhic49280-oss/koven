@@ -1,8 +1,9 @@
 /**
  * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 七页签：通用 / 模型 / 工具与密钥 / 账号与登录 / 角色 / 扩展 / 关于。入口仍由标题栏齿轮与
- * `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责壳与页签路由。
+ * 九页签：通用 / 模型 / 提供方 / 工具与密钥 / 搜索 / 账号与登录 / 角色 / 扩展 / 关于。
+ * 入口仍由标题栏齿轮与 `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责
+ * 壳与页签路由。
  *
  * 页签顺序即用户看到的顺序，改顺序等于改信息架构，需同步文案与截图证据。
  * 页签上不再挂数字角标：各页的内部结构会变（扩展页已拆成内置能力 / MCP / 技能 / 插件四个
@@ -17,18 +18,32 @@ import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
 import ExtensionsTab from './ExtensionsTab'
 import { AboutTab, GeneralTab } from './GeneralTab'
+import ModelTab from './ModelTab'
 import ModelsTab from './ModelsTab'
+import SearchTab from './SearchTab'
 import { ToolsTab } from './ToolsTab'
 import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
 import './settings.css'
 
-const TABS: readonly SettingsTab[] = ['general', 'models', 'tools', 'account', 'roles', 'extensions', 'about']
+const TABS: readonly SettingsTab[] = [
+  'general',
+  'models',
+  'providers',
+  'tools',
+  'search',
+  'account',
+  'roles',
+  'extensions',
+  'about',
+]
 
 const TAB_SUBTITLE: Record<SettingsTab, string> = {
   general: 'settings.subtitle.general',
   models: 'settings.subtitle.models',
+  providers: 'settings.subtitle.providers',
   tools: 'settings.subtitle.tools',
+  search: 'settings.subtitle.search',
   account: 'settings.subtitle.account',
   roles: 'settings.subtitle.roles',
   // 扩展页已拆成四个二级页签，副标题用独立 key 描述这四类，不再复用旧的“按需安装”。
@@ -60,9 +75,13 @@ export default function SettingsDialog(): JSX.Element | null {
   const renderPane = (): JSX.Element => {
     switch (tab) {
       case 'models':
+        return <ModelTab />
+      case 'providers':
         return <ModelsTab />
       case 'tools':
         return <ToolsTab />
+      case 'search':
+        return <SearchTab />
       case 'account':
         return <AccountTab />
       case 'roles':

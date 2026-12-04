@@ -7,7 +7,16 @@
 
 import { useSyncExternalStore } from 'react'
 
-export type SettingsTab = 'general' | 'models' | 'tools' | 'account' | 'roles' | 'extensions' | 'about'
+export type SettingsTab =
+  | 'general'
+  | 'models'
+  | 'providers'
+  | 'tools'
+  | 'search'
+  | 'account'
+  | 'roles'
+  | 'extensions'
+  | 'about'
 
 export interface SettingsState {
   open: boolean
