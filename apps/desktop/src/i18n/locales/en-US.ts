@@ -778,6 +778,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.account.ready': 'Ready',
   'settings.account.refresh': 'Refresh',
   'settings.account.login': 'Sign in',
+  'settings.account.browserOpened': 'Authorization page opened in your browser',
   'settings.account.import': 'Import',
   'settings.account.entries': '{count} items',
   'settings.account.state.signed': 'Signed in',

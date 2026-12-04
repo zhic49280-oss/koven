@@ -15,7 +15,9 @@ import {
   OAuthRow,
   accountFlowLabelKey,
   cliLogoId,
+  isSignedState,
   oauthLogoId,
+  oauthStateLabelKey,
 } from './AccountTab'
 
 function oauthProvider(overrides: Partial<OAuthProviderRecord> = {}): OAuthProviderRecord {
@@ -228,5 +230,12 @@ describe('account flow labels', () => {
     expect(accountFlowLabelKey('loopback_pkce')).toBe('settings.account.flow.loopback_pkce')
     expect(accountFlowLabelKey('unsupported')).toBe('settings.account.flow.unsupported')
     expect(accountFlowLabelKey('whatever')).toBe('settings.account.flow.unsupported')
+  })
+
+  it('treats backend authorized as signed in', () => {
+    expect(oauthStateLabelKey('authorized')).toBe('settings.account.state.signed')
+    expect(oauthStateLabelKey('denied')).toBe('settings.account.state.failed')
+    expect(isSignedState('authorized')).toBe(true)
+    expect(isSignedState('pending')).toBe(false)
   })
 })

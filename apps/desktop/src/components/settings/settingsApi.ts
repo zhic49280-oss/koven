@@ -601,6 +601,11 @@ export async function fetchOauthStatus(provider: string, signal?: AbortSignal): 
 export interface OAuthStartRecord extends OAuthStatusRecord {
   user_code?: string
   verification_uri?: string
+  /** Backend opened the system browser for the loopback flow. */
+  browser_opened?: boolean
+  authorization_url?: string
+  redirect_uri?: string
+  callback_state?: string
 }
 
 /** 显式 ``acceptRisk``：未勾选确认时后端直接 400 OAUTH_RISK_UNCONFIRMED。 */

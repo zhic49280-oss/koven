@@ -1,5 +1,8 @@
 """统一 OAuth 登录 REST（device_code / loopback PKCE）。
 
+回环流程由后端在 ``127.0.0.1:随机端口`` 起监听器并打开系统浏览器；前端只轮询
+``status``，不接触 ``code`` / token。
+
 - ``GET  /api/v1/oauth/providers``          列出注册表（含 unsupported 及原因）
 - ``POST /api/v1/oauth/{provider}/start``   发起登录
 - ``GET  /api/v1/oauth/{provider}/status``  查询状态（设备码流程每次至多前进一步）
@@ -59,6 +62,7 @@ class OAuthStartOut(BaseModel):
     authorization_url: str = ""
     redirect_uri: str = ""
     callback_state: str = ""
+    browser_opened: bool = False
     reason: str = ""
     risk_note: str = ""
 
@@ -155,6 +159,7 @@ def start_out(payload: dict[str, Any]) -> OAuthStartOut:
         authorization_url=payload.get("authorization_url", ""),
         redirect_uri=payload.get("redirect_uri", ""),
         callback_state=payload.get("callback_state", ""),
+        browser_opened=bool(payload.get("browser_opened", False)),
         reason=payload.get("reason", ""),
         risk_note=payload.get("risk_note", ""),
     )

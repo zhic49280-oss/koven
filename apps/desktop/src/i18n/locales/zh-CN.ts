@@ -778,6 +778,7 @@ export const zhCN = {
   'settings.account.ready': '已就绪',
   'settings.account.refresh': '续期',
   'settings.account.login': '登录',
+  'settings.account.browserOpened': '已在浏览器打开授权页',
   'settings.account.import': '导入',
   'settings.account.entries': '{count} 项',
   'settings.account.state.signed': '已登录',

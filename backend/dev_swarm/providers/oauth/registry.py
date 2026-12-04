@@ -3,7 +3,8 @@
 来源与冻结口径（照抄 Hermes 0.21.4 的 ``hermes_cli/auth_constants.py`` 与本机
 ``auth_*.py`` 实现，不自行猜测端点）：
 
-- ``nous``：设备码，``hermes-cli`` 公开 client_id（可被 ``providers.json`` 覆盖）；
+- ``nous``：**unsupported**（B-D9：不冒用 Hermes 的 ``hermes-cli``，Portal 无公开
+  client 注册文档）；
 - ``xai``：设备码 + OIDC discovery（token 端点由 discovery 给出）；
 - ``minimax``：user_code 流程（``grant_type=urn:...:user_code``，需要 PKCE）；
 - ``openrouter``：loopback PKCE，换回的是**普通 API Key**，没有 refresh_token；
@@ -97,13 +98,6 @@ class ProviderSpec:
             raise ValueError(f"{self.name}: unsupported 必须写原因")
 
 
-_RISK_NOUS: Final[str] = (
-    "合规提示：本登录复用 Hermes CLI 的公开 client_id（hermes-cli），"
-    "该 client_id 并非本应用注册，可能违反 Nous Research 的服务条款；"
-    "由此导致的账号被限流、限制或封禁风险由你自行承担。"
-    "强烈建议专门注册一个仅用于本应用的 Nous 会员账号，不要使用你的主账号。"
-)
-
 _RISK_SUBSCRIPTION: Final[str] = (
     "合规提示：登录使用的是你自己的订阅账号，把订阅凭据用于第三方客户端可能违反对应厂商的"
     "服务条款；所有推理费用（含超额部分）都计入该账号，复用公开客户端标识还可能触发平台风控，"
@@ -118,21 +112,16 @@ _RISK_UNSUPPORTED: Final[str] = (
 _NOUS = ProviderSpec(
     name="nous",
     label="Nous Portal",
-    flow="device_code",
-    client_id="hermes-cli",
-    client_id_section="nous_oauth",
-    scope="inference:invoke",
-    device_code_url="https://portal.nousresearch.com/api/oauth/device/code",
-    token_url="https://portal.nousresearch.com/api/oauth/token",
-    inference_base_url="https://inference-api.nousresearch.com/v1",
-    provider_id="nous-portal",
-    provider_name="Nous Portal",
-    credential_ref="nous:access_token",
-    refresh_skew_s=120,
-    risk_note=_RISK_NOUS,
+    flow="unsupported",
+    risk_note=_RISK_UNSUPPORTED,
+    unsupported_reason=(
+        "Nous Portal 没有面向第三方的公开 OAuth client 注册文档；Hermes 的 hermes-cli "
+        "client_id 属于他人注册，复用属冒用（B-D9），本应用不做。请改用 API Key，"
+        "或走 B-D3 复用本机已登录的 CLI 凭据。"
+    ),
     notes=(
-        "client_id=dev-swarm-desktop 实测 400（未注册），hermes-cli 实测 200。",
-        "client_id 可用 providers.json 的 nous_oauth.client_id 覆盖。",
+        "历史版本曾默认 hermes-cli；按 B-D9 已移除，注册表里不再保留任何外借 client_id。",
+        "如 Portal 将来开放公开 client 注册，再以真实文档为准加回。",
     ),
 )
 

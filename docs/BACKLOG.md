@@ -46,7 +46,7 @@
 | `B-D3` | 没有 CLI 登录态导入 | Codex / Qwen / Claude / Gemini / gh / Hermes 的登录文件都闲着 | 只读扫描 8 个来源 → 返回「检测到 N 项」→ `confirm:true` 才写，源文件 sha256 不变 |
 | `B-D4` | 搜索源用户看不到也选不了 | 后端已支持 firecrawl/tavily/brave/exa，前端无入口 | 设置页可选主源；未配置的源不可选；主源失败自动回退并在结果里带 `used_source` |
 | `B-D5` | 设置里没有「模型 / 提供方 / 工具与密钥 / 搜索」四个页面 | 现有设置只有「通用」 | 对齐 Hermes 信息密度；Key 只显示掩码；每项带「测试连接」 |
-| `B-D6` | 没有原生 OAuth 登录（浏览器授权 + 回环回调） | 完全依赖 CLI 复用，用户没装对应 CLI 就用不了 | 通用 loopback PKCE + 设备码引擎；只接有公开 client_id 的厂商；无文档的一律不做 |
+| `B-D6` | 没有原生 OAuth 登录（浏览器授权 + 回环回调） | **已实现 2026-12-04**：loopback PKCE 真监听 `127.0.0.1:0` + 设备码；nous 按 B-D9 标 unsupported | 通用 loopback PKCE + 设备码引擎；只接有公开 client_id 的厂商；无文档的一律不做 |
 | `B-D7` | 订阅模型复用的合规提示缺失 | 有技术路径但没说清风险 | 导入前必须显示 `risk_note`；默认关闭；诊断包与日志不含凭据 |
 | `B-D8a` | 没有「CLI 作为单轮推理后端」（问答/摘要/评审打分） | 只有 HTTP API；没有 Key 就用不了 | `cli_agent` 单轮模式：扫描 7 种 CLI、显示版本、prompt 走 stdin、超时杀进程树；该模式下**明确无工具**，只借模型能力 |
 | `B-D8b` | 没有「CLI 作为卡片执行器」（worker 兜底） | 订阅模型无法参与真正的编码任务 | 卡片 → 独立 worktree → CLI 执行 → **我们跑 DoD + 证据门禁验收**，CLI 自述不参与判定。**已交付 2026-12-04**：`type=cli_worker` + `CliWorkerRunner`（超时杀进程树、不可写/未安装显式失败）；`tests/test_cli_worker.py` 11 passed（含假 CLI 说谎路径） |

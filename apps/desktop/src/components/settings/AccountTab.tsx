@@ -5,7 +5,7 @@
  * ds-cfg-* 间距；flow 枚举只以「设备码 / 本地回环」出现，不暴露原始值。
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import { fetchCliSources, fetchOauthProviders, fetchOauthStatus, importCliSource, startOauth } from './settingsApi'
@@ -70,16 +70,24 @@ export function cliStatusLabelKey(status: string): string {
 }
 
 export function oauthStateLabelKey(state: string): string {
-  if (state === 'signed') return 'settings.account.state.signed'
+  if (state === 'signed' || state === 'authorized') return 'settings.account.state.signed'
   if (state === 'expiring') return 'settings.account.state.expiring'
-  if (state === 'failed') return 'settings.account.state.failed'
+  if (state === 'failed' || state === 'error' || state === 'denied' || state === 'expired') {
+    return 'settings.account.state.failed'
+  }
   return 'settings.account.state.unsigned'
 }
 
+export function isSignedState(state: string): boolean {
+  return state === 'signed' || state === 'authorized'
+}
+
 function oauthStateTone(state: string): 'ok' | 'warn' | 'fail' | 'idle' {
-  if (state === 'signed') return 'ok'
+  if (isSignedState(state)) return 'ok'
   if (state === 'expiring') return 'warn'
-  if (state === 'failed') return 'fail'
+  if (state === 'failed' || state === 'error' || state === 'denied' || state === 'expired') {
+    return 'fail'
+  }
   return 'idle'
 }
 
@@ -104,14 +112,18 @@ export function OAuthRow({
 }: OAuthRowProps): JSX.Element {
   const t = useT()
   const current = state?.state ?? 'unsigned'
-  const signed = current === 'signed'
+  const signed = isSignedState(current)
   const userCode = state?.user_code ?? ''
   const verificationUri = state?.verification_uri ?? ''
   const meta = userCode
     ? [userCode, verificationUri].filter((part) => part !== '').join(' · ')
-    : state?.provider_ready
-      ? t('settings.account.ready')
-      : '—'
+    : state?.browser_opened && current === 'pending'
+      ? t('settings.account.browserOpened')
+      : state?.authorization_url && current === 'pending'
+        ? state.authorization_url
+        : state?.provider_ready
+          ? t('settings.account.ready')
+          : '—'
   const riskNote = provider.risk_note || t('settings.account.risk.unknown')
 
   return (
@@ -301,6 +313,19 @@ export function AccountTab(): JSX.Element {
   const [consent, setConsent] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState('')
   const [error, setError] = useState<UiError | null>(null)
+  const pollTimers = useRef<Record<string, number>>({})
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      for (const id of Object.values(pollTimers.current)) {
+        window.clearTimeout(id as number)
+      }
+      pollTimers.current = {}
+    }
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -329,6 +354,24 @@ export function AccountTab(): JSX.Element {
     setConsent((prev) => ({ ...prev, [key]: accepted }))
   }
 
+  async function pollStatus(provider: string, attempt = 0): Promise<void> {
+    try {
+      const next = await fetchOauthStatus(provider)
+      if (!mountedRef.current) return
+      setStates((prev: Record<string, OAuthStartRecord>) => {
+        const current = prev[provider]
+        return current ? { ...prev, [provider]: { ...current, ...next } } : prev
+      })
+      if (next.state === 'pending' && attempt < 150) {
+        pollTimers.current[provider] = window.setTimeout(() => {
+          void pollStatus(provider, attempt + 1)
+        }, 2000)
+      }
+    } catch (exc) {
+      if (mountedRef.current) setError(toUiError(exc))
+    }
+  }
+
   async function onLogin(provider: string): Promise<void> {
     if (consent[`oauth:${provider}`] !== true) {
       setError({
@@ -339,10 +382,19 @@ export function AccountTab(): JSX.Element {
       })
       return
     }
+    const existing = pollTimers.current[provider]
+    if (existing !== undefined) {
+      window.clearTimeout(existing)
+      delete pollTimers.current[provider]
+    }
     setBusy(provider)
     try {
       const started = await startOauth(provider, true)
       setStates((prev) => ({ ...prev, [provider]: started }))
+      setError(null)
+      if (started.state === 'pending') {
+        void pollStatus(provider)
+      }
     } catch (exc) {
       setError(toUiError(exc))
     } finally {

@@ -48,7 +48,7 @@ cd backend && .venv/Scripts/python.exe -m pytest -q
 
 - 小米 MiMo Key 在 **`.tmp/secrets/xiaomi.env`**（`.gitignore` 已覆盖，**永不提交、永不打印全文**，日志只许 `sk-…j9kr` 掩码）。
 - 可用模型：`mimo-v2.6-flash`（便宜，E2E 用）、`mimo-v2.6-pro`。
-- Nous 登录：`client_id` 默认 `hermes-cli`，**可配置**（`config/providers.json` 的 `nous_oauth.client_id`）。已实测：自造 ID → 400，`hermes-cli` → 200。用户已知悉封号风险并使用专用账号。
+- Nous 原生 OAuth：**按 B-D9 已关闭**，不再默认或可选 `hermes-cli`（属冒用他人 client_id）。请用 API Key，或走 `B-D3` 复用本机已登录的 CLI 凭据。
 - 订阅复用一律默认关闭 + `risk_note` + 显式确认。
 
 ## 5. 五个已经踩过的坑（别再踩）

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import threading
 import time
 from collections.abc import Mapping
@@ -30,6 +31,7 @@ from ...storage.paths import AppPaths
 from ..store import PROVIDER_TYPES, ProviderStore
 from ..vault import SecretVault, create_default_vault
 from . import flows
+from .loopback import LoopbackCallback, LoopbackServer
 from .registry import ProviderSpec, get_spec
 
 __all__ = [
@@ -45,8 +47,10 @@ __all__ = [
     "refresh_credentials",
     "reset_sessions",
     "resolve_client_id",
+    "set_browser_opener",
     "set_clock",
     "set_http_factory",
+    "set_loopback_factory",
     "set_vault_factory",
     "store_credentials",
 ]
@@ -63,6 +67,8 @@ DEFAULT_SESSION_TTL_S: Final[float] = 600.0
 
 _HTTP_FACTORY: Callable[[], httpx.AsyncClient] | None = None
 _VAULT_FACTORY: Callable[[AppPaths], SecretVault] | None = None
+_BROWSER_OPENER: Callable[[str], bool] | None = None
+_LOOPBACK_FACTORY: Callable[..., LoopbackServer] | None = None
 _CLOCK: Callable[[], float] = time.monotonic
 
 
@@ -78,10 +84,44 @@ def set_vault_factory(factory: Callable[[AppPaths], SecretVault] | None) -> None
     _VAULT_FACTORY = factory
 
 
+def set_browser_opener(opener: Callable[[str], bool] | None) -> None:
+    """替换「打开系统浏览器」实现；测试记录 URL，生产用 :mod:`webbrowser`。"""
+    global _BROWSER_OPENER
+    _BROWSER_OPENER = opener
+
+
+def set_loopback_factory(factory: Callable[..., LoopbackServer] | None) -> None:
+    """替换回环监听器工厂（测试可注入固定端口/假监听器）。"""
+    global _LOOPBACK_FACTORY
+    _LOOPBACK_FACTORY = factory
+
+
 def set_clock(clock: Callable[[], float] | None) -> None:
     """替换单调时钟（测试推进轮询间隔 / TTL）。"""
     global _CLOCK
     _CLOCK = clock or time.monotonic
+
+
+def _browser_opener() -> Callable[[str], bool]:
+    return _BROWSER_OPENER or _open_system_browser
+
+
+def _open_system_browser(url: str) -> bool:
+    """打开默认浏览器；任何异常都只返回 False（不阻断登录，URL 仍会下发）。"""
+    try:
+        import webbrowser
+
+        return bool(webbrowser.open(url, new=2))
+    except Exception:  # pragma: no cover - 无桌面环境
+        return False
+
+
+def _loopback_server(*, require_state: bool = False) -> LoopbackServer:
+    factory = _LOOPBACK_FACTORY or LoopbackServer
+    try:
+        return factory(require_state=require_state)
+    except TypeError:
+        return factory()
 
 
 def _http() -> httpx.AsyncClient:
@@ -125,6 +165,9 @@ class LoginSession:
     redirect_uri: str = ""
     authorization_url: str = ""
     endpoints: dict[str, str] = field(default_factory=dict)
+    #: 回环 PKCE 的本机监听器；``None`` 表示由外部 redirect_uri 回调。
+    loopback: LoopbackServer | None = None
+    browser_opened: bool = False
     status: str = "pending"
     error_code: str = ""
     message: str = ""
@@ -137,8 +180,12 @@ _SESSIONS_LOCK = threading.Lock()
 
 
 def reset_sessions() -> None:
-    """清空内存会话（生产登出后/测试隔离用）。"""
+    """清空内存会话（生产登出后/测试隔离用）；顺手关掉回环监听器。"""
     with _SESSIONS_LOCK:
+        for session in _SESSIONS.values():
+            if session.loopback is not None:
+                session.loopback.close()
+                session.loopback = None
         _SESSIONS.clear()
 
 
@@ -149,12 +196,19 @@ def _get_session(provider: str) -> LoginSession | None:
 
 def _save_session(session: LoginSession) -> None:
     with _SESSIONS_LOCK:
+        previous = _SESSIONS.get(session.provider)
         _SESSIONS[session.provider] = session
+    if previous is not None and previous is not session and previous.loopback is not None:
+        previous.loopback.close()
+        previous.loopback = None
 
 
 def _drop_session(provider: str) -> None:
     with _SESSIONS_LOCK:
-        _SESSIONS.pop(provider, None)
+        session = _SESSIONS.pop(provider, None)
+    if session is not None and session.loopback is not None:
+        session.loopback.close()
+        session.loopback = None
 
 
 def _require_spec(provider: str) -> ProviderSpec:
@@ -431,8 +485,109 @@ def _public_status(
         "error_code": session.error_code if session else "",
         "message": session.message if session else "",
         "client_id": session.client_id if session else read_client_id(spec)[0],
+        "browser_opened": session.browser_opened if session else False,
         "risk_note": spec.risk_note,
     }
+
+
+def _close_loopback(session: LoginSession) -> None:
+    if session.loopback is not None:
+        session.loopback.close()
+        session.loopback = None
+
+
+async def _exchange_loopback(
+    spec: ProviderSpec,
+    session: LoginSession,
+    code: str,
+    *,
+    paths: AppPaths | None,
+    vault: SecretVault | None,
+    http_client: httpx.AsyncClient | None,
+) -> None:
+    """用回调 code 换凭据并落 vault；只修改传入的 session。"""
+    owned = http_client is None
+    client = http_client or _http()
+    try:
+        result = await flows.complete_loopback_flow(
+            spec,
+            code=code,
+            code_verifier=session.code_verifier,
+            redirect_uri=session.redirect_uri,
+            client_id=session.client_id,
+            http_client=client,
+        )
+    finally:
+        if owned:
+            await client.aclose()
+    credentials = result.get("credentials") or {"api_key": result.get("api_key", "")}
+    await store_credentials(spec.name, credentials, paths=paths, vault=vault)
+
+
+async def _apply_loopback_callback(
+    spec: ProviderSpec,
+    session: LoginSession,
+    callback: LoopbackCallback,
+    *,
+    paths: AppPaths | None,
+    vault: SecretVault | None,
+    http_client: httpx.AsyncClient | None,
+    now_s: float,
+) -> dict[str, Any]:
+    """把浏览器回调推进成终态：state 不匹配 / 拒绝 / 成功换 token。"""
+    _close_loopback(session)
+    state_ok = bool(session.state) and secrets.compare_digest(
+        (callback.state or "").encode("utf-8"), (session.state or "").encode("utf-8")
+    )
+    if callback.error == "invalid_state":
+        session.status = "error"
+        session.error_code = "OAUTH_STATE_MISMATCH"
+        session.message = "回调 state 与会话不匹配（可能是 CSRF），已丢弃授权码"
+    elif callback.error == "access_denied":
+        session.status = "denied"
+        session.error_code = "OAUTH_ACCESS_DENIED"
+        session.message = "用户在授权页拒绝了本次登录"
+    elif callback.error:
+        session.status = "error"
+        session.error_code = "OAUTH_CALLBACK_FAILED"
+        session.message = f"{spec.label} 回调返回错误（{callback.error}）"
+    elif not callback.code:
+        session.status = "error"
+        session.error_code = "OAUTH_CALLBACK_MISSING_CODE"
+        session.message = "回调缺少授权码"
+    elif (callback.state and not state_ok) or not callback.state:
+        # 监听器已经挡过一次；这里再做一次防御性校验（code 回调必须带 state）。
+        session.status = "error"
+        session.error_code = "OAUTH_STATE_MISMATCH"
+        session.message = "回调 state 与会话不匹配（可能是 CSRF），已丢弃授权码"
+    else:
+        try:
+            await _exchange_loopback(
+                spec,
+                session,
+                callback.code,
+                paths=paths,
+                vault=vault,
+                http_client=http_client,
+            )
+        except flows.OAuthFlowError as exc:
+            session.status = "denied" if exc.code == "OAUTH_ACCESS_DENIED" else "error"
+            session.error_code = exc.code
+            session.message = exc.message
+        else:
+            session.status = "authorized"
+            session.error_code = ""
+            session.message = ""
+            logger.info("oauth.callback.authorized provider=%s", spec.name)
+    _save_session(session)
+    return _public_status(
+        spec,
+        session=session,
+        provider_ready=await asyncio.to_thread(
+            has_credentials, spec.name, paths=paths, vault=vault
+        ),
+        now_s=now_s,
+    )
 
 
 async def login_start(
@@ -516,8 +671,30 @@ async def login_start(
         return payload
 
     # ---- loopback PKCE ----
-    callback = redirect_uri or f"http://127.0.0.1:8765/api/v1/oauth/{spec.name}/callback"
-    began = flows.begin_loopback_flow(spec, redirect_uri=callback, client_id=resolved_client_id)
+    # 没有显式 redirect_uri 时自己起 127.0.0.1 随机端口监听器（浏览器授权后跳回）。
+    listener: LoopbackServer | None = None
+    if redirect_uri:
+        callback = redirect_uri
+    else:
+        listener = _loopback_server(require_state=True)
+        try:
+            callback = await listener.start()
+        except OSError as exc:
+            raise flows.OAuthFlowError(
+                "OAUTH_LOOPBACK_FAILED",
+                f"{spec.label} 无法监听本地回环端口（{type(exc).__name__}）",
+                status_code=502,
+            ) from exc
+    try:
+        began = flows.begin_loopback_flow(
+            spec, redirect_uri=callback, client_id=resolved_client_id
+        )
+    except Exception:
+        if listener is not None:
+            listener.close()
+        raise
+    if listener is not None:
+        listener.expect_state(str(began["state"]))
     session = LoginSession(
         provider=spec.name,
         flow=spec.flow,
@@ -526,16 +703,23 @@ async def login_start(
         state=str(began["state"]),
         redirect_uri=callback,
         authorization_url=str(began["authorization_url"]),
+        loopback=listener,
         interval=0.0,
         expires_in=int(DEFAULT_SESSION_TTL_S),
         status="pending",
         expires_at=now_s + DEFAULT_SESSION_TTL_S,
     )
+    if listener is not None:
+        session.browser_opened = await asyncio.to_thread(
+            _browser_opener(), session.authorization_url
+        )
     _save_session(session)
     logger.info(
-        "oauth.login.start provider=%s flow=loopback_pkce client_id=%s",
+        "oauth.login.start provider=%s flow=loopback_pkce client_id=%s loopback=%s browser_opened=%s",
         spec.name,
         resolved_client_id or "(none)",
+        listener.port if listener is not None else 0,
+        session.browser_opened,
     )
     payload = _public_status(
         spec,
@@ -557,7 +741,7 @@ async def login_status(
     vault: SecretVault | None = None,
     http_client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any]:
-    """查询状态；设备码流程在这里**至多前进一步**（受 ``interval`` 节流）。"""
+    """查询状态；设备码按 ``interval`` 至多前进一步，回环流程收取浏览器回调。"""
     spec = _require_spec(provider)
     if spec.flow == "unsupported":
         return {
@@ -585,9 +769,24 @@ async def login_status(
             "OAUTH_DEVICE_EXPIRED" if session.flow == "device_code" else "OAUTH_CALLBACK_TIMEOUT"
         )
         session.message = "登录等待已超时，请重新发起"
+        _close_loopback(session)
         _save_session(session)
         return _public_status(spec, session=session, provider_ready=ready, now_s=now_s)
-    if session.flow == "loopback_pkce" or now_s < session.next_poll_at:
+    if session.flow == "loopback_pkce":
+        if session.loopback is not None:
+            callback = session.loopback.poll()
+            if callback is not None:
+                return await _apply_loopback_callback(
+                    spec,
+                    session,
+                    callback,
+                    paths=paths,
+                    vault=vault,
+                    http_client=http_client,
+                    now_s=now_s,
+                )
+        return _public_status(spec, session=session, provider_ready=ready, now_s=now_s)
+    if now_s < session.next_poll_at:
         return _public_status(spec, session=session, provider_ready=ready, now_s=now_s)
 
     owned = http_client is None
@@ -680,23 +879,15 @@ async def complete_callback(
             "OAUTH_STATE_MISMATCH", "回调 state 与会话不匹配（可能是 CSRF）", status_code=400
         )
 
-    owned = http_client is None
-    client = http_client or _http()
-    try:
-        result = await flows.complete_loopback_flow(
-            spec,
-            code=code,
-            code_verifier=session.code_verifier,
-            redirect_uri=session.redirect_uri,
-            client_id=session.client_id,
-            http_client=client,
-        )
-    finally:
-        if owned:
-            await client.aclose()
-
-    credentials = result.get("credentials") or {"api_key": result.get("api_key", "")}
-    await store_credentials(spec.name, credentials, paths=paths, vault=vault)
+    _close_loopback(session)
+    await _exchange_loopback(
+        spec,
+        session,
+        code,
+        paths=paths,
+        vault=vault,
+        http_client=http_client,
+    )
     session.status = "authorized"
     session.error_code = ""
     session.message = ""

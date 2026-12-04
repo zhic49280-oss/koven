@@ -103,6 +103,7 @@ class OAuthEnv:
     vault: MemoryVault
     clock: FakeClock
     paths: AppPaths
+    opened: list[str] = field(default_factory=list)
 
     @property
     def providers_json(self) -> dict[str, Any]:
@@ -120,6 +121,7 @@ def install(tmp_path, monkeypatch: pytest.MonkeyPatch) -> OAuthEnv:
     vault = MemoryVault(paths)
     portal = Portal()
     clock = FakeClock()
+    opened: list[str] = []
 
     service.reset_sessions()
     service.set_vault_factory(lambda _paths=None: vault)
@@ -127,7 +129,8 @@ def install(tmp_path, monkeypatch: pytest.MonkeyPatch) -> OAuthEnv:
         lambda: httpx.AsyncClient(transport=httpx.MockTransport(portal), timeout=5.0)
     )
     service.set_clock(clock)
-    return OAuthEnv(portal=portal, vault=vault, clock=clock, paths=paths)
+    service.set_browser_opener(lambda url: opened.append(url) or True)
+    return OAuthEnv(portal=portal, vault=vault, clock=clock, paths=paths, opened=opened)
 
 
 def teardown() -> None:
@@ -135,6 +138,8 @@ def teardown() -> None:
     service.set_vault_factory(None)
     service.set_http_factory(None)
     service.set_clock(None)
+    service.set_browser_opener(None)
+    service.set_loopback_factory(None)
 
 
 @pytest.fixture()

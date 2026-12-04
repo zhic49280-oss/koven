@@ -181,13 +181,13 @@ PS7 语法再翻四倍体积不值，且要背安全更新。因此选择三条�
 升级是可选的：5.1 下绝大多数命令可用，链式命令会被自动降级。
 
 
-## 9. `B-D6` 交付记录（2026-12-03）
+## 9. `B-D6` 交付记录（2026-12-03，2026-12-04 修订）
 
-统一 OAuth 引擎已落地：`providers/oauth/{flows,registry,service}.py` + `api/oauth.py`。
+统一 OAuth 引擎已落地：`providers/oauth/{flows,registry,service,loopback}.py` + `api/oauth.py`。
 
 | provider | 状态 | 说明 |
 |---|---|---|
-| `nous` | ✅ 可登录 | 设备码；client_id 默认 `hermes-cli`（可配置）；`start` 响应带完整 `risk_note`；实测超时有界（12s 只轮询 2 次） |
+| `nous` | ❌ 标 unsupported | **B-D9**：不冒用 `hermes-cli`；Portal 无公开 client 注册文档。请用 API Key 或 `B-D3` CLI 复用 |
 | `xai` | ✅ 可登录 | OIDC discovery + 设备码；token 约 6 小时，提前 1 小时刷新 |
 | `minimax` | ✅ 可登录 | `grant_type=urn:ietf:params:oauth:grant-type:user_code`，国内/国际双域名 |
 | `openrouter` | ✅ 可登录 | loopback PKCE，换回普通 API Key（无 refresh） |
@@ -195,4 +195,9 @@ PS7 语法再翻四倍体积不值，且要背安全更新。因此选择三条�
 | `qwen` | ⚠️ 标 unsupported | 同上：`chat.qwen.ai/api/v1/oauth2/token` 已知，但未核实设备码/授权端点 |
 | `anthropic` | ❌ 不做 | 官方即「终端登录一次」，走 CLI 复用（`B-D3`） |
 
-测试：`test_nous_login.py` 13 例、`test_oauth_flows.py` 17 例；`device_code` 在任何 API 响应里都不出现（有断言）。
+2026-12-04 补齐：回环 PKCE 由 `loopback.py` 真监听 `127.0.0.1:0`（随机端口），
+校验 `state` 后只把 `code` 交给状态机；`start` 会打开系统浏览器（失败时仍下发
+`authorization_url` 供手动打开），前端按 2s 轮询 `status` 直到终态。
+
+测试：`test_oauth_loopback.py` 9 例、`test_nous_login.py` 6 例、`test_oauth_flows.py` 17 例；
+`device_code` / `code_verifier` / token 在任何 API 响应与 INFO 日志里都不出现（有断言）。

@@ -377,7 +377,7 @@ async def test_catalog_marks_unsupported_with_reason(api_client: httpx.AsyncClie
     rows = {row["provider"]: row for row in response.json()}
     assert set(rows) == set(PROVIDER_SPECS)
     assert rows["openrouter"]["supported"] is True
-    for name in ("codex", "qwen", "anthropic"):
+    for name in ("nous", "codex", "qwen", "anthropic"):
         assert rows[name]["supported"] is False
         assert rows[name]["reason"]
 
@@ -400,27 +400,30 @@ async def test_device_code_never_appears_in_api_responses(
 ) -> None:
     """设备码流程全链路（start/status/logout）里不出现 device_code 键或值。"""
     oauth_env.portal.add_json(
+        "GET", XAI_DISCOVERY, {"token_endpoint": "https://auth.x.ai/oauth2/token"}
+    )
+    oauth_env.portal.add_json(
         "POST",
-        "/api/oauth/device/code",
+        XAI_DEVICE,
         {
             "device_code": "ultra-secret-device-code",
             "user_code": "AAAA-1111",
-            "verification_uri": "https://portal.nousresearch.com/device",
+            "verification_uri": "https://auth.x.ai/device",
             "expires_in": 600,
             "interval": 5,
         },
     )
     oauth_env.portal.add_json(
         "POST",
-        "/api/oauth/token",
-        {"access_token": "nous-access-x", "refresh_token": "nous-refresh-x", "expires_in": 3600},
+        XAI_TOKEN,
+        {"access_token": "xai-access-x", "refresh_token": "xai-refresh-x", "expires_in": 3600},
     )
 
-    start = await api_client.post("/api/v1/oauth/nous/start", json={"accept_risk": True})
+    start = await api_client.post("/api/v1/oauth/xai/start", json={"accept_risk": True})
     assert start.status_code == 200
     oauth_env.clock.advance(5)
-    status = await api_client.get("/api/v1/oauth/nous/status")
-    logout = await api_client.post("/api/v1/oauth/nous/logout")
+    status = await api_client.get("/api/v1/oauth/xai/status")
+    logout = await api_client.post("/api/v1/oauth/xai/logout")
 
     for response in (start, status, logout):
         assert "ultra-secret-device-code" not in response.text

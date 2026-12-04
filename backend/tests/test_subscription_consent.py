@@ -22,7 +22,7 @@ from dev_swarm.providers.vault import MemoryVault
 from dev_swarm.secrets import cli_import
 from oauth_support import OAuthEnv, api_client, oauth_env  # noqa: F401
 
-DEVICE_PATH = "/api/oauth/device/code"
+DEVICE_PATH = "/oauth2/device/code"
 DEVICE_CODE = "b-d7-device-code-never-leaks"
 
 
@@ -30,10 +30,20 @@ def _device_payload() -> dict[str, object]:
     return {
         "device_code": DEVICE_CODE,
         "user_code": "RISK-0001",
-        "verification_uri": "https://portal.nousresearch.com/device",
-        "verification_uri_complete": "https://portal.nousresearch.com/device?code=RISK-0001",
+        "verification_uri": "https://auth.x.ai/device",
+        "verification_uri_complete": "https://auth.x.ai/device?code=RISK-0001",
         "expires_in": 600,
         "interval": 5,
+    }
+
+
+def _discovery_payload() -> dict[str, object]:
+    """xAI 走 OIDC discovery（device_code 流），先要拿到 device/token 端点。"""
+
+    return {
+        "issuer": "https://auth.x.ai",
+        "device_authorization_endpoint": "https://auth.x.ai/oauth2/device/code",
+        "token_endpoint": "https://auth.x.ai/oauth2/token",
     }
 
 
@@ -44,7 +54,7 @@ async def test_oauth_start_without_risk_consent_is_rejected(
 
     oauth_env.portal.add_json("POST", DEVICE_PATH, _device_payload())
 
-    response = await api_client.post("/api/v1/oauth/nous/start")
+    response = await api_client.post("/api/v1/oauth/xai/start")
 
     assert response.status_code == 400, response.text
     detail = response.json()["detail"]
@@ -62,9 +72,10 @@ async def test_oauth_start_with_risk_consent_starts_login(
     """显式勾选后可用：返回 user_code + risk_note，且不下发 device_code。"""
 
     oauth_env.portal.add_json("POST", DEVICE_PATH, _device_payload())
+    oauth_env.portal.add_json("GET", "/.well-known/openid-configuration", _discovery_payload())
 
     response = await api_client.post(
-        "/api/v1/oauth/nous/start", json={"accept_risk": True}
+        "/api/v1/oauth/xai/start", json={"accept_risk": True}
     )
 
     assert response.status_code == 200, response.text
@@ -77,23 +88,19 @@ async def test_oauth_start_with_risk_consent_starts_login(
     assert oauth_env.portal.count("POST", DEVICE_PATH) == 1
 
 
-async def test_legacy_nous_route_also_requires_risk_consent(
+async def test_legacy_nous_route_reports_unsupported(
     oauth_env: OAuthEnv, api_client: httpx.AsyncClient
 ) -> None:
-    """兼容路由 ``/nous/login/start`` 同样不能绕过确认。"""
+    """兼容路由 ``/nous/login/start`` 仍可访问，但 Nous 按 B-D9 已关停，直言不支持。"""
 
     oauth_env.portal.add_json("POST", DEVICE_PATH, _device_payload())
 
-    denied = await api_client.post("/api/v1/nous/login/start")
-    assert denied.status_code == 400
-    assert denied.json()["detail"]["code"] == "OAUTH_RISK_UNCONFIRMED"
+    response = await api_client.post("/api/v1/nous/login/start")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["state"] == "unsupported"
+    assert body["reason"]
     assert oauth_env.portal.count("POST", DEVICE_PATH) == 0
-
-    allowed = await api_client.post(
-        "/api/v1/nous/login/start", json={"accept_risk": True}
-    )
-    assert allowed.status_code == 200, allowed.text
-    assert allowed.json()["user_code"] == "RISK-0001"
 
 
 async def test_unsupported_provider_still_reports_reason_without_consent(
@@ -119,10 +126,13 @@ async def test_catalog_exposes_risk_note_before_enabling(
 
     assert response.status_code == 200
     rows = {row["provider"]: row for row in response.json()}
-    for name in ("nous", "xai", "minimax", "openrouter"):
+    for name in ("xai", "minimax", "openrouter"):
         assert rows[name]["supported"] is True
         assert rows[name]["risk_note"], f"{name} 缺少 risk_note"
-    assert "条款" in rows["nous"]["risk_note"]
+        assert "条款" in rows[name]["risk_note"]
+    # Nous 按 B-D9 明确不支持（不冒用他人 client_id），但界面仍要拿到原因与 risk_note。
+    assert rows["nous"]["supported"] is False
+    assert rows["nous"]["risk_note"]
 
 
 def test_cli_import_requires_confirm_and_returns_risk_note(

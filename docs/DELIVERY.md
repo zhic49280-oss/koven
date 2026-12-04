@@ -55,11 +55,11 @@
 | B-D3 | CLI 登录态导入 UI（后端已就绪） | 未开始 |
 | B-D4 | 搜索源选择 UI + 失败回退可见 | 未开始 |
 | B-D5 | 设置四页（模型/提供方/工具与密钥/搜索） | 未开始（配置中心已有模型/角色/扩展三页） |
-| B-D6 | 统一 OAuth 引擎（nous/xai/minimax/openrouter；codex/qwen 标 unsupported） | **已完成**（29 例） |
+| B-D6 | 统一 OAuth 引擎（xai/minimax/openrouter；nous/codex/qwen/anthropic 标 unsupported） | **已完成**（32 例，回环随机端口 + 设备码） |
 | B-D7 | 订阅复用合规提示（`risk_note` + 默认关闭） | **已完成**（含在 D1/D6 里） |
 | B-D8a | CLI 作单轮推理后端 | 未开始 |
 | B-D8b | CLI 作卡片执行器（worktree + 证据门禁验收） | 未开始 |
-| B-D9 | Nous 走设备码（client_id 可配置，默认 hermes-cli） | **已完成**（含在 D6） |
+| B-D9 | Nous 原生登录 | **已关闭**：不冒用 `hermes-cli`，注册表标 `unsupported`；改走 `B-D3`/API Key |
 | — | **预设提供方**（26 条 + 自定义项 + xiaomi 双端点） | **WIP**（分支 `…-cee539b1`，`4ea1e0d`，缺前端/测试/双端点/custom） |
 
 ## 5. 界面验收（7 张 OD 稿）
