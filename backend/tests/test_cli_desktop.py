@@ -595,7 +595,7 @@ def test_pick_desktop_asset_prefers_win_x64_unpacked_zip() -> None:
         "assets": [
             {"name": "Koven-0.1.0-x64-setup.exe", "browser_download_url": "https://x/a"},
             {"name": "Koven-0.1.0-x64-portable.zip", "browser_download_url": "https://x/b"},
-            {"name": "dev_swarm_backend-0.1.0-py3-none-any.whl", "browser_download_url": "https://x/c"},
+            {"name": "koven_agent-0.1.0-py3-none-any.whl", "browser_download_url": "https://x/c"},
             {"name": "koven-desktop-0.1.0-win-x64-unpacked.zip", "browser_download_url": "https://x/d"},
         ],
     }

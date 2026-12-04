@@ -147,6 +147,8 @@ DESKTOP_SHORTCUT_NAME = "Koven"
 CLI_DIST_NAME = "koven-agent"
 #: 旧发行名（2026-12-04 之前叫 dev-swarm-backend）：只用于检测与迁移，不再新装。
 CLI_LEGACY_DIST_NAME = "dev-swarm-backend"
+#: wheel 文件名前缀（新名 + 旧名，旧名只用于识别历史产物）。
+_WHEEL_DIST_PREFIXES = ("koven_agent-", "dev_swarm_backend-")
 #: CLI 自升级的持久目录（**不能**用 TemporaryDirectory：helper 在父进程退出后才跑，
 #: 临时目录那时可能已被回收）。wheel 与 helper 脚本都落在这里，下次升级覆盖同名文件。
 CLI_UPGRADE_CACHE_REL = Path("cache") / "cli-upgrade"
@@ -3854,7 +3856,7 @@ def _download_latest_cli_wheel(work: Path) -> Optional[Path]:
         tag, asset = _latest_cli_wheel_asset()
     except CliUsageError:
         return None
-    name = str(asset.get("name") or "dev_swarm_backend-latest-py3-none-any.whl")
+    name = str(asset.get("name") or "koven_agent-latest-py3-none-any.whl")
     dest = work / name
     # ① 本机 gh 登录（private 仓库最可靠）
     if shutil.which("gh"):
@@ -4696,7 +4698,7 @@ def _latest_local_update_artifacts(home: Path) -> tuple[Optional[Path], Optional
         if not path.is_file():
             continue
         name = path.name
-        if name.endswith(".whl") and name.startswith("dev_swarm_backend-"):
+        if name.endswith(".whl") and name.startswith(_WHEEL_DIST_PREFIXES):
             version = _parse_version_tuple(_wheel_version_from_filename(name))
             if version is not None and (wheel is None or version > wheel[0]):
                 wheel = (version, path)
@@ -4757,7 +4759,7 @@ def _local_update_artifacts_in(
         if not path.is_file():
             continue
         name = path.name
-        if name.endswith(".whl") and name.startswith("dev_swarm_backend-"):
+        if name.endswith(".whl") and name.startswith(_WHEEL_DIST_PREFIXES):
             version = _parse_version_tuple(_wheel_version_from_filename(name))
             if version is not None and (wheel is None or version > wheel[0]):
                 wheel = (version, path)

@@ -11,7 +11,7 @@
 |---|---|---|
 | **uv 本体** | `%LOCALAPPDATA%\Koven\runtime\uv\uv.exe` | 安装器下载官方独立版 zip 后解到这里 |
 | **CLI 用的 Python 3.12** | `%LOCALAPPDATA%\Koven\runtime\python\cpython-3.12.*\python.exe` | `uv python install --no-bin`，`UV_PYTHON_INSTALL_DIR` |
-| **CLI 的 venv**（装了 fastapi 等依赖） | `%LOCALAPPDATA%\Koven\runtime\uv-tools\dev-swarm-backend\` | `UV_TOOL_DIR`，不污染系统 Python |
+| **CLI 的 venv**（装了 fastapi 等依赖） | `%LOCALAPPDATA%\Koven\runtime\uv-tools\koven-agent\` | `UV_TOOL_DIR`，不污染系统 Python |
 | `koven` 命令 | `%LOCALAPPDATA%\Koven\bin\koven.exe` | `UV_TOOL_BIN_DIR`；安装器把它幂等写进 **HKCU 用户 PATH** |
 | uv 缓存 | `%LOCALAPPDATA%\Koven\cache\uv\` | `UV_CACHE_DIR` |
 | **自带 Node** | `%LOCALAPPDATA%\Koven\runtime\node\node.exe` | 版本记录在同目录 `node.json`（含 sha256） |
@@ -28,7 +28,7 @@ Linux / macOS 对应关系（`<home>` = `${DEV_SWARM_HOME:-~/.koven}`）：
 |---|---|
 | uv | `<home>/runtime/uv/uv` |
 | Python | `<home>/runtime/python/cpython-3.12.*/bin/python3` |
-| CLI venv | `<home>/runtime/uv-tools/dev-swarm-backend` |
+| CLI venv | `<home>/runtime/uv-tools/koven-agent` |
 | shim | `<home>/bin/koven` |
 | 家目录 | `${DEV_SWARM_HOME:-~/.koven}`（Node 在 `<home>/runtime/node/bin/node`） |
 
@@ -62,7 +62,7 @@ koven desktop status                 # 桌面壳版本 + 构建时间 + 路径
 
 ```powershell
 # CLI 跑的到底是哪个 Python（应指向 %LOCALAPPDATA%\Koven\runtime\python\...）
-Get-Content "$env:LOCALAPPDATA\Koven\runtime\uv-tools\dev-swarm-backend\pyvenv.cfg" | Select-String home
+Get-Content "$env:LOCALAPPDATA\Koven\runtime\uv-tools\koven-agent\pyvenv.cfg" | Select-String home
 
 # Node 是不是我们那份（应输出 v26.x）
 & "$env:LOCALAPPDATA\Koven\runtime\node\node.exe" --version
@@ -77,7 +77,7 @@ Get-Content "$env:LOCALAPPDATA\Koven\runtime\uv-tools\dev-swarm-backend\pyvenv.c
 | 想删的东西 | 删哪 |
 |---|---|
 | 全部（含数据！） | 删 `%LOCALAPPDATA%\Koven\`（uv、Python、venv、koven 都在里面） |
-| 只删 CLI | `<home>\runtime\uv\uv.exe tool uninstall dev-swarm-backend`，再删 `<home>\bin` 与 `<home>\runtime\uv-tools` |
+| 只删 CLI | `<home>\runtime\uv\uv.exe tool uninstall koven-agent`，再删 `<home>\bin` 与 `<home>\runtime\uv-tools` |
 | 桌面壳 | 删 `%LOCALAPPDATA%\Koven\desktop\` + 桌面快捷方式 |
 | 用户 PATH 条目 | 删掉 HKCU Path 里的 `<home>\bin`（系统 PATH 从未被改过） |
 

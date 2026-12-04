@@ -7,7 +7,7 @@
 
 | 东西 | 开发（仓库 `E:\vscode\dev-swarm-desktop`） | 发布（`%LOCALAPPDATA%\Koven`，或 `DEV_SWARM_HOME`） |
 |---|---|---|
-| 后端代码 | `backend/dev_swarm/` | `<home>\runtime\uv-tools\dev-swarm-backend`（wheel 解开） |
+| 后端代码 | `backend/dev_swarm/` | `<home>\runtime\uv-tools\koven-agent`（wheel 解开） |
 | 桌面壳 | `apps/desktop/`（源码 + `out/`） | `<home>\desktop\app\Koven.exe`（Electron 打包产物） |
 | 开发约定 | 仓库根 `AGENTS.md`（给编码助手看，**不打包**） | — |
 | 产品默认身份 | 模板在 `backend/dev_swarm/storage/layout.py: AGENTS_TEMPLATE` | 首次启动播种到 `<home>\AGENTS.md`，用户可改；升级时只替换「没改过」的旧模板 |
@@ -41,7 +41,7 @@ cd backend && env -u DEV_SWARM_HOME .venv/Scripts/python.exe -c \
 # 期望：C:\Users\<你>\AppData\Local\Koven —— 所以开发必须显式设 DEV_SWARM_HOME
 
 # 2) wheel 里没有仓库 AGENTS.md
-python -c "import zipfile;z=zipfile.ZipFile('.tmp/release/wheel/dev_swarm_backend-*.whl');print([n for n in z.namelist() if n.endswith('AGENTS.md')])"
+python -c "import zipfile;z=zipfile.ZipFile('.tmp/release/wheel/koven_agent-*.whl');print([n for n in z.namelist() if n.endswith('AGENTS.md')])"
 
 # 3) 安装版没被开发动过（对比 mtime/size）
 ls -l "$LOCALAPPDATA/Koven/db/swarm.db"

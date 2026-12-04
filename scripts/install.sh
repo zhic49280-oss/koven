@@ -37,6 +37,7 @@ PYTHON_SPEC="3.12"
 SKIP_SETUP=0
 NO_DESKTOP=0
 FORCE=0
+VERBOSE=0
 DRY_RUN=0
 
 log() { printf '%s\n' "$*"; }
@@ -59,6 +60,7 @@ usage() {
   --no-desktop        koven setup 跳过桌面壳
   --skip-setup        只装 CLI，不跑 koven setup
   --force             已装同版本也重装
+  --verbose           额外打印工具链落点（uv / Python / tool venv / koven 路径）
   --dry-run           只探测并打印计划，不动系统
   -h, --help          显示本帮助
 
@@ -107,6 +109,7 @@ while [ "$#" -gt 0 ]; do
         --no-desktop) NO_DESKTOP=1; shift ;;
         --skip-setup) SKIP_SETUP=1; shift ;;
         --force) FORCE=1; shift ;;
+        --verbose) VERBOSE=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) arg_error "未知参数：$1（--help 看用法）" ;;
@@ -605,14 +608,19 @@ ok "koven --version：${VERSION_TEXT}"
 
 log ''
 log '安装完成。下一步：'
-log "  $KOVEN_EXE doctor   # 会打印四条工具链路径（uv / Python / tool venv / koven）"
-log '  koven serve                   # 起本机引擎'
+log '  koven doctor'
+log '  koven serve'
+if [ "$VERBOSE" -eq 1 ]; then
+    log ''
+    log "工具链（都在 $RUNTIME_ROOT 里）："
+    log "  uv:         $UV_EXE_PATH"
+    log "  Python:     $PYTHON_DIR"
+    log "  tool venv:  $TOOL_DIR"
+    log "  koven 命令: $BIN_DIR"
+fi
 log ''
-log "工具链（都在 $RUNTIME_ROOT 里）："
-log "  uv:         $UV_EXE_PATH"
-log "  Python:     $PYTHON_DIR"
-log "  tool venv:  $TOOL_DIR"
-log "  koven 命令: $BIN_DIR"
-log ''
-log "提示：把 $BIN_DIR 加进 shell 的 PATH（如 ~/.bashrc / ~/.zshrc）；升级用 koven update 或重跑本脚本。"
+log '升级：koven update'
+if ! command -v koven >/dev/null 2>&1; then
+    log "提示：当前终端还没有 koven，重开终端或把 $BIN_DIR 加进 PATH 即可。"
+fi
 exit 0

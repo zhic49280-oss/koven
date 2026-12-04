@@ -22,7 +22,7 @@
 |---|---|---|
 | 1 | 准备 uv | 找 `uv`；没有就把官方独立版解到 `%LOCALAPPDATA%\Koven\tools\uv`（不改系统 PATH / 注册表） |
 | 2 | 安装 Python 3.12 | `uv python install 3.12`（独立解释器，不碰用户已装的 Python） |
-| 3 | 安装 Koven CLI | 从 GitHub Release 下 `dev_swarm_backend-*.whl`，`uv tool install` 装成 `koven` 命令 |
+| 3 | 安装 Koven CLI | 从 GitHub Release 下 `koven_agent-*.whl`，`uv tool install` 装成 `koven` 命令 |
 | 4 | 初始化家目录与运行时 | `koven setup --home <家目录> --no-desktop`：家目录布局、`.env`、旧密钥迁移、浏览器运行时（自带 Node 运行时的落地也在 setup 链路里） |
 | 5 | 构建或安装桌面壳 | 默认**本地构建**：`npm ci` → `electron-vite build` → `electron-builder`（target: dir）→ `koven desktop install --from .tmp\release\win-unpacked`；`--prebuilt` 时改为下载 Release 的 `koven-desktop-*-win-x64-unpacked.zip` 再 `desktop install --from <zip>` |
 | 6 | 创建桌面快捷方式 | `koven desktop shortcut --create`（阶段 5 一律带 `--no-shortcut`，快捷方式只在这一步建，失败点更清楚） |

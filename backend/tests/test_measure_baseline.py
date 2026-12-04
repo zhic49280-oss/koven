@@ -99,10 +99,10 @@ def test_find_desktop_zip_picks_newest(measure: ModuleType, tmp_path: Path) -> N
 def test_measure_wheel_reads_console_scripts(measure: ModuleType, tmp_path: Path) -> None:
     wheel_dir = tmp_path / "wheel"
     wheel_dir.mkdir()
-    wheel = wheel_dir / "dev_swarm_backend-0.1.0-py3-none-any.whl"
+    wheel = wheel_dir / "koven_agent-0.1.0-py3-none-any.whl"
     with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr(
-            "dev_swarm_backend-0.1.0.dist-info/entry_points.txt",
+            "koven_agent-0.1.0.dist-info/entry_points.txt",
             "[console_scripts]\nkoven = dev_swarm.cli:main\n",
         )
         bundle.writestr("dev_swarm/__init__.py", "__version__ = '0.1.0'\n")

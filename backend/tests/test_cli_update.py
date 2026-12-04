@@ -105,7 +105,7 @@ def test_check_reports_three_sections_without_touching_disk(
     monkeypatch.setattr(
         cli.sys,
         "executable",
-        "C:/Users/demo/.local/pipx/venvs/dev-swarm-backend/Scripts/python.exe",
+        "C:/Users/demo/.local/pipx/venvs/koven-agent/Scripts/python.exe",
     )
 
     import subprocess as _sp
@@ -149,7 +149,7 @@ def test_check_with_installed_desktop_uses_uv_hint(
     monkeypatch.setattr(
         cli.sys,
         "executable",
-        "C:/Users/demo/AppData/Roaming/uv/tools/dev-swarm-backend/Scripts/python.exe",
+        "C:/Users/demo/AppData/Roaming/uv/tools/koven-agent/Scripts/python.exe",
     )
 
     code = cli.main(["update", "--check"])
@@ -171,7 +171,7 @@ def test_update_executes_pipx_upgrade_and_updates_desktop(
     calls = _install_fake_popen(
         monkeypatch,
         code=0,
-        lines=["upgraded dev-swarm-backend 1.0.0 -> 2.0.0", "done"],
+        lines=["upgraded koven-agent 1.0.0 -> 2.0.0", "done"],
     )
     # 升级后磁盘上的版本变了：要给出「重启后生效」的说明。
     monkeypatch.setattr(cli, "_installed_cli_version", lambda: "2.0.0")
@@ -187,7 +187,7 @@ def test_update_executes_pipx_upgrade_and_updates_desktop(
     assert code == 0
     assert calls == [[f"C:/fake/bin/pipx.exe", "upgrade", cli.CLI_DIST_NAME]]
     assert f"执行: C:/fake/bin/pipx.exe upgrade {cli.CLI_DIST_NAME}" in out
-    assert "| upgraded dev-swarm-backend 1.0.0 -> 2.0.0" in out
+    assert "| upgraded koven-agent 1.0.0 -> 2.0.0" in out
     assert f"已升级: {cli.__version__} → 2.0.0" in out
     assert "重启后生效" in out
     assert out.index("CLI") < out.index("桌面壳") < out.index("数据与配置")
@@ -206,7 +206,7 @@ def test_update_executes_uv_tool_upgrade(
 
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
     _accept_pipx_and_uv(monkeypatch)
-    calls = _install_fake_popen(monkeypatch, code=0, lines=["Updated dev-swarm-backend"])
+    calls = _install_fake_popen(monkeypatch, code=0, lines=["Updated koven-agent"])
     monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
 
     old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
@@ -267,7 +267,7 @@ def test_update_cli_failure_still_updates_desktop_and_summarizes(
         monkeypatch,
         code=1,
         lines=[
-            "Installing collected packages: dev-swarm-backend",
+            "Installing collected packages: koven-agent",
             "ERROR: Could not install packages due to an OSError: [WinError 32] "
             "另一个程序正在使用此文件，进程无法访问。",
         ],
@@ -381,6 +381,7 @@ def test_desktop_only_skips_cli_section(home: Path, capsys: pytest.CaptureFixtur
 def test_detect_cli_install_kinds(tmp_path: Path) -> None:
     """安装方式识别只看解释器路径：pipx / uv / 普通 pip 环境。"""
 
+    # 旧发行名（dev-swarm-backend）的 venv 目录也要能识别：老用户升级前就装在里面。
     pipx_python = tmp_path / "pipx" / "venvs" / "dev-swarm-backend" / "Scripts" / "python.exe"
     uv_python = tmp_path / "uv" / "tools" / "dev-swarm-backend" / "Scripts" / "python.exe"
     pip_python = tmp_path / "venv" / "Lib" / "site-packages" / "dev_swarm" / "python.exe"
@@ -396,7 +397,7 @@ def test_update_installs_latest_release_wheel_instead_of_plain_upgrade(
     """``pipx/uv upgrade`` 只会按老来源重装（Nothing to upgrade）；拿到最新 wheel 必须强制安装。"""
 
     _accept_pipx_and_uv(monkeypatch)
-    wheel = tmp_path / "dev_swarm_backend-9.9.9-py3-none-any.whl"
+    wheel = tmp_path / "koven_agent-9.9.9-py3-none-any.whl"
     wheel.write_text("x", encoding="utf-8")
     calls = _install_fake_popen(monkeypatch)
     # 必须在 _install_fake_popen 之后覆盖：那个 fixture 默认把下载 stub 成 None。
@@ -415,7 +416,7 @@ def test_update_installs_latest_release_wheel_instead_of_plain_upgrade(
 def _wheel(tmp_path: Path, version: str) -> Path:
     """造一个按 PEP 427 命名的假 wheel（只用于版本比较，不需要真能安装）。"""
 
-    wheel = tmp_path / f"dev_swarm_backend-{version}-py3-none-any.whl"
+    wheel = tmp_path / f"koven_agent-{version}-py3-none-any.whl"
     wheel.write_text("x", encoding="utf-8")
     return wheel
 
@@ -461,7 +462,7 @@ def test_managed_env_queues_helper_after_parent_pid_exit(
     tool_dir = tmp_path / "uptools"
     monkeypatch.setenv("UV_TOOL_DIR", str(tool_dir))
     monkeypatch.setattr(
-        cli.sys, "executable", str(tool_dir / "dev-swarm-backend" / "Scripts" / "python.exe")
+        cli.sys, "executable", str(tool_dir / "koven-agent" / "Scripts" / "python.exe")
     )
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
     _accept_pipx_and_uv(monkeypatch)
@@ -572,7 +573,7 @@ def test_update_prefers_managed_uv_over_path(
     local.write_bytes(b"fake uv")
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
     _accept_pipx_and_uv(monkeypatch)
-    calls = _install_fake_popen(monkeypatch, code=0, lines=["Updated dev-swarm-backend"])
+    calls = _install_fake_popen(monkeypatch, code=0, lines=["Updated koven-agent"])
     monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
     monkeypatch.setattr(cli, "_install_managed_uv", lambda _home: "")
 
@@ -589,7 +590,7 @@ def test_update_migrates_uv_into_home_when_missing(
 
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
     _accept_pipx_and_uv(monkeypatch)
-    _install_fake_popen(monkeypatch, code=0, lines=["Updated dev-swarm-backend"])
+    _install_fake_popen(monkeypatch, code=0, lines=["Updated koven-agent"])
     migrated: list[Path] = []
 
     def _migrate(target: Path) -> str:
@@ -646,7 +647,7 @@ def test_update_never_downgrades_cli_when_release_is_older(
     _accept_pipx_and_uv(monkeypatch)
     calls = _install_fake_popen(monkeypatch, code=0)
     monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.2.10")
-    older = tmp_path / "dev_swarm_backend-0.2.9-py3-none-any.whl"
+    older = tmp_path / "koven_agent-0.2.9-py3-none-any.whl"
     older.write_bytes(b"")
     monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: older)
 
@@ -688,7 +689,7 @@ def test_update_cli_from_local_wheel_uses_that_wheel(
     calls = _install_fake_popen(monkeypatch, code=0)
     monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.2.10")
     monkeypatch.setattr(cli, "__version__", "0.2.10")
-    wheel = tmp_path / "dev_swarm_backend-0.2.11-py3-none-any.whl"
+    wheel = tmp_path / "koven_agent-0.2.11-py3-none-any.whl"
     wheel.write_bytes(b"")
 
     def _boom(_work: Path) -> None:  # pragma: no cover - 本地来源不该联网
@@ -744,7 +745,7 @@ def test_cli_from_same_version_still_installs(
     monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: None)
     monkeypatch.setattr(cli, "_in_managed_cli_env", lambda *a, **k: False)
 
-    wheel = tmp_path / "dev_swarm_backend-0.2.10-py3-none-any.whl"
+    wheel = tmp_path / "koven_agent-0.2.10-py3-none-any.whl"
     wheel.write_bytes(b"")
     status, reason = cli._run_cli_upgrade_flow("uv", home, wheel_path=wheel)
 
@@ -756,6 +757,8 @@ def test_cli_from_same_version_still_installs(
 def test_local_update_dir_picks_newest_wheel_and_zip(tmp_path: Path) -> None:
     """无参数 update 的本地更新源：分别挑版本最高的 wheel 与桌面 zip。"""
 
+    # 用户本地更新目录里可能还留着旧命名（dev_swarm_backend-*）的 wheel：
+    # 老资产的识别属于迁移兼容，不能被新发行名弄丢。
     root = tmp_path / "updates"
     (root / "old").mkdir(parents=True)
     (root / "dev_swarm_backend-0.2.9-py3-none-any.whl").write_bytes(b"")
@@ -790,6 +793,7 @@ def test_update_without_args_uses_local_updates_dir(
     installed = _make_unpacked(tmp_path / "old" / "win-unpacked", "0.2.10", marker="old")
     assert cli.main(["desktop", "install", "--from", str(installed), "--no-shortcut"]) == 0
 
+    # 旧命名的 wheel 仍要能从本地更新目录里被识别（迁移兼容）。
     updates = home / "updates"
     updates.mkdir(parents=True, exist_ok=True)
     (updates / "dev_swarm_backend-0.2.11-py3-none-any.whl").write_bytes(b"")

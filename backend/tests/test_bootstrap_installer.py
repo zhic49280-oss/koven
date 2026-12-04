@@ -3,7 +3,8 @@
 覆盖卡片要求的六项：
 
 1. 六个阶段的**顺序**（uv → Python → CLI → koven setup → 桌面壳 → 快捷方式）；
-2. 本地构建桌面：npm ci → electron-vite build → electron-builder(dir) → ``desktop install --from``；
+2. 本地构建桌面：直接 ``desktop install --build``（CLI 下载源码包 + 托管 Node，
+   引导器不碰 npm / 系统 Node）；
 3. ``--prebuilt``：只下载 Release zip 并 ``desktop install --from <zip>``，不碰 npm；
 4. ``--dry-run``：只打印计划，runner / fetcher 一次都不许被调用；
 5. 失败路径：非 0 退出、失败阶段正确、给出**可复制命令**、日志文件落盘；
@@ -30,7 +31,7 @@ import koven_release  # noqa: E402
 import setup_core  # noqa: E402
 import setup_main  # noqa: E402
 
-WHEEL_NAME = "dev_swarm_backend-0.2.4-py3-none-any.whl"
+WHEEL_NAME = "koven_agent-0.2.4-py3-none-any.whl"
 DESKTOP_ZIP_NAME = "koven-desktop-0.2.4-win-x64-unpacked.zip"
 
 
@@ -58,20 +59,13 @@ class Recorder:
 
 @pytest.fixture()
 def fake_repo(tmp_path: Path) -> Path:
-    """假源码树：本地构建要的 package.json / electron-builder / 产物目录全都在。"""
+    """假源码树：只为 ``--local`` 的源码树解析；本地桌面构建已交给 ``--build``。"""
     repo = tmp_path / "repo"
     desktop = repo / "apps" / "desktop"
     desktop.mkdir(parents=True)
     (desktop / "package.json").write_text('{"name":"koven-desktop"}', encoding="utf-8")
-    (desktop / "electron-builder.yml").write_text("win:\n  target: dir\n", encoding="utf-8")
-    builder = desktop / "node_modules" / "electron-builder" / "out" / "cli" / "cli.js"
-    builder.parent.mkdir(parents=True)
-    builder.write_text("// fake electron-builder", encoding="utf-8")
     (repo / "backend").mkdir()
     (repo / "backend" / "pyproject.toml").write_text("[project]\nversion='0.2.4'\n", encoding="utf-8")
-    unpacked = repo / ".tmp" / "release" / "win-unpacked"
-    unpacked.mkdir(parents=True)
-    (unpacked / "Koven.exe").write_bytes(b"MZ fake")
     return repo
 
 
@@ -281,13 +275,14 @@ def test_stage_order_local_build(tmp_path: Path, fake_repo: Path) -> None:
     assert "python install --no-bin 3.12" in text
     assert "tool install --force" in text
     assert " setup --home" in text and "--no-desktop" in text
-    assert "npm ci --no-audit --no-fund" in text
-    assert "run build" in text
-    assert "electron-builder" in text and "--publish never" in text
-    # 本地构建必须把 win-unpacked 目录交给 CLI，而不是让它自己下载。
-    assert str(fake_repo / ".tmp" / "release" / "win-unpacked") in text
-    assert "desktop install" in text and "--no-shortcut" in text
+    # 本地构建交给 CLI：它自己下源码包、准备托管 Node，再构建安装。
+    assert "desktop install --build" in text
+    assert str(ctx.home) in text
+    assert "--no-shortcut" in text
     assert "desktop shortcut --create" in text
+    # 引导器不再执行 npm / electron-builder（Node 不再是安装前提）。
+    assert "npm" not in text
+    assert "electron-builder" not in text
 
 
 def test_prebuilt_skips_npm(tmp_path: Path) -> None:
@@ -322,18 +317,20 @@ def test_dry_run_touches_nothing(tmp_path: Path, fake_repo: Path) -> None:
     assert code == setup_core.EXIT_OK
     body = ctx.options.log_path.read_text(encoding="utf-8")
     assert "[dry-run] $ koven setup" in body
-    assert "[dry-run] $ npm ci" in body
+    assert "[dry-run] $ koven desktop install --build" in body
     assert "desktop shortcut --create" in body
+    # dry-run 也不该计划 npm（Node 由 CLI 的托管运行时负责）。
+    assert "npm" not in body
     # dry-run 不该建家目录 / 缓存目录。
     assert not (tmp_path / "home").exists()
 
 
 def test_failure_stops_chain_and_reports_commands(tmp_path: Path, fake_repo: Path) -> None:
-    def fail_on_npm_ci(argv: list[str]) -> bool:
-        return argv[:2] == ["npm", "ci"]
+    def fail_on_desktop_install(argv: list[str]) -> bool:
+        return "desktop" in argv and "install" in argv and "--build" in argv
 
     ctx, recorder, log = make_ctx(
-        tmp_path, fake_repo=fake_repo, prebuilt=False, fail_when=fail_on_npm_ci
+        tmp_path, fake_repo=fake_repo, prebuilt=False, fail_when=fail_on_desktop_install
     )
     code = setup_core.run_setup(ctx)
     log.close()
@@ -341,30 +338,36 @@ def test_failure_stops_chain_and_reports_commands(tmp_path: Path, fake_repo: Pat
     assert code == setup_core.EXIT_FAILED
     assert ctx.failure is not None
     assert ctx.failure.stage == "构建或安装桌面壳"
-    assert "npm ci" in ctx.failure.reason
+    assert "desktop install" in ctx.failure.reason
     joined = "\n".join(ctx.failure.commands)
-    assert "npm ci --no-audit --no-fund" in joined
-    # 失败即停：electron-builder 与快捷方式不该被执行。
-    assert "electron-builder" not in recorder.argv_text()
-    assert "shortcut" not in recorder.argv_text()
+    assert "desktop install --build" in joined
+    # 失败即停：快捷方式阶段不该被执行（argv 里不能出现 shortcut 子命令，
+    # 注意 --no-shortcut 是参数、不是子命令）。
+    assert not any("shortcut" in argv for argv in recorder.calls)
     # 日志文件必须有现场（用户要能复制路径发给我们）。
     body = ctx.options.log_path.read_text(encoding="utf-8")
     assert "[失败] 构建或安装桌面壳" in body
     assert str(ctx.options.log_path) in ctx.failure.render()
 
 
-def test_failure_when_node_missing(tmp_path: Path, fake_repo: Path) -> None:
-    ctx, _recorder, log = make_ctx(tmp_path, fake_repo=fake_repo, prebuilt=False)
+def test_local_build_does_not_require_system_node(tmp_path: Path, fake_repo: Path) -> None:
+    """桌面构建由 CLI 的 ``--build`` + 托管 Node 负责：系统里没有 node/npm 也应成功。"""
+
+    ctx, recorder, log = make_ctx(tmp_path, fake_repo=fake_repo, prebuilt=False)
     ctx.which = lambda name: None if name in {"npm", "node"} else _which(name)
 
     code = setup_core.run_setup(ctx)
     log.close()
 
-    assert code == setup_core.EXIT_FAILED
-    assert ctx.failure is not None
-    joined = "\n".join(ctx.failure.commands)
-    assert "OpenJS.NodeJS.LTS" in joined
-    assert "--prebuilt" in joined
+    assert code == setup_core.EXIT_OK
+    assert ctx.failure is None
+    text = recorder.argv_text()
+    assert "desktop install --build" in text
+    # 缺系统 node/npm 不该阻断，也不该在子进程里找它们。
+    assert not any(
+        Path(argv[0]).name.lower() in {"npm", "npm.cmd", "node", "node.exe"}
+        for argv in recorder.calls
+    )
 
 
 def test_local_without_repo_is_usage_error() -> None:
@@ -423,13 +426,13 @@ def test_format_command_quotes_spaces() -> None:
 # ---------------------------------------------------------------------------
 def test_pick_asset_prefers_first_pattern() -> None:
     names = [
-        "dev_swarm_backend-0.2.4-py3-none-any.whl",
+        "koven_agent-0.2.4-py3-none-any.whl",
         "koven-desktop-0.2.4-win-x64-unpacked.zip",
         "koven-desktop-0.2.4-win-x64-portable.zip",
     ]
     assert (
-        koven_release.pick_asset(names, ["dev_swarm_backend-*.whl"])
-        == "dev_swarm_backend-0.2.4-py3-none-any.whl"
+        koven_release.pick_asset(names, ["koven_agent-*.whl"])
+        == "koven_agent-0.2.4-py3-none-any.whl"
     )
     assert koven_release.pick_asset(
         names, list(setup_core.DESKTOP_ZIP_PATTERNS)

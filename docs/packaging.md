@@ -16,7 +16,7 @@
 ├── release-manifest.json                               # 产物路径 / 字节 / sha256
 └── wheel/
     ├── cli-manifest.json                               # 版本 / console script / sha256
-    └── dev_swarm_backend-<ver>-py3-none-any.whl        # CLI 的 Release asset（PEP 427 原名）
+    └── koven_agent-<ver>-py3-none-any.whl        # CLI 的 Release asset（PEP 427 原名）
 ```
 
 - 桌面包由 `scripts/build_installer.py` 建：`uv build --wheel` 出 CLI wheel →

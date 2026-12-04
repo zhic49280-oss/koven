@@ -60,6 +60,9 @@
 .PARAMETER DryRun
   只打印计划，不动系统。
 
+.PARAMETER Verbose
+  额外打印工具链落点（uv / Python / tool venv / koven 命令路径）。
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 
@@ -86,6 +89,7 @@ param(
   [switch]$Desktop,
   [switch]$Prebuilt,
   [switch]$Force,
+  [switch]$Verbose,
   [switch]$DryRun
 )
 
@@ -288,7 +292,7 @@ function Ensure-UserPath([string]$Directory) {
     return
   }
   $env:PATH = $Directory + ';' + $env:PATH
-  Write-Ok ("已把 {0} 加进 HKCU 用户 PATH（新终端生效；未改系统 PATH）" -f $Directory)
+  Write-Ok ("已把 {0} 加进用户 PATH（新终端生效）" -f $Directory)
 }
 
 #: 探测显式解释器：返回 { ExePath, Version } 或 $null。
@@ -551,11 +555,13 @@ $env:UV_TOOL_DIR = $script:ToolDir
 $env:UV_TOOL_BIN_DIR = $script:BinDir
 $env:UV_CACHE_DIR = $script:UvCacheDir
 
-Write-Host '工具链落点（全部在数据根内，不碰用户环境）：' -ForegroundColor Gray
-Write-Host ("  uv:         {0}" -f $script:UvDir) -ForegroundColor Gray
-Write-Host ("  Python:     {0}" -f $script:PythonDir) -ForegroundColor Gray
-Write-Host ("  tool venv:  {0}" -f $script:ToolDir) -ForegroundColor Gray
-Write-Host ("  koven 命令: {0}" -f $script:BinDir) -ForegroundColor Gray
+if ($Verbose) {
+  Write-Host '工具链落点（全部在数据根内，不碰用户环境）：' -ForegroundColor Gray
+  Write-Host ("  uv:         {0}" -f $script:UvDir) -ForegroundColor Gray
+  Write-Host ("  Python:     {0}" -f $script:PythonDir) -ForegroundColor Gray
+  Write-Host ("  tool venv:  {0}" -f $script:ToolDir) -ForegroundColor Gray
+  Write-Host ("  koven 命令: {0}" -f $script:BinDir) -ForegroundColor Gray
+}
 
 # === 1. uv ===
 Write-Step 1 '就绪 uv（下载到 <home>\runtime\uv；不调用 winget / 全局安装器）'
@@ -733,7 +739,7 @@ if ($sourcePending) {
   $installArgv += @('--from', $wheelSource, $DistName)
 
   if ($installAction -eq 'skip') {
-    Write-Ok ("已经是 {0}，跳过安装（幂等；要强制重装加 -Force）" -f $installedVersion)
+    Write-Ok ("已经是 {0}，跳过安装（要重装加 -Force）" -f $installedVersion)
   } elseif ($DryRun) {
     Write-Plan ('将执行：' + (Format-Command $installArgv))
   } else {
@@ -812,7 +818,7 @@ if ($SkipSetup) {
 # 两条路都不要求用户预先装 Python / Node / npm。
 Write-Step 5 '桌面壳'
 if (-not $Desktop -and -not $Prebuilt) {
-  Write-Ok '跳过（默认只装 CLI；要装桌面加 -Desktop）'
+  Write-Ok '跳过（要装桌面加 -Desktop）'
 } elseif ($DryRun) {
   if ($Prebuilt) {
     Write-Plan '将下载 koven-desktop-*-win-x64-unpacked.zip，再 koven desktop install --from <zip>'
@@ -856,20 +862,20 @@ Write-Ok ("koven --version：{0}" -f $versionText)
 
 Write-Host ''
 Write-Host '安装完成。下一步：' -ForegroundColor Green
-Write-Host ('  ' + (Format-Command @($kovenExe, 'doctor'))) -ForegroundColor Gray
-Write-Host '  # doctor 会打印四条工具链路径（uv / Python / tool venv / koven 命令），全在数据根下' -ForegroundColor Gray
-Write-Host '  koven serve                   # 起本机引擎' -ForegroundColor Gray
+Write-Host '  koven doctor' -ForegroundColor Gray
+Write-Host '  koven serve' -ForegroundColor Gray
+if ($Verbose) {
+  Write-Host ''
+  Write-Host ('工具链（都在 {0} 里）：' -f $script:RuntimeRoot) -ForegroundColor Gray
+  Write-Host ('  uv:         {0}' -f (Join-Path $script:UvDir 'uv.exe')) -ForegroundColor Gray
+  Write-Host ('  Python:     {0}' -f $script:PythonDir) -ForegroundColor Gray
+  Write-Host ('  tool venv:  {0}' -f $script:ToolDir) -ForegroundColor Gray
+  Write-Host ('  koven 命令: {0}' -f $script:BinDir) -ForegroundColor Gray
+}
 Write-Host ''
-Write-Host ('工具链（都在 {0} 里）：' -f $script:RuntimeRoot) -ForegroundColor Gray
-Write-Host ('  uv:         {0}' -f (Join-Path $script:UvDir 'uv.exe')) -ForegroundColor Gray
-Write-Host ('  Python:     {0}' -f $script:PythonDir) -ForegroundColor Gray
-Write-Host ('  tool venv:  {0}' -f $script:ToolDir) -ForegroundColor Gray
-Write-Host ('  koven 命令: {0}' -f $script:BinDir) -ForegroundColor Gray
-Write-Host ''
-if (Get-Command 'koven' -ErrorAction SilentlyContinue) {
-  Write-Host '提示：CLI 由自管 uv 托管（uv tool），升级用 koven update 或重跑本脚本。' -ForegroundColor Yellow
-} else {
-  Write-Host ('提示：当前终端 PATH 还没有 koven。' + $script:BinDir + ' 已写进 HKCU 用户 PATH，重开终端即可。') -ForegroundColor Yellow
+Write-Host '升级：koven update' -ForegroundColor Gray
+if (-not (Get-Command 'koven' -ErrorAction SilentlyContinue)) {
+  Write-Host ('提示：当前终端还没有 koven，重开终端即可（{0} 已写进用户 PATH）。' -f $script:BinDir) -ForegroundColor Yellow
 }
 exit 0
 

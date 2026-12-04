@@ -115,7 +115,7 @@ def _run(args: list[str], *, env: dict[str, str] | None = None, timeout: int = 1
 def fake_wheel(tmp_path: Path) -> Path:
     """DryRun 只校验「文件存在 + .whl 后缀 + 文件名里的版本」，不读内容。"""
 
-    wheel = tmp_path / "dev_swarm_backend-0.1.0-py3-none-any.whl"
+    wheel = tmp_path / "koven_agent-0.1.0-py3-none-any.whl"
     wheel.write_bytes(b"")
     return wheel
 
@@ -184,7 +184,7 @@ def test_dry_run_with_local_wheel_prints_uv_plan(
     assert "python install --no-bin 3.12" in output
     assert "tool install --python" in output
     assert "--from" in output
-    assert "dev-swarm-backend" in output
+    assert "koven-agent" in output
     assert "koven setup" in output
     assert "--home" in output and str(home) in output
     # 不再依赖 pipx / 系统 Python。
@@ -268,7 +268,7 @@ def test_install_calls_uv_tool_with_managed_python_and_setup(
     )
     assert str(managed_python) in uv_calls, f"--python 不是 <home> 里的解释器：{uv_calls}"
     assert "--from" in uv_calls and str(fake_wheel) in uv_calls, f"来源没走 --from：{uv_calls}"
-    assert "dev-swarm-backend" in uv_calls
+    assert "koven-agent" in uv_calls
     # 四条 uv 变量全部指向 <home>（一个都不许写回用户级目录）。
     for expected in (
         home / "runtime" / "python",
@@ -290,7 +290,7 @@ def test_installed_same_version_skips_tool_install(
     """已装 0.1.0 + 本地 0.1.0 wheel：不跑 uv tool install，但 setup 要带 -Home。"""
 
     home, env = fake_uv_home
-    Path(env["FAKE_UV_LIST"]).write_text("dev-swarm-backend v0.1.0\n- koven\n", encoding="utf-8")
+    Path(env["FAKE_UV_LIST"]).write_text("koven-agent v0.1.0\n- koven\n", encoding="utf-8")
 
     code, output = _run(
         ["-WheelPath", str(fake_wheel), "-Home", str(home), "-NoDesktop"],
@@ -307,3 +307,44 @@ def test_installed_same_version_skips_tool_install(
     assert "setup" in koven_calls
     assert str(home) in koven_calls
     assert "--no-desktop" in koven_calls
+
+
+def test_finish_output_keeps_only_status_and_next_steps(
+    tmp_path: Path, fake_wheel: Path, fake_uv_home: tuple[Path, dict[str, str]]
+) -> None:
+    """安装完成的收尾只留状态与下一步命令，不再有开发者旁白与工具链路径清单。"""
+
+    home, env = fake_uv_home
+
+    code, output = _run(
+        ["-WheelPath", str(fake_wheel), "-Home", str(home), "-NoDesktop"],
+        env=_clean_path_env(env),
+    )
+
+    assert code == 0, output
+    assert "安装完成" in output
+    tail = output[output.index("安装完成") :]
+    assert "  koven serve" in tail
+    assert "升级：koven update" in tail
+    # 「# 注释式说明」与默认打印的工具链清单都算噪声。
+    assert "#" not in tail, tail
+    assert "工具链（都在" not in tail, tail
+    assert "CLI 由自管 uv 托管" not in output
+
+
+def test_verbose_finish_lists_toolchain_paths(
+    tmp_path: Path, fake_wheel: Path, fake_uv_home: tuple[Path, dict[str, str]]
+) -> None:
+    """-Verbose 才打印工具链四条路径（面向排障，不是默认输出）。"""
+
+    home, env = fake_uv_home
+
+    code, output = _run(
+        ["-WheelPath", str(fake_wheel), "-Home", str(home), "-NoDesktop", "-Verbose"],
+        env=_clean_path_env(env),
+    )
+
+    assert code == 0, output
+    assert "工具链（都在" in output
+    assert str(home / "runtime" / "python") in output
+    assert str(home / "bin") in output

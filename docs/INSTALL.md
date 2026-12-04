@@ -25,7 +25,7 @@ bash scripts/install.sh
 |---|---|
 | `-Home D:\koven-data` / `--home ~/.koven` | 数据根，透传给 `koven setup --home`（默认 `%LOCALAPPDATA%\Koven`） |
 | `-Version 0.2.4` / `--version 0.2.4` | 指定 Release（默认最新 tag） |
-| `-WheelPath .\dev_swarm_backend-0.2.4-py3-none-any.whl` / `--wheel` | 离线：直接用本地 wheel |
+| `-WheelPath .\koven_agent-0.2.4-py3-none-any.whl` / `--wheel` | 离线：直接用本地 wheel |
 | `-Python 3.12` / `--python 3.12` | uv 托管解释器版本（默认 3.12，只收 3.11–3.13） |
 | `-NoDesktop` / `--no-desktop` | 只建家目录 / 装浏览器，暂不装桌面壳 |
 | `-SkipSetup` / `--skip-setup` | 只装 CLI，不跑 `koven setup` |
@@ -41,7 +41,7 @@ bash scripts/install.sh
 2. `uv python install --no-bin 3.12`（uv 自己下载 CPython 到 `<home>\runtime\python`，
    **不碰系统 Python**），再在该目录里扫描解释器路径（不用 `uv python find`：它会搜到
    用户级旧解释器）；
-3. 装 CLI：`uv tool install --python <解释器绝对路径> --from <wheel 或 git 地址> dev-swarm-backend`，
+3. 装 CLI：`uv tool install --python <解释器绝对路径> --from <wheel 或 git 地址> koven-agent`，
    所有 uv 命令都带 `UV_PYTHON_INSTALL_DIR` / `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` /
    `UV_CACHE_DIR` 全套变量，全部指向 `<home>`；
    wheel 优先 GitHub Release（`gh` → `GITHUB_TOKEN` → 匿名），拿不到退回
@@ -118,14 +118,14 @@ PY="$KOVEN_HOME/runtime/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3"
 # 4) 装 CLI
 "$KOVEN_HOME/runtime/uv/uv" tool install --python "$PY" \
   --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" \
-  dev-swarm-backend
+  koven-agent
 ```
 
 离线 / 内网时把 `--from` 换成本地 wheel：
 
 ```bash
 "$KOVEN_HOME/runtime/uv/uv" tool install --python "$PY" \
-  --from ./dev_swarm_backend-0.2.4-py3-none-any.whl dev-swarm-backend
+  --from ./koven_agent-0.2.4-py3-none-any.whl koven-agent
 ```
 
 两条路装出的是同一个 console script `koven`（`[project.scripts] koven = "dev_swarm.cli:main"`），
@@ -232,7 +232,7 @@ $env:UV_TOOL_BIN_DIR = "$home\bin"
 $env:UV_CACHE_DIR = "$home\cache\uv"
 & "$home\runtime\uv\uv.exe" python install --no-bin 3.12
 $py = (Get-ChildItem "$home\runtime\python" -Recurse -Filter python.exe | Select-Object -First 1).FullName
-& "$home\runtime\uv\uv.exe" tool install --python $py --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" dev-swarm-backend
+& "$home\runtime\uv\uv.exe" tool install --python $py --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" koven-agent
 & "$home\bin\koven.exe" --version
 ```
 
@@ -240,7 +240,7 @@ $py = (Get-ChildItem "$home\runtime\python" -Recurse -Filter python.exe | Select
 `.tmp/release/wheel/` 里，见 [`packaging.md`](packaging.md)）：
 
 ```powershell
-uv tool install --python (uv python find 3.12) --from .\dev_swarm_backend-0.2.4-py3-none-any.whl dev-swarm-backend
+uv tool install --python (uv python find 3.12) --from .\koven_agent-0.2.4-py3-none-any.whl koven-agent
 ```
 
 #### 1.6.3 初始化（跳过桌面壳）
@@ -473,7 +473,7 @@ tail -20 <home>/logs/cli-upgrade.log   # 排队安装的真实结果
 > 直接跑 `koven update` 会命中上面那个自毁问题。请先从环境外手动替换一次 CLI：
 >
 > ```bash
-> uv tool install --force --from <Release 里的 dev_swarm_backend-x.y.z-py3-none-any.whl> dev-swarm-backend
+> uv tool install --force --from <Release 里的 koven_agent-x.y.z-py3-none-any.whl> koven-agent
 > # 或：pipx install --force <同一个 wheel>
 > ```
 >
@@ -533,7 +533,7 @@ uv pip install --python .tmp/build-venv/Scripts/python.exe -e backend
 
 产物是 `.tmp/release/win-unpacked/` 与其压缩包
 `koven-desktop-<版本>-win-x64-unpacked.zip`，外加 CLI wheel
-`.tmp/release/wheel/dev_swarm_backend-<版本>-py3-none-any.whl`。不发 NSIS 安装器。
+`.tmp/release/wheel/koven_agent-<版本>-py3-none-any.whl`。不发 NSIS 安装器。
 
 E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.md)。
 
