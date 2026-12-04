@@ -1884,7 +1884,7 @@
 .ds-cfg-risk__lede {
   margin: 0 var(--sp-2) var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
-  border-left: 3px solid var(--ds-warn, #d98600);
+  border-left: 3px solid var(--ds-blocked);
   background: var(--ds-surface-1);
   color: var(--ds-text-secondary);
   font-size: var(--fs-meta);
@@ -1906,7 +1906,7 @@
 .ds-cfg-risk__label {
   flex: none;
   font-weight: 600;
-  color: var(--ds-warn, #d98600);
+  color: var(--ds-blocked);
 }
 
 .ds-cfg-risk__text {
