@@ -148,3 +148,56 @@
 | §5-2 | 远程引擎两段式鉴权探测（连不上/401/通过） | `a522c74` |
 
 **仍未验证（不许当已完成）**：真实订阅凭据跑 `cli_worker` 写盘任务、真实厂商 OAuth 端点、VPS 7×24 常驻、Electron 窗口人工点测。
+
+### F.5 清理记录：`.worktrees/` 残留 worktree（2026-12-04）
+
+> 处理方式：`git worktree remove --force` 删目录，**保留** `hermes-subagent/*` 分支（commit 仍可从分支取）。
+> 下表是删除前每个分支相对 `main` 的未合并 commit，作为回退索引。
+
+| worktree | 分支 | 未合并 commit（相对 main） |
+|---|---|---|
+| `subagent-sa-0-019faba2` | `hermes-subagent/subagent-sa-0-019faba2` | `82ed0f0 fix(cli): koven update 的 CLI 自升级改为退出后由分离进程完成` |
+| `subagent-sa-0-1a165fc5` | `hermes-subagent/subagent-sa-0-1a165fc5` | `32a99fa feat(install): 工具链全部收进 <home>（uv / Python / venv / koven shim）` |
+| `subagent-sa-0-2330f5fa` | `hermes-subagent/subagent-sa-0-2330f5fa` | `c3773a7 feat(install): scripts/install.ps1 一键装 CLI + koven setup` |
+| `subagent-sa-0-29bcd993` | `hermes-subagent/subagent-sa-0-29bcd993` | `717f373 feat(chat): 附件缩略图预览与 @file 补全（B-A6）` |
+| `subagent-sa-0-3455e0a6` | `hermes-subagent/subagent-sa-0-3455e0a6` | `d7896f3 fix(cli): desktop.json 记录快捷方式意图，--no-shortcut 后 update 不再偷建 lnk` |
+| `subagent-sa-0-48bdff52` | `hermes-subagent/subagent-sa-0-48bdff52` | `899371b feat(install): 安装器改 uv-first 自带 Python，新增 Linux install.sh` |
+| `subagent-sa-0-7e3e918f` | `hermes-subagent/subagent-sa-0-7e3e918f` | `6ddb076 fix(oauth): 回环 code 回调强制 state，拒绝无 state 的成功回调`<br>`d1dd2d4 feat(oauth): loopback PKCE 随机端口监听 + 设备码引擎收口，Nous 按 B-D9 关闭` |
+| `subagent-sa-0-84e635bc` | `hermes-subagent/subagent-sa-0-84e635bc` | `10a87af feat(installer): 新增 koven-setup.exe 双击引导器（六阶段 + onedir 打包 + CI 附件）` |
+| `subagent-sa-0-9546db51` | `hermes-subagent/subagent-sa-0-9546db51` | `5cd364b feat(chat): 结果卡读取 runs.summary_json 收口摘要（P0-1）` |
+| `subagent-sa-0-ffbfa4d9` | `hermes-subagent/subagent-sa-0-ffbfa4d9` | `a2bfd1f feat(account): 订阅/CLI 导入风险确认与后端拒绝（B-D7）` |
+| `subagent-sa-1-0294b25e` | `hermes-subagent/subagent-sa-1-0294b25e` | `0a5efdf feat(providers): LLM 重试抖动 + 超窗压缩重试 + 工具调用纠错（B-B1）` |
+| `subagent-sa-1-770755e9` | `hermes-subagent/subagent-sa-1-770755e9` | `9affcdf feat(cli-worker): CLI 作卡片执行器 + 我们重跑 DoD 验收（B-D8b）` |
+| `subagent-sa-1-99fc09c2` | `hermes-subagent/subagent-sa-1-99fc09c2` | `943baaf feat(runtime): 自带 Node 运行时（setup 默认装 + koven setup-node）` |
+| `subagent-sa-1-ad6f9655` | `hermes-subagent/subagent-sa-1-ad6f9655` | `3b002a6 feat(engine): 远程引擎两段式鉴权探测，区分连不上/401/鉴权通过（HANDOFF §5-2）` |
+| `subagent-sa-1-c56ec218` | `hermes-subagent/subagent-sa-1-c56ec218` | `ccf51b4 docs: 建 docs/README 索引并归档过期文档；删零引用截图脚本；修正 NSIS/PyInstaller 过期描述` |
+| `subagent-sa-1-f359a6d4` | `hermes-subagent/subagent-sa-1-f359a6d4` | `d2fcf92 feat(desktop): 左栏新建对话虚线大按钮 + 全部/进行中/阻塞筛选（B-A1）` |
+| `subagent-sa-2-349d866c` | `hermes-subagent/subagent-sa-2-349d866c` | `08944ce feat(diagnostics): 诊断包导出 + 渲染层崩溃本地日志（B-B4）` |
+| `subagent-sa-2-39c24f3b` | `hermes-subagent/subagent-sa-2-39c24f3b` | `1719f74 feat(eval): 评测集骨架 + 稳定性跑法（B-B2）` |
+| `subagent-sa-2-8c9e60e4` | `hermes-subagent/subagent-sa-2-8c9e60e4` | `dc6c9db feat(desktop): 对话流显示已压缩轮次分隔行（B-A2）` |
+| `subagent-sa-2-f5a4e3fc` | `hermes-subagent/subagent-sa-2-f5a4e3fc` | `6ebb156 docs(gateway): Windows Server / VPS 无头网关安装与隧道步骤（B-D15）`<br>`5be4e3d test(engine): 远程引擎注入与 serve 安全边界用例（B-D15）` |
+| `subagent-sa-3-2c08c43f` | `hermes-subagent/subagent-sa-3-2c08c43f` | `8b40b69 feat(session-card): 会话卡显示真实任务计数 3/7（B-A3）` |
+| `subagent-sa-3-5a32f67a` | `hermes-subagent/subagent-sa-3-5a32f67a` | `bb5a70e feat(providers): 本机 CLI 单轮推理后端（7 种扫描 / stdin / 杀进程树 / 明确无工具）（B-D8a）` |
+| `subagent-sa-3-664613c1` | `hermes-subagent/subagent-sa-3-664613c1` | `163e43b feat(baseline): 首启时间与安装体积实测脚本 + 真数字基线（B-B6）` |
+| `subagent-sa-3-f74bfa12` | `hermes-subagent/subagent-sa-3-f74bfa12` | `d9af1e5 docs(design): B-A5 收口——右栏保留现状，登记 A-013 差异清单` |
+| `subagent-sa-4-74ebe8fc` | `hermes-subagent/subagent-sa-4-74ebe8fc` | `7f7cafa feat(desktop): 设置外观三态（跟随系统/浅色/深色）立即生效并持久化` |
+| `subagent-sa-4-add4b087` | `hermes-subagent/subagent-sa-4-add4b087` | `a8d2466 feat(snapshot): snapshot.messages 契约上移后端，删除 messageCompat 兼容层（B-B3）` |
+| `subagent-sa-5-8e609dfb` | `hermes-subagent/subagent-sa-5-8e609dfb` | `7ddb848 chore(tools): B-D18 收口——web_extract 文案统一「网页提取」，补历史别名回归` |
+| `subagent-sa-5-9d702598` | `hermes-subagent/subagent-sa-5-9d702598` | `a440d04 feat(settings): 补模型/提供方/工具与密钥/搜索四页（B-D5）` |
+| `subagent-sa-6-7ecb3abf` | `hermes-subagent/subagent-sa-6-7ecb3abf` | `0080c5c chore(ci): 根 vitest 作用域收敛 + i18n 门禁扩到 .ts（B-D19/B-D20）` |
+| `subagent-sa-7-565c6d7c` | `hermes-subagent/subagent-sa-7-565c6d7c` | `cc687de feat(desktop): B-A4 中栏琥珀打回卡 + 打回事件聚合` |
+
+合计 30 个 worktree / 32 个未合并 commit；分支保留，worktree 目录删除。
+
+#### F.5.1 三个「未注册」残留目录（`.git` 已丢失，删除前记录）
+
+> 这 3 个目录不在 `git worktree list` 里（`.git` 已不存在，目录残缺：相对分支树缺 212 个文件），
+> 内容不可靠；对应分支仍在仓库里，commit 未进 main。
+
+| 目录 | 分支 | commit |
+|---|---|---|
+| `.worktrees/subagent-sa-0-5a26eaf9` | `hermes-subagent/subagent-sa-0-5a26eaf9` | `1510a84c` feat(chat): 停止后说明已改文件保留在工作区 |
+| `.worktrees/subagent-sa-0-24fbb505` | `hermes-subagent/subagent-sa-0-24fbb505` | `f47c43b5` chore(packaging): 删除按 setup.exe 找产物的死脚本，清理 NSIS/installer.nsh 旧说法 |
+| `.worktrees/subagent-sa-0-fc6c54a4` | `hermes-subagent/subagent-sa-0-fc6c54a4` | `86918ea8` refactor(tools): 收敛 web_fetch 别名为执行层输入，注册表只保留 web_extract |
+
+分支保留，目录删除（2026-12-04）。
