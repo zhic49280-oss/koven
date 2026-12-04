@@ -243,7 +243,6 @@ function Install-ManagedUv {
   }
   $archive = Join-Path $cacheDir 'uv.zip'
   $staging = Join-Path $cacheDir ('.uv-staging-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-  Write-Host ('==> ' + $UvStandaloneUrl) -ForegroundColor Gray
   try {
     Invoke-WebRequest -Uri $UvStandaloneUrl -OutFile $archive -UseBasicParsing -TimeoutSec 600
     Expand-Archive -LiteralPath $archive -DestinationPath $staging -Force
