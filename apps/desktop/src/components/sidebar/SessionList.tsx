@@ -34,6 +34,10 @@ export interface SessionListProps {
   onNewSessionAdvanced?: () => void
   /** 没有项目时新建入口置灰（弹窗无项目可用）。 */
   newSessionDisabled?: boolean
+  /** 当前会话的 agent_mode：非 null 时在「对话」标题行显示模式 chip。 */
+  activeAgentMode?: 'chat' | 'collab' | null
+  /** 点击模式 chip：对当前会话 PATCH 到另一模式（不自动改其他会话）。 */
+  onToggleAgentMode?: () => void
   /** 受控筛选：传了就以它为准，否则用组件内部状态。 */
   filter?: SessionFilter
   onFilterChange?: (filter: SessionFilter) => void
@@ -125,6 +129,8 @@ export default function SessionList({
   onNewSession,
   onNewSessionAdvanced,
   newSessionDisabled = false,
+  activeAgentMode = null,
+  onToggleAgentMode,
   filter,
   onFilterChange,
 }: SessionListProps): JSX.Element {
@@ -182,8 +188,23 @@ export default function SessionList({
       </div>
 
       <div className="ds-sec-label">
-        <span>
-          {t('nav.chats')} <b>{visibleSessions.length}</b>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
+          <span>
+            {t('nav.chats')} <b>{visibleSessions.length}</b>
+          </span>
+          {activeAgentMode !== null ? (
+            <button
+              type="button"
+              className="ds-chip"
+              title={t('mode.sessionChipHint')}
+              onClick={onToggleAgentMode}
+              disabled={onToggleAgentMode === undefined}
+              data-testid="session-mode-chip"
+              data-agent-mode={activeAgentMode}
+            >
+              {t(activeAgentMode === 'collab' ? 'mode.dev' : 'mode.normal')}
+            </button>
+          ) : null}
         </span>
         <button
           type="button"

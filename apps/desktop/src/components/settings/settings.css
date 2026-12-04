@@ -117,7 +117,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 152px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -125,48 +125,79 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   padding: var(--sp-3) var(--sp-2);
   border-right: 1px solid var(--ds-border);
   background: var(--ds-surface-1);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-border-strong) transparent;
+}
+
+.ds-settings__nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-settings__nav-group + .ds-settings__nav-group {
+  margin-top: var(--sp-6);
 }
 
 .ds-settings__nav-label {
-  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-5);
   color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
+/* NavItem：32 高 / 左内边距 12；选中 = 3px accent 竖条 + surface-2 底 + 字重 500。
+   hover 只改底色，焦点用 2px ring；不再出现描边式选中态。 */
 .ds-settings__tab {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--sp-2);
   width: 100%;
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid transparent;
+  height: 32px;
+  padding: 0 var(--sp-3) 0 var(--sp-5);
+  border: 0;
   border-radius: var(--card-r-sm);
   background: transparent;
   color: var(--ds-text-secondary);
   font-size: var(--fs-body);
-  font-weight: 600;
+  font-weight: 400;
   text-align: left;
   cursor: pointer;
+  transition: background-color 160ms ease-out;
 }
 
 .ds-settings__tab:hover {
   background: var(--ds-surface-2);
-  color: var(--ds-text);
 }
 
 .ds-settings__tab.is-active {
-  background: var(--ds-surface-0);
-  border-color: var(--ds-border-strong);
-  color: var(--ds-accent);
-  box-shadow: var(--card-shadow);
+  background: var(--ds-surface-2);
+  color: var(--ds-text);
+  font-weight: 500;
+}
+
+.ds-settings__tab.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: var(--sp-1);
+  bottom: var(--sp-1);
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: var(--ds-accent);
+}
+
+.ds-settings__tab:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 2px;
 }
 
 .ds-settings__tab-count {
@@ -177,26 +208,6 @@
   background: var(--ds-surface-2);
   border-radius: var(--r-pill);
   padding: 0 var(--sp-1);
-}
-
-.ds-settings__nav-foot {
-  margin-top: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-2) 0;
-  border-top: 1px solid var(--ds-border);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
-  line-height: var(--lh-meta);
-  word-break: break-all;
-}
-
-.ds-settings__nav-foot b {
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-eyebrow);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .ds-cfg-pane {

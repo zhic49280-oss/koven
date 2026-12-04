@@ -14,6 +14,7 @@ import { useEffect } from 'react'
 import type { JSX } from 'react'
 
 import { useI18n } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
 import ExtensionsTab from './ExtensionsTab'
@@ -26,16 +27,38 @@ import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
 import './settings.css'
 
-const TABS: readonly SettingsTab[] = [
-  'general',
-  'models',
-  'providers',
-  'tools',
-  'search',
-  'account',
-  'roles',
-  'extensions',
-  'about',
+interface NavGroup {
+  id: string
+  labelKey: MessageKey
+  tabs: readonly SettingsTab[]
+}
+
+/**
+ * 设置左导航的分组即信息架构（UI 语言 v1 §1.3）：
+ * 基础 / 能力 / 团队 / 关于。组内顺序同时也是键盘 Tab 顺序，
+ * 调整顺序等于改导航，不要把它当成纯样式改动。
+ */
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: 'basic',
+    labelKey: 'settings.nav.group.basic',
+    tabs: ['general', 'models', 'providers'],
+  },
+  {
+    id: 'capability',
+    labelKey: 'settings.nav.group.capability',
+    tabs: ['tools', 'search', 'extensions'],
+  },
+  {
+    id: 'team',
+    labelKey: 'settings.nav.group.team',
+    tabs: ['roles', 'account'],
+  },
+  {
+    id: 'about',
+    labelKey: 'settings.nav.group.about',
+    tabs: ['about'],
+  },
 ]
 
 const TAB_SUBTITLE: Record<SettingsTab, string> = {
@@ -130,26 +153,30 @@ export default function SettingsDialog(): JSX.Element | null {
 
         <div className="ds-settings__body">
           <nav className="ds-settings__tabs" role="tablist" aria-label={t('settings.center')}>
-            <span className="ds-settings__nav-label">{t('settings.center')}</span>
-            {TABS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                id={`settings-tab-${item}`}
-                aria-selected={tab === item}
-                aria-controls="settings-pane"
-                className={`ds-settings__tab${tab === item ? ' is-active' : ''}`}
-                onClick={() => settingsStore.setTab(item)}
-              >
-                <span>{t(`settings.tab.${item}` as never)}</span>
-              </button>
+            {NAV_GROUPS.map((group) => (
+              <div className="ds-settings__nav-group" key={group.id} data-nav-group={group.id}>
+                <span className="ds-settings__nav-label">{t(group.labelKey)}</span>
+                {group.tabs.map((item) => {
+                  const active = tab === item
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      role="tab"
+                      id={`settings-tab-${item}`}
+                      aria-selected={active}
+                      aria-controls="settings-pane"
+                      aria-current={active ? 'page' : undefined}
+                      data-active={active ? 'true' : undefined}
+                      className={`ds-settings__tab${active ? ' is-active' : ''}`}
+                      onClick={() => settingsStore.setTab(item)}
+                    >
+                      <span>{t(`settings.tab.${item}` as never)}</span>
+                    </button>
+                  )
+                })}
+              </div>
             ))}
-            <div className="ds-settings__nav-foot">
-              <b>{t('settings.storage')}</b>
-              <span className="ds-cfg-mono">{t('settings.storagePath')}</span>
-              <span>{t('settings.localOnly')}</span>
-            </div>
           </nav>
 
           <div

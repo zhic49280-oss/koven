@@ -249,7 +249,7 @@ test('offline swarm smoke: onboarding → swarm run → merge → drawers → fo
     await page.locator('[data-preset-key="custom"]').fill('sk-mock')
     await page.locator('[data-preset-save="custom"]').click()
     await expect(page.locator('[data-provider-id^="custom"]')).toBeVisible({ timeout: 60_000 })
-    await expect(page.locator('.ds-cfg-diag-card.is-ok').first()).toBeVisible({ timeout: 60_000 })
+    await expect(page.locator('[data-provider-last-test="ok"]').first()).toBeVisible({ timeout: 60_000 })
     await shoot(page, 'e2e-provider-config.png')
     await page.getByTestId('settings-close').click()
     // 只断言 workbench 不够：设置弹窗是覆盖层，workbench 在它后面一直可见。

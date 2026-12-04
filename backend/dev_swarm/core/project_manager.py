@@ -23,6 +23,9 @@
     with ProjectManager() as manager:
         project = manager.add_project("E:/Code/Demo")
         manager.delete_project(project["id"])
+
+    # 普通模式默认工作区（幂等，id 固定 "default"，路径 <home>/workspaces/default）
+    ensure_default_project()
 """
 
 from __future__ import annotations
@@ -36,19 +39,28 @@ from pathlib import Path
 from typing import Any, Optional
 
 from dev_swarm.core.db import SwarmDB
-from dev_swarm.storage.paths import AppPaths
+from dev_swarm.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
     "AGENTS_FILENAMES",
     "COMPLETION_IGNORED_DIRS",
+    "DEFAULT_PROJECT_ID",
+    "DEFAULT_PROJECT_NAME",
     "GIT_TIMEOUT_SECONDS",
     "ProjectError",
     "ProjectManager",
     "add_project",
+    "default_workspace_path",
     "delete",
+    "ensure_default_project",
     "normalize_path",
     "probe",
 ]
+
+#: 普通模式固定使用的默认工作区项目 id（前端按此字符串硬编码，不可更改）。
+DEFAULT_PROJECT_ID = "default"
+#: 默认项目在列表里展示的名字。
+DEFAULT_PROJECT_NAME = "默认工作区"
 
 #: 探测基线文件优先级：AGENTS.md 优先，其次 CLAUDE.md（05 P2-03）。
 AGENTS_FILENAMES: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md")
@@ -369,6 +381,62 @@ def _same_path(left: str, right: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# 默认工作区（普通模式不需要用户先选文件夹）
+# ---------------------------------------------------------------------------
+
+
+def default_workspace_path(paths: AppPaths) -> Path:
+    """默认工作区目录：``<home>/workspaces/default``（只算路径，不落盘）。
+
+    走 :meth:`AppPaths.resolve_inside` 兜一层「仍在数据根内」校验，
+    避免数据根被配置成符号链接等场景下写出根外。
+    """
+    try:
+        return paths.resolve_inside(Path("workspaces") / DEFAULT_PROJECT_ID)
+    except (OSError, PathEscapeError) as exc:  # 明确报错，不静默换目录
+        raise ProjectError(
+            "DEFAULT_WORKSPACE_INVALID",
+            f"无法解析默认工作区路径：{paths.root}（{exc}）",
+            "请检查数据目录（DEV_SWARM_HOME / LOCALAPPDATA 下的 Koven）是否可访问后重启应用。",
+            status_code=500,
+            path=str(paths.root),
+        ) from exc
+
+
+def _ensure_directory(root_path: str) -> None:
+    """确保目录存在（``mkdir -p`` 语义），失败映射成可读的 :class:`ProjectError`。"""
+    target = Path(root_path)
+    try:
+        if target.is_dir():
+            return
+        if target.exists():  # 同名的是文件：不能当工作区
+            raise ProjectError(
+                "NOT_A_DIRECTORY",
+                f"默认工作区路径被同名文件占用：{root_path}",
+                "请把该文件改名或移走，再重启应用让默认工作区重新创建。",
+                path=root_path,
+            )
+        target.mkdir(parents=True, exist_ok=True)
+    except ProjectError:
+        raise
+    except PermissionError as exc:
+        raise ProjectError(
+            "PERMISSION_DENIED",
+            f"没有权限创建默认工作区：{root_path}",
+            "请用有权限的账户运行 Dev Swarm Desktop，或在数据目录属性→安全中授予当前用户写入权限。",
+            path=root_path,
+        ) from exc
+    except OSError as exc:
+        raise ProjectError(
+            "DEFAULT_WORKSPACE_INVALID",
+            f"无法创建默认工作区：{root_path}（{exc}）",
+            "请确认数据目录所在磁盘未满、未被占用，且路径中没有同名文件挡路后重启应用。",
+            status_code=500,
+            path=root_path,
+        ) from exc
+
+
+# ---------------------------------------------------------------------------
 # ProjectManager：CRUD（DB 记录 ↔ 探测结果）
 # ---------------------------------------------------------------------------
 
@@ -432,6 +500,59 @@ class ProjectManager:
             if _same_path(project["root_path"], target):
                 return project
         return None
+
+    def ensure_default_project(self, paths: AppPaths | None = None) -> dict[str, Any]:
+        """幂等保证「默认工作区」项目存在，返回其记录（``id="default"``）。
+
+        契约（前端按此硬编码，改动即破坏兼容）：
+
+        - id 固定为 :data:`DEFAULT_PROJECT_ID`；
+        - 路径固定为 ``<home>/workspaces/default``（``home`` 即 ``AppPaths.root``，
+          未传 ``paths`` 时取 :func:`dev_swarm.storage.paths.default_home`）；
+        - ``vcs_type="plain"``、``default_base_branch=""``（不是 Git 仓库）。
+
+        幂等性：**先查 DB 再决定是否创建**。已有记录时只校验磁盘目录，
+        目录被用户删掉就原地 ``mkdir -p`` 重建，绝不产生第二条记录、也不覆盖
+        记录上已有的字段（用户可能对默认工作区执行过 ``init-git``）。
+        并发下两个请求同时创建会撞主键，此时回读已存在的记录而不是报错。
+        """
+        resolved_paths = paths if paths is not None else AppPaths(create=True)
+        expected = default_workspace_path(resolved_paths)
+
+        existing = self._db.get_project(DEFAULT_PROJECT_ID)
+        if existing is not None:
+            _ensure_directory(str(existing["root_path"]))
+            return existing
+
+        target = normalize_path(expected)
+        occupant = self.find_by_root_path(target)
+        if occupant is not None:
+            # 该目录已被别的项目登记（UNIQUE(root_path)），无法再建 id="default"。
+            raise ProjectError(
+                "DEFAULT_PROJECT_CONFLICT",
+                f"默认工作区目录已被项目「{occupant['name']}」占用：{target}",
+                "请在项目列表中移除该文件夹记录（不会删除磁盘文件），然后重启应用。",
+                status_code=409,
+                path=target,
+            )
+
+        _ensure_directory(target)
+        try:
+            return self._db.create_project(
+                name=DEFAULT_PROJECT_NAME,
+                root_path=target,
+                vcs_type="plain",
+                default_base_branch="",
+                default_dod_commands=[],
+                agents_md_sha256="",
+                project_id=DEFAULT_PROJECT_ID,
+            )
+        except sqlite3.IntegrityError:
+            # 并发：另一个请求刚建好同 id 的记录 → 回读，不报错、不重复插入。
+            record = self._db.get_project(DEFAULT_PROJECT_ID)
+            if record is not None:
+                return record
+            raise
 
     def git_status(self, project_id: str) -> dict[str, Any]:
         """项目实时 Git / Plain 状态（供 ``GET /projects/{id}/git-status``）。"""
@@ -693,7 +814,17 @@ class ProjectManager:
 
         外键 ``ON DELETE CASCADE`` 会清理项目下会话/运行等数据库记录，但
         ``root_path`` 指向的真实文件与 ``.git`` 完全保留（05 P2-03 防敷衍红线）。
+
+        默认工作区（``id="default"``）是普通模式的固定入口，删掉它会让
+        「直接开始对话」失去落点，因此直接拒绝（400），并给出可执行的替代做法。
         """
+        if project_id == DEFAULT_PROJECT_ID:
+            raise ProjectError(
+                "DEFAULT_PROJECT_PROTECTED",
+                f"「{DEFAULT_PROJECT_NAME}」是普通模式的固定工作目录，不能删除。",
+                "如需换个目录工作，请点「+ 添加本地项目」新建项目并切换到它；默认工作区可以继续留着。",
+                status_code=400,
+            )
         deleted = self._db.delete_project(project_id)
         if deleted is None:
             raise ProjectError(
@@ -726,3 +857,17 @@ def delete(project_id: str, *, db: SwarmDB | None = None) -> dict[str, Any]:
     """删除项目记录（不碰磁盘），返回 ``{"id", "root_path", ...}``。"""
     with ProjectManager(db=db) as manager:
         return manager.delete_project(project_id)
+
+
+def ensure_default_project(
+    paths: AppPaths | None = None,
+    *,
+    db: SwarmDB | None = None,
+) -> dict[str, Any]:
+    """幂等保证默认工作区存在并返回记录（``id="default"``，自带连接生命周期）。
+
+    ``paths`` 缺省时按 :func:`dev_swarm.storage.paths.default_home` 解析数据根；
+    测试与多环境可显式传入 ``AppPaths(root=...)``。
+    """
+    with ProjectManager(db=db) as manager:
+        return manager.ensure_default_project(paths)

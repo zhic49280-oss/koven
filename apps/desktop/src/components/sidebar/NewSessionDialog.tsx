@@ -25,6 +25,8 @@ export interface NewSessionDialogProps {
   project: Project | null
   /** @deprecated 仅为 Sidebar 现有接线保留；本组件不再读取 Git 状态。 */
   gitStatus?: ProjectGitStatus | null
+  /** 新建会话的运行模式：开发模式传 `collab`；缺省交给后端（chat）。 */
+  agentMode?: 'chat' | 'collab'
   onClose: () => void
   onCreated: (session: SwarmSession) => void
   onError: (message: string) => void
@@ -37,6 +39,7 @@ export interface NewSessionDialogProps {
 export default function NewSessionDialog({
   open,
   project,
+  agentMode,
   onClose,
   onCreated,
   onError,
@@ -62,6 +65,7 @@ export default function NewSessionDialog({
         // 隔离方式；序列化会省略未定义的 workspace_mode，交给后端取默认值。
         const input = {
           title: title.trim().length > 0 ? title : t('chat.untitled'),
+          ...(agentMode !== undefined ? { agentMode } : {}),
         } as CreateSessionInput
         const session = await create(project.id, input)
         setTitle('')
@@ -83,7 +87,9 @@ export default function NewSessionDialog({
         </button>
       </div>
 
-      <p className="ds-field-hint">{t('newsession.titleHint')}</p>
+      <p className="ds-field-hint">
+        {t(agentMode === 'collab' ? 'newsession.titleHintCollab' : 'newsession.titleHint')}
+      </p>
 
       <label className="ds-field">
         <span>{t('form.title')}</span>

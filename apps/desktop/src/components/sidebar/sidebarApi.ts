@@ -23,6 +23,11 @@ export interface CreateSessionInput {
    */
   workspaceMode?: Extract<WorkspaceMode, 'isolated_worktree' | 'readonly_head'>
   baseBranch?: string
+  /**
+   * 新建会话的运行模式：普通模式传 `chat`，开发模式传 `collab`。
+   * 缺省不下发，交给后端默认（chat）。
+   */
+  agentMode?: 'chat' | 'collab'
 }
 
 export interface SessionCreateBody {
@@ -34,10 +39,14 @@ export interface SessionCreateBody {
 
 /** 纯函数：会话创建请求体（不再下发 workspace_mode，默认分支留空 → 后端取项目 default_base_branch）。 */
 export function buildCreateSessionBody(input: CreateSessionInput): SessionCreateBody {
-  return {
+  const body: SessionCreateBody = {
     title: input.title.trim(),
     base_branch: (input.baseBranch ?? '').trim(),
   }
+  if (input.agentMode !== undefined) {
+    body.agent_mode = input.agentMode
+  }
+  return body
 }
 
 /** `POST /projects/{id}/sessions`：真创建 Worktree/只读会话。 */
@@ -53,18 +62,21 @@ export async function createSwarmSession(
 }
 
 /**
- * 「点一下就建」的默认输入：Git 项目直接开独立分支，plain 项目降级只读。
+ * 「点一下就建」的默认输入：标题 + 当前工作模式对应的 agent_mode。
  *
  * 为什么不用弹窗里的表单：新建会话是高频动作，每次都填标题/选模式会把
- * 「想开始干活」拖成三步。标题先给一个通用占位（新对话），用户改不改都行。
+ * 「想开始干活」拖成三步；普通模式传 `chat`、开发模式传 `collab`，不依赖后端
+ * 默认值，避免「界面显示开发、实际建成普通对话」的错位。
  */
-/**
- * 「点一下就建」的默认输入：只给标题，运行模式交给后端默认（chat）。
- */
-export function buildQuickSessionInput(project: Project, title: string): CreateSessionInput {
+export function buildQuickSessionInput(
+  project: Project,
+  title: string,
+  agentMode?: 'chat' | 'collab'
+): CreateSessionInput {
   void project
   return {
     title: title.trim(),
+    ...(agentMode !== undefined ? { agentMode } : {}),
   }
 }
 

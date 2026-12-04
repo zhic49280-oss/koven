@@ -1,7 +1,8 @@
 /**
  * 设置面板行为测试（W-002）。
  *
- * 只测三件事：关闭时不渲染、打开后能选语言、切语言后文案跟着变。
+ * 覆盖：关闭时不渲染、打开后能选语言、切语言后文案跟着变，
+ * 以及设置壳的左导航分组 / 选中态 / 不再内嵌「存储位置」块。
  * 用 SSR 渲染，不依赖 jsdom。
  */
 
@@ -21,6 +22,15 @@ function render(locale: 'zh-CN' | 'en-US'): string {
       <SettingsDialog />
     </I18nProvider>
   )
+}
+
+/** 只取左导航，避免把内容区的同名字样误当成导航断言。 */
+function navOf(html: string): string {
+  return html.match(/<nav class="ds-settings__tabs"[\s\S]*?<\/nav>/)?.[0] ?? ''
+}
+
+function tabButtonOf(nav: string, id: string): string {
+  return nav.match(new RegExp(`<button[^>]*id="settings-tab-${id}"[^>]*>`))?.[0] ?? ''
 }
 
 describe('SettingsDialog', () => {
@@ -66,5 +76,57 @@ describe('SettingsDialog', () => {
     const search = render('zh-CN')
     expect(search).toContain('data-pane="search"')
     expect(search).toContain('搜索来源')
+  })
+
+  it('左导航按基础/能力/团队/关于四组渲染', () => {
+    settingsStore.open('general')
+    const nav = navOf(render('zh-CN'))
+    expect(nav).not.toBe('')
+
+    const labels = [...nav.matchAll(/class="ds-settings__nav-label">([^<]+)</g)].map(
+      (match) => match[1]
+    )
+    expect(labels).toEqual(['基础', '能力', '团队', '关于'])
+    expect(nav).toContain('data-nav-group="basic"')
+    expect(nav).toContain('data-nav-group="capability"')
+    expect(nav).toContain('data-nav-group="team"')
+    expect(nav).toContain('data-nav-group="about"')
+
+    // 键盘顺序与视觉顺序一致：能力组（工具/搜索/扩展）在团队组（角色/账号）之前。
+    const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
+    expect(ids).toEqual([
+      'general',
+      'models',
+      'providers',
+      'tools',
+      'search',
+      'extensions',
+      'roles',
+      'account',
+      'about',
+    ])
+  })
+
+  it('当前页签带 aria-current 与 data-active，其它页签不带', () => {
+    settingsStore.open('models')
+    const nav = navOf(render('zh-CN'))
+
+    const active = tabButtonOf(nav, 'models')
+    expect(active).toContain('aria-selected="true"')
+    expect(active).toContain('aria-current="page"')
+    expect(active).toContain('data-active="true"')
+
+    const inactive = tabButtonOf(nav, 'general')
+    expect(inactive).toContain('aria-selected="false"')
+    expect(inactive).not.toContain('aria-current')
+    expect(inactive).not.toContain('data-active')
+  })
+
+  it('侧栏不再包含「存储位置」大块', () => {
+    settingsStore.open('general')
+    const nav = navOf(render('zh-CN'))
+    expect(nav).not.toContain('存储位置')
+    expect(nav).not.toContain('%LOCALAPPDATA%')
+    expect(nav).not.toContain('ds-settings__nav-foot')
   })
 })

@@ -36,8 +36,18 @@ import {
   fetchProjectGitStatus,
   forkSwarmSession,
   pickAndAddProject,
+  setSessionAgentMode,
 } from './components/sidebar/sidebarApi'
 import type { ForkOptions } from './components/sidebar/sidebarApi'
+import {
+  agentModeForWorkMode,
+  defaultProjectOf,
+  nextSessionAgentMode,
+  projectIdForMode,
+  readWorkMode,
+  writeWorkMode,
+} from './components/sidebar/workMode'
+import type { WorkMode } from './components/sidebar/workMode'
 import { settingsStore, useSettings } from './stores/settingsStore'
 import TeamPanel from './components/team/TeamPanel'
 import { locateCardInBoard } from './components/chat/locateCard'
@@ -128,6 +138,8 @@ export default function App(): JSX.Element {
   const settingsWasOpen = useRef(false)
 
   const [boot, setBoot] = useState<BootState>('connecting')
+  const [workMode, setWorkMode] = useState<WorkMode>(() => readWorkMode())
+  const [retryingProjects, setRetryingProjects] = useState(false)
   const [providers, setProviders] = useState<ProviderSummary[] | null>(null)
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null)
   const [addingProject, setAddingProject] = useState(false)
@@ -141,6 +153,10 @@ export default function App(): JSX.Element {
   const snapshotAbort = useRef<AbortController | null>(null)
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
+  // Normal mode always renders the default workspace, even before the selection
+  // effect has run; dev keeps whatever project the user picked.
+  const workspaceProject = workMode === 'normal' ? defaultProjectOf(projects) : activeProject
+  const workspaceProjectId = workspaceProject?.id ?? null
   const health = deriveContextHealth(anchors)
   const waves = extractWaveCards(runs)
   // 正在跑的那一轮：有它才把发送键变「停止」，并把继续发送解释成「引导」。
@@ -207,6 +223,23 @@ export default function App(): JSX.Element {
       controller.abort()
     }
   }, [])
+
+  // 工作模式偏好只落 localStorage（服务端没有「模式」字段，不能假装同步）。
+  useEffect(() => {
+    writeWorkMode(workMode)
+  }, [workMode])
+
+  // 普通模式：项目列表一旦包含 default 就自动选中；缺失时清空选择（左下会话
+  // 列表随之作废），由左栏显示「默认工作区未就绪」+ 重试，不偷选第一个项目。
+  useEffect(() => {
+    if (workMode !== 'normal') {
+      return
+    }
+    const target = projectIdForMode(projects, workMode, activeProjectId)
+    if (target !== activeProjectId) {
+      workspaceStore.setActiveProject(target)
+    }
+  }, [workMode, projects, activeProjectId])
 
   // 配置中心关闭后重取项目/Provider：用户刚在「模型」页添加的供应商必须
   // 立刻解除空态（P5-02 E2E 也依赖这条真实刷新路径，不做假状态）。
@@ -328,6 +361,46 @@ export default function App(): JSX.Element {
     workspaceStore.setError(message)
   }, [])
 
+  /**
+   * 普通模式默认工作区缺失时的手动重试：重新拉项目列表；成功后上面的选中
+   * effect 会自动把 activeProject 落到 default。
+   */
+  const reloadProjects = useCallback((): void => {
+    setRetryingProjects(true)
+    void (async () => {
+      try {
+        const list = await listProjects()
+        workspaceStore.setProjects(list)
+      } catch (error) {
+        reportError(describeError(error, t))
+      } finally {
+        setRetryingProjects(false)
+      }
+    })()
+  }, [reportError, t])
+
+  /**
+   * 会话模式 chip：只 PATCH 当前会话的 agent_mode，其它会话与模式偏好都不动。
+   * 列表用后端回写的会话更新，不做「本地先改、失败再猜」。
+   */
+  const handleToggleActiveSessionMode = useCallback((): void => {
+    if (activeSessionId === null) {
+      return
+    }
+    const target = nextSessionAgentMode(activeSession)
+    void (async () => {
+      try {
+        const updated = await setSessionAgentMode(activeSessionId, target)
+        const current = workspaceStore.getState()
+        workspaceStore.setSessions(
+          current.sessions.map((item) => (item.id === updated.id ? updated : item))
+        )
+      } catch (error) {
+        reportError(describeError(error, t))
+      }
+    })()
+  }, [activeSession, activeSessionId, reportError, t])
+
   const openSession = (sessionId: string): void => {
     if (sessionId === activeSessionId) {
       return
@@ -360,7 +433,7 @@ export default function App(): JSX.Element {
       try {
         const created = await createSwarmSession(
           project.id,
-          buildQuickSessionInput(project, t('chat.untitled'))
+          buildQuickSessionInput(project, t('chat.untitled'), agentModeForWorkMode(workMode))
         )
         adoptSession(created)
       } catch (error) {
@@ -475,10 +548,14 @@ export default function App(): JSX.Element {
     locateCardInBoard(cardId)
   }
 
+  // Normal mode with zero projects must still show the sidebar's "default workspace
+  // not ready" retry state, so the project-empty onboarding only applies to dev.
   const showOnboarding =
-    boot === 'ready' && (projects.length === 0 || (providers !== null && providers.length === 0))
+    boot === 'ready' &&
+    ((workMode === 'dev' && projects.length === 0) ||
+      (providers !== null && providers.length === 0))
 
-  const titleBarProject = activeProject?.name ?? t('app.noProject')
+  const titleBarProject = workspaceProject?.name ?? t('app.noProject')
   const titleBarSession = activeSession?.title ?? t('chat.untitled')
 
   const feedEmpty =
@@ -489,9 +566,9 @@ export default function App(): JSX.Element {
     ) : undefined
 
   const titleBarBranch =
-    activeProject === null || activeProject.vcs_type !== 'git'
+    workspaceProject === null || workspaceProject.vcs_type !== 'git'
       ? t('titlebar.folder')
-      : (activeProject.default_base_branch ?? 'main')
+      : (workspaceProject.default_base_branch ?? 'main')
 
   return (
     <div className="ds-app-shell">
@@ -530,6 +607,11 @@ export default function App(): JSX.Element {
             creatingSession={creatingSession}
             engineLabel={engineLabelOf(boot, t)}
             engineState={connectivityOf(boot) === 'connected' ? 'connected' : boot === 'connecting' ? 'connecting' : 'offline'}
+            workMode={workMode}
+            retryingProjects={retryingProjects}
+            onWorkModeChange={setWorkMode}
+            onRetryProjects={reloadProjects}
+            onToggleActiveSessionMode={handleToggleActiveSessionMode}
             onSelectProject={(projectId) => {
               workspaceStore.setActiveProject(projectId)
               setMemoryOpen(false)
@@ -632,7 +714,7 @@ export default function App(): JSX.Element {
             ) : null}
 
             <Composer
-              projectId={activeProjectId}
+              projectId={workspaceProjectId}
               sessionId={activeSessionId}
               runActive={runActive}
               onOptimistic={(text) => {

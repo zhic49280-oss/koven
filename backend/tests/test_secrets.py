@@ -23,7 +23,7 @@ from dev_swarm.providers.vault import DpapiVault, MemoryVault
 from dev_swarm.runtime import handshake
 from dev_swarm.secrets import catalog as catalog_mod
 from dev_swarm.secrets import cli_import
-from dev_swarm.secrets.catalog import CatalogEntry, load_catalog
+from dev_swarm.secrets.catalog import CatalogEntry, CatalogError, load_catalog
 from dev_swarm.secrets.service import SecretService, SecretServiceError
 
 TOKEN = "p601" * 16
@@ -122,18 +122,45 @@ def test_catalog_file_lives_in_repo_config() -> None:
     assert len(document["secrets"]) == len(load_catalog())
 
 
+def test_catalog_capabilities_match_real_engines() -> None:
+    entries = {entry.id: entry for entry in load_catalog()}
+    assert entries["firecrawl"].capabilities == ("search", "extract")
+    assert entries["tavily"].capabilities == ("search", "extract")
+    assert entries["exa"].capabilities == ("search", "extract")
+    assert entries["brave"].capabilities == ("search",)
+    assert entries["fal"].capabilities == ("image",)
+    assert entries["hermes-image"].capabilities == ("image", "subscription")
+    # 模型与未知能力的条目给空数组，界面不猜。
+    assert entries["deepseek"].capabilities == ()
+    assert entries["hindsight"].capabilities == ()
+
+
+def test_invalid_capability_is_rejected() -> None:
+    with pytest.raises(CatalogError):
+        CatalogEntry.from_mapping(
+            {
+                "id": "bogus",
+                "category": "search",
+                "ref": "cred:search:bogus",
+                "test_kind": "unsupported",
+                "capabilities": ["search", "telepathy"],
+            }
+        )
+
+
 # ---------------------------------------------------------------------------
 # /secrets 掩码
 # ---------------------------------------------------------------------------
 
 
-def test_list_secrets_returns_only_mask_fields(client: TestClient) -> None:
+def test_list_secrets_returns_masks_and_capabilities(client: TestClient) -> None:
     response = client.get("/api/v1/secrets", headers=AUTH)
     assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["count"] == len(load_catalog())
     for item in payload["items"]:
-        assert set(item) == {"id", "configured", "masked"}
+        assert set(item) == {"id", "configured", "masked", "capabilities"}
+        assert isinstance(item["capabilities"], list)
         assert item["configured"] is False
         assert item["masked"] == ""
 
@@ -551,4 +578,9 @@ def test_service_masked_status_is_empty_when_undecryptable(vault: MemoryVault) -
         test_url="https://api.deepseek.com/models",
     )
     service = SecretService(BrokenVault(), [entry])
-    assert service.status_of("deepseek") == {"id": "deepseek", "configured": True, "masked": ""}
+    assert service.status_of("deepseek") == {
+        "id": "deepseek",
+        "configured": True,
+        "masked": "",
+        "capabilities": [],
+    }

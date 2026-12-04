@@ -9,10 +9,14 @@
  *
  * 加载失败时保留页面壳与错误条，绝不白屏；所有写操作成功后重新读取真实状态，
  * 不做「点完就当成功」的假乐观更新。
+ *
+ * UI language v1: every entry is one compact Row (icon / name / short description
+ * / capability chip / status chip / action). Rows are grouped by state, unavailable
+ * entries never render an action button and explain themselves via a tooltip.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import {
@@ -38,6 +42,7 @@ import type {
 } from './settingsApi'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
+import './extensions.css'
 
 // 兼容旧调用方（配置中心既有测试）保留的精选目录导出；新界面直接展示全部条目。
 /** 产品最初要求的 4 个精选条目。 */
@@ -213,7 +218,160 @@ export function degradedText(
   return capability.reason || t('settings.ext2.builtin.reasonUnknown')
 }
 
-/** 内置能力卡片：核心能力的开关永远置灰，并说明原因。 */
+// ---- compact row primitives ------------------------------------------------
+
+/** Status tone shared by every extension row; CSS owns the colour mapping. */
+type RowTone = 'ok' | 'off' | 'blocked' | 'error'
+
+interface RowStatus {
+  tone: RowTone
+  label: string
+  /** Full reason shown via native tooltip; never rendered as body copy. */
+  title?: string
+}
+
+const WIDE_CHAR = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/
+
+/**
+ * Keep the row description to one short line: CJK counts as two display units,
+ * so 40 units is at most 20 Chinese characters (and a sane length for English).
+ */
+export function shortDescription(text: string, maxUnits = 40): string {
+  const trimmed = text.trim()
+  if (trimmed === '') {
+    return ''
+  }
+  let used = 0
+  let out = ''
+  for (const char of Array.from(trimmed)) {
+    const width = WIDE_CHAR.test(char) ? 2 : 1
+    if (used + width > maxUnits) {
+      return `${out.trimEnd()}…`
+    }
+    out += char
+    used += width
+  }
+  return out
+}
+
+interface ExtensionRowProps {
+  attrs?: Record<string, string>
+  name: string
+  description: string
+  caps?: ReactNode
+  status: RowStatus
+  actions?: ReactNode
+}
+
+/** One 56px row: icon / name + short description / capability chips / status + action. */
+function ExtensionRow({ attrs, name, description, caps, status, actions }: ExtensionRowProps): JSX.Element {
+  const short = shortDescription(description)
+  const initial = Array.from(name.trim())[0] ?? '?'
+  return (
+    <div className="ds-extx-row" role="listitem" data-ext-row="true" data-ext-status={status.tone} {...attrs}>
+      <span className="ds-extx-row__icon" aria-hidden="true">
+        {initial}
+      </span>
+      <div className="ds-extx-row__main">
+        <div className="ds-extx-row__line">
+          <strong className="ds-extx-row__name" title={name}>
+            {name}
+          </strong>
+          {caps !== undefined ? <span className="ds-extx-row__caps">{caps}</span> : null}
+        </div>
+        <span className="ds-extx-row__desc" title={description}>
+          {short === '' ? '—' : short}
+        </span>
+      </div>
+      <div className="ds-extx-row__side">
+        <span className={`ds-extx-chip is-${status.tone}`} title={status.title}>
+          {status.label}
+        </span>
+        {actions !== undefined ? <div className="ds-extx-row__actions">{actions}</div> : null}
+      </div>
+    </div>
+  )
+}
+
+export interface ExtensionGroupProps {
+  id: string
+  title: string
+  count: number
+  children: ReactNode
+}
+
+/** Small heading (已安装 / 可用 / 不可用) + the rows that belong to it. */
+export function ExtensionGroup({ id, title, count, children }: ExtensionGroupProps): JSX.Element {
+  return (
+    <section className="ds-extx-group" data-ext-group={id}>
+      <h3 className="ds-extx-group__title">
+        {title}
+        <span className="ds-extx-group__count">{count}</span>
+      </h3>
+      <div className="ds-extx-list" role="list">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+// ---- grouping (pure, exported for tests) ----------------------------------
+
+export interface BuiltinGroups {
+  available: BuiltinCapabilityRecord[]
+  unavailable: BuiltinCapabilityRecord[]
+}
+
+/** Runtime-degraded builtins are unavailable; everything else is usable. */
+export function groupBuiltinCapabilities(items: readonly BuiltinCapabilityRecord[]): BuiltinGroups {
+  return {
+    available: items.filter((item) => item.available && !item.degraded),
+    unavailable: items.filter((item) => !item.available || item.degraded),
+  }
+}
+
+export interface McpGroups {
+  installed: CapabilityMcpRecord[]
+  available: CapabilityMcpRecord[]
+  unavailable: CapabilityMcpRecord[]
+}
+
+/** Installed first, then installable catalog entries, then runtime-missing ones. */
+export function groupMcpEntries(items: readonly CapabilityMcpRecord[]): McpGroups {
+  return {
+    installed: items.filter((item) => item.installed),
+    available: items.filter((item) => !item.installed && item.runtime_available !== false),
+    unavailable: items.filter((item) => !item.installed && item.runtime_available === false),
+  }
+}
+
+export interface SkillGroups {
+  installed: CapabilitySkillRecord[]
+  unavailable: CapabilitySkillRecord[]
+}
+
+export function groupUserSkills(items: readonly CapabilitySkillRecord[]): SkillGroups {
+  return {
+    installed: items.filter((item) => item.valid),
+    unavailable: items.filter((item) => !item.valid),
+  }
+}
+
+export interface PluginGroups {
+  installed: CapabilityPluginRecord[]
+  unavailable: CapabilityPluginRecord[]
+}
+
+export function groupPlugins(items: readonly CapabilityPluginRecord[]): PluginGroups {
+  return {
+    installed: items.filter((item) => item.valid),
+    unavailable: items.filter((item) => !item.valid),
+  }
+}
+
+// ---- capability cards (now compact rows) ----------------------------------
+
+/** 内置能力行：核心能力的开关永远置灰，并说明原因；不可用项只给状态与提示。 */
 export function BuiltinCard({
   capability,
   onToggle,
@@ -227,68 +385,54 @@ export function BuiltinCard({
   const isBrowser = capability.id === 'browser'
   // 文案优先按后端 code 本地化；未知 code 才回退后端 reason（见 degradedText）。
   const reasonText = degradedText(capability, t)
+  const unavailable = capability.degraded || !capability.available
+  const reasonTitle = unavailable
+    ? isBrowser
+      ? `${t('settings.ext2.builtin.browserUnavailable')} · ${reasonText} · ${t('settings.ext2.builtin.browserFix')}`
+      : t('settings.ext2.degraded', { reason: reasonText })
+    : undefined
+  const status: RowStatus = unavailable
+    ? { tone: 'blocked', label: t('settings.ext2.group.unavailable'), title: reasonTitle }
+    : capability.enabled
+      ? { tone: 'ok', label: t('settings.ext2.enabled') }
+      : { tone: 'off', label: t('settings.ext2.disabled') }
   return (
-    <article className="ds-ext-card" data-builtin-id={capability.id}>
-      <div className="ds-ext-card__head">
-        <strong>{capability.name}</strong>
-        {capability.risk !== '' ? (
-          <span className={`ds-cfg-tag is-risk-${capability.risk}`}>{t(riskLabelKey(capability.risk) as never)}</span>
-        ) : null}
-        {locked ? <span className="ds-cfg-chip">{t('settings.ext2.coreBadge')}</span> : null}
-      </div>
-      <div className="ds-ext-card__roles">
-        <span className="ds-ext-card__label">{t('settings.ext2.tools')}</span>
-        {capability.tools.length === 0 ? (
-          <span className="ds-cfg-hint">{t('settings.ext2.noTools')}</span>
-        ) : (
-          capability.tools.map((tool) => (
-            <span key={tool} className="ds-cfg-chip ds-cfg-chip--mono">
-              {tool}
+    <ExtensionRow
+      attrs={{ 'data-builtin-id': capability.id }}
+      name={capability.name}
+      description={capability.tools.length === 0 ? t('settings.ext2.noTools') : capability.tools.join(' · ')}
+      caps={
+        <>
+          {capability.tools.length > 0 ? (
+            <span className="ds-extx-chip ds-extx-chip--cap">
+              {t('settings.ext2.cap.tools', { count: capability.tools.length })}
             </span>
-          ))
-        )}
-      </div>
-      {capability.degraded ? (
-        <div className="ds-cfg-notice" role="status" data-degraded="true">
-          {isBrowser ? (
-            <>
-              <strong className="ds-ext-card__degraded-title">
-                {t('settings.ext2.builtin.browserUnavailable')}
-              </strong>
-              <div className="ds-ext-card__degraded-reason">
-                {reasonText}
-              </div>
-              <div className="ds-cfg-hint">{t('settings.ext2.builtin.browserFix')}</div>
-            </>
-          ) : (
-            t('settings.ext2.degraded', {
-              reason: reasonText,
-            })
-          )}
-        </div>
-      ) : null}
-      <div className="ds-ext-card__status">
-        <span
-          className={`ds-cfg-dot ${capability.enabled ? 'is-live' : 'is-blocked'}`}
-          aria-hidden="true"
-        />
-        {capability.enabled ? t('settings.ext2.enabled') : t('settings.ext2.disabled')}
-        {locked ? <span className="ds-cfg-hint">{t('settings.ext2.coreLocked')}</span> : null}
-      </div>
-      <div className="ds-ext-card__acts">
-        <Switch
-          checked={capability.enabled}
-          disabled={locked}
-          label={locked ? t('settings.ext2.coreLocked') : t('settings.ext2.toggleLabel', { name: capability.name })}
-          onChange={locked ? undefined : onToggle}
-        />
-      </div>
-    </article>
+          ) : null}
+          {capability.risk !== '' ? (
+            <span className={`ds-extx-chip ds-extx-chip--cap is-risk-${capability.risk}`}>
+              {t(riskLabelKey(capability.risk) as never)}
+            </span>
+          ) : null}
+          {locked ? <span className="ds-extx-chip ds-extx-chip--cap">{t('settings.ext2.coreBadge')}</span> : null}
+        </>
+      }
+      status={status}
+      actions={
+        unavailable ? undefined : (
+          <Switch
+            checked={capability.enabled}
+            disabled={locked}
+            label={locked ? t('settings.ext2.coreLocked') : t('settings.ext2.toggleLabel', { name: capability.name })}
+            onChange={locked ? undefined : onToggle}
+          />
+        )
+      }
+    />
   )
 }
 
-/** MCP 卡片：目录全量展示，运行时缺失与高风险都要写清楚。 */
-function McpCard({
+/** MCP 行：目录全量展示，运行时缺失与高风险都要写清楚；缺失项不渲染安装按钮。 */
+export function McpCard({
   entry,
   busy,
   confirming,
@@ -316,76 +460,76 @@ function McpCard({
       : runtime === false
         ? t('settings.ext2.mcp.runtimeMissing', { requires: entry.requires || entry.name })
         : t('settings.ext2.mcp.runtimeUnknown')
-  const runtimeDot = runtime === true ? 'is-ok' : runtime === false ? 'is-blocked' : ''
+  const runtimeMissing = !entry.installed && runtime === false
+  const status: RowStatus = entry.installed
+    ? entry.enabled
+      ? { tone: 'ok', label: t('settings.ext2.enabled') }
+      : { tone: 'off', label: t('settings.ext2.disabled') }
+    : runtimeMissing
+      ? { tone: 'blocked', label: t('settings.ext2.group.unavailable'), title: runtimeText }
+      : { tone: 'off', label: t('settings.ext2.group.available'), title: runtimeText }
   return (
-    <article className={`ds-ext-card${entry.installed ? ' is-installed' : ''}`} data-mcp-id={entry.id}>
-      <div className="ds-ext-card__head">
-        <strong>{entry.name}</strong>
-        <span className={`ds-cfg-tag is-risk-${entry.risk_level}`}>{t(riskLabelKey(entry.risk_level) as never)}</span>
-        {entry.custom ? <span className="ds-cfg-chip">{t('settings.ext2.mcp.custom')}</span> : null}
-        {entry.installed ? <span className="ds-cfg-chip">{t('settings.ext2.mcp.installed')}</span> : null}
-      </div>
-      <p className="ds-ext-card__desc">{entry.description || t('settings.ext2.mcp.noDescription')}</p>
-      <div className="ds-ext-card__meta" title={`${entry.command} ${entry.args.join(' ')}`.trim()}>
-        <span>{[entry.command, ...entry.args].filter((part) => part !== '').join(' ') || '—'}</span>
-        {entry.requires !== '' ? <span className="ds-ext-card__path">{entry.requires}</span> : null}
-      </div>
-      <div className="ds-ext-card__status">
-        <span className={`ds-cfg-dot ${runtimeDot}`} aria-hidden="true" />
-        {runtimeText}
-      </div>
-      {entry.installed ? (
-        <div className="ds-ext-card__status">
-          <span className={`ds-cfg-dot ${entry.enabled ? 'is-live' : 'is-blocked'}`} aria-hidden="true" />
-          {entry.enabled ? t('settings.ext2.enabled') : t('settings.ext2.disabled')}
-        </div>
-      ) : null}
-      {error !== null ? <ErrorBanner error={error} /> : null}
-      <div className="ds-ext-card__acts">
-        {entry.requires_confirm && !entry.installed ? (
-          <span className="ds-cfg-hint">{t('settings.ext2.highRisk')}</span>
-        ) : null}
-        {entry.installed ? (
+    <div className="ds-extx-item">
+      <ExtensionRow
+        attrs={{ 'data-mcp-id': entry.id }}
+        name={entry.name}
+        description={entry.description || t('settings.ext2.mcp.noDescription')}
+        caps={
           <>
-            <Switch
-              checked={entry.enabled}
-              disabled={toggling || removing}
-              label={t('settings.ext2.toggleLabel', { name: entry.name })}
-              onChange={onToggle}
-            />
+            {entry.risk_level === 'high' ? (
+              <span className="ds-extx-chip ds-extx-chip--cap is-risk-high">
+                {t(riskLabelKey(entry.risk_level) as never)}
+              </span>
+            ) : null}
+            {entry.requires !== '' ? (
+              <span className="ds-extx-chip ds-extx-chip--cap ds-extx-chip--mono">{entry.requires}</span>
+            ) : null}
+          </>
+        }
+        status={status}
+        actions={
+          runtimeMissing ? undefined : entry.installed ? (
+            <>
+              <Switch
+                checked={entry.enabled}
+                disabled={toggling || removing}
+                label={t('settings.ext2.toggleLabel', { name: entry.name })}
+                onChange={onToggle}
+              />
+              <button type="button" className="ds-cfg-btn" disabled={removing || toggling} onClick={onUninstall}>
+                {removing
+                  ? t('settings.ext2.uninstalling')
+                  : confirming
+                    ? t('settings.ext2.uninstallConfirm')
+                    : t('settings.ext2.uninstall')}
+              </button>
+            </>
+          ) : (
             <button
               type="button"
-              className="ds-cfg-btn"
-              disabled={removing || toggling}
-              onClick={onUninstall}
+              className="ds-cfg-btn ds-cfg-btn--primary"
+              disabled={installing}
+              onClick={onInstall}
             >
-              {removing
-                ? t('settings.ext2.uninstalling')
+              {installing
+                ? t('settings.ext2.installing')
                 : confirming
-                  ? t('settings.ext2.uninstallConfirm')
-                  : t('settings.ext2.uninstall')}
+                  ? t('settings.ext2.confirmInstall')
+                  : t('settings.ext2.install')}
             </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="ds-cfg-btn ds-cfg-btn--primary"
-            disabled={installing || runtime === false}
-            onClick={onInstall}
-          >
-            {installing
-              ? t('settings.ext2.installing')
-              : confirming
-                ? t('settings.ext2.confirmInstall')
-                : t('settings.ext2.install')}
-          </button>
-        )}
-      </div>
-    </article>
+          )
+        }
+      />
+      {error !== null ? (
+        <div className="ds-extx-item__error">
+          <ErrorBanner error={error} />
+        </div>
+      ) : null}
+    </div>
   )
 }
 
-/** 技能卡片：`readonly` 用于内置角色技能区，不给任何写入口。 */
+/** 技能行：`readonly` 用于内置角色技能区，不给任何写入口；非法项也不给按钮。 */
 function SkillCard({
   skill,
   readonly,
@@ -407,76 +551,74 @@ function SkillCard({
   const toggling = busy === `skill:toggle:${skill.id}`
   const deleting = busy === `skill:delete:${skill.id}`
   const fromPlugin = skill.source === 'plugin' || skill.id.startsWith('plugin/')
+  const reason = skill.error?.hint || skill.error?.message || ''
+  const status: RowStatus = !skill.valid
+    ? { tone: 'error', label: t('settings.ext2.group.unavailable'), title: reason }
+    : skill.enabled
+      ? { tone: 'ok', label: t('settings.ext2.enabled') }
+      : { tone: 'off', label: t('settings.ext2.disabled') }
   return (
-    <article className="ds-ext-card" data-skill-id={skill.id}>
-      <div className="ds-ext-card__head">
-        <strong>{skill.name}</strong>
-        {readonly ? <span className="ds-cfg-chip">{t('settings.ext2.skills.builtinChip')}</span> : null}
-        {fromPlugin ? <span className="ds-cfg-chip">{t('settings.ext2.skills.pluginChip')}</span> : null}
-        {!skill.valid ? <span className="ds-cfg-tag is-risk-high">{t('settings.ext2.skills.invalid')}</span> : null}
-      </div>
-      <p className="ds-ext-card__desc">{skill.description || t('settings.ext2.skills.noDescription')}</p>
-      {skill.roles.length > 0 ? (
-        <div className="ds-ext-card__roles">
-          <span className="ds-ext-card__label">{t('settings.ext2.skills.roles')}</span>
-          {skill.roles.map((role) => (
-            <span key={role} className="ds-cfg-chip">
-              {t(`roles.${role}` as never)}
+    <div className="ds-extx-item">
+      <ExtensionRow
+        attrs={{ 'data-skill-id': skill.id }}
+        name={skill.name}
+        description={skill.description || t('settings.ext2.skills.noDescription')}
+        caps={
+          <>
+            {readonly ? <span className="ds-extx-chip ds-extx-chip--cap">{t('settings.ext2.skills.builtinChip')}</span> : null}
+            {fromPlugin ? <span className="ds-extx-chip ds-extx-chip--cap">{t('settings.ext2.skills.pluginChip')}</span> : null}
+            {skill.roles.length > 0 ? (
+              <span className="ds-extx-chip ds-extx-chip--cap">
+                {t('settings.ext2.cap.roles', { count: skill.roles.length })}
+              </span>
+            ) : null}
+            <span className="ds-extx-chip ds-extx-chip--cap ds-extx-chip--mono">
+              {t('settings.ext2.skills.chars', { count: skill.chars })}
             </span>
-          ))}
-        </div>
-      ) : null}
-      <div className="ds-ext-card__meta">
-        <span>{t('settings.ext2.skills.chars', { count: skill.chars })}</span>
-      </div>
-      <div className="ds-ext-card__status">
-        <span
-          className={`ds-cfg-dot ${!skill.valid ? 'is-error' : skill.enabled ? 'is-live' : 'is-blocked'}`}
-          aria-hidden="true"
-        />
-        {!skill.valid
-          ? t('settings.ext2.skills.broken')
-          : skill.enabled
-            ? t('settings.ext2.enabled')
-            : t('settings.ext2.disabled')}
-      </div>
+          </>
+        }
+        status={status}
+        actions={
+          readonly || !skill.valid ? undefined : (
+            <>
+              <Switch
+                checked={skill.enabled}
+                disabled={toggling || deleting}
+                label={t('settings.ext2.toggleLabel', { name: skill.name })}
+                onChange={onToggle}
+              />
+              {fromPlugin ? null : (
+                <button type="button" className="ds-cfg-btn" disabled={deleting || toggling} onClick={onDelete}>
+                  {deleting
+                    ? t('settings.ext2.deleting')
+                    : confirming
+                      ? t('settings.ext2.deleteConfirm')
+                      : t('settings.ext2.skills.delete')}
+                </button>
+              )}
+            </>
+          )
+        }
+      />
       {skill.error !== null ? (
-        <div className="ds-cfg-error" role="alert">
-          <span className="ds-cfg-error__text" title={skill.error.hint || skill.error.message}>
-            {skill.error.message}
-          </span>
+        <div className="ds-extx-item__error">
+          <div className="ds-cfg-error" role="alert">
+            <span className="ds-cfg-error__text" title={skill.error.hint || skill.error.message}>
+              {skill.error.message}
+            </span>
+          </div>
         </div>
       ) : null}
-      {error !== null ? <ErrorBanner error={error} /> : null}
-      {readonly ? null : (
-        <div className="ds-ext-card__acts">
-          <Switch
-            checked={skill.enabled}
-            disabled={!skill.valid || toggling || deleting}
-            label={t('settings.ext2.toggleLabel', { name: skill.name })}
-            onChange={onToggle}
-          />
-          {fromPlugin ? null : (
-            <button
-              type="button"
-              className="ds-cfg-btn"
-              disabled={deleting || toggling}
-              onClick={onDelete}
-            >
-              {deleting
-                ? t('settings.ext2.deleting')
-                : confirming
-                  ? t('settings.ext2.deleteConfirm')
-                  : t('settings.ext2.skills.delete')}
-            </button>
-          )}
+      {error !== null ? (
+        <div className="ds-extx-item__error">
+          <ErrorBanner error={error} />
         </div>
-      )}
-    </article>
+      ) : null}
+    </div>
   )
 }
 
-/** 插件卡片：非法清单只展示错误与卸载，避免让人误以为还能启用。 */
+/** 插件行：非法清单只展示错误与状态，不渲染启停/卸载按钮。 */
 function PluginCard({
   plugin,
   busy,
@@ -495,57 +637,71 @@ function PluginCard({
   const t = useT()
   const toggling = busy === `plugin:toggle:${plugin.id}`
   const removing = busy === `plugin:remove:${plugin.id}`
+  const reason = plugin.error?.hint || plugin.error?.message || ''
+  const status: RowStatus = !plugin.valid
+    ? { tone: 'error', label: t('settings.ext2.group.unavailable'), title: reason }
+    : plugin.enabled
+      ? { tone: 'ok', label: t('settings.ext2.enabled') }
+      : { tone: 'off', label: t('settings.ext2.disabled') }
   return (
-    <article className={`ds-ext-card${plugin.enabled ? ' is-installed' : ''}`} data-plugin-id={plugin.id}>
-      <div className="ds-ext-card__head">
-        <strong>{plugin.name}</strong>
-        {plugin.version !== '' ? <span className="ds-cfg-chip ds-cfg-chip--mono">{plugin.version}</span> : null}
-        {!plugin.valid ? <span className="ds-cfg-tag is-risk-high">{t('settings.ext2.plugins.invalid')}</span> : null}
-      </div>
-      <p className="ds-ext-card__desc">{plugin.description || t('settings.ext2.plugins.noDescription')}</p>
-      <div className="ds-ext-card__roles">
-        <span className="ds-ext-card__label">{t('settings.ext2.plugins.includes')}</span>
-        <span className="ds-cfg-chip">{t('settings.ext2.plugins.skillCount', { count: plugin.skills.length })}</span>
-        <span className="ds-cfg-chip">{t('settings.ext2.plugins.mcpCount', { count: plugin.mcp_count })}</span>
-        {plugin.author !== '' ? <span className="ds-cfg-chip">{plugin.author}</span> : null}
-      </div>
-      <div className="ds-ext-card__status">
-        <span
-          className={`ds-cfg-dot ${!plugin.valid ? 'is-error' : plugin.enabled ? 'is-live' : 'is-blocked'}`}
-          aria-hidden="true"
-        />
-        {!plugin.valid
-          ? t('settings.ext2.plugins.broken')
-          : plugin.enabled
-            ? t('settings.ext2.enabled')
-            : t('settings.ext2.disabled')}
-      </div>
+    <div className="ds-extx-item">
+      <ExtensionRow
+        attrs={{ 'data-plugin-id': plugin.id }}
+        name={plugin.name}
+        description={plugin.description || t('settings.ext2.plugins.noDescription')}
+        caps={
+          <>
+            {plugin.version !== '' ? (
+              <span className="ds-extx-chip ds-extx-chip--cap ds-extx-chip--mono">{plugin.version}</span>
+            ) : null}
+            <span className="ds-extx-chip ds-extx-chip--cap">
+              {t('settings.ext2.plugins.skillCount', { count: plugin.skills.length })}
+            </span>
+            <span className="ds-extx-chip ds-extx-chip--cap">
+              {t('settings.ext2.plugins.mcpCount', { count: plugin.mcp_count })}
+            </span>
+          </>
+        }
+        status={status}
+        actions={
+          !plugin.valid ? undefined : (
+            <>
+              <Switch
+                checked={plugin.enabled}
+                disabled={toggling || removing}
+                label={t('settings.ext2.toggleLabel', { name: plugin.name })}
+                onChange={onToggle}
+              />
+              <button type="button" className="ds-cfg-btn" disabled={removing || toggling} onClick={onUninstall}>
+                {removing
+                  ? t('settings.ext2.uninstalling')
+                  : confirming
+                    ? t('settings.ext2.uninstallConfirm')
+                    : t('settings.ext2.uninstall')}
+              </button>
+            </>
+          )
+        }
+      />
       {plugin.error !== null ? (
-        <div className="ds-cfg-error" role="alert">
-          <span className="ds-cfg-error__text" title={plugin.error.hint || plugin.error.message}>
-            {plugin.error.message}
-          </span>
+        <div className="ds-extx-item__error">
+          <div className="ds-cfg-error" role="alert">
+            <span className="ds-cfg-error__text" title={plugin.error.hint || plugin.error.message}>
+              {plugin.error.message}
+            </span>
+          </div>
         </div>
       ) : null}
-      {error !== null ? <ErrorBanner error={error} /> : null}
-      <div className="ds-ext-card__acts">
-        <Switch
-          checked={plugin.enabled}
-          disabled={!plugin.valid || toggling || removing}
-          label={t('settings.ext2.toggleLabel', { name: plugin.name })}
-          onChange={onToggle}
-        />
-        <button type="button" className="ds-cfg-btn" disabled={removing || toggling} onClick={onUninstall}>
-          {removing
-            ? t('settings.ext2.uninstalling')
-            : confirming
-              ? t('settings.ext2.uninstallConfirm')
-              : t('settings.ext2.uninstall')}
-        </button>
-      </div>
-    </article>
+      {error !== null ? (
+        <div className="ds-extx-item__error">
+          <ErrorBanner error={error} />
+        </div>
+      ) : null}
+    </div>
   )
 }
+
+// ---- page -----------------------------------------------------------------
 
 export default function ExtensionsTab(): JSX.Element {
   const t = useT()
@@ -804,15 +960,31 @@ export default function ExtensionsTab(): JSX.Element {
     if (data.builtin.length === 0) {
       return <p className="ds-cfg-empty">{t('settings.ext2.empty.builtin')}</p>
     }
+    const groups = groupBuiltinCapabilities(data.builtin)
     return (
-      <div className="ds-ext-grid">
-        {data.builtin.map((capability) => (
-          <BuiltinCard
-            key={capability.id}
-            capability={capability}
-            onToggle={() => setNotice(t('settings.ext2.builtin.pending'))}
-          />
-        ))}
+      <div className="ds-extx-groups">
+        {groups.available.length > 0 ? (
+          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={groups.available.length}>
+            {groups.available.map((capability) => (
+              <BuiltinCard
+                key={capability.id}
+                capability={capability}
+                onToggle={() => setNotice(t('settings.ext2.builtin.pending'))}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
+        {groups.unavailable.length > 0 ? (
+          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
+            {groups.unavailable.map((capability) => (
+              <BuiltinCard
+                key={capability.id}
+                capability={capability}
+                onToggle={() => setNotice(t('settings.ext2.builtin.pending'))}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
       </div>
     )
   }
@@ -824,25 +996,62 @@ export default function ExtensionsTab(): JSX.Element {
     if (data.mcp.length === 0) {
       return <p className="ds-cfg-empty">{t('settings.ext2.empty.mcp')}</p>
     }
+    const groups = groupMcpEntries(data.mcp)
     return (
-      <div className="ds-ext-grid">
-        {data.mcp.map((entry) => (
-          <McpCard
-            key={entry.id}
-            entry={entry}
-            busy={busy}
-            confirming={confirmKey === `mcp:install:${entry.id}` || confirmKey === `mcp:remove:${entry.id}`}
-            error={
-              errors[`mcp:install:${entry.id}`] ??
-              errors[`mcp:toggle:${entry.id}`] ??
-              errors[`mcp:remove:${entry.id}`] ??
-              null
-            }
-            onInstall={() => void handleMcpInstall(entry)}
-            onToggle={(next) => void handleMcpToggle(entry, next)}
-            onUninstall={() => void handleMcpUninstall(entry)}
-          />
-        ))}
+      <div className="ds-extx-groups">
+        {groups.installed.length > 0 ? (
+          <ExtensionGroup id="installed" title={t('settings.ext2.group.installed')} count={groups.installed.length}>
+            {groups.installed.map((entry) => (
+              <McpCard
+                key={entry.id}
+                entry={entry}
+                busy={busy}
+                confirming={confirmKey === `mcp:install:${entry.id}` || confirmKey === `mcp:remove:${entry.id}`}
+                error={
+                  errors[`mcp:install:${entry.id}`] ??
+                  errors[`mcp:toggle:${entry.id}`] ??
+                  errors[`mcp:remove:${entry.id}`] ??
+                  null
+                }
+                onInstall={() => void handleMcpInstall(entry)}
+                onToggle={(next) => void handleMcpToggle(entry, next)}
+                onUninstall={() => void handleMcpUninstall(entry)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
+        {groups.available.length > 0 ? (
+          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={groups.available.length}>
+            {groups.available.map((entry) => (
+              <McpCard
+                key={entry.id}
+                entry={entry}
+                busy={busy}
+                confirming={confirmKey === `mcp:install:${entry.id}`}
+                error={errors[`mcp:install:${entry.id}`] ?? null}
+                onInstall={() => void handleMcpInstall(entry)}
+                onToggle={(next) => void handleMcpToggle(entry, next)}
+                onUninstall={() => void handleMcpUninstall(entry)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
+        {groups.unavailable.length > 0 ? (
+          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
+            {groups.unavailable.map((entry) => (
+              <McpCard
+                key={entry.id}
+                entry={entry}
+                busy={busy}
+                confirming={false}
+                error={errors[`mcp:install:${entry.id}`] ?? null}
+                onInstall={() => void handleMcpInstall(entry)}
+                onToggle={(next) => void handleMcpToggle(entry, next)}
+                onUninstall={() => void handleMcpUninstall(entry)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
       </div>
     )
   }
@@ -852,13 +1061,14 @@ export default function ExtensionsTab(): JSX.Element {
       return <></>
     }
     const createError = errors['skill:create'] ?? null
+    const groups = groupUserSkills(userSkills)
     return (
       <>
-        <div className="ds-cfg-head">
-          <div className="ds-cfg-head__titles">
-            <span className="ds-cfg-eyebrow">{t('settings.ext2.skills.user')}</span>
-            <span className="ds-cfg-count">{t('settings.ext2.count', { count: userSkills.length })}</span>
-          </div>
+        <div className="ds-extx-toolbar">
+          <h3 className="ds-extx-group__title">
+            {t('settings.ext2.skills.user')}
+            <span className="ds-extx-group__count">{groups.installed.length + groups.unavailable.length}</span>
+          </h3>
           <button
             type="button"
             className="ds-cfg-btn"
@@ -868,79 +1078,96 @@ export default function ExtensionsTab(): JSX.Element {
             {busy === 'skills:open' ? t('settings.ext2.skills.opening') : t('settings.ext2.skills.openFolder')}
           </button>
         </div>
-        <p className="ds-cfg-hint">{t('settings.ext2.skills.userHint')}</p>
-        <div className="ds-ext-grid">
-          <article className="ds-ext-card" data-skill-create="true">
-            <div className="ds-ext-card__head">
-              <strong>{t('settings.ext2.skills.new')}</strong>
-            </div>
-            <input
-              className="ds-cfg-input"
-              value={skillName}
-              placeholder={t('settings.ext2.skills.namePlaceholder')}
-              aria-label={t('settings.ext2.skills.name')}
-              onChange={(event) => setSkillName(event.target.value)}
-            />
-            <textarea
-              className="ds-cfg-input"
-              rows={3}
-              value={skillContent}
-              placeholder={t('settings.ext2.skills.contentPlaceholder')}
-              aria-label={t('settings.ext2.skills.content')}
-              onChange={(event) => setSkillContent(event.target.value)}
-            />
-            {skillFormError !== null ? (
-              <p className="ds-cfg-error" role="alert">
-                <span className="ds-cfg-error__text">{skillFormError}</span>
-              </p>
-            ) : null}
-            {createError !== null ? <ErrorBanner error={createError} /> : null}
-            <div className="ds-ext-card__acts">
-              <button
-                type="button"
-                className="ds-cfg-btn ds-cfg-btn--primary"
-                disabled={busy === 'skill:create'}
-                onClick={() => void handleSkillCreate()}
-              >
-                {busy === 'skill:create' ? t('settings.ext2.skills.creating') : t('settings.ext2.skills.create')}
-              </button>
-            </div>
-          </article>
-          {userSkills.map((skill) => (
-            <SkillCard
-              key={skill.id}
-              skill={skill}
-              readonly={false}
-              busy={busy}
-              confirming={confirmKey === `skill:delete:${skill.id}`}
-              error={errors[`skill:toggle:${skill.id}`] ?? errors[`skill:delete:${skill.id}`] ?? null}
-              onToggle={(next) => void handleSkillToggle(skill, next)}
-              onDelete={() => void handleSkillDelete(skill)}
-            />
-          ))}
-          {userSkills.length === 0 ? <p className="ds-cfg-empty">{t('settings.ext2.empty.skills')}</p> : null}
+        <p className="ds-extx-note">{t('settings.ext2.skills.userHint')}</p>
+        <div className="ds-extx-form" data-skill-create="true">
+          <span className="ds-extx-form__title">{t('settings.ext2.skills.new')}</span>
+          <input
+            className="ds-cfg-input"
+            value={skillName}
+            placeholder={t('settings.ext2.skills.namePlaceholder')}
+            aria-label={t('settings.ext2.skills.name')}
+            onChange={(event) => setSkillName(event.target.value)}
+          />
+          <textarea
+            className="ds-cfg-input"
+            rows={3}
+            value={skillContent}
+            placeholder={t('settings.ext2.skills.contentPlaceholder')}
+            aria-label={t('settings.ext2.skills.content')}
+            onChange={(event) => setSkillContent(event.target.value)}
+          />
+          {skillFormError !== null ? (
+            <p className="ds-cfg-error" role="alert">
+              <span className="ds-cfg-error__text">{skillFormError}</span>
+            </p>
+          ) : null}
+          {createError !== null ? <ErrorBanner error={createError} /> : null}
+          <div className="ds-extx-form__actions">
+            <button
+              type="button"
+              className="ds-cfg-btn ds-cfg-btn--primary"
+              disabled={busy === 'skill:create'}
+              onClick={() => void handleSkillCreate()}
+            >
+              {busy === 'skill:create' ? t('settings.ext2.skills.creating') : t('settings.ext2.skills.create')}
+            </button>
+          </div>
         </div>
 
-        <p className="ds-ext-card__label">
-          {t('settings.ext2.skills.builtin')} · {t('settings.ext2.skills.builtinHint')}
-        </p>
-        <div className="ds-ext-grid">
-          {builtinSkills.map((skill) => (
-            <SkillCard
-              key={skill.id}
-              skill={skill}
-              readonly
-              busy={busy}
-              confirming={false}
-              error={null}
-              onToggle={() => undefined}
-              onDelete={() => undefined}
-            />
-          ))}
-          {builtinSkills.length === 0 ? (
+        {groups.installed.length > 0 ? (
+          <ExtensionGroup id="installed" title={t('settings.ext2.group.installed')} count={groups.installed.length}>
+            {groups.installed.map((skill) => (
+              <SkillCard
+                key={skill.id}
+                skill={skill}
+                readonly={false}
+                busy={busy}
+                confirming={confirmKey === `skill:delete:${skill.id}`}
+                error={errors[`skill:toggle:${skill.id}`] ?? errors[`skill:delete:${skill.id}`] ?? null}
+                onToggle={(next) => void handleSkillToggle(skill, next)}
+                onDelete={() => void handleSkillDelete(skill)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : (
+          <p className="ds-cfg-empty">{t('settings.ext2.empty.skills')}</p>
+        )}
+        {groups.unavailable.length > 0 ? (
+          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
+            {groups.unavailable.map((skill) => (
+              <SkillCard
+                key={skill.id}
+                skill={skill}
+                readonly={false}
+                busy={busy}
+                confirming={false}
+                error={errors[`skill:toggle:${skill.id}`] ?? errors[`skill:delete:${skill.id}`] ?? null}
+                onToggle={(next) => void handleSkillToggle(skill, next)}
+                onDelete={() => void handleSkillDelete(skill)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
+
+        <ExtensionGroup id="builtin-skills" title={t('settings.ext2.skills.builtin')} count={builtinSkills.length}>
+          {builtinSkills.length > 0 ? (
+            builtinSkills.map((skill) => (
+              <SkillCard
+                key={skill.id}
+                skill={skill}
+                readonly
+                busy={busy}
+                confirming={false}
+                error={null}
+                onToggle={() => undefined}
+                onDelete={() => undefined}
+              />
+            ))
+          ) : (
             <p className="ds-cfg-empty">{t('settings.ext2.empty.builtinSkills')}</p>
-          ) : null}
-        </div>
+          )}
+        </ExtensionGroup>
+        <p className="ds-extx-note">{t('settings.ext2.skills.builtinHint')}</p>
       </>
     )
   }
@@ -950,14 +1177,13 @@ export default function ExtensionsTab(): JSX.Element {
       return <></>
     }
     const installError = errors['plugin:install'] ?? null
+    const groups = groupPlugins(data.plugins)
     return (
       <>
-        <article className="ds-ext-card" data-plugin-install="true">
-          <div className="ds-ext-card__head">
-            <strong>{t('settings.ext2.plugins.install')}</strong>
-          </div>
-          <p className="ds-cfg-hint">{t('settings.ext2.plugins.installHint')}</p>
-          <div className="ds-ext-card__roles">
+        <div className="ds-extx-form" data-plugin-install="true">
+          <span className="ds-extx-form__title">{t('settings.ext2.plugins.install')}</span>
+          <p className="ds-extx-note">{t('settings.ext2.plugins.installHint')}</p>
+          <div className="ds-extx-form__row">
             <input
               className="ds-cfg-input ds-cfg-input--mono"
               value={pluginPath}
@@ -975,7 +1201,7 @@ export default function ExtensionsTab(): JSX.Element {
             </p>
           ) : null}
           {installError !== null ? <ErrorBanner error={installError} /> : null}
-          <div className="ds-ext-card__acts">
+          <div className="ds-extx-form__actions">
             <button
               type="button"
               className="ds-cfg-btn ds-cfg-btn--primary"
@@ -985,25 +1211,40 @@ export default function ExtensionsTab(): JSX.Element {
               {busy === 'plugin:install' ? t('settings.ext2.installing') : t('settings.ext2.plugins.installAction')}
             </button>
           </div>
-        </article>
-
-        <p className="ds-ext-card__label">{t('settings.ext2.plugins.installed')}</p>
-        <div className="ds-ext-grid">
-          {data.plugins.map((plugin) => (
-            <PluginCard
-              key={plugin.id}
-              plugin={plugin}
-              busy={busy}
-              confirming={confirmKey === `plugin:remove:${plugin.id}`}
-              error={errors[`plugin:toggle:${plugin.id}`] ?? errors[`plugin:remove:${plugin.id}`] ?? null}
-              onToggle={(next) => void handlePluginToggle(plugin, next)}
-              onUninstall={() => void handlePluginUninstall(plugin)}
-            />
-          ))}
-          {data.plugins.length === 0 ? (
-            <p className="ds-cfg-empty">{t('settings.ext2.empty.plugins')}</p>
-          ) : null}
         </div>
+
+        {groups.installed.length > 0 ? (
+          <ExtensionGroup id="installed" title={t('settings.ext2.group.installed')} count={groups.installed.length}>
+            {groups.installed.map((plugin) => (
+              <PluginCard
+                key={plugin.id}
+                plugin={plugin}
+                busy={busy}
+                confirming={confirmKey === `plugin:remove:${plugin.id}`}
+                error={errors[`plugin:toggle:${plugin.id}`] ?? errors[`plugin:remove:${plugin.id}`] ?? null}
+                onToggle={(next) => void handlePluginToggle(plugin, next)}
+                onUninstall={() => void handlePluginUninstall(plugin)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : (
+          <p className="ds-cfg-empty">{t('settings.ext2.empty.plugins')}</p>
+        )}
+        {groups.unavailable.length > 0 ? (
+          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
+            {groups.unavailable.map((plugin) => (
+              <PluginCard
+                key={plugin.id}
+                plugin={plugin}
+                busy={busy}
+                confirming={false}
+                error={errors[`plugin:toggle:${plugin.id}`] ?? errors[`plugin:remove:${plugin.id}`] ?? null}
+                onToggle={(next) => void handlePluginToggle(plugin, next)}
+                onUninstall={() => void handlePluginUninstall(plugin)}
+              />
+            ))}
+          </ExtensionGroup>
+        ) : null}
       </>
     )
   }
@@ -1047,7 +1288,7 @@ export default function ExtensionsTab(): JSX.Element {
 
         <ErrorBanner error={loadError} />
         {notice !== null ? (
-          <p className="ds-cfg-notice" role="status">
+          <p className="ds-extx-note" role="status">
             {notice}
           </p>
         ) : null}
@@ -1063,7 +1304,7 @@ export default function ExtensionsTab(): JSX.Element {
           {data === null && !loading ? (
             <div>
               <p className="ds-cfg-empty">{t('settings.ext2.loadFailed')}</p>
-              <div className="ds-ext-card__acts">
+              <div className="ds-extx-form__actions">
                 <button type="button" className="ds-cfg-btn" onClick={() => void load(true)}>
                   {t('common.retry')}
                 </button>

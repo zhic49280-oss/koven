@@ -15,6 +15,7 @@ function secret(overrides: Partial<SecretCatalogItem>): SecretCatalogItem {
     ref: 'cred:provider:x',
     test_kind: 'unsupported',
     supported: false,
+    capabilities: [],
     note: '',
     via: 'api_key',
     provider_hint: '',

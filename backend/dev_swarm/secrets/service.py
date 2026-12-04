@@ -92,10 +92,12 @@ class SecretService:
             "id": entry.id,
             "configured": self._configured(entry),
             "masked": self._masked(entry),
+            # 静态能力标签随状态一起下发：界面「能力」列不用再猜服务能做什么。
+            "capabilities": list(entry.capabilities),
         }
 
     def status(self) -> list[dict[str, Any]]:
-        """``GET /secrets`` 的数据：只有 id / configured / masked。"""
+        """``GET /secrets`` 的数据：只有 id / configured / masked / capabilities。"""
         return [self.status_of(entry.id) for entry in self._entries]
 
     # ---- 写 -----------------------------------------------------------

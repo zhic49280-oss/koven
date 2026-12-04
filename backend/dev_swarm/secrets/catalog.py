@@ -30,6 +30,7 @@ from ..providers.vault import InvalidCredentialRef, validate_ref
 __all__ = [
     "CATALOG_ENV_VAR",
     "CATALOG_FILENAME",
+    "CAPABILITIES",
     "CATEGORIES",
     "CatalogEntry",
     "CatalogError",
@@ -52,6 +53,8 @@ TEST_KINDS: Final[tuple[str, ...]] = (
     "unsupported",
 )
 CATEGORIES: Final[tuple[str, ...]] = ("model", "search", "code", "media", "other")
+#: 服务能力标签：界面「能力」列直接渲染这些值；目录里不确定的条目给空数组。
+CAPABILITIES: Final[tuple[str, ...]] = ("search", "extract", "image", "subscription")
 #: 能力来源：直接 API Key / 已付费订阅的登录态 / 本机 CLI 登录态。
 #: 订阅与 CLI 条目没有可写入的 Key，界面据此隐藏密钥输入框。
 VIA_KINDS: Final[tuple[str, ...]] = ("api_key", "subscription", "cli")
@@ -72,6 +75,7 @@ class CatalogEntry:
     optional: bool
     ref: str
     test_kind: str
+    capabilities: tuple[str, ...] = ()
     test_url: str = ""
     test_method: str = "GET"
     header_name: str = ""
@@ -103,6 +107,7 @@ class CatalogEntry:
             "ref": self.ref,
             "test_kind": self.test_kind,
             "supported": self.supported,
+            "capabilities": list(self.capabilities),
             "note": self.note,
             "via": self.via,
             "provider_hint": self.provider_hint,
@@ -127,6 +132,20 @@ class CatalogEntry:
         via = str(raw.get("via") or "api_key").strip()
         if via not in VIA_KINDS:
             raise CatalogError(f"目录项 {entry_id} 的 via 必须是 {VIA_KINDS}")
+        capabilities_raw = raw.get("capabilities")
+        if capabilities_raw is None:
+            capabilities_raw = []
+        if not isinstance(capabilities_raw, list):
+            raise CatalogError(f"目录项 {entry_id} 的 capabilities 必须是数组")
+        capabilities: list[str] = []
+        for value in capabilities_raw:
+            capability = str(value or "").strip()
+            if capability not in CAPABILITIES:
+                raise CatalogError(
+                    f"目录项 {entry_id} 的 capabilities 只能取 {CAPABILITIES}"
+                )
+            if capability not in capabilities:
+                capabilities.append(capability)
         headers_raw = raw.get("test_headers") or {}
         body_raw = raw.get("test_body")
         if body_raw is not None and not isinstance(body_raw, Mapping):
@@ -139,6 +158,7 @@ class CatalogEntry:
             optional=bool(raw.get("optional", True)),
             ref=ref,
             test_kind=test_kind,
+            capabilities=tuple(capabilities),
             test_url=str(raw.get("test_url") or ""),
             test_method=str(raw.get("test_method") or "GET").upper(),
             header_name=str(raw.get("header_name") or ""),

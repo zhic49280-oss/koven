@@ -128,5 +128,7 @@ def test_catalog_endpoint_returns_new_fields() -> None:
     assert response.status_code == 200, response.text
     items = {item["id"]: item for item in response.json()["items"]}
     assert items["fal"]["provider_hint"] == "FLUX / nano-banana / gpt-image"
+    assert items["fal"]["capabilities"] == ["image"]
+    assert items["firecrawl"]["capabilities"] == ["search", "extract"]
     assert items["hermes-image"]["via"] == "subscription"
     assert items["hermes-image"]["supported"] is False

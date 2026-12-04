@@ -1,6 +1,6 @@
 """密钥中心 REST（P6-01，08 §2.3/§3）。
 
-- ``GET    /api/v1/secrets``               每项只有 ``{id, configured, masked}``；
+- ``GET    /api/v1/secrets``               每项只有 ``{id, configured, masked, capabilities}``；
 - ``GET    /api/v1/secrets/catalog``       目录元数据（名称/分类/文档/测试方式）；
 - ``PUT    /api/v1/secrets/{id}``          写 DPAPI 保险库，响应同样只回掩码；
 - ``DELETE /api/v1/secrets/{id}``          删除；

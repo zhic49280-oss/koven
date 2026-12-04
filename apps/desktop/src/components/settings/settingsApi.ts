@@ -542,6 +542,8 @@ export interface SecretCatalogItem {
   ref: string
   test_kind: string
   supported: boolean
+  /** 服务能力：search / extract / image / subscription；目录不确定时为空数组。 */
+  capabilities: string[]
   note: string
   /** 能力来源：直接 Key / 已付费订阅 / 本机 CLI 登录态。 */
   via: string
@@ -602,6 +604,9 @@ export async function fetchSecretCatalog(signal?: AbortSignal): Promise<SecretCa
     ...item,
     via: item.via || 'api_key',
     provider_hint: item.provider_hint ?? '',
+    capabilities: Array.isArray(item.capabilities)
+      ? item.capabilities.filter((capability): capability is string => typeof capability === 'string')
+      : [],
   }))
 }
 
@@ -628,11 +633,23 @@ export async function saveSecret(id: string, value: string): Promise<void> {
   await apiRequest<unknown>({ path: `/secrets/${encodeURIComponent(id)}`, method: 'PUT', body: { value } })
 }
 
-export async function testSecret(id: string): Promise<{ ok: boolean; latency_ms?: number; message?: string }> {
+export interface SecretTestResult {
+  ok: boolean
+  supported: boolean
+  latency_ms?: number
+  status_code?: number
+  error_code?: string
+  message?: string
+}
+
+export async function testSecret(id: string): Promise<SecretTestResult> {
   const raw = await postJson<Record<string, unknown>>(`/secrets/${encodeURIComponent(id)}/test`, {})
   return {
     ok: Boolean(raw.ok),
+    supported: raw.supported !== false,
     latency_ms: typeof raw.latency_ms === 'number' ? raw.latency_ms : undefined,
+    status_code: typeof raw.status_code === 'number' ? raw.status_code : undefined,
+    error_code: typeof raw.error_code === 'string' ? raw.error_code : undefined,
     message: typeof raw.message === 'string' ? raw.message : undefined,
   }
 }

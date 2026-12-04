@@ -11,8 +11,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { resetRuntimeCache } from '@/api/client'
 import { I18nProvider } from '@/i18n'
 import type { SecretCatalogItem } from './settingsApi'
-import { saveSecret, testSecret, toSecretStatuses } from './settingsApi'
-import { TOOL_GROUPS, ToolGroupSection, ToolRow, groupTools } from './ToolsTab'
+import { saveSecret, testSecret, toSecretStatuses, fetchSecretCatalog } from './settingsApi'
+import {
+  TOOL_GROUPS,
+  ToolGroupSection,
+  ToolRow,
+  classifyTestResult,
+  groupTools,
+  recheckTargets,
+  saveAndVerify,
+} from './ToolsTab'
 import type { ToolHandlers } from './ToolsTab'
 
 const BASE = 'http://127.0.0.1:5099'
@@ -46,6 +54,7 @@ function secret(overrides: Partial<SecretCatalogItem> = {}): SecretCatalogItem {
     ref: 'cred:search:firecrawl',
     test_kind: 'http_bearer',
     supported: true,
+    capabilities: ['search', 'extract'],
     note: '搜索 + 抓取一体',
     via: 'api_key',
     provider_hint: '',
@@ -58,6 +67,7 @@ function handlers(overrides: Partial<ToolHandlers> = {}): ToolHandlers {
     status: {},
     drafts: {},
     busy: '',
+    saving: '',
     probe: {},
     onDraft: () => undefined,
     onSave: () => undefined,
@@ -83,7 +93,10 @@ describe('ToolRow', () => {
     expect(html).toContain('ds-cfg-logo')
     expect(html).toContain('Firecrawl')
     expect(html).toContain('Bearer 头')
-    expect(html).toContain('搜索 + 抓取一体')
+    expect(html).toContain('data-tool-capability="search"')
+    expect(html).toContain('data-tool-capability="extract"')
+    expect(html).toContain('>搜索<')
+    expect(html).toContain('>抓取<')
     expect(html).toContain('placeholder="粘贴密钥"')
     expect(html).toContain('未配置')
     expect(html).toContain('测试连接')
@@ -135,6 +148,7 @@ describe('ToolRow', () => {
           via: 'subscription',
           supported: false,
           test_kind: 'unsupported',
+          capabilities: ['image', 'subscription'],
           provider_hint: 'Nous Portal 订阅 · fal 队列',
         })}
         {...handlers()}
@@ -178,6 +192,61 @@ describe('ToolRow', () => {
     expect(html).toContain('Bearer header')
     expect(html).toContain('Not set')
     expect(html).toContain('placeholder="Paste key"')
+  })
+
+  it('never renders a test button for unsupported entries', () => {
+    const html = render(
+      <ToolRow item={secret({ test_kind: 'unsupported', supported: false })} {...handlers()} />
+    )
+    expect(html).not.toContain('data-tool-test')
+    // 有 Key 的条目仍然可以保存，只是不提供假的「测试」按钮。
+    expect(html).toContain('data-tool-save')
+  })
+
+  it('renders capability chips straight from the catalog, one per capability', () => {
+    const both = render(<ToolRow item={secret()} {...handlers()} />)
+    expect(both).toContain('data-tool-caps="search,extract"')
+    const searchOnly = render(
+      <ToolRow item={secret({ id: 'brave', capabilities: ['search'] })} {...handlers()} />
+    )
+    expect(searchOnly).toContain('data-tool-capability="search"')
+    expect(searchOnly).not.toContain('data-tool-capability="extract"')
+    const none = render(
+      <ToolRow item={secret({ id: 'hindsight', capabilities: [] })} {...handlers()} />
+    )
+    expect(none).toContain('data-tool-caps=""')
+    expect(none).toContain('>—<')
+  })
+
+  it('writes real verification outcomes into the status cell, with a next step on failure', () => {
+    const ok = render(
+      <ToolRow item={secret()} {...handlers({ probe: { firecrawl: { state: 'ok', latencyMs: 412 } } })} />
+    )
+    expect(ok).toContain('可用 · 412ms')
+
+    const invalid = render(
+      <ToolRow item={secret()} {...handlers({ probe: { firecrawl: { state: 'invalid' } } })} />
+    )
+    expect(invalid).toContain('密钥无效')
+    expect(invalid).toContain('重新复制密钥')
+
+    const network = render(
+      <ToolRow item={secret()} {...handlers({ probe: { firecrawl: { state: 'network' } } })} />
+    )
+    expect(network).toContain('网络失败')
+    expect(network).toContain('检查网络或代理')
+  })
+
+  it('shows 验证中 on the save button while save + verification is running', () => {
+    const html = render(
+      <ToolRow
+        item={secret()}
+        {...handlers({ saving: 'firecrawl', drafts: { firecrawl: 'fc-1' } })}
+      />
+    )
+    expect(buttonTag(html, 'data-tool-save')).toContain('disabled')
+    expect(html).toContain('验证中')
+    expect(html).not.toContain('>保存<')
   })
 })
 
@@ -280,15 +349,116 @@ describe('settingsApi · 工具与密钥读写边界', () => {
   it('测试连接走 POST /secrets/{id}/test，返回真实延迟与错误', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ ok: true, latency_ms: 142, masked: 'fc-5••••9d6c' }))
-      .mockResolvedValueOnce(jsonResponse({ ok: false, message: 'HTTP 401' }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, supported: true, latency_ms: 142, masked: 'fc-5••••9d6c' }))
+      .mockResolvedValueOnce(jsonResponse({ ok: false, supported: true, message: 'HTTP 401', error_code: 'AUTH_FAILED', status_code: 401 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    expect(await testSecret('firecrawl')).toEqual({ ok: true, latency_ms: 142, message: undefined })
-    expect(await testSecret('github')).toEqual({ ok: false, latency_ms: undefined, message: 'HTTP 401' })
+    const ok = await testSecret('firecrawl')
+    expect(ok.ok).toBe(true)
+    expect(ok.supported).toBe(true)
+    expect(ok.latency_ms).toBe(142)
+
+    const failed = await testSecret('github')
+    expect(failed.ok).toBe(false)
+    expect(failed.error_code).toBe('AUTH_FAILED')
+    expect(failed.status_code).toBe(401)
+    expect(failed.message).toBe('HTTP 401')
 
     const [firstUrl, firstInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(firstUrl).toBe(`${BASE}/api/v1/secrets/firecrawl/test`)
     expect(firstInit.method).toBe('POST')
+  })
+
+  it('目录解析保留 capabilities，缺字段或非数组回落空数组', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        items: [
+          { ...secret(), capabilities: ['search', 'extract'] },
+          { ...secret({ id: 'deepseek' }), capabilities: undefined },
+          { ...secret({ id: 'brave' }), capabilities: 'search' },
+        ],
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const items = await fetchSecretCatalog()
+    expect(items[0].capabilities).toEqual(['search', 'extract'])
+    expect(items[1].capabilities).toEqual([])
+    expect(items[2].capabilities).toEqual([])
+  })
+})
+
+describe('保存后自动验证', () => {
+  it('先写密钥、刷新状态，再对 supported 条目发真实验证', async () => {
+    const calls: string[] = []
+    const result = await saveAndVerify('firecrawl', 'fc-1', true, {
+      save: async (id, value) => {
+        calls.push(`save:${id}:${value}`)
+      },
+      onSaved: () => {
+        calls.push('reload')
+      },
+      test: async (id) => {
+        calls.push(`test:${id}`)
+        return { ok: true, supported: true, latency_ms: 412 }
+      },
+    })
+    expect(calls).toEqual(['save:firecrawl:fc-1', 'reload', 'test:firecrawl'])
+    expect(result?.state).toBe('ok')
+    expect(result?.latencyMs).toBe(412)
+  })
+
+  it('没有可验证端点的条目不调用 test', async () => {
+    const test = vi.fn()
+    const result = await saveAndVerify('fal', 'fal-1', false, {
+      save: async () => undefined,
+      test,
+    })
+    expect(result).toBeNull()
+    expect(test).not.toHaveBeenCalled()
+  })
+
+  it('保存失败就不再验证没写进去的 Key', async () => {
+    const test = vi.fn()
+    await expect(
+      saveAndVerify('firecrawl', 'fc-1', true, {
+        save: async () => {
+          throw new Error('vault down')
+        },
+        test,
+      })
+    ).rejects.toThrow('vault down')
+    expect(test).not.toHaveBeenCalled()
+  })
+
+  it('把真实错误码收敛成密钥无效 / 网络失败 / 限流', () => {
+    expect(
+      classifyTestResult({ ok: false, supported: true, error_code: 'AUTH_FAILED' }).state
+    ).toBe('invalid')
+    expect(
+      classifyTestResult({ ok: false, supported: true, error_code: 'TIMEOUT' }).state
+    ).toBe('network')
+    expect(
+      classifyTestResult({ ok: false, supported: true, error_code: 'RATE_LIMITED' }).state
+    ).toBe('busy')
+    expect(
+      classifyTestResult({ ok: false, supported: false, error_code: 'UNSUPPORTED' }).state
+    ).toBe('unsupported')
+  })
+
+  it('全部重新检查只挑 supported 且已配置的条目', () => {
+    const items: SecretCatalogItem[] = [
+      secret({ id: 'firecrawl' }),
+      secret({ id: 'fal', supported: false, test_kind: 'unsupported' }),
+      secret({ id: 'brave' }),
+      secret({ id: 'exa' }),
+    ]
+    const targets = recheckTargets(items, {
+      firecrawl: { id: 'firecrawl', configured: true, masked: 'fc-••••1' },
+      fal: { id: 'fal', configured: true, masked: 'fa-••••1' },
+      brave: { id: 'brave', configured: false, masked: '' },
+      exa: { id: 'exa', configured: true, masked: 'ex-••••1' },
+    })
+    expect(targets).toEqual(['firecrawl', 'exa'])
   })
 })

@@ -179,8 +179,21 @@ def _http_error(exc: ProjectError) -> HTTPException:
 
 @router.get("/projects", response_model=list[ProjectOut])
 async def list_projects() -> list[ProjectOut]:
-    """列出已注册项目（最多 100 条，最近更新优先）。"""
-    records = await _call(lambda manager: manager.list_projects())
+    """列出已注册项目（最多 100 条，最近更新优先）。
+
+    每次请求先幂等 ``ensure_default_project`` 再读库：普通模式的默认工作区
+    ``id="default"`` 必须出现在结果里，即使数据库被清空、目录被删也一样
+    （目录会就地重建），避免「普通模式没有可用工作区」的死路。
+    """
+
+    def work(manager: ProjectManager) -> list[dict[str, object]]:
+        manager.ensure_default_project()
+        return manager.list_projects()
+
+    try:
+        records = await _call(work)
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
     return [ProjectOut.from_record(record) for record in records]
 
 
@@ -220,6 +233,9 @@ async def delete_project(project_id: str) -> ProjectDeleteOut:
 
     响应回传 ``root_path`` 与 ``source_preserved=true``，供 UI 提示
     「已从列表移除，本地代码未被改动」。
+
+    默认工作区（``id="default"``）不可删除：普通模式直接开始对话要靠它，
+    返回 400 ``DEFAULT_PROJECT_PROTECTED`` + 人话引导（新增项目而不是删掉它）。
     """
     try:
         record = await _call(lambda manager: manager.delete_project(project_id))

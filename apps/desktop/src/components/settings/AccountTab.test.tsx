@@ -1,24 +1,38 @@
 /**
  * 账号与登录页（od-10）重排后的行为测试（SSR，不依赖 jsdom）。
  *
- * 覆盖两组卡片、行网格、flow 枚举翻译（不出现 device_code / loopback_pkce）、
- * 真图标与 monogram 兜底，以及登录 / 导入按钮的可用性。
+ * 覆盖三组卡片、行网格、flow 枚举翻译（不出现 device_code / loopback_pkce）、
+ * 真图标与 monogram 兜底、风险说明只出现在顶部而不再逐行重复，以及
+ * OpenRouter 在「订阅登录」与「API Key」两处的同一保险库条目。
  */
 
 import { describe, expect, it } from 'vitest'
 import type { JSX } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '@/i18n'
-import type { CliSourceRecord, OAuthProviderRecord, OAuthStartRecord } from './settingsApi'
+import type {
+  CliSourceRecord,
+  OAuthProviderRecord,
+  OAuthStartRecord,
+  SecretCatalogItem,
+  SecretStatusItem,
+} from './settingsApi'
 import {
+  AccountTab,
+  ApiKeyRow,
   CliRow,
+  OPENROUTER_VAULT_REF,
   OAuthRow,
   accountFlowLabelKey,
   cliLogoId,
   isSignedState,
   oauthLogoId,
+  oauthRiskAckRequired,
+  oauthRiskLabelKey,
   oauthStateLabelKey,
+  vaultRefForSecret,
 } from './AccountTab'
+import { providerLogoSrc } from './providerIcons'
 
 function oauthProvider(overrides: Partial<OAuthProviderRecord> = {}): OAuthProviderRecord {
   return {
@@ -55,6 +69,28 @@ function cliSource(overrides: Partial<CliSourceRecord> = {}): CliSourceRecord {
   }
 }
 
+function openrouterSecret(overrides: Partial<SecretCatalogItem> = {}): SecretCatalogItem {
+  return {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    category: 'model',
+    docs_url: 'https://openrouter.ai/keys',
+    optional: true,
+    ref: OPENROUTER_VAULT_REF,
+    test_kind: 'http_bearer',
+    supported: true,
+    capabilities: [],
+    note: '',
+    via: 'api_key',
+    provider_hint: '',
+    ...overrides,
+  }
+}
+
+function secretStatus(overrides: Partial<SecretStatusItem> = {}): SecretStatusItem {
+  return { id: 'openrouter', configured: false, masked: '', ...overrides }
+}
+
 function render(node: JSX.Element, locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
   return renderToStaticMarkup(<I18nProvider initialLocale={locale}>{node}</I18nProvider>)
 }
@@ -65,10 +101,22 @@ function buttonTag(html: string, marker: string): string {
   return html.slice(html.lastIndexOf('<button', index), html.indexOf('>', index) + 1)
 }
 
+/** 只保留可见文本，避免把 title 里的风险原文当成“行内长句”。 */
+function visibleText(html: string): string {
+  return html.replace(/<[^>]*>/g, ' ')
+}
+
 describe('OAuthRow', () => {
   it('renders logo, name, translated flow badge and status', () => {
     const html = render(
-      <OAuthRow provider={oauthProvider({ provider: 'xai', label: 'xAI Grok' })} state={oauthState({ provider: 'xai', label: 'xAI Grok' })} busy={false} riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />
+      <OAuthRow
+        provider={oauthProvider({ provider: 'xai', label: 'xAI Grok' })}
+        state={oauthState({ provider: 'xai', label: 'xAI Grok' })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
     )
     expect(html).toContain('<img')
     expect(html).toContain('xAI Grok')
@@ -85,12 +133,24 @@ describe('OAuthRow', () => {
           provider={oauthProvider({ flow })}
           state={oauthState({ flow })}
           busy={false}
-          riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined}
+          riskAccepted
+          onRiskAccepted={() => undefined}
+          onLogin={() => undefined}
         />
       )
       expect(html).not.toContain(`>${flow}<`)
     }
-    expect(render(<OAuthRow provider={oauthProvider({ flow: 'loopback_pkce' })} busy={false} riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />)).toContain('本地回环')
+    expect(
+      render(
+        <OAuthRow
+          provider={oauthProvider({ flow: 'loopback_pkce' })}
+          busy={false}
+          riskAccepted
+          onRiskAccepted={() => undefined}
+          onLogin={() => undefined}
+        />
+      )
+    ).toContain('本地回环')
   })
 
   it('shows the device code and verification uri once the flow starts', () => {
@@ -99,7 +159,9 @@ describe('OAuthRow', () => {
         provider={oauthProvider()}
         state={oauthState({ user_code: 'ABCD-1234', verification_uri: 'https://portal.nousresearch.com/device' })}
         busy={false}
-        riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
       />
     )
     expect(html).toContain('ABCD-1234')
@@ -112,7 +174,9 @@ describe('OAuthRow', () => {
         provider={oauthProvider()}
         state={oauthState({ state: 'signed' })}
         busy={false}
-        riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
       />
     )
     expect(html).toContain('已登录')
@@ -121,11 +185,19 @@ describe('OAuthRow', () => {
   })
 
   it('disables the action while a login is in flight', () => {
-    const html = render(<OAuthRow provider={oauthProvider()} busy riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />)
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider()}
+        busy
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
     expect(buttonTag(html, 'data-account-login')).toContain('disabled')
   })
 
-  it('shows risk_note and keeps login disabled until the user acknowledges it', () => {
+  it('uses a compact risk chip instead of repeating the long note per row', () => {
     const html = render(
       <OAuthRow
         provider={oauthProvider()}
@@ -135,12 +207,29 @@ describe('OAuthRow', () => {
         onLogin={() => undefined}
       />
     )
+    expect(visibleText(html)).toContain('需确认')
+    expect(visibleText(html)).not.toContain('复用订阅账号可能违反 Nous Research 服务条款')
+    expect(html).not.toContain('data-risk-note')
+    expect(html).not.toContain('ds-cfg-risk__text')
+    // 风险原文仍保留在 chip 的 title 里，鼠标悬停可读，不占行内版面。
     expect(html).toContain('复用订阅账号可能违反 Nous Research 服务条款')
-    expect(html).toContain('data-account-risk="nous"')
+    expect(html).toContain('data-account-risk-chip="confirm"')
+  })
+
+  it('keeps login disabled until the compact confirmation is checked', () => {
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider()}
+        busy={false}
+        riskAccepted={false}
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
+    expect(html).toContain('data-account-ack="nous"')
     expect(html).toContain('data-risk-accepted="false"')
     expect(html).toContain('type="checkbox"')
     expect(html).not.toContain('checked=""')
-    expect(html).toContain('我已阅读并理解上述风险')
     expect(buttonTag(html, 'data-account-login')).toContain('disabled')
   })
 
@@ -158,17 +247,74 @@ describe('OAuthRow', () => {
     expect(buttonTag(html, 'data-account-login')).not.toContain('disabled')
   })
 
-  it('falls back to the monogram block for providers without a bundled logo', () => {
-    expect(render(<OAuthRow provider={oauthProvider()} busy={false} riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />)).toContain(
-      'ds-cfg-logo--mono'
+  it('presents OpenRouter as official authorization without a risk checkbox', () => {
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider({ provider: 'openrouter', label: 'OpenRouter', flow: 'loopback_pkce' })}
+        busy={false}
+        riskAccepted={false}
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
     )
+    expect(html).toContain('官方授权')
+    expect(html).toContain('data-account-risk-chip="official"')
+    expect(html).not.toContain('data-account-consent')
+    expect(html).not.toContain('data-account-ack=')
+    expect(html).toContain(`data-vault-ref="${OPENROUTER_VAULT_REF}"`)
+    expect(buttonTag(html, 'data-account-login')).not.toContain('disabled')
+  })
+
+  it('falls back to the monogram block for providers without a bundled logo', () => {
+    expect(
+      render(
+        <OAuthRow
+          provider={oauthProvider()}
+          busy={false}
+          riskAccepted
+          onRiskAccepted={() => undefined}
+          onLogin={() => undefined}
+        />
+      )
+    ).toContain('ds-cfg-logo--mono')
     expect(oauthLogoId('minimax')).toBe('minimax-cn')
+  })
+})
+
+describe('Hermes logo', () => {
+  it('is bundled and mapped for both OAuth rows and CLI sources', () => {
+    expect(providerLogoSrc('hermes')).toBeTruthy()
+    expect(oauthLogoId('hermes')).toBe('hermes')
+    expect(cliLogoId('hermes')).toBe('hermes')
+  })
+
+  it('renders the real image instead of the HE monogram in the CLI group', () => {
+    const html = render(
+      <CliRow
+        source={cliSource({ source: 'hermes' })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />
+    )
+    expect(html).toContain('<img')
+    expect(html).toContain('Hermes Agent')
+    expect(html).not.toContain('ds-cfg-logo--mono')
   })
 })
 
 describe('CliRow', () => {
   it('renders logo, label, status badge and entry count', () => {
-    const html = render(<CliRow source={cliSource()} busy={false} riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined} />)
+    const html = render(
+      <CliRow
+        source={cliSource()}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />
+    )
     expect(html).toContain('<img')
     expect(html).toContain('Codex CLI')
     expect(html).toContain('可用')
@@ -183,7 +329,9 @@ describe('CliRow', () => {
       <CliRow
         source={cliSource({ detected: false, status: 'missing', entries: [] })}
         busy={false}
-        riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
       />
     )
     expect(missing).toContain('未安装')
@@ -193,7 +341,13 @@ describe('CliRow', () => {
 
   it('keeps unknown sources readable via the monogram fallback', () => {
     const html = render(
-      <CliRow source={cliSource({ source: 'gh', status: 'partial' })} busy={false} riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined} />
+      <CliRow
+        source={cliSource({ source: 'gh', status: 'partial' })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />
     )
     expect(html).toContain('GitHub CLI')
     expect(html).toContain('部分可用')
@@ -202,12 +356,21 @@ describe('CliRow', () => {
   })
 
   it('renders English labels when the locale is en-US', () => {
-    const html = render(<CliRow source={cliSource()} busy={false} riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined} />, 'en-US')
+    const html = render(
+      <CliRow
+        source={cliSource()}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />,
+      'en-US'
+    )
     expect(html).toContain('Ready')
     expect(html).toContain('1 items')
   })
 
-  it('shows the source risk_note and blocks import until acknowledged', () => {
+  it('keeps the CLI row to a status chip plus compact confirmation and import', () => {
     const html = render(
       <CliRow
         source={cliSource()}
@@ -217,10 +380,108 @@ describe('CliRow', () => {
         onImport={() => undefined}
       />
     )
-    expect(html).toContain('复用 Codex/ChatGPT 订阅登录态可能违反 OpenAI 服务条款')
+    expect(visibleText(html)).toContain('确认')
+    expect(visibleText(html)).not.toContain('复用 Codex/ChatGPT 订阅登录态可能违反 OpenAI 服务条款')
+    expect(html).not.toContain('data-risk-note')
+    expect(html).not.toContain('data-account-risk-chip')
+    expect(html).toContain('data-account-ack="codex"')
     expect(html).toContain('data-risk-accepted="false"')
     expect(html).not.toContain('checked=""')
     expect(buttonTag(html, 'data-account-import')).toContain('disabled')
+  })
+})
+
+describe('ApiKeyRow', () => {
+  it('offers a paste field for OpenRouter keys', () => {
+    const html = render(
+      <ApiKeyRow
+        item={openrouterSecret()}
+        status={secretStatus()}
+        draft=""
+        busy={false}
+        onDraft={() => undefined}
+        onSave={() => undefined}
+      />
+    )
+    expect(html).toContain('OpenRouter')
+    expect(html).toContain('data-account-apikey-input="openrouter"')
+    expect(html).toContain('placeholder="粘贴 OpenRouter API Key"')
+    expect(html).toContain('未配置')
+    expect(html).toContain('官方授权')
+    expect(html).toContain(`data-vault-ref="${OPENROUTER_VAULT_REF}"`)
+    expect(buttonTag(html, 'data-account-apikey-save')).toContain('disabled')
+  })
+
+  it('shows configured state and mask without exposing the key', () => {
+    const html = render(
+      <ApiKeyRow
+        item={openrouterSecret()}
+        status={secretStatus({ configured: true, masked: 'sk-or-v1-…cdef' })}
+        draft=""
+        busy={false}
+        onDraft={() => undefined}
+        onSave={() => undefined}
+      />
+    )
+    expect(html).toContain('已配置')
+    expect(html).toContain('sk-or-v1-…cdef')
+    expect(html).not.toContain('sk-or-v1-secret')
+  })
+
+  it('enables save as soon as a draft exists', () => {
+    const html = render(
+      <ApiKeyRow
+        item={openrouterSecret()}
+        status={secretStatus()}
+        draft="sk-or-v1-abc"
+        busy={false}
+        onDraft={() => undefined}
+        onSave={() => undefined}
+      />
+    )
+    expect(buttonTag(html, 'data-account-apikey-save')).not.toContain('disabled')
+  })
+})
+
+describe('OpenRouter dual entry', () => {
+  it('appears in both subscription sign-in and API Key with the same vault ref', () => {
+    const login = render(
+      <OAuthRow
+        provider={oauthProvider({ provider: 'openrouter', label: 'OpenRouter', flow: 'loopback_pkce' })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
+    const key = render(
+      <ApiKeyRow
+        item={openrouterSecret()}
+        status={secretStatus()}
+        draft=""
+        busy={false}
+        onDraft={() => undefined}
+        onSave={() => undefined}
+      />
+    )
+    for (const html of [login, key]) {
+      expect(html).toContain('OpenRouter')
+      expect(html).toContain(`data-vault-ref="${OPENROUTER_VAULT_REF}"`)
+    }
+    expect(vaultRefForSecret('openrouter')).toBe(OPENROUTER_VAULT_REF)
+    expect(vaultRefForSecret('nous')).toBe('cred:provider:nous')
+  })
+})
+
+describe('AccountTab layout', () => {
+  it('prints the risk explanation once at page level, not inside rows', () => {
+    const html = render(<AccountTab />)
+    expect(html).toContain('data-account-risk-summary')
+    expect(html).toContain('每项确认后才可启用')
+    expect(html).toContain('需确认')
+    expect(html).not.toContain('data-risk-note')
+    expect(html).not.toContain('ds-cfg-risk__text')
+    expect(html).not.toContain('data-account-risk-lede')
   })
 })
 
@@ -237,5 +498,12 @@ describe('account flow labels', () => {
     expect(oauthStateLabelKey('denied')).toBe('settings.account.state.failed')
     expect(isSignedState('authorized')).toBe(true)
     expect(isSignedState('pending')).toBe(false)
+  })
+
+  it('treats only OpenRouter as official authorization without an extra ack', () => {
+    expect(oauthRiskAckRequired('openrouter')).toBe(false)
+    expect(oauthRiskAckRequired('xai')).toBe(true)
+    expect(oauthRiskLabelKey('openrouter')).toBe('settings.account.risk.official')
+    expect(oauthRiskLabelKey('xai')).toBe('settings.account.risk.confirm')
   })
 })

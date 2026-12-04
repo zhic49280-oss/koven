@@ -32,7 +32,7 @@ import pytest
 from dev_swarm.api.app import create_app
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.core.db_async import install_event_loop_lag_meter
-from dev_swarm.core.project_manager import normalize_path, probe
+from dev_swarm.core.project_manager import DEFAULT_PROJECT_ID, normalize_path, probe
 from dev_swarm.runtime import handshake
 from dev_swarm.storage.paths import AppPaths
 
@@ -204,7 +204,10 @@ async def test_add_normal_git_repo_is_dirty_and_hashes_agents_md(
     # 列表与详情返回同一份记录
     listed = await client.get(API)
     assert listed.status_code == 200, listed.text
-    assert [item["id"] for item in listed.json()] == [project["id"]]
+    # 普通模式默认工作区（id="default"）永远在列表里，这里只校验用户项目本身。
+    assert [item["id"] for item in listed.json() if item["id"] != DEFAULT_PROJECT_ID] == [
+        project["id"]
+    ]
     detail = await client.get(f"{API}/{project['id']}")
     assert detail.status_code == 200 and detail.json()["id"] == project["id"]
 
@@ -333,8 +336,8 @@ async def test_missing_path_returns_400_path_not_found(
     assert detail["hint"], "错误必须带可执行引导语"
     assert str(missing) in detail["path"]
 
-    # 失败不落库
-    assert (await client.get(API)).json() == []
+    # 失败不落库（列表里只剩普通模式的默认工作区）
+    assert [p["id"] for p in (await client.get(API)).json()] == [DEFAULT_PROJECT_ID]
 
 
 async def test_file_instead_of_directory_returns_400_not_a_directory(
@@ -391,7 +394,7 @@ async def test_duplicate_path_with_alternate_spelling_returns_409(
     assert detail["code"] == "PROJECT_EXISTS"
     assert detail["hint"]
 
-    projects = (await client.get(API)).json()
+    projects = [p for p in (await client.get(API)).json() if p["id"] != DEFAULT_PROJECT_ID]
     assert len(projects) == 1
     assert projects[0]["id"] == first.json()["id"]
 
@@ -444,7 +447,8 @@ async def test_delete_removes_db_record_but_keeps_source_on_disk(
     assert (await client.get(f"{API}/{project_id}")).status_code == 404
     with SwarmDB(AppPaths().db_path) as db:
         assert db.get_project(project_id) is None
-    assert (await client.get(API)).json() == []
+    # 列表只剩默认工作区（用户项目记录已删，磁盘内容未动）
+    assert [p["id"] for p in (await client.get(API)).json()] == [DEFAULT_PROJECT_ID]
 
 
 async def test_delete_unknown_project_returns_404(client: httpx.AsyncClient) -> None:

@@ -79,6 +79,22 @@ describe('NewSessionDialog', () => {
     expect(html).not.toContain('这个文件夹还不是 git 仓库')
   })
 
+  it('开发模式（agentMode=collab）说明团队协作，不出现旧隔离选项', () => {
+    const html = renderMarkup(
+      <NewSessionDialog
+        open
+        project={GIT}
+        agentMode="collab"
+        onClose={noop}
+        onCreated={noop}
+        onError={noop}
+      />
+    )
+    expect(html).toContain('新对话使用团队协作模式')
+    expect(html).not.toContain('isolated_worktree')
+    expect(html).not.toContain('readonly_head')
+  })
+
   it('实时 git-status 已变 git 时也不解锁任何隔离选项', () => {
     const html = renderMarkup(
       <NewSessionDialog
