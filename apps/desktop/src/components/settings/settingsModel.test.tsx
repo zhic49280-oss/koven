@@ -344,8 +344,8 @@ describe('配置中心 · 只读导入', () => {
         items: [],
       },
       {
-        id: 'cursor',
-        label: 'Cursor',
+        id: 'codex',
+        label: 'Codex',
         detected: false,
         paths: [],
         count: 0,

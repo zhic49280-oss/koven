@@ -69,8 +69,67 @@ describe('toCliSources', () => {
     expect(record.sources[0]).not.toHaveProperty('access_token')
   })
 
+  it('keeps the backend copy fields the three-group layout needs', () => {
+    const record = toCliSources({
+      group: 'official_cli',
+      group_label: '官方 CLI 登录',
+      action_label: '读取',
+      action_label_logged_in: '已登录',
+      risk_note: '全局风险',
+      sources: [
+        {
+          source: 'codex',
+          label: 'Codex CLI',
+          status: 'ok',
+          detected: true,
+          how_to: '先在终端运行 codex login',
+          group: 'official_cli',
+          group_label: '官方 CLI 登录',
+          action_label: '读取',
+          action_label_logged_in: '已登录',
+          supported: true,
+          unsupported_reason: '',
+          entries: [],
+        },
+        {
+          source: 'gemini',
+          label: 'Gemini CLI',
+          status: 'unsupported',
+          detected: false,
+          how_to: '',
+          group: 'official_cli',
+          group_label: '官方 CLI 登录',
+          action_label: '读取',
+          action_label_logged_in: '已登录',
+          supported: false,
+          unsupported_reason: '官方没有导出路径',
+          entries: [],
+        },
+      ],
+    })
+    expect(record.groupLabel).toBe('官方 CLI 登录')
+    expect(record.actionLabel).toBe('读取')
+    expect(record.actionLabelLoggedIn).toBe('已登录')
+    expect(record.sources[0].label).toBe('Codex CLI')
+    expect(record.sources[0].how_to).toBe('先在终端运行 codex login')
+    expect(record.sources[1].supported).toBe(false)
+    expect(record.sources[1].unsupported_reason).toBe('官方没有导出路径')
+  })
+
+  it('treats a missing supported flag as readable for older backends', () => {
+    const record = toCliSources({ sources: [{ source: 'codex', status: 'ok' }] })
+    expect(record.sources[0].supported).toBe(true)
+  })
+
   it('returns empty results for malformed payloads', () => {
-    expect(toCliSources(undefined)).toEqual({ sources: [], riskNote: '' })
+    expect(toCliSources(undefined)).toEqual({
+      sources: [],
+      riskNote: '',
+      group: '',
+      groupLabel: '',
+      actionLabel: '',
+      actionLabelLoggedIn: '',
+    })
   })
 })
 

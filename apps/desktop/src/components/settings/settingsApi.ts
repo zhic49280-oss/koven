@@ -572,21 +572,43 @@ export interface CliSourceEntry {
   name: string
   kind: string
   expires_at: string
+  /** Vault ref the token will be written to; never the value itself. */
+  ref?: string
+  secret_id?: string
 }
 
+/**
+ * `GET /secrets/import/cli` 的一个来源。字段与后端 `CliSource.to_dict()` 一一对应：
+ * 文案（`how_to` / `group_label` / `action_label`）由后端给，界面不自己拼。
+ */
 export interface CliSourceRecord {
   source: string
+  label: string
+  kind?: string
   detected: boolean
   status: string
   entries: CliSourceEntry[]
-  /** 该来源的条款/费用风险；界面必须在导入前展示（B-D7）。 */
+  /** 该来源的条款/费用风险；界面必须在读取前展示（B-D7）。 */
   risk_note: string
+  /** 事实型一句话：怎么让官方 CLI 完成登录（如 `codex login`）。 */
+  how_to: string
+  group: string
+  group_label: string
+  action_label: string
+  action_label_logged_in: string
+  /** 官方没有可复用令牌路径时为 false：只展示原因，不给读取按钮。 */
+  supported: boolean
+  unsupported_reason: string
 }
 
 /** `/secrets/import/cli` 的读边界：sources + 全局 risk_note，不含凭据本体。 */
 export interface CliSourcesRecord {
   sources: CliSourceRecord[]
   riskNote: string
+  group: string
+  groupLabel: string
+  actionLabel: string
+  actionLabelLoggedIn: string
 }
 
 export interface OAuthProviderRecord {
@@ -667,11 +689,20 @@ export async function testSecret(id: string): Promise<SecretTestResult> {
 /** 逐字段收窄 `/secrets/import/cli`；凭据本体不在响应里，这里也不接受。 */
 export function toCliSources(payload: unknown): CliSourcesRecord {
   if (!isRecord(payload) || !Array.isArray(payload.sources)) {
-    return { sources: [], riskNote: '' }
+    return {
+      sources: [],
+      riskNote: '',
+      group: '',
+      groupLabel: '',
+      actionLabel: '',
+      actionLabelLoggedIn: '',
+    }
   }
   return {
     sources: payload.sources.filter(isRecord).map((row) => ({
       source: asString(row.source),
+      label: asString(row.label),
+      kind: asString(row.kind),
       detected: asBoolean(row.detected),
       status: asString(row.status, 'missing'),
       entries: Array.isArray(row.entries)
@@ -679,11 +710,25 @@ export function toCliSources(payload: unknown): CliSourcesRecord {
             name: asString(entry.name),
             kind: asString(entry.kind),
             expires_at: asString(entry.expires_at),
+            ref: asString(entry.ref),
+            secret_id: asString(entry.secret_id),
           }))
         : [],
       risk_note: asString(row.risk_note),
+      how_to: asString(row.how_to),
+      group: asString(row.group),
+      group_label: asString(row.group_label),
+      action_label: asString(row.action_label),
+      action_label_logged_in: asString(row.action_label_logged_in),
+      // Older backends omit `supported`; a source without it is treated as readable.
+      supported: row.supported === undefined ? true : asBoolean(row.supported),
+      unsupported_reason: asString(row.unsupported_reason),
     })),
     riskNote: asString(payload.risk_note),
+    group: asString(payload.group),
+    groupLabel: asString(payload.group_label),
+    actionLabel: asString(payload.action_label),
+    actionLabelLoggedIn: asString(payload.action_label_logged_in),
   }
 }
 
@@ -721,6 +766,8 @@ export async function fetchOauthStatus(provider: string, signal?: AbortSignal): 
 export interface OAuthStartRecord extends OAuthStatusRecord {
   user_code?: string
   verification_uri?: string
+  /** Device flow may prefill the code; open this when present. */
+  verification_uri_complete?: string
   /** Backend opened the system browser for the loopback flow. */
   browser_opened?: boolean
   authorization_url?: string
