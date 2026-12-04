@@ -50,7 +50,7 @@
       "risk_level": "low",
       "category": "builtin",
       "homepage": "",
-      "note": "直接使用随包内置 Python 运行时（PyInstaller onedir），不依赖 npx/uvx。",
+      "note": "直接使用 Koven CLI 自带的 Python 运行（无需 npx/uvx；随包 sidecar 已删除）。",
       "verified_at": "2026-12-02",
       "verified_tool_count": 3,
       "verified_tools_sample": ["echo", "add", "server_info"]

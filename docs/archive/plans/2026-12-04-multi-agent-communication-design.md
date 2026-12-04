@@ -1,5 +1,7 @@
 # Koven 多智能体通讯与上下文架构设计
 
+> **历史存档（2026-12-04 设计计划，已完成使命）**：实现已按 [`docs/BACKLOG.md`](../../BACKLOG.md) §F.4 收口；现行架构约束见 [`docs/ARCHITECTURE.md`](../../ARCHITECTURE.md)，事实来源见 [`docs/README.md`](../../README.md)。
+
 > 配套：`2026-12-04-agent-harness-and-extension-center-v2.md`（计划）、`2026-12-04-impl-spec.md`（施工细则）
 > 性质：设计文档（架构决策 + 具体数据结构 + 实施顺序）。批准前不动代码。
 > 目标：把「团队配合」从概念变成可实现的通讯协议与上下文规则。

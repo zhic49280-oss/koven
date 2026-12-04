@@ -1,5 +1,7 @@
 # Koven 0.2 开发计划 v2：Hermes 同构的 Agent 内核 + 扩展中心
 
+> **历史存档（2026-12-04 计划，已完成使命）**：本计划条目已按 [`docs/BACKLOG.md`](../../BACKLOG.md) §F.4 收口；现行事实来源见 [`docs/README.md`](../../README.md)。保留作施工追溯，不再维护。
+
 > 版本：v2（2026-12-04），**替代** `2026-12-04-extension-center-and-agent-core.md`（v1 已作废）。
 > 施工细则（接口/请求/断言级别）：**`docs/plans/2026-12-04-impl-spec.md`** —— 本文只讲「做什么/为什么」，
 > 具体代码规格、降级矩阵、测试用例都在细则里。

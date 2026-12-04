@@ -1,5 +1,7 @@
 # Dev Swarm Desktop — 全局进度仪表盘（PROGRESS）
 
+> **已过时（历史存档）**：42 步进度与交付状态**已由 [`docs/BACKLOG.md`](BACKLOG.md) §F.4 + [`docs/BASELINE.md`](BASELINE.md) 取代**。本文件保留 P0–P5 的过程证据，只用于追溯；其中提到的 NSIS / `sidecar.exe` / `verify_installer.py` / `verify_clean_room.py` 等均已删除或作废，不要照着执行。
+
 > **唯一进度源**：本文件是开发进度的唯一权威记录，与 `docs/design/05_master_implementation_plan.md` 一一对应（`P0-01` ~ `P5-05`，共 42 步）。  
 > **打勾规则**：仅当该步骤的「可执行硬验收标准」被 `reviewer` 档案**亲自执行命令**验证通过、并在下方「验收证据」列留下可复现命令与真实输出摘要后，才可由总控把 `[ ]` 改为 `[x]`。禁止提前打勾、禁止以 mock/空壳充数、禁止子代理自报即算通过。
 

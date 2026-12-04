@@ -60,7 +60,7 @@ CLI 取 Release 最新 wheel 强制升级，桌面壳下载对应的 `win-unpack
 | 文档 | 内容 |
 |---|---|
 | [`docs/INSTALL.md`](docs/INSTALL.md) | 安装（CLI / 桌面 / 开发环境 / VPS 无头网关）、家目录布局、FAQ |
-| [`docs/HANDOFF-2026-12-03.md`](docs/HANDOFF-2026-12-03.md) | 架构、命令清单、文件地图、踩坑记录（**接手先读这份**） |
+| [`docs/README.md`](docs/README.md) | **文档索引**：每份文档的职责与状态（当前有效 / 历史存档 / 只读设计稿），接手先读这份 |
 | [`docs/packaging.md`](docs/packaging.md) | 发布形态：CLI wheel + 桌面 dir/zip，CI 构建与产物断言 |
 | [`docs/BACKLOG.md`](docs/BACKLOG.md) | 欠账清单与收口记录（§F.4 为当前状态） |
 | [`docs/BASELINE.md`](docs/BASELINE.md) | 首启耗时与安装体积实测基线 |

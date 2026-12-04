@@ -1,7 +1,6 @@
 # 品牌：名字与图标候选
 
-> 状态：**待你挑选**。选定后要做四件事：改 `package.json` 的 productName、`electron-builder.yml` 的 icon、
-> 窗口标题、安装包/快捷方式名，并把旧名（dev-swarm-desktop）只保留为仓库名。
+> **状态**：产品名已定为 **Koven**（2026-12-03，见 §5）。**§1–§4 是改名前的候选过程（历史存档）**；§5 是现行结论。文中提到的 NSIS 安装包已不存在（现行形态为 dir + zip，见 [`docs/packaging.md`](packaging.md)）。
 
 ## 1. 名字候选
 

@@ -2,7 +2,7 @@
 
 输出：``apps/desktop/build/icon.ico``（256×256，PNG 压缩的 ICO 条目）。
 图案：深蓝底 + 三个青色/蓝色节点组成的「swarm」三角，白色连线。
-electron-builder / NSIS / rcedit 都接受 PNG-in-ICO（Vista+ 格式）。
+electron-builder / rcedit 都接受 PNG-in-ICO（Vista+ 格式；NSIS 安装器已废弃，不再需要安装包图标）。
 """
 
 from __future__ import annotations

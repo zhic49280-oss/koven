@@ -1,5 +1,7 @@
 # ~~Koven 0.2 开发计划：扩展中心 + 能力补齐 + 会话模型~~
 
+> **历史存档（v1，已作废）**：已被 `2026-12-04-agent-harness-and-extension-center-v2.md` 取代，不要据此施工。现行事实来源见 [`docs/README.md`](../../README.md)。
+
 > ⚠️ **本文件已作废（v1，2026-12-03）。**
 > 方向性问题：漏了 agent harness 内核与家目录结构，且把「会话 = 主 agent + 团队」误写成单 agent。
 > 现行计划：**`docs/plans/2026-12-04-agent-harness-and-extension-center-v2.md`**

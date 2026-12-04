@@ -1,6 +1,6 @@
 # apps/bootstrap-installer — `koven-setup.exe`
 
-双击安装的 Python 引导器（PyInstaller **onedir**）。给不想开终端的用户：
+双击安装的 Python 引导器（PyInstaller **onefile**，产物就是单个 `koven-setup.exe`）。给不想开终端的用户：
 uv → Python 3.12 → CLI wheel → `koven setup` → 桌面壳（本地构建 / `--prebuilt`）→ 快捷方式。
 
 | 文件 | 作用 |

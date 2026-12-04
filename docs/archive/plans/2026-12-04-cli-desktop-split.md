@@ -1,5 +1,7 @@
 # CLI 与桌面拆分方案（Distribution Split）
 
+> **历史存档（2026-12-04 计划，已完成使命）**：拆分已落地（CLI wheel + 桌面 dir/zip，见 [`docs/packaging.md`](../../packaging.md)）；现行事实来源见 [`docs/README.md`](../../README.md)。保留作施工追溯，不再维护。
+
 > 目标：**CLI 是产品，桌面是壳。** CLI 单独从 GitHub 安装、单独升级；桌面只在 UI 变化时才重新打包。
 > 现状与本方案差得比较多，本文给出改造点、启动顺序、兼容与迁移。
 > 批准前不动代码。

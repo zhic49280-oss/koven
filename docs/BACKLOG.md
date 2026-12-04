@@ -78,13 +78,13 @@
 ## F. 2026-12-04 同步（追加，不改 A–E 的判断）
 
 > 写入时点为 2026-12-04。本轮是文档卡：未跑测试、未打包；下面「已交付」只以代码/迁移为准，不以本轮实测为准。
-> 详细文件清单见 `docs/HANDOFF-2026-12-03.md` §9。库版本上限现为 **10**（`backend/dev_swarm/core/migrations.py`）。
+> 详细文件清单见 `docs/archive/HANDOFF-2026-12-03.md` §9（历史存档）。库版本上限现为 **10**（`backend/dev_swarm/core/migrations.py`）。
 
 ### F.1 已交付（从欠账表移出，保留记录）
 
 | 项 | 交付物 |
 |---|---|
-| 迁移 v8 | `runs.summary_json`（`{summary, files, error_code}`），写入侧在 `core/orchestrator.py` / `core/batch_runner.py`；**读侧未接**（见 `docs/HANDOFF-2026-12-03.md` §9 P0-1） |
+| 迁移 v8 | `runs.summary_json`（`{summary, files, error_code}`），写入侧在 `core/orchestrator.py` / `core/batch_runner.py`；**读侧未接**（见 `docs/archive/HANDOFF-2026-12-03.md` §9 P0-1，历史存档） |
 | 迁移 v9 | 协作板投递信封五列 + `(session_id, status, deadline_at)` 索引；`core/board.py` 超时扫描 + ack 幂等 |
 | 迁移 v10 | `swarm_sessions.agent_mode`（默认 `chat`）+ `workspace_path` |
 | chat 模式默认 | `api/swarm_service.py` 按模式分流；`harness/loop.py` 多轮全文；前端删「只读 / 自动」入口 |

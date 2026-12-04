@@ -62,6 +62,9 @@ python scripts/check_import_layers.py
 
 ## 文档入口
 
-- `docs/HANDOFF-2026-12-03.md`：架构、命令、文件地图、待修清单（唯一事实来源，冲突以它 + 代码为准）。
+- `docs/README.md`：文档索引（哪份是当前事实来源、哪份是历史存档，从这里进）。
+- `docs/BACKLOG.md` §F.4：欠账收口表与「仍未验证」清单。
+- `docs/BASELINE.md`：首启耗时与体积的实测基线。
+- `docs/archive/HANDOFF.md`：架构、命令、文件地图、踩坑（历史存档，事实仍有效；与代码冲突时以代码为准）。
 - `docs/INSTALL.md`：安装（CLI / 桌面 / 开发环境）。
 - `docs/BACKLOG.md`：技术债编号与验收方式。

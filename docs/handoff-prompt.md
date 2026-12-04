@@ -9,7 +9,7 @@
 ①这个项目是什么、②CLI / 引擎 / 桌面三层怎么分工、③当前最该先动手的三条。
 
 1. `E:\vscode\dev-swarm-desktop\docs\README.md` —— 文档索引，标明哪份是当前事实来源、哪份是历史存档
-2. `E:\vscode\dev-swarm-desktop\docs\HANDOFF.md` —— 架构、命令清单、文件地图、待修（含根因）
+2. `E:\vscode\dev-swarm-desktop\docs\archive\HANDOFF.md` —— 架构、命令清单、文件地图、待修（含根因；历史存档，事实仍有效）
 3. `E:\vscode\dev-swarm-desktop\docs\BACKLOG.md` §F.4 —— 已关闭项与**仍未验证**项
 4. `E:\vscode\dev-swarm-desktop\docs\INSTALL-LAYOUT.md` —— 安装后 uv / Python / Node / 浏览器 / 桌面壳各落在哪
 
