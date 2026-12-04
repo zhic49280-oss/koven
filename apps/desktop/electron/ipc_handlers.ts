@@ -19,10 +19,11 @@
  */
 
 import { spawn } from 'node:child_process'
-import { statSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
-import { BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
-import type { IpcMainInvokeEvent, OpenDialogOptions } from 'electron'
+import { statSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import type { IpcMainInvokeEvent, OpenDialogOptions, SaveDialogOptions } from 'electron'
+import { appendRendererCrashLog } from './crash_log'
 import { IPC, LEGACY_IPC } from '../shared/ipc'
 import type { ThemeSource } from '../shared/ipc'
 import { TITLEBAR_HEIGHT, themePalette } from '../shared/titlebar'
@@ -80,6 +81,52 @@ function inspectPath(input: unknown): InspectedPath | null {
   } catch {
     return null
   }
+}
+
+/** 诊断包上限：防止渲染层误传巨大二进制把主进程写爆。 */
+const MAX_SAVE_BYTES = 64 * 1024 * 1024
+
+/** 默认文件名只取 basename 并去掉 Windows 非法字符；始终以 .zip 结尾。 */
+function safeZipName(input: unknown): string {
+  const raw = typeof input === 'string' ? input : ''
+  const base = raw.split(/[\\/]/).pop() ?? ''
+  const cleaned = base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim()
+  if (cleaned.length === 0) {
+    return 'koven-diagnostics.zip'
+  }
+  return cleaned.toLowerCase().endsWith('.zip') ? cleaned : `${cleaned}.zip`
+}
+
+/** 保存二进制到用户通过原生对话框选择的位置；取消时 saved=false。 */
+async function saveBinaryFile(
+  event: IpcMainInvokeEvent,
+  input: unknown,
+  parentWindow: () => BrowserWindow | null
+): Promise<{ saved: boolean; path: string | null }> {
+  requireTrusted(event)
+  if (typeof input !== 'object' || input === null) {
+    throw new Error('invalid saveFile payload')
+  }
+  const record = input as Record<string, unknown>
+  const data = record.data
+  if (!(data instanceof Uint8Array) || data.byteLength === 0 || data.byteLength > MAX_SAVE_BYTES) {
+    throw new Error('invalid saveFile data')
+  }
+  const options: SaveDialogOptions = {
+    title: '保存诊断日志',
+    defaultPath: join(app.getPath('downloads'), safeZipName(record.defaultName)),
+    filters: [{ name: 'Zip', extensions: ['zip'] }],
+    properties: ['createDirectory', 'showOverwriteConfirmation']
+  }
+  const win = parentWindow()
+  const result = win
+    ? await dialog.showSaveDialog(win, options)
+    : await dialog.showSaveDialog(options)
+  if (result.canceled || !result.filePath) {
+    return { saved: false, path: null }
+  }
+  writeFileSync(result.filePath, Buffer.from(data))
+  return { saved: true, path: result.filePath }
 }
 
 /**
@@ -209,6 +256,12 @@ export function registerIpcHandlers(deps: IpcHandlerDeps = {}): string[] {
     requireTrusted(event)
     return readImageAsPng()
   })
+  handle(IPC.saveFile, (event, arg) => saveBinaryFile(event, arg, parentWindow))
+  handle(IPC.writeCrashLog, (event, arg) => {
+    requireTrusted(event)
+    // 只追加本机 JSONL；返回 false 表示参数非法/写盘失败，渲染层无需重试。
+    return appendRendererCrashLog(arg)
+  })
 
   // Appearance: mirror the renderer preference into nativeTheme so the native
   // window buttons and `prefers-color-scheme` follow an explicit choice.
@@ -231,5 +284,5 @@ export function registerIpcHandlers(deps: IpcHandlerDeps = {}): string[] {
     return arg
   })
 
-  return [...P1_03_CHANNELS, IPC.themeSet]
+  return [...P1_03_CHANNELS, IPC.themeSet, IPC.saveFile, IPC.writeCrashLog]
 }

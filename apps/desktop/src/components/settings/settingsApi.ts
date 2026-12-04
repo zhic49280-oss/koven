@@ -5,7 +5,7 @@
  * 安全边界：Provider 只接收 `has_key`，任何响应里都不存在 Key 明文。
  */
 
-import { apiRequest, getJson, postJson } from '@/api/client'
+import { apiRequest, getBinary, getJson, postJson } from '@/api/client'
 import type { RoleId } from '@/types/swarm'
 
 export interface ProviderRecord {
@@ -587,6 +587,19 @@ export async function fetchSystemPaths(signal?: AbortSignal): Promise<SystemPath
  */
 export async function openSystemDir(which: SystemDirKey): Promise<void> {
   await postJson<unknown>('/system/open-dir', { which })
+}
+
+// ---- 诊断包（B-B4）--------------------------------------------------------
+
+/** 本机生成的诊断 zip；`filename` 来自后端 Content-Disposition。 */
+export interface DiagnosticsArchive {
+  bytes: Uint8Array
+  filename: string
+}
+
+/** `GET /diagnostics/export`：后端只读收集并回传 zip，不触发任何联网上报。 */
+export async function fetchDiagnosticsArchive(signal?: AbortSignal): Promise<DiagnosticsArchive> {
+  return getBinary('/diagnostics/export', 'koven-diagnostics.zip', signal)
 }
 
 // ---- config.yaml 真实读写（GET/PUT /system/config）------------------------

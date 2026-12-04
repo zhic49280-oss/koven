@@ -766,6 +766,17 @@ export const enUS: Record<MessageKey, string> = {
   'settings.paths.opening': 'Opening…',
   'settings.paths.loading': 'Reading folders…',
 
+  // ---- Settings · diagnostics (B-B4) ------------------------------------
+  'settings.diagnostics.eyebrow': 'Troubleshooting',
+  'settings.diagnostics.title': 'Diagnostics',
+  'settings.diagnostics.hint': 'Bundles system info, recent log tails, database version and capability probes. Generated locally; never uploaded.',
+  'settings.diagnostics.action': 'Export diagnostics',
+  'settings.diagnostics.actionHint': 'Save a zip to a folder you choose. No .env, keys or chat content are included.',
+  'settings.diagnostics.export': 'Export',
+  'settings.diagnostics.exporting': 'Packaging…',
+  'settings.diagnostics.saved': 'Saved to {path}',
+  'settings.diagnostics.unavailable': 'This environment has no desktop save dialog, so diagnostics cannot be exported',
+
 
   // --- 输入区：模型与思考等级（Koven）-----------------------------------
   'composer.model.label': 'Model',

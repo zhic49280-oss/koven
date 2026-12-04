@@ -25,6 +25,10 @@ export const IPC = {
   engineTest: 'engine:testConnection',
   /** 保存配置并立即重连。 */
   engineSave: 'engine:saveConfig',
+  /** 保存任意二进制到用户选择的位置（诊断 zip）；成功返回真实路径。 */
+  saveFile: 'dialog:saveFile',
+  /** 渲染层崩溃/未捕获异常：追加到本机 `<data>/logs/renderer-crash.log`，不联网。 */
+  writeCrashLog: 'diagnostics:writeCrashLog',
   /** 外观偏好（system / light / dark）同步到 nativeTheme.themeSource。 */
   themeSet: 'theme:setSource'
 } as const

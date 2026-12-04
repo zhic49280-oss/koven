@@ -11,7 +11,9 @@
  * - ``openInExplorer(path)``：在资源管理器中打开目录 / 定位文件；
  * - ``openInTerminal(path)``：以该目录为 cwd 打开终端（Windows 默认 cmd）；
  * - ``readClipboardImage()``：主进程读取剪贴板图片并返回 PNG ``Uint8Array``，
- *   网页 ``paste`` 拿不到 Windows ``CF_DIB`` 时的无损兜底（空剪贴板 → null）。
+ *   网页 ``paste`` 拿不到 Windows ``CF_DIB`` 时的无损兜底（空剪贴板 → null）；
+ * - ``saveFile({defaultName,data})``：原生保存对话框 + 写入用户选的路径（诊断 zip）；
+ * - ``writeCrashLog(entry)``：把渲染层未捕获异常追加到本机 crash 日志（不联网）。
  *
  * 铁律：不暴露 ``require`` / ``process`` / ``ipcRenderer`` 本体或任何 Node 能力；
  * 主窗口必须保持 ``contextIsolation: true``、``nodeIntegration: false``。
@@ -25,6 +27,7 @@ import type {
   EngineStatus,
   EngineTestResult,
 } from '../shared/engine'
+import type { CrashLogEntry } from '../shared/crashLog'
 import { IPC } from '../shared/ipc'
 import type { ThemeSource } from '../shared/ipc'
 
@@ -50,6 +53,15 @@ export interface DsBridge {
   openInExplorer: (path: string) => Promise<boolean>
   openInTerminal: (path: string) => Promise<boolean>
   readClipboardImage: () => Promise<Uint8Array | null>
+  /** 保存二进制到用户选的位置；用户取消时 `saved=false`。 */
+  saveFile: (input: { defaultName: string; data: Uint8Array }) => Promise<SaveFileResult>
+  /** 本机 crash 日志追加；参数非法或写盘失败返回 false，不联网。 */
+  writeCrashLog: (entry: CrashLogEntry) => Promise<boolean>
+}
+
+export interface SaveFileResult {
+  saved: boolean
+  path: string | null
 }
 
 function nonEmptyPath(value: unknown): string | null {
@@ -92,7 +104,11 @@ const bridge: DsBridge = {
     const value: unknown = await ipcRenderer.invoke(IPC.readClipboardImage)
     // Buffer 是 Uint8Array 的子类，instanceof 已覆盖结构化克隆两端。
     return value instanceof Uint8Array ? value : null
-  }
+  },
+  saveFile: (input: { defaultName: string; data: Uint8Array }) =>
+    ipcRenderer.invoke(IPC.saveFile, input) as Promise<SaveFileResult>,
+  writeCrashLog: (entry: CrashLogEntry) =>
+    ipcRenderer.invoke(IPC.writeCrashLog, entry) as Promise<boolean>
 }
 
 contextBridge.exposeInMainWorld('ds', bridge)

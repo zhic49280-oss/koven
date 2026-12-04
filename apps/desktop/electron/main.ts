@@ -30,6 +30,7 @@ import {
 } from 'electron'
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent } from 'electron'
 import { ENGINE_CLI_MISSING, autoInstallCli, startSidecar } from './sidecar'
+import { appendRendererCrashLog } from './crash_log'
 import { EngineHost } from './engine_host'
 import { engineConfigPath } from './engine_config'
 import {
@@ -325,6 +326,22 @@ async function createWindow(
     if (mainWindow === win) {
       mainWindow = null
     }
+  })
+  // 渲染进程崩溃 / 失去响应：主进程仍活着，先把事实写进本机日志（不联网），
+  // 用户随后可在 设置 → 通用 → 导出诊断日志 里一并带出。
+  win.webContents.on('render-process-gone', (_event, details) => {
+    appendRendererCrashLog({
+      kind: 'render-process-gone',
+      message: `renderer gone: ${details.reason} (exitCode=${details.exitCode})`,
+      source: 'webContents'
+    })
+  })
+  win.on('unresponsive', () => {
+    appendRendererCrashLog({
+      kind: 'renderer-unresponsive',
+      message: 'renderer became unresponsive',
+      source: 'BrowserWindow'
+    })
   })
 
   await loadRenderer(win, overrides.blank === true, overrides.query ?? {})

@@ -766,6 +766,17 @@ export const zhCN = {
   'settings.paths.opening': '打开中…',
   'settings.paths.loading': '正在读取目录…',
 
+  // ---- 设置 · 诊断日志（B-B4）------------------------------------------
+  'settings.diagnostics.eyebrow': '排障',
+  'settings.diagnostics.title': '诊断日志',
+  'settings.diagnostics.hint': '打包系统信息、最近日志尾部、数据库版本与能力探测结果；只在本机生成，不会上传。',
+  'settings.diagnostics.action': '导出诊断日志',
+  'settings.diagnostics.actionHint': '保存为 zip，选择你自己的路径；包内不含 .env、密钥或对话内容。',
+  'settings.diagnostics.export': '导出',
+  'settings.diagnostics.exporting': '正在打包…',
+  'settings.diagnostics.saved': '已保存到 {path}',
+  'settings.diagnostics.unavailable': '当前环境没有桌面保存能力，无法导出诊断日志',
+
 
   // --- 输入区：模型与思考等级（Koven）-----------------------------------
   'composer.model.label': '模型',

@@ -35,7 +35,7 @@ from dev_swarm.core.plugins import PluginManager, create_skills_manager
 from dev_swarm.integrations.mcp_catalog import CATALOG, catalog_payload
 from dev_swarm.integrations.mcp_client import load_servers, public_record
 
-__all__ = ["router"]
+__all__ = ["router", "builtin_probe_snapshot"]
 
 router = APIRouter(prefix="/api/v1", tags=["capabilities"])
 
@@ -376,3 +376,8 @@ def _collect() -> dict[str, Any]:
 async def get_capabilities() -> dict[str, Any]:
     """扩展中心统一数据源：内置能力、MCP、技能、插件。"""
     return await asyncio.to_thread(_collect)
+
+
+def builtin_probe_snapshot() -> list[dict[str, Any]]:
+    """给诊断包复用的内置能力探测结果（同一套 ``_builtin_payload``，不另写一份）。"""
+    return _builtin_payload()

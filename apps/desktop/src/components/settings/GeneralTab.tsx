@@ -10,7 +10,7 @@ import { EngineSection } from './EnginePanel'
 import { ConfigFilesCard } from './ConfigFilesCard'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
-import { fetchSystemPaths, openSystemDir } from './settingsApi'
+import { fetchDiagnosticsArchive, fetchSystemPaths, openSystemDir } from './settingsApi'
 import type { SystemDirKey, SystemPathsRecord } from './settingsApi'
 
 /** 目录行的固定顺序：家目录在最上面，其余按配置 → 技能 → 日志 → 数据库。 */
@@ -191,6 +191,73 @@ function SystemPathsSection(): JSX.Element {
   )
 }
 
+/**
+ * 「导出诊断日志」：后端只读打包 → 原生保存对话框 → 用户选路径落盘。
+ * 不联网上报；取消保存不算错误，也不显示成功路径。
+ */
+function DiagnosticsSection(): JSX.Element {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const [savedPath, setSavedPath] = useState('')
+  const [error, setError] = useState<UiError | null>(null)
+
+  async function onExport(): Promise<void> {
+    setBusy(true)
+    setError(null)
+    setSavedPath('')
+    try {
+      const bridge = typeof window === 'undefined' ? undefined : window.ds
+      if (bridge === undefined || typeof bridge.saveFile !== 'function') {
+        throw new Error(t('settings.diagnostics.unavailable'))
+      }
+      const archive = await fetchDiagnosticsArchive()
+      const result = await bridge.saveFile({
+        defaultName: archive.filename,
+        data: archive.bytes,
+      })
+      if (result.saved && result.path !== null) {
+        setSavedPath(result.path)
+      }
+    } catch (exc) {
+      setError(toUiError(exc))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="ds-cfg-sec" style={CARD_FLEX} data-settings-diagnostics>
+      <SectionHead
+        eyebrow={t('settings.diagnostics.eyebrow')}
+        title={t('settings.diagnostics.title')}
+        hint={t('settings.diagnostics.hint')}
+      />
+      <ErrorBanner error={error} />
+      {savedPath !== '' ? (
+        <p className="ds-cfg-hint" data-diagnostics-saved title={savedPath}>
+          {t('settings.diagnostics.saved', { path: middleEllipsis(savedPath) })}
+        </p>
+      ) : null}
+      <div className="ds-cfg-row">
+        <div>
+          <p className="ds-cfg-row__label">{t('settings.diagnostics.action')}</p>
+          <p className="ds-cfg-hint">{t('settings.diagnostics.actionHint')}</p>
+        </div>
+        <button
+          type="button"
+          className="ds-cfg-btn"
+          data-diagnostics-export
+          aria-busy={busy}
+          disabled={busy}
+          onClick={() => void onExport()}
+        >
+          {busy ? t('settings.diagnostics.exporting') : t('settings.diagnostics.export')}
+        </button>
+      </div>
+    </section>
+  )
+}
+
 export function GeneralTab(): JSX.Element {
   const { t, locale, setLocale } = useI18n()
   const { preference, setPreference } = useTheme()
@@ -225,6 +292,7 @@ export function GeneralTab(): JSX.Element {
         <AppearanceSection preference={preference} onChange={setPreference} />
       </section>
       <SystemPathsSection />
+      <DiagnosticsSection />
       <ConfigFilesCard />
       <div style={CARD_FLEX}>
         <EngineSection />

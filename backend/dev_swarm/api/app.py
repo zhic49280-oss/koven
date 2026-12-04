@@ -21,6 +21,7 @@ from dev_swarm.api.attachments import router as attachments_router
 from dev_swarm.api.auth import BearerAuthMiddleware
 from dev_swarm.api.auth import router as auth_router
 from dev_swarm.api.capabilities import router as capabilities_router
+from dev_swarm.api.diagnostics import router as diagnostics_router
 from dev_swarm.api.evolution import router as evolution_router
 from dev_swarm.api.imports import router as imports_router
 from dev_swarm.api.merges import router as merges_router
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(ws_router)
     app.include_router(attachments_router)
     app.include_router(capabilities_router)
+    app.include_router(diagnostics_router)
     app.include_router(plugins_router)
     app.include_router(projects_router)
     app.include_router(roles_router)

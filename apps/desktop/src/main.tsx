@@ -4,9 +4,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '@/App'
 import { I18nProvider } from '@/i18n'
 import SettingsDialog from '@/components/settings/SettingsDialog'
+import { installCrashLogging } from '@/crashLog'
 import { settingsStore } from '@/stores/settingsStore'
 import { initTheme } from '@/stores/themeStore'
 import '@/index.css'
+
+// B-B4: 渲染层未捕获异常写本机 logs/renderer-crash.log（不联网上报）。
+installCrashLogging()
 
 // Apply the saved appearance (system / light / dark) before the first paint.
 initTheme()

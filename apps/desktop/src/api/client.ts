@@ -249,6 +249,67 @@ export function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return apiRequest<T>({ method: 'GET', path, signal })
 }
 
+/** 二进制下载（诊断 zip 等）：不经过 JSON 解析，保留原始字节与附件文件名。 */
+export interface BinaryResponse {
+  bytes: Uint8Array
+  filename: string
+}
+
+/** 从 `Content-Disposition` 取安全文件名；缺失/损坏时回退到调用方给的默认名。 */
+export function attachmentFilename(header: string | null, fallback: string): string {
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header ?? '')
+  if (match === null) {
+    return fallback
+  }
+  try {
+    const decoded = decodeURIComponent(match[1].trim())
+    const base = decoded.split(/[\\/]/).pop() ?? ''
+    return base.length > 0 ? base : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export async function getBinary(
+  path: string,
+  fallbackFilename: string,
+  signal?: AbortSignal
+): Promise<BinaryResponse> {
+  const fullPath = `${API_PREFIX}${path}`
+  const runtime = await resolveRuntime()
+
+  let response: Response
+  try {
+    response = await fetch(`${runtime.baseUrl}${fullPath}`, {
+      method: 'GET',
+      headers: { Accept: 'application/zip', Authorization: `Bearer ${runtime.token}` },
+      signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error
+    }
+    throw runtimeUnavailable(fullPath, error instanceof Error ? error.message : String(error))
+  }
+
+  if (!response.ok) {
+    const detail = extractErrorDetail(await readJson(response))
+    throw new ApiError(
+      response.status,
+      detail.code,
+      detail.message,
+      fullPath,
+      detail.hint,
+      detail.details
+    )
+  }
+
+  return {
+    bytes: new Uint8Array(await response.arrayBuffer()),
+    filename: attachmentFilename(response.headers.get('content-disposition'), fallbackFilename),
+  }
+}
+
 export function postJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return apiRequest<T>({ method: 'POST', path, body, signal })
 }
