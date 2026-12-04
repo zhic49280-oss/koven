@@ -615,3 +615,56 @@ def test_update_check_never_migrates(
     assert code == 0
     assert "uv tool upgrade" in out
     assert not (home / "runtime").exists()
+
+
+def test_compare_versions_orders_semver_numerically() -> None:
+    """0.2.9 < 0.2.10（字符串比较会把 0.2.9 当成更新，从而降级用户）。"""
+
+    assert cli._compare_versions("0.2.9", "0.2.10") == -1
+    assert cli._compare_versions("0.2.10", "0.2.10") == 0
+    assert cli._compare_versions("0.2.11", "0.2.10") == 1
+    assert cli._compare_versions("v0.2.9", "0.2.10") == -1
+    assert cli._compare_versions("0.2.10-rc1", "0.2.10") == 0
+    assert cli._compare_versions("", "0.2.10") is None
+    assert cli._compare_versions("unknown", "0.2.10") is None
+
+
+def test_update_never_downgrades_cli_when_release_is_older(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Release 只有 0.2.9、本机已是 0.2.10：必须跳过 CLI 安装，不许降级。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    calls = _install_fake_popen(monkeypatch, code=0)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.2.10")
+    older = tmp_path / "dev_swarm_backend-0.2.9-py3-none-any.whl"
+    older.write_bytes(b"")
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: older)
+
+    installed = _make_unpacked(tmp_path / "old" / "win-unpacked", "0.2.10", marker="old")
+    assert cli.main(["desktop", "install", "--from", str(installed), "--no-shortcut"]) == 0
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "0.2.10", marker="new")
+    capsys.readouterr()
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "不降级" in out
+    assert all("0.2.9" not in " ".join(argv) for argv in calls), calls
+
+
+def test_current_cli_version_prefers_newer_of_metadata_and_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """开发环境 dist-info 停在 0.1.0、代码已是 0.2.10：不能拿旧元数据去比 Release。"""
+
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.1.0")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    assert cli._current_cli_version() == "0.2.10"
+
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.3.0")
+    assert cli._current_cli_version() == "0.3.0"
+
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "")
+    assert cli._current_cli_version() == "0.2.10"

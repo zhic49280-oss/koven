@@ -3337,6 +3337,14 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                 print(f"  路径: {app_dir}")
                 print(f"  下载方式: {_desktop_method_label(method)}")
             return 0
+        if current_version and not force and method != "local":
+            order = _compare_versions(version, current_version)
+            if order is not None and order < 0:
+                print(
+                    f"已安装 {current_version}，GitHub Release 只有 {version}（不降级，跳过替换）"
+                )
+                print(f"  路径: {app_dir}")
+                return 0
         if current_version and not force and not _version_is_known(version):
             # 版本不可比时绝不当作「同版本」跳过，也不静默覆盖：让用户显式 --force。
             raise CliUsageError(
@@ -3727,6 +3735,42 @@ def _wheel_version_from_filename(name: str) -> str:
     return parts[1].strip()
 
 
+def _parse_version_tuple(text: object) -> Optional[tuple[int, ...]]:
+    """把 ``0.2.10`` / ``v0.2.10`` / ``0.2.10-rc1`` 解析成可比较的整数元组。
+
+    只取开头的数字段；解析不出来返回 ``None``（调用方必须当作「无法比较」，
+    既不跳过也不覆盖）。发布版与本地版的比较全走这里，避免 ``0.2.9 < 0.2.10``
+    被字符串相等判断成「不同版本」而把用户降级。
+    """
+
+    raw = str(text or "").strip().lower()
+    if raw.startswith("v"):
+        raw = raw[1:]
+    if not raw:
+        return None
+    match = re.match(r"^(\d+(?:\.\d+)*)", raw)
+    if match is None:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def _compare_versions(latest: object, current: object) -> Optional[int]:
+    """返回 ``1``（latest 更新）/ ``0``（相同）/ ``-1``（latest 更旧）/ ``None``（无法比较）。"""
+
+    left = _parse_version_tuple(latest)
+    right = _parse_version_tuple(current)
+    if left is None or right is None:
+        return None
+    width = max(len(left), len(right))
+    left = left + (0,) * (width - len(left))
+    right = right + (0,) * (width - len(right))
+    if left > right:
+        return 1
+    if left < right:
+        return -1
+    return 0
+
+
 def _same_cli_version(left: str, right: str) -> bool:
     """版本比较：忽略大小写与 ``v`` 前缀；任一侧为空/「未知」都不算相同（不硬比）。"""
 
@@ -3802,6 +3846,22 @@ def _forced_cli_install_argv(kind: str, wheel: Path, tool: str) -> list[str]:
     if kind == "uv":
         return [tool, "tool", "install", "--force", "--from", str(wheel), CLI_DIST_NAME]
     return [tool, "install", "--force", str(wheel)]
+
+
+def _current_cli_version() -> str:
+    """当前 CLI 的「真实版本」：dist-info 元数据与代码里的 ``__version__`` 取大者。
+
+    开发环境（editable/旧 dist-info）里元数据会停在旧值（实测本机是 0.1.0，
+    代码已经是 0.2.10）；只用元数据会把它当成「比 Release 旧」，于是把用户降级。
+    两侧都能解析时取大者；任一侧解析失败就优先非空的元数据，再退回代码版本。
+    """
+
+    installed = _installed_cli_version()
+    code = str(__version__ or "")
+    order = _compare_versions(installed, code) if installed else None
+    if order is None:
+        return installed or code
+    return installed if order >= 0 else code
 
 
 def _cli_upgrade_cache_dir(home: Path) -> Path:
@@ -4257,10 +4317,15 @@ def _run_cli_upgrade_flow(kind: str, home: Path) -> tuple[str, str]:
     else:
         print(f"  来源: {wheel.name}（GitHub Release 最新版）")
         latest = _wheel_version_from_filename(wheel.name)
-        current = _installed_cli_version() or __version__
+        current = _current_cli_version()
         if _same_cli_version(current, latest):
             # 同版本绝不 --force：重装正在使用的环境没有任何收益，只会命中文件占用。
             print(f"  已是最新: {current}（与 latest wheel 同版本，跳过安装）")
+            return "up-to-date", ""
+        order = _compare_versions(latest, current)
+        if order is not None and order < 0:
+            # 本地版本比 Release 新（例如刚打了未发布的包）：降级是纯粹的破坏。
+            print(f"  已是最新: 当前 {current} 高于 Release 的 {latest}（不降级，跳过安装）")
             return "up-to-date", ""
         if _in_managed_cli_env(kind):
             ok, reason = _queue_cli_upgrade_after_exit(kind, wheel, home)
