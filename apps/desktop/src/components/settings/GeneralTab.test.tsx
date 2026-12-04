@@ -19,7 +19,7 @@ import {
   saveEngineDraft,
   testEngineDraft,
 } from './engineSettings'
-import { GeneralTab } from './GeneralTab'
+import { AboutTab, GeneralTab } from './GeneralTab'
 
 const REMOTE: EngineConfig = {
   mode: 'remote',
@@ -301,5 +301,17 @@ describe('probeEngine · 两段式鉴权探测', () => {
       { fetchImpl, now: () => 1 }
     )
     expect(result).toMatchObject({ ok: false, outcome: 'unauthorized', status: 403 })
+  })
+})
+
+
+describe('GeneralTab · 关于', () => {
+  it('版本显示构建注入的真实版本，而不是写死的旧值', () => {
+    const html = render(<AboutTab />)
+    expect(__APP_VERSION__).toMatch(/^\d+\.\d+\.\d+/)
+    expect(html).toContain(__APP_VERSION__)
+    if (__APP_VERSION__ !== '0.1.0') {
+      expect(html).not.toContain('>0.1.0<')
+    }
   })
 })

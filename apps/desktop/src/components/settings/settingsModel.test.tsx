@@ -94,7 +94,7 @@ function render(node: ReactNode): string {
 }
 
 describe('配置中心 · Provider 卡', () => {
-  it('只显示掩码与 encrypted 徽章，渲染结果不含 Key 明文', () => {
+  it('只显示掩码与「已加密」徽章，渲染结果不含 Key 明文', () => {
     const leaked = { ...PROVIDERS[0], api_key: 'sk-live-SECRET-1234' }
     const html = render(
       <ProviderCard
@@ -107,7 +107,7 @@ describe('配置中心 · Provider 卡', () => {
       />
     )
     expect(html).toContain('••••••••')
-    expect(html).toContain('encrypted')
+    expect(html).toContain('已加密')
     expect(html).not.toContain('sk-live')
     expect(html).not.toContain('SECRET')
   })

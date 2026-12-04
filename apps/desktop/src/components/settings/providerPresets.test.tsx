@@ -238,7 +238,7 @@ describe('模型页 · 保存后列表 / 连接测试', () => {
     expect(html).toContain('data-provider-id="custom-my-gateway"')
     expect(html).toContain('My Gateway')
     expect(html).toContain('••••••••')
-    expect(html).toContain('encrypted')
+    expect(html).toContain('已加密')
     expect(html).toContain('Anthropic')
   })
 

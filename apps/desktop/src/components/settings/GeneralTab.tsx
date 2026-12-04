@@ -310,7 +310,7 @@ export function AboutTab(): JSX.Element {
         <dl className="ds-cfg-facts">
           <div>
             <dt>{t('settings.about.version')}</dt>
-            <dd>0.1.0</dd>
+            <dd>{__APP_VERSION__}</dd>
           </div>
           <div>
             <dt>{t('settings.about.storage')}</dt>

@@ -23,7 +23,9 @@ from dev_swarm.storage.layout import (
     CONFIG_YAML_TEMPLATE,
     LAYOUT_DIRS,
     SEED_FILES,
+    _LEGACY_COMMENTED_CONFIG_YAML_TEMPLATE,
     ensure_layout,
+    refresh_legacy_defaults,
     seed_files,
 )
 from dev_swarm.storage.paths import AppPaths
@@ -154,6 +156,33 @@ def test_config_template_matches_code_defaults(tmp_path: Path) -> None:
     # 模板里不该出现任何密钥；密钥只走 .env。
     assert "API_KEY" not in CONFIG_YAML_TEMPLATE
     assert "sk-" not in CONFIG_YAML_TEMPLATE
+
+
+def test_config_template_has_no_comments() -> None:
+    """用户机器上的默认 ``config.yaml`` 不许带 ``#`` 注释（含行尾），只留键值。"""
+
+    assert "#" not in CONFIG_YAML_TEMPLATE
+    assert not CONFIG_YAML_TEMPLATE.startswith("\n")
+    assert CONFIG_YAML_TEMPLATE.startswith("_config_version: 1\n")
+
+
+def test_legacy_commented_config_is_upgraded(tmp_path: Path) -> None:
+    """带注释的旧模板（用户没改过）升级时换成无注释版本，且只换这一份。"""
+
+    paths = _paths(tmp_path)
+    (paths.root / "config.yaml").write_text(
+        _LEGACY_COMMENTED_CONFIG_YAML_TEMPLATE, encoding="utf-8", newline="\n"
+    )
+    edited = paths.root / "AGENTS.md"
+    edited.write_text("# 我自己写的规矩\n", encoding="utf-8")
+
+    refreshed = refresh_legacy_defaults(paths)
+
+    assert refreshed == ["config.yaml"]
+    text = (paths.root / "config.yaml").read_text(encoding="utf-8")
+    assert "#" not in text
+    assert text == CONFIG_YAML_TEMPLATE
+    assert edited.read_text(encoding="utf-8") == "# 我自己写的规矩\n"
 
 
 def test_config_template_roundtrips_through_dump(tmp_path: Path) -> None:

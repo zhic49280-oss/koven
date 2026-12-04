@@ -25,14 +25,16 @@ def test_seeded_files_are_user_facing(tmp_path: Path) -> None:
         assert banned not in agents, banned
         assert banned not in config, banned
     assert "怎么说话" in agents
-    assert "一次任务最多来回多少步" in config
+    # 2026-12-04：config.yaml 模板只留键值，不许带任何 # 注释。
+    assert "#" not in config
+    assert "max_turns: 30" in config
 
 
 def test_legacy_defaults_are_refreshed(tmp_path: Path) -> None:
     home = _home(tmp_path)
     home.mkdir(exist_ok=True)
     (home / "AGENTS.md").write_text(layout._LEGACY_AGENTS_TEMPLATE, encoding="utf-8")
-    (home / "config.yaml").write_text(layout._LEGACY_CONFIG_YAML_TEMPLATE, encoding="utf-8")
+    (home / "config.yaml").write_text(layout._LEGACY_COMMENTED_CONFIG_YAML_TEMPLATE, encoding="utf-8")
 
     refreshed = layout.refresh_legacy_defaults(home)
 
@@ -44,7 +46,7 @@ def test_legacy_defaults_are_refreshed(tmp_path: Path) -> None:
 def test_user_edited_files_are_never_touched(tmp_path: Path) -> None:
     home = _home(tmp_path)
     home.mkdir(exist_ok=True)
-    edited = layout._LEGACY_CONFIG_YAML_TEMPLATE.replace("max_turns: 30", "max_turns: 12")
+    edited = layout._LEGACY_COMMENTED_CONFIG_YAML_TEMPLATE.replace("max_turns: 30", "max_turns: 12")
     (home / "config.yaml").write_text(edited, encoding="utf-8")
 
     refreshed = layout.refresh_legacy_defaults(home)

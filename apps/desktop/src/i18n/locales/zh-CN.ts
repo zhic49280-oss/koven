@@ -640,7 +640,7 @@ export const zhCN = {
   'settings.provider.colKey': '密钥',
   'settings.provider.colStatus': '状态',
   'settings.provider.colActions': '操作',
-  'settings.provider.encrypted': 'encrypted',
+  'settings.provider.encrypted': '已加密',
   'settings.provider.setDefault': '设为默认',
   'settings.provider.setDefaultUnavailable': '默认供应商设置还在开发中，暂不可用。',
   'settings.provider.diagOkTitle': '{ms}ms · 连接成功',

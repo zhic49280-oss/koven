@@ -100,74 +100,8 @@ USER_TEMPLATE: Final = """\
 ## 偏好
 """
 
-_LEGACY_CONFIG_YAML_TEMPLATE: Final = """\
-_config_version: 1
-
-model:
-  provider: xiaomi
-  model: mimo-v2.6-flash
-  reasoning_effort: medium
-
-agent:
-  max_turns: 30
-  allow_writes: true
-
-memory:
-  enabled: true
-  user_profile_enabled: true
-  memory_char_limit: 8000
-  user_char_limit: 4000
-
-delegation:
-  max_concurrent_children: 6
-  max_iterations: 30
-  default_readonly: true
-  worktree_isolation: false
-
-terminal:
-  shell: auto
-  timeout_s: 120
-
-browser:
-  engine: playwright
-  headless: true
-  timeout_s: 30
-
-web:
-  search:
-    primary: firecrawl
-    order: [firecrawl, tavily, brave, exa, builtin, browser]
-  extract:
-    char_limit: 15000
-    save_full_text: true
-
-tools:
-  computer_use: false
-  disabled: []
-
-compression:
-  max_context_ratio: 0.75
-  keep_recent_turns: 12
-
-streaming:
-  enabled: true
-
-approvals:
-  destructive_commands: ask
-
-sessions:
-  auto_title: true
-  export_jsonl: true
-
-gateway:
-  host: 127.0.0.1
-  port: 8765
-
-plugins:
-  enabled: []
-"""
-
-CONFIG_YAML_TEMPLATE: Final = """\
+#: 旧格式（带注释）快照：升级时换成无注释模板，用户自己改过的不动。
+_LEGACY_COMMENTED_CONFIG_YAML_TEMPLATE: Final = """\
 # Koven 配置：只影响本机，改完重启生效（也可以 `koven config set <键> <值>`）。
 # 密钥不要写在这里，放到同目录的 .env。
 _config_version: 1
@@ -236,6 +170,74 @@ plugins:
   enabled: []
 """
 
+#: 现行模板：只留键值，任何一行都不许出现 ``#`` 注释。
+CONFIG_YAML_TEMPLATE: Final = """\
+_config_version: 1
+
+model:
+  provider: xiaomi
+  model: mimo-v2.6-flash
+  reasoning_effort: medium
+
+agent:
+  max_turns: 30
+  allow_writes: true
+
+memory:
+  enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 8000
+  user_char_limit: 4000
+
+delegation:
+  max_concurrent_children: 6
+  max_iterations: 30
+  default_readonly: true
+  worktree_isolation: false
+
+terminal:
+  shell: auto
+  timeout_s: 120
+
+browser:
+  engine: playwright
+  headless: true
+  timeout_s: 30
+
+web:
+  search:
+    primary: firecrawl
+    order: [firecrawl, tavily, brave, exa, builtin, browser]
+  extract:
+    char_limit: 15000
+    save_full_text: true
+
+tools:
+  computer_use: false
+  disabled: []
+
+compression:
+  max_context_ratio: 0.75
+  keep_recent_turns: 12
+
+streaming:
+  enabled: true
+
+approvals:
+  destructive_commands: ask
+
+sessions:
+  auto_title: true
+  export_jsonl: true
+
+gateway:
+  host: 127.0.0.1
+  port: 8765
+
+plugins:
+  enabled: []
+"""
+
 #: 相对路径 → 模板内容；只在这些文件不存在时写入。
 SEED_FILES: Final[dict[str, str]] = {
     "AGENTS.md": AGENTS_TEMPLATE,
@@ -282,12 +284,13 @@ def refresh_legacy_defaults(paths: AppPaths | str | os.PathLike[str] | None = No
     """
 
     resolved = paths if isinstance(paths, AppPaths) else AppPaths(paths)
-    pairs = {
-        "AGENTS.md": (_LEGACY_AGENTS_TEMPLATE, AGENTS_TEMPLATE),
-        "config.yaml": (_LEGACY_CONFIG_YAML_TEMPLATE, CONFIG_YAML_TEMPLATE),
+    # 每个文件可以有多份历史快照（同一模板的旧格式）；命中任意一份就升级。
+    pairs: dict[str, tuple[tuple[str, ...], str]] = {
+        "AGENTS.md": ((_LEGACY_AGENTS_TEMPLATE,), AGENTS_TEMPLATE),
+        "config.yaml": ((_LEGACY_COMMENTED_CONFIG_YAML_TEMPLATE,), CONFIG_YAML_TEMPLATE),
     }
     refreshed: list[str] = []
-    for relative, (legacy, current) in pairs.items():
+    for relative, (legacy_versions, current) in pairs.items():
         target = resolved.resolve_inside(resolved.root / relative)
         try:
             if not target.is_file():
@@ -295,7 +298,9 @@ def refresh_legacy_defaults(paths: AppPaths | str | os.PathLike[str] | None = No
             existing = target.read_text(encoding="utf-8")
         except OSError:
             continue
-        if existing.strip() != legacy.strip():
+        if existing.strip() == current.strip():
+            continue
+        if not any(existing.strip() == item.strip() for item in legacy_versions):
             continue
         try:
             target.write_text(current, encoding="utf-8", newline="\n")
