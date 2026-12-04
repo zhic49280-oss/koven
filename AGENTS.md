@@ -82,7 +82,7 @@ Vitest / pytest / PyInstaller（`koven-setup.exe`）。CLI 是本体，桌面端
    重叠文件由我手工合。
 4. **子代理产物要清**：合并并验证后立刻 `git worktree remove --force` + 删分支 + `git worktree prune`；
    未合并的 commit 先记进 `docs/BACKLOG.md`。磁盘不长期挂 `.worktrees/`。
-5. **只认真实验证**：在真机/真实路径跑过才算过；沙箱绿点不算交付。没跑的测试写「未运行」。
+5. **只认真实验证，但别有验证洁癖**：按 [docs/VERIFY.md](docs/VERIFY.md) 的强度表决定跑多少——文案改解析+单测即可，逻辑改一次真机 e2e，发版才构建；沙箱绿点不算交付，没跑的写「未运行」。
 6. **一次一条链路**：安装/更新、UI、改名分开提交；每 3–5 个改动提交一次，里程碑打 tag。
 7. **发布资产固定命名**：`koven_agent-*.whl` / `koven-desktop-*-win-x64-unpacked.zip` /
    `koven-setup.exe` / `install.ps1` / `install.sh`；版本号中英文档同步。
