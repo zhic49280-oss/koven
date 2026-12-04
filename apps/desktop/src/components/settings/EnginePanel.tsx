@@ -34,6 +34,9 @@ const PROBLEM_KEYS: Record<EngineConfigProblem, MessageKey> = {
   token_required: 'engine.problem.token_required',
 }
 
+/** 操作行只剩按钮，靠右对齐；与其它行的「名称在左、控件在右」保持一致。 */
+const ACTIONS_RIGHT = { marginLeft: 'auto' } as const
+
 export interface EnginePanelProps {
   config: EngineConfig
   status: EngineStatus | null
@@ -90,10 +93,7 @@ export function EnginePanel({
       />
 
       <div className="ds-cfg-row">
-        <div>
-          <p className="ds-cfg-row__label">{t('engine.mode')}</p>
-          <p className="ds-cfg-hint">{remote ? t('engine.remoteHint') : t('engine.localHint')}</p>
-        </div>
+        <p className="ds-cfg-row__label">{t('engine.mode')}</p>
         <div className="ds-cfg-choices" role="radiogroup" aria-label={t('engine.mode')}>
           <button
             type="button"
@@ -119,12 +119,9 @@ export function EnginePanel({
       {remote ? (
         <>
           <div className="ds-cfg-row">
-            <div>
-              <label className="ds-cfg-row__label" htmlFor="engine-url">
-                {t('engine.url')}
-              </label>
-              <p className="ds-cfg-hint">{t('engine.urlHint')}</p>
-            </div>
+            <label className="ds-cfg-row__label" htmlFor="engine-url">
+              {t('engine.url')}
+            </label>
             <input
               id="engine-url"
               className="ds-cfg-input ds-cfg-input--mono ds-cfg-engine__input"
@@ -140,12 +137,9 @@ export function EnginePanel({
           </div>
 
           <div className="ds-cfg-row">
-            <div>
-              <label className="ds-cfg-row__label" htmlFor="engine-token">
-                {t('engine.token')}
-              </label>
-              <p className="ds-cfg-hint">{t('engine.tokenHint')}</p>
-            </div>
+            <label className="ds-cfg-row__label" htmlFor="engine-token">
+              {t('engine.token')}
+            </label>
             <input
               id="engine-token"
               className="ds-cfg-input ds-cfg-input--mono ds-cfg-engine__input"
@@ -159,11 +153,7 @@ export function EnginePanel({
           </div>
 
           <div className="ds-cfg-row ds-cfg-engine__actions-row">
-            <div>
-              <p className="ds-cfg-row__label">{t('engine.test')}</p>
-              <p className="ds-cfg-hint">{t('engine.restartHint')}</p>
-            </div>
-            <div className="ds-cfg-engine__actions">
+            <div className="ds-cfg-engine__actions" style={ACTIONS_RIGHT}>
               <button
                 type="button"
                 className="ds-cfg-btn"

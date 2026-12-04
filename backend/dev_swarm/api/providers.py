@@ -80,6 +80,10 @@ class ProviderOut(BaseModel):
     #: 上一次真实连接测试的持久化结论；从未测试/老配置为 None。
     last_test: dict[str, Any] | None = None
     has_key: bool
+    #: 密钥来源：``vault``（保险库）/ ``env``（环境变量或 .env）/ ``''``（没有）。
+    key_source: str = ""
+    #: ``.env`` 里有该键名但不在注入白名单内：需要重启且键名在允许名单内才生效。
+    key_pending_allowlist: bool = False
 
 
 class PresetVariantOut(BaseModel):

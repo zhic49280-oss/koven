@@ -17,6 +17,10 @@ export interface ProviderRecord {
   models: string[]
   enabled: boolean
   has_key: boolean
+  /** Where the effective key comes from; '' when no key is available. */
+  key_source?: 'vault' | 'env' | ''
+  /** `.env` has this key name but it is not on the injection allowlist yet. */
+  key_pending_allowlist?: boolean
   timeout_s: number
   /** 上次测试结果；旧后端或从未测试时为 null/缺省。 */
   last_test?: ProviderLastTest | null
@@ -203,6 +207,10 @@ export function toLastTest(value: unknown): ProviderLastTest | null {
   }
 }
 
+function toKeySource(value: unknown): 'vault' | 'env' | '' {
+  return value === 'vault' || value === 'env' ? value : ''
+}
+
 export function toProviders(payload: unknown): ProviderRecord[] {
   if (!Array.isArray(payload)) {
     return []
@@ -216,6 +224,8 @@ export function toProviders(payload: unknown): ProviderRecord[] {
     models: asStringList(row.models),
     enabled: row.enabled !== false,
     has_key: asBoolean(row.has_key),
+    key_source: toKeySource(row.key_source),
+    key_pending_allowlist: asBoolean(row.key_pending_allowlist),
     timeout_s: typeof row.timeout_s === 'number' ? row.timeout_s : 120,
     last_test: toLastTest(row.last_test),
   }))

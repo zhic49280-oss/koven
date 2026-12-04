@@ -265,10 +265,30 @@ export function ProviderCard({
             <span className="ds-cfg-mask" title={t('settings.provider.keyConfigured')}>
               ••••••••
             </span>
-            <span className="ds-cfg-tag">{t('settings.provider.encrypted')}</span>
+            {provider.key_source === 'vault' ? (
+              <span className="ds-cfg-tag" data-key-source="vault">
+                {t('settings.provider.keySourceVault')}
+              </span>
+            ) : provider.key_source === 'env' ? (
+              <span className="ds-cfg-tag" data-key-source="env">
+                {t('settings.provider.keySourceEnv')}
+              </span>
+            ) : (
+              <span className="ds-cfg-tag">{t('settings.provider.encrypted')}</span>
+            )}
           </>
         ) : (
-          <span className="ds-cfg-field__v is-muted">{t('settings.provider.keyMissing')}</span>
+          <span
+            className="ds-cfg-field__v is-muted"
+            data-key-pending={provider.key_pending_allowlist === true ? '1' : undefined}
+            title={
+              provider.key_pending_allowlist === true
+                ? t('settings.provider.keyEnvHint')
+                : undefined
+            }
+          >
+            {t('settings.provider.keyMissing')}
+          </span>
         )}
         {onClearKey !== undefined && provider.has_key ? (
           <button

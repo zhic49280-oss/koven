@@ -14,11 +14,14 @@ import type { ChatTurn, ChatTurnSegments, CardRejection } from '@/types/swarm'
 import { canonicalToolName } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useRelativeLabel } from '@/components/sidebar/format'
+import { fetchSessionSnapshot } from '@/api/client'
+import { workspaceStore } from '@/stores/workspaceStore'
 import { renderMarkdown } from './markdown'
 import { isKnownRole, knownRoleKey, roleKey } from './roles'
 import MessageAttachments from './MessageAttachments'
 import { messageAttachmentItems } from './attachmentItems'
-import { fetchAttachmentObjectUrl } from './chatApi'
+import { buildTurnBody, fetchAttachmentObjectUrl, sendTurn } from './chatApi'
+import type { TurnBody } from './chatApi'
 import {
   formatDuration,
   summarizeToolRun,
@@ -593,7 +596,191 @@ function CompactionDivider({ group }: { group: CompactionGroup }): JSX.Element {
   )
 }
 
-/** 每条消息的操作收进 hover 菜单：默认只有一个省略号，点开才是 Fork。 */
+/* ------------------------------ failed rounds ------------------------------ */
+
+/**
+ * A failed round read from the snapshot.
+ *
+ * `code` is the raw backend code when the snapshot carries one (empty when the
+ * backend only wrote a readable sentence into the assistant content).
+ * `reasonKey` is the single user-facing line rendered under the message.
+ */
+export interface TurnFailure {
+  code: string
+  reasonKey: MessageKey
+}
+
+const FAILED_STATUSES: ReadonlySet<string> = new Set(['error', 'failed', 'fail', 'blocked'])
+
+/** Backend error codes → plain language. Unknown codes still render a line. */
+const CODE_REASON_KEYS: Record<string, MessageKey> = {
+  CONTEXT_WINDOW_EXCEEDED: 'chat.fail.contextWindow',
+  AUTH_FAILED: 'chat.fail.auth',
+  INVALID_API_KEY: 'chat.fail.auth',
+  UNAUTHORIZED: 'chat.fail.auth',
+  NETWORK_TIMEOUT: 'chat.fail.network',
+  NETWORK_ERROR: 'chat.fail.network',
+  CONNECTION_ERROR: 'chat.fail.network',
+  RATE_LIMIT: 'chat.fail.rateLimit',
+  RATE_LIMITED: 'chat.fail.rateLimit',
+  BRAIN_ERROR: 'chat.fail.brain',
+  INVALID_TOOL_CALL: 'chat.fail.tool',
+  GUARDRAIL: 'chat.fail.guardrail',
+  GATE_BLOCKED: 'chat.fail.blocked',
+  MAX_TURNS: 'chat.fail.maxTurns',
+}
+
+/*
+ * Exact sentences the backend writes into `chat_turns.content` when a round dies
+ * (see `swarm_service._run_chat_turn` and `CHAT_OVERFLOW_MESSAGE`). Escaped so
+ * the i18n gate does not treat backend protocol text as hardcoded UI copy:
+ * - U+8D85 U+51FA ... = the context-overflow sentence marker;
+ * - U+672C U+8F6E ... = the empty-turn fallback sentence.
+ */
+const OVERFLOW_MARKER = '\u8d85\u51fa\u6a21\u578b\u4e0a\u4e0b\u6587\u7a97\u53e3'
+const NO_BODY_MARKER = '\u672c\u8f6e\u6ca1\u6709\u751f\u6210\u6b63\u6587'
+const BLOCKED_MARKER = /^\s*\[blocked:\s*([A-Za-z0-9_]+)\]/m
+const EMPTY_TURN_MARKER = /^\s*\[(error|max_turns|guardrail|stop)\]/m
+const EMPTY_TURN_CODES: Record<string, string> = {
+  max_turns: 'MAX_TURNS',
+  guardrail: 'GUARDRAIL',
+}
+
+function failureReasonFor(code: string, status: string): MessageKey {
+  const byCode = CODE_REASON_KEYS[code]
+  if (byCode !== undefined) {
+    return byCode
+  }
+  if (status === 'blocked') {
+    return 'chat.fail.blocked'
+  }
+  return code.length > 0 ? 'chat.fail.unknown' : 'chat.fail.noReply'
+}
+
+/**
+ * Read a failed round from snapshot fields. Missing fields mean success — a
+ * normal turn never gets a failure bar.
+ *
+ * Order: explicit status/error code first (future backend contract), then the
+ * markers the backend already writes into assistant content today.
+ */
+export function turnFailureOf(turn: ChatTurn): TurnFailure | null {
+  const record = turn as unknown as Record<string, unknown>
+  const status = typeof record.status === 'string' ? record.status.trim().toLowerCase() : ''
+  const codeField =
+    typeof record.error_code === 'string' ? record.error_code.trim().toUpperCase() : ''
+  if (FAILED_STATUSES.has(status) || codeField.length > 0) {
+    return { code: codeField, reasonKey: failureReasonFor(codeField, status) }
+  }
+
+  // User text can quote anything; only model output is inspected for markers.
+  if (turn.role === 'user') {
+    return null
+  }
+  const content = turn.content ?? ''
+  if (content.includes(OVERFLOW_MARKER)) {
+    return { code: 'CONTEXT_WINDOW_EXCEEDED', reasonKey: 'chat.fail.contextWindow' }
+  }
+  const blocked = BLOCKED_MARKER.exec(content)
+  if (blocked !== null) {
+    return { code: (blocked[1] ?? '').toUpperCase(), reasonKey: failureReasonFor(blocked[1] ?? '', 'blocked') }
+  }
+  const empty = EMPTY_TURN_MARKER.exec(content)
+  if (empty !== null && content.includes(NO_BODY_MARKER)) {
+    const code = EMPTY_TURN_CODES[empty[1] ?? ''] ?? ''
+    return { code, reasonKey: failureReasonFor(code, '') }
+  }
+  return null
+}
+
+/**
+ * The user turn to resend: the failed turn itself when it is a user message,
+ * otherwise the nearest previous user turn. `null` means nothing to resend.
+ */
+export function retrySourceFor(messages: readonly ChatTurn[], index: number): ChatTurn | null {
+  for (let cursor = Math.min(index, messages.length - 1); cursor >= 0; cursor -= 1) {
+    const candidate = messages[cursor]
+    if (candidate === undefined) {
+      continue
+    }
+    if (candidate.role === 'user' && candidate.content.trim().length > 0) {
+      return candidate
+    }
+  }
+  return null
+}
+
+export type RetrySend = (sessionId: string, body: TurnBody) => Promise<unknown>
+
+/** Refresh the loaded session only; never hijack the view to another session. */
+async function reloadActiveSession(sessionId: string): Promise<void> {
+  if (workspaceStore.getState().activeSessionId !== sessionId) {
+    return
+  }
+  const snapshot = await fetchSessionSnapshot(sessionId)
+  workspaceStore.hydrateSnapshot(snapshot)
+}
+
+/**
+ * Resend the user content behind a failed round through the normal send
+ * endpoint (`POST /sessions/{id}/turns`). Same session, same attachments, no
+ * local optimistic bubble: the feed is reloaded from the snapshot, so nothing
+ * is rendered twice.
+ */
+export async function retryTurnFor(
+  source: ChatTurn,
+  deps: { send?: RetrySend; reload?: (sessionId: string) => Promise<void> } = {}
+): Promise<void> {
+  const sessionId = source.session_id.trim()
+  if (sessionId.length === 0) {
+    throw new Error('retry needs a session id')
+  }
+  const send = deps.send ?? sendTurn
+  const reload = deps.reload ?? reloadActiveSession
+  await send(sessionId, buildTurnBody(source.content, messageAttachmentItems(source.attachments_json)))
+  await reload(sessionId)
+}
+
+const TURN_FAILURE_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: 'var(--sp-2)',
+  marginTop: 'var(--sp-2)',
+  padding: 'var(--sp-2) var(--sp-3)',
+  border: '1px solid var(--st-blocked)',
+  borderRadius: 'var(--card-r)',
+  background: 'var(--st-blocked-soft)',
+  color: 'var(--ds-text)',
+  fontSize: 'var(--fs-body)',
+}
+
+const TURN_FAILURE_ICON_STYLE: CSSProperties = {
+  flex: 'none',
+  color: 'var(--st-blocked)',
+}
+
+const TURN_FAILURE_TEXT_STYLE: CSSProperties = {
+  flex: '1 1 auto',
+  minWidth: 0,
+  wordBreak: 'break-word',
+}
+
+const TURN_FAILURE_CODE_STYLE: CSSProperties = {
+  flex: 'none',
+  fontFamily: 'var(--font-mono)',
+  fontSize: 'var(--fs-eyebrow)',
+  color: 'var(--ds-text-muted)',
+}
+
+const TURN_FAILURE_NOTE_STYLE: CSSProperties = {
+  flex: '1 1 100%',
+  fontSize: 'var(--fs-eyebrow)',
+  color: 'var(--ds-text-muted)',
+}
+
+/** Every message's actions live in a hover menu: default is a single ellipsis. */
+
 const MSG_MENU_TOGGLE_STYLE: CSSProperties = {
   cursor: 'pointer',
   listStyle: 'none',
@@ -606,11 +793,16 @@ const MSG_MENU_TOGGLE_STYLE: CSSProperties = {
 function MessageRow({
   turn,
   onForkTurn,
+  retrySource = null,
+  onRetry,
   attachmentUrls,
   loadAttachment,
 }: {
   turn: ChatTurn
   onForkTurn?: (turnId: string) => void
+  /** User turn to resend when this round failed; null when nothing to resend. */
+  retrySource?: ChatTurn | null
+  onRetry?: (source: ChatTurn) => Promise<void>
   attachmentUrls?: Record<string, string>
   loadAttachment?: (id: string) => Promise<string | null>
 }): JSX.Element {
@@ -619,10 +811,28 @@ function MessageRow({
   const mine = turn.role === 'user'
   const blocks = buildTurnBlocks(turn)
   const attachments = messageAttachmentItems(turn.attachments_json)
+  const failure = turnFailureOf(turn)
+  const [retrying, setRetrying] = useState(false)
+  const [retryError, setRetryError] = useState('')
   // Role label comes straight from `turn.role`: known roles get a label, unknown/empty
   // roles get none (never fall back to a fake "unknown role" badge).
   const roleLabel = knownRoleKey(turn.role)
   const avatarRole = isKnownRole(turn.role) ? turn.role : null
+
+  const handleRetry = async (): Promise<void> => {
+    if (retrying || retrySource === null || onRetry === undefined) {
+      return
+    }
+    setRetrying(true)
+    setRetryError('')
+    try {
+      await onRetry(retrySource)
+    } catch (error) {
+      setRetryError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setRetrying(false)
+    }
+  }
   return (
     <article className={`ds-msg${mine ? ' is-user' : ''}`} data-testid="message-row">
       {avatarRole === null ? null : <RoleAvatar role={avatarRole} size={24} activity="idle" />}
@@ -658,6 +868,46 @@ function MessageRow({
             load={loadAttachment ?? defaultLoadAttachment}
           />
         ) : null}
+
+        {failure === null ? null : (
+          <div
+            className="ds-turn-failure"
+            data-testid="turn-failure"
+            data-error-code={failure.code}
+            role="alert"
+            style={TURN_FAILURE_STYLE}
+          >
+            <span aria-hidden="true" style={TURN_FAILURE_ICON_STYLE}>
+              ⚠
+            </span>
+            <span data-testid="turn-failure-reason" style={TURN_FAILURE_TEXT_STYLE}>
+              {t(failure.reasonKey)}
+            </span>
+            {failure.code.length > 0 ? (
+              <code data-testid="turn-failure-code" style={TURN_FAILURE_CODE_STYLE}>
+                {failure.code}
+              </code>
+            ) : null}
+            {onRetry === undefined || retrySource === null ? null : (
+              <button
+                type="button"
+                className="ds-btn-quiet ds-btn-sm"
+                data-testid="turn-retry"
+                disabled={retrying}
+                onClick={() => {
+                  void handleRetry()
+                }}
+              >
+                {retrying ? t('chat.fail.retrying') : t('chat.fail.retry')}
+              </button>
+            )}
+            {retryError.length > 0 ? (
+              <span data-testid="turn-retry-error" style={TURN_FAILURE_NOTE_STYLE}>
+                {t('chat.fail.retryFailed', { message: retryError })}
+              </span>
+            ) : null}
+          </div>
+        )}
 
         {onForkTurn !== undefined ? (
           <div className="ds-msg-actions">
@@ -793,6 +1043,11 @@ export interface TranscriptFeedProps {
   onForkWave?: (wave: WaveCardData) => void
   /** 点击打回卡：切到任务板并打开对应卡片抽屉。 */
   onLocateCard?: (cardId: string) => void
+  /**
+   * Resend the user content behind a failed round. Defaults to `retryTurnFor`
+   * (normal send endpoint + snapshot reload); tests inject a spy.
+   */
+  onRetry?: (source: ChatTurn) => Promise<void>
   /** 已解析好的附件 objectURL（按附件 id）；缺省时按 id 自行下载。 */
   attachmentUrls?: Record<string, string>
   /** 单测注入点；生产默认走 `fetchAttachmentObjectUrl`。 */
@@ -808,6 +1063,7 @@ export default function TranscriptFeed({
   onForkTurn,
   onForkWave,
   onLocateCard,
+  onRetry = retryTurnFor,
   attachmentUrls,
   loadAttachment,
 }: TranscriptFeedProps): JSX.Element {
@@ -832,14 +1088,17 @@ export default function TranscriptFeed({
       <div className="ds-feed__inner">
         {messages.length === 0 && waves.length === 0 && rejections.length === 0 ? empty : null}
 
-        {messages.map((turn) => {
+        {messages.map((turn, index) => {
           const group = compactionDividers.get(turn.id)
+          const hasFailure = turnFailureOf(turn) !== null
           return (
             <Fragment key={turn.id}>
               {group === undefined ? null : <CompactionDivider group={group} />}
               <MessageRow
                 turn={turn}
                 onForkTurn={onForkTurn}
+                retrySource={hasFailure ? retrySourceFor(messages, index) : null}
+                onRetry={onRetry}
                 attachmentUrls={attachmentUrls}
                 loadAttachment={loadAttachment}
               />

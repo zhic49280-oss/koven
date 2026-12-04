@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..storage.config_store import ConfigStore
+from ..storage.dotenv import parse_with_warnings
 from ..storage.paths import AppPaths
 from .cli_agent import CLI_IDS
 from .types import CREDENTIAL_KINDS, ProviderConfig, normalize_credential_kind
@@ -118,15 +119,61 @@ class ProviderStore:
                 return self._record_ref(item)
         return f"cred:provider:{provider_id}"
 
-    def has_key(self, provider_id: str) -> bool:
+    @staticmethod
+    def _env_var(provider_id: str) -> str:
+        """该供应商回退读取的环境变量名（与 :mod:`providers.gateway` 保持一致）。"""
+
+        return f"{provider_id.upper().replace('-', '_')}_API_KEY"
+
+    def key_source(self, provider_id: str) -> str:
+        """密钥的实际来源：``'vault'`` / ``'env'`` / ``''``（永不返回值本体）。
+
+        保险库优先：两边都有时，网关实际用的是保险库里的密钥，所以来源报 ``vault``。
+        """
+
         try:
             if self.vault.has(self._ref_for(provider_id)):
-                return True
+                return "vault"
         except Exception:
             pass
-        # 保险库没有时看环境变量（`.env` 迁移过来的厂商密钥同样算「已配置」）。
-        env_name = f"{provider_id.upper().replace('-', '_')}_API_KEY"
-        return bool(os.environ.get(env_name, "").strip())
+        if os.environ.get(self._env_var(provider_id), "").strip():
+            return "env"
+        return ""
+
+    def _dotenv_keys(self) -> set[str]:
+        """``<home>/.env`` 里有非空值键名集合（只读文本，不返回值）。"""
+
+        target = self.paths.root / ".env"
+        try:
+            text = target.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return set()
+        try:
+            values, _warnings = parse_with_warnings(text)
+        except Exception:  # noqa: BLE001 - 坏 .env 不应影响只读状态接口
+            return set()
+        return {str(name).upper() for name, value in values.items() if str(value).strip()}
+
+    def _key_pending_allowlist(self, provider_id: str) -> bool:
+        """``.env`` 已写该键、但键名不在注入白名单里（当前不会生效）。"""
+
+        env_name = self._env_var(provider_id)
+        if os.environ.get(env_name, "").strip():
+            return False
+        if env_name not in self._dotenv_keys():
+            return False
+        try:
+            from ..storage.bootstrap import env_allowlist  # noqa: PLC0415 - 避免启动期重量级依赖
+
+            allowed = env_allowlist()
+        except Exception:  # noqa: BLE001 - 白名单推导失败时退回静态名单
+            from ..storage.bootstrap import STATIC_ENV_ALLOWLIST
+
+            allowed = STATIC_ENV_ALLOWLIST
+        return env_name not in allowed
+
+    def has_key(self, provider_id: str) -> bool:
+        return bool(self.key_source(provider_id))
 
     @staticmethod
     def _validate(payload: Mapping[str, Any], *, existing: str = "") -> dict[str, Any]:
@@ -270,7 +317,7 @@ class ProviderStore:
                 removed_vault = True
         except Exception:
             removed_vault = False
-        env_name = f"{provider_id.upper().replace('-', '_')}_API_KEY"
+        env_name = self._env_var(provider_id)
         removed_env = _unset_env_file_var(self.paths.root / ".env", env_name)
         os.environ.pop(env_name, None)
         return {"vault": removed_vault, "env": removed_env}
@@ -334,7 +381,14 @@ class ProviderStore:
     def public(self, record: Mapping[str, Any]) -> dict[str, Any]:
         provider_id = str(record.get("id") or "")
         data = ProviderConfig.from_dict(record).as_public_dict()
-        data["has_key"] = self.has_key(provider_id)
+        source = self.key_source(provider_id)
+        data["has_key"] = bool(source)
+        # vault / env / '': tell the UI where the key comes from, never the value.
+        data["key_source"] = source
+        # .env has this key name but it is not allowlisted yet, so it is inert.
+        data["key_pending_allowlist"] = (
+            False if source else self._key_pending_allowlist(provider_id)
+        )
         return data
 
     def list(self) -> list[dict[str, Any]]:

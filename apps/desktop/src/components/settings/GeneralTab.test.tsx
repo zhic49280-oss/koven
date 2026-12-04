@@ -316,6 +316,55 @@ describe('GeneralTab · 关于', () => {
   })
 })
 
+describe('GeneralTab · 引擎文案', () => {
+  const OLD_SENTENCES = [
+    '选择本机运行，或直接连接你在服务器上运行的地址。',
+    '应用启动时自动在本机运行服务（随机端口 + 每次会话独立令牌）。',
+    '不在本机运行服务，直接连接你填写的服务地址。',
+    '服务根地址，形如 http://192.168.1.20:8000。',
+    '与服务端启动时使用的令牌一致；只保存在本机 engine.json。',
+    '设置保存在本机，下次启动继续使用。',
+  ]
+
+  it('顶部只剩一句说明（≤18 字），本地与远程渲染都不含旧解释句', () => {
+    const local = render(<GeneralTab />)
+    const remote = renderPanel(REMOTE)
+
+    expect(local).toContain('远程模式不启动本机服务')
+    expect('远程模式不启动本机服务'.length).toBeLessThanOrEqual(18)
+    for (const html of [local, remote]) {
+      for (const old of OLD_SENTENCES) {
+        expect(html).not.toContain(old)
+      }
+      // 行内不再挂解释段落：地址 / 令牌 / 操作行只剩 label 与控件。
+      expect(html).not.toContain('形如 http://')
+      expect(html).not.toContain('engine.json')
+    }
+  })
+
+  it('远程模式仍保留操作按钮与「发生了什么 + 下一步」的错误文案', () => {
+    const html = renderPanel({ ...REMOTE, url: 'ftp://nope' })
+    expect(html).toContain('测试连接')
+    expect(html).toContain('保存并重连')
+    expect(html).toContain('地址必须是 http:// 或 https:// 开头的完整 URL。')
+  })
+
+  it('英文侧同步收敛：顶部一句、旧解释句不出现', () => {
+    const html = render(<GeneralTab />, 'en-US')
+    expect(html).toContain('Remote mode starts no local service')
+    for (const old of [
+      'The local engine starts with the app; the remote engine connects to koven serve on Linux.',
+      'The app launches a bundled backend on a random port with a per-session token.',
+      'Do not launch a local backend; connect to the address you enter.',
+      'Service root, for example http://192.168.1.20:8000.',
+      'Must match the server token; stored only in the local engine.json.',
+      'The setting is stored on this device and reused on next launch.',
+    ]) {
+      expect(html).not.toContain(old)
+    }
+  })
+})
+
 describe('GeneralTab · 文案红线', () => {
   it('顶部只留一句说明（≤18 字），行内不再有解释句', () => {
     const html = render(<GeneralTab />)
