@@ -36,7 +36,7 @@ describe('settings tabs (od-09 / od-10)', () => {
   it('renders the account pane shell', () => {
     const html = render('account')
     expect(html).toContain('data-pane="account"')
-    expect(html).toContain('账号与登录')
+    expect(html).toContain('登录与订阅')
   })
 
   it('exposes providers and search as their own panes', () => {
