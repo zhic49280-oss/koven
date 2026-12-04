@@ -4348,13 +4348,19 @@ def _run_cli_upgrade_flow(
             wheel = Path(wheel_path).expanduser()
             if wheel.suffix.lower() != ".whl" or not wheel.is_file():
                 return "failed", f"--cli-from 需要存在的 .whl 文件：{wheel_path}"
-            print(f"  来源: {wheel.name}（本地 wheel）")
         else:
             wheel = _download_latest_cli_wheel(work)
 
     if wheel is None:
         # 取不到 Release：保持旧的 ``pipx/uv upgrade`` 行为（仍可能只是没有新版本）。
         print("  提示: 取不到 Release 最新 wheel，回退为普通升级")
+    elif wheel_path is not None:
+        # 显式指定本地 wheel = 明确的安装意图：不做 Release 版本比较，也不因同版本跳过。
+        print(f"  来源: {wheel.name}（本地 wheel，按指定安装）")
+        if _in_managed_cli_env(kind):
+            ok, reason = _queue_cli_upgrade_after_exit(kind, wheel, home)
+            return ("queued", "") if ok else ("failed", reason)
+        argv = _forced_cli_install_argv(kind, wheel, argv[0])
     else:
         print(f"  来源: {wheel.name}（GitHub Release 最新版）")
         latest = _wheel_version_from_filename(wheel.name)

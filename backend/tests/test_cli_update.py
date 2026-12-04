@@ -727,3 +727,25 @@ def test_update_cli_from_missing_wheel_fails_loudly(
     )
     assert status == "failed"
     assert "需要存在的 .whl" in reason
+
+
+def test_cli_from_same_version_still_installs(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--cli-from`` 与当前同版本也要装（显式指定的重装意图，不能被“已是最新”吞掉）。"""
+
+    monkeypatch.setattr(cli, "_install_managed_uv", lambda _home: "")
+    monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: "C:/fake/bin/uv.exe")
+    calls = _install_fake_popen(monkeypatch, code=0)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.2.10")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: None)
+    monkeypatch.setattr(cli, "_in_managed_cli_env", lambda *a, **k: False)
+
+    wheel = tmp_path / "dev_swarm_backend-0.2.10-py3-none-any.whl"
+    wheel.write_bytes(b"")
+    status, reason = cli._run_cli_upgrade_flow("uv", home, wheel_path=wheel)
+
+    assert status == "done", reason
+    joined = [" ".join(argv) for argv in calls]
+    assert any("install" in item and "--force" in item and "0.2.10" in item for item in joined), calls
