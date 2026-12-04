@@ -8,9 +8,12 @@ import {
   createProviderFromPreset,
   fetchImportSources,
   fetchProviderPresets,
+  fetchProviderModels,
   fetchProviders,
+  clearProviderKey,
   deleteProvider,
   saveProviderKey,
+  saveProviderModels,
   testProvider,
   updateProvider,
 } from './settingsApi'
@@ -61,8 +64,11 @@ export interface ProviderCardProps {
   onSetDefault?: () => void
   onSaveKey?: (provider: ProviderRecord, apiKey: string) => void
   onDelete?: (provider: ProviderRecord) => void
+  onClearKey?: (provider: ProviderRecord) => void
+  onLoadModels?: (provider: ProviderRecord) => void
   keyBusy?: boolean
   deleting?: boolean
+  modelsBusy?: boolean
 }
 
 /** 一行 Provider：名称/协议 · Base URL · 模型数 · 密钥掩码 · 状态点 · 操作。 */
@@ -76,8 +82,11 @@ export function ProviderCard({
   onSetDefault,
   onSaveKey,
   onDelete,
+  onClearKey,
+  onLoadModels,
   keyBusy = false,
   deleting = false,
+  modelsBusy = false,
 }: ProviderCardProps): JSX.Element {
   const t = useT()
   const [keyOpen, setKeyOpen] = useState(false)
@@ -97,9 +106,21 @@ export function ProviderCard({
       <span className="ds-cfg-table__url" role="cell" title={provider.base_url}>
         {provider.base_url || '—'}
       </span>
-      <span className="ds-cfg-table__count" role="cell" title={provider.models.join(', ')}>
-        {provider.models.length}
-      </span>
+      <div className="ds-cfg-table__count" role="cell" title={provider.models.join(', ')}>
+        <span>{provider.models.length}</span>
+        {onLoadModels === undefined ? null : (
+          <button
+            type="button"
+            className="ds-cfg-btn ds-cfg-btn--sm"
+            data-provider-load-models={provider.id}
+            disabled={modelsBusy}
+            title={t('settings.provider.loadModelsHint')}
+            onClick={() => onLoadModels(provider)}
+          >
+            {modelsBusy ? t('settings.provider.loadingModels') : t('settings.provider.loadModels')}
+          </button>
+        )}
+      </div>
       <div className="ds-cfg-table__key" role="cell">
         {provider.has_key ? (
           <>
@@ -111,6 +132,17 @@ export function ProviderCard({
         ) : (
           <span className="ds-cfg-field__v is-muted">{t('settings.provider.keyMissing')}</span>
         )}
+        {onClearKey !== undefined && provider.has_key ? (
+          <button
+            type="button"
+            className="ds-cfg-btn ds-cfg-btn--sm ds-cfg-btn--danger"
+            data-provider-key-clear={provider.id}
+            disabled={keyBusy}
+            onClick={() => onClearKey(provider)}
+          >
+            {t('settings.provider.clearKey')}
+          </button>
+        ) : null}
         {onSaveKey === undefined ? null : (
           <button
             type="button"
@@ -219,8 +251,11 @@ export interface ProviderTableProps {
   onSetDefault?: (provider: ProviderRecord) => void
   onSaveKey?: (provider: ProviderRecord, apiKey: string) => void
   onDelete?: (provider: ProviderRecord) => void
+  onClearKey?: (provider: ProviderRecord) => void
+  onLoadModels?: (provider: ProviderRecord) => void
   keyBusyId?: string | null
   deletingId?: string | null
+  modelsBusyId?: string | null
 }
 
 export function ProviderTable({
@@ -233,8 +268,11 @@ export function ProviderTable({
   onSetDefault,
   onSaveKey,
   onDelete,
+  onClearKey,
+  onLoadModels,
   keyBusyId = null,
   deletingId = null,
+  modelsBusyId = null,
 }: ProviderTableProps): JSX.Element {
   const t = useT()
   return (
@@ -260,8 +298,11 @@ export function ProviderTable({
           onSetDefault={onSetDefault === undefined ? undefined : () => onSetDefault(provider)}
           onSaveKey={onSaveKey}
           onDelete={onDelete}
+          onClearKey={onClearKey}
+          onLoadModels={onLoadModels}
           keyBusy={keyBusyId === provider.id}
           deleting={deletingId === provider.id}
+          modelsBusy={modelsBusyId === provider.id}
         />
       ))}
     </div>
@@ -830,6 +871,7 @@ export default function ModelsTab(): JSX.Element {
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [keyBusyId, setKeyBusyId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [modelsBusyId, setModelsBusyId] = useState<string | null>(null)
   const [error, setError] = useState<UiError | null>(null)
   const [sources, setSources] = useState<ImportSource[]>([])
   const [importError, setImportError] = useState<UiError | null>(null)
@@ -963,6 +1005,44 @@ export default function ModelsTab(): JSX.Element {
     }
   }
 
+  const handleClearKey = async (provider: ProviderRecord): Promise<void> => {
+    setKeyBusyId(provider.id)
+    setError(null)
+    try {
+      await clearProviderKey(provider.id)
+      setProviders((current) =>
+        current === null
+          ? current
+          : current.map((item) => (item.id === provider.id ? { ...item, has_key: false } : item))
+      )
+      setTests((current) => ({ ...current, [provider.id]: null }))
+    } catch (caught) {
+      setError(toUiError(caught))
+    } finally {
+      setKeyBusyId(null)
+    }
+  }
+
+  const handleLoadModels = async (provider: ProviderRecord): Promise<void> => {
+    setModelsBusyId(provider.id)
+    setError(null)
+    try {
+      const models = await fetchProviderModels(provider.id)
+      if (models.length === 0) {
+        setError({ code: 'MODELS_EMPTY', message: t('settings.provider.loadModelsEmpty') } as UiError)
+        return
+      }
+      const updated = await saveProviderModels(provider, models)
+      setProviders((current) =>
+        current === null ? current : current.map((item) => (item.id === updated.id ? updated : item))
+      )
+    } catch (caught) {
+      setError(toUiError(caught))
+    } finally {
+      setModelsBusyId(null)
+    }
+  }
+
   const handleSavePreset = async (
     preset: ProviderPresetRecord,
     draft: PresetDraft,
@@ -1051,8 +1131,11 @@ export default function ModelsTab(): JSX.Element {
           onSetDefault={() => undefined}
           onSaveKey={(provider, apiKey) => void handleSaveKey(provider, apiKey)}
           onDelete={(provider) => void handleDelete(provider)}
+          onClearKey={(provider) => void handleClearKey(provider)}
+          onLoadModels={(provider) => void handleLoadModels(provider)}
           keyBusyId={keyBusyId}
           deletingId={deletingId}
+          modelsBusyId={modelsBusyId}
         />
       </section>
 

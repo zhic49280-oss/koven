@@ -567,6 +567,19 @@ async def delete_provider(provider_id: str) -> dict[str, Any]:
     return {"id": provider_id, "deleted": deleted}
 
 
+@router.delete("/providers/{provider_id}/key")
+async def clear_provider_key(provider_id: str) -> dict[str, Any]:
+    """清掉该供应商的密钥（保险库 + `.env` 里的 `<ID>_API_KEY`），保留供应商本身。"""
+
+    store = await _with_store(lambda item: item)
+    try:
+        store.get(provider_id)
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    result = await asyncio.to_thread(store.clear_key, provider_id)
+    return {"provider_id": provider_id, **result}
+
+
 @router.post("/providers/{provider_id}/test", response_model=ProviderTestOut)
 async def test_provider(provider_id: str, model: str = "") -> ProviderTestOut:
     store = await _with_store(lambda item: item)

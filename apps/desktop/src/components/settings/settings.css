@@ -2025,3 +2025,10 @@
 .ds-cfg-btn--danger:hover {
   background: var(--ds-danger-soft);
 }
+
+/* 模型列：数量 + 「读取」按钮 */
+.ds-cfg-table__count {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 from typing import Any, Mapping
 
 from ..storage.config_store import ConfigStore
@@ -33,6 +34,26 @@ PROVIDER_TYPES = (
 #: 需要 ``cli_id`` 的本机 CLI 类型。
 _CLI_PROVIDER_TYPES = ("cli_agent", "cli_worker")
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def _unset_env_file_var(path: Path, name: str) -> bool:
+    """从 ``.env`` 里删掉一行 ``NAME=...``（含 ``export`` 前缀）；删了返回 True。"""
+
+    try:
+        if not path.is_file():
+            return False
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    pattern = re.compile(rf"^\s*(export\s+)?{re.escape(name)}\s*=")
+    kept = [line for line in lines if not pattern.match(line)]
+    if len(kept) == len(lines):
+        return False
+    try:
+        path.write_text(chr(10).join(kept) + (chr(10) if kept else ""), encoding="utf-8", newline=chr(10))
+    except OSError:
+        return False
+    return True
 
 
 class ProviderStoreError(ValueError):
@@ -210,6 +231,26 @@ class ProviderStore:
         replaced.insert(position, record)
         self._save(replaced)
         return self.public(record)
+
+    def clear_key(self, provider_id: str) -> dict[str, Any]:
+        """删掉某个供应商的密钥：保险库密文 + ``<home>/.env`` 里的 ``<ID>_API_KEY``。
+
+        两处都清的原因：环境变量是 ``koven setup`` 迁移进来的既有密钥来源，
+        只删保险库的话 ``has_key`` 仍会因为 env 存在而报「已配置」，用户会以为没删掉。
+        """
+
+        ref = self._ref_for(provider_id)
+        removed_vault = False
+        try:
+            if self.vault.has(ref):
+                self.vault.delete(ref)
+                removed_vault = True
+        except Exception:
+            removed_vault = False
+        env_name = f"{provider_id.upper().replace('-', '_')}_API_KEY"
+        removed_env = _unset_env_file_var(self.paths.root / ".env", env_name)
+        os.environ.pop(env_name, None)
+        return {"vault": removed_vault, "env": removed_env}
 
     def delete(self, provider_id: str) -> bool:
         items = self._load()

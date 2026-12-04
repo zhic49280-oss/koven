@@ -413,6 +413,41 @@ export async function saveProviderKey(provider: ProviderRecord, apiKey: string):
   return toProviders([payload])[0] ?? provider
 }
 
+export async function clearProviderKey(providerId: string): Promise<void> {
+  await apiRequest<unknown>({
+    method: 'DELETE',
+    path: `/providers/${encodeURIComponent(providerId)}/key`,
+  })
+}
+
+export async function fetchProviderModels(providerId: string): Promise<string[]> {
+  const payload = await getJson<unknown>(`/providers/${encodeURIComponent(providerId)}/models`)
+  if (!isRecord(payload) || !Array.isArray(payload.models)) {
+    return []
+  }
+  return payload.models.filter((item): item is string => typeof item === 'string')
+}
+
+export async function saveProviderModels(
+  provider: ProviderRecord,
+  models: string[]
+): Promise<ProviderRecord> {
+  const payload = await apiRequest<unknown>({
+    method: 'PUT',
+    path: `/providers/${encodeURIComponent(provider.id)}`,
+    body: {
+      name: provider.name,
+      type: provider.type,
+      base_url: provider.base_url,
+      default_model: models.includes(provider.default_model) ? provider.default_model : models[0] ?? '',
+      models,
+      enabled: provider.enabled,
+      timeout_s: provider.timeout_s,
+    },
+  })
+  return toProviders([payload])[0] ?? provider
+}
+
 export async function deleteProvider(providerId: string): Promise<void> {
   await apiRequest<unknown>({
     method: 'DELETE',

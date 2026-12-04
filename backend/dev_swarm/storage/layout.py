@@ -101,18 +101,16 @@ USER_TEMPLATE: Final = """\
 """
 
 _LEGACY_CONFIG_YAML_TEMPLATE: Final = """\
-# Koven 用户配置（唯一配置源；密钥请放 .env，不要写这里）
-# 改完重启引擎生效；`koven config get/set` 也读写这个文件。
 _config_version: 1
 
 model:
-  provider: xiaomi                # 供应商 id，见 config/provider_presets.json
-  model: mimo-v2.6-flash          # 默认模型
-  reasoning_effort: medium        # low | medium | high
+  provider: xiaomi
+  model: mimo-v2.6-flash
+  reasoning_effort: medium
 
 agent:
-  max_turns: 30                   # 单轮会话最大工具循环次数
-  allow_writes: true              # 主 agent 是否可直接写文件
+  max_turns: 30
+  allow_writes: true
 
 memory:
   enabled: true
@@ -124,10 +122,10 @@ delegation:
   max_concurrent_children: 6
   max_iterations: 30
   default_readonly: true
-  worktree_isolation: false       # 用户要求：不自动建分支
+  worktree_isolation: false
 
 terminal:
-  shell: auto                     # auto | pwsh | powershell | cmd
+  shell: auto
   timeout_s: 120
 
 browser:
@@ -137,14 +135,14 @@ browser:
 
 web:
   search:
-    primary: firecrawl            # firecrawl | tavily | brave | exa | builtin | browser
+    primary: firecrawl
     order: [firecrawl, tavily, brave, exa, builtin, browser]
   extract:
     char_limit: 15000
     save_full_text: true
 
 tools:
-  computer_use: false             # 高风险能力，默认关闭
+  computer_use: false
   disabled: []
 
 compression:
@@ -155,7 +153,7 @@ streaming:
   enabled: true
 
 approvals:
-  destructive_commands: ask       # allow | ask | deny
+  destructive_commands: ask
 
 sessions:
   auto_title: true
