@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.api.swarm_service import (
+from koven.api.swarm_service import (
     CHAT_BEHAVIOR_RULES,
     CHAT_IDENTITY_MAX_CHARS,
     CHAT_MINIMAL_PROMPT,
@@ -25,9 +25,9 @@ from dev_swarm.api.swarm_service import (
     compose_chat_system_prompt,
     read_agents_md,
 )
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.providers.types import NormalizedChunk, TokenUsage
-from dev_swarm.storage.paths import AppPaths
+from koven.core.db import SwarmDB
+from koven.providers.types import NormalizedChunk, TokenUsage
+from koven.storage.paths import AppPaths
 
 IDENTITY = "# 我的规矩\n\n- 先查证再回答。\n- 别用英文糊弄我。\n"
 PROJECT = "# 项目约定\n\n- 测试用 pytest。\n"

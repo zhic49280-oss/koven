@@ -6,8 +6,8 @@ import dataclasses
 
 import pytest
 
-from dev_swarm.core.mode_policy import MODE_POLICY, ModePolicy, policy_for
-from dev_swarm.schemas import RunMode
+from koven.core.mode_policy import MODE_POLICY, ModePolicy, policy_for
+from koven.schemas import RunMode
 
 
 def test_mode_policy_covers_every_run_mode_exactly_once() -> None:

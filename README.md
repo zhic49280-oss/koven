@@ -68,8 +68,8 @@ koven update
 ## 目录结构
 
 ```text
-backend/            # Python 3.11+：CLI 与引擎（dev_swarm 包）
-  dev_swarm/        # core / runtime / api / providers / tools / storage / roles / harness / integrations
+backend/            # Python 3.11+：CLI 与引擎（koven 包）
+  koven/        # core / runtime / api / providers / tools / storage / roles / harness / integrations
 apps/desktop/       # Electron 壳 + React 渲染进程（electron-vite）
   electron/         # main.ts / preload.ts / ipc_handlers.ts
   src/              # theme / types / api / stores / components

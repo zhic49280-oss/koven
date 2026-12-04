@@ -19,11 +19,11 @@ from urllib.parse import parse_qsl
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.providers.oauth import service
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.providers.oauth import service
+from koven.providers.vault import MemoryVault
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 API_TOKEN = "oauth-tests" * 4
 AUTH = {"Authorization": f"Bearer {API_TOKEN}"}
@@ -116,7 +116,7 @@ class OAuthEnv:
 def install(tmp_path, monkeypatch: pytest.MonkeyPatch) -> OAuthEnv:
     """建立隔离环境：临时数据根 + 脚本化 Portal + 单实例 MemoryVault + 假时钟。"""
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     paths = AppPaths(str(home))
     vault = MemoryVault(paths)
     portal = Portal()

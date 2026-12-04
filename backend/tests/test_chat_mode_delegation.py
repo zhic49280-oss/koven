@@ -29,12 +29,12 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.api.swarm_service import CHAT_HISTORY_TURNS, SwarmService
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.harness import delegation
-from dev_swarm.harness.delegation import READONLY_STAGE
-from dev_swarm.providers.types import NormalizedChunk, TokenUsage
-from dev_swarm.storage.paths import AppPaths
+from koven.api.swarm_service import CHAT_HISTORY_TURNS, SwarmService
+from koven.core.db import SwarmDB
+from koven.harness import delegation
+from koven.harness.delegation import READONLY_STAGE
+from koven.providers.types import NormalizedChunk, TokenUsage
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -83,7 +83,7 @@ class ScriptedGateway:
 def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

@@ -8,7 +8,7 @@
 
 | 指标 | 实测值 | 口径 |
 |---|---|---|
-| CLI 冷启动 `--version` | **367 ms**（中位数） | `python -m dev_swarm.cli --version`，5 次独立进程 |
+| CLI 冷启动 `--version` | **367 ms**（中位数） | `python -m koven.cli --version`，5 次独立进程 |
 | CLI 冷启动 `koven status` | **329 ms**（中位数） | 等价模块入口（见 §3 fallback 说明），5 次独立进程 |
 | 桌面壳 zip 体积 | **162,969,949 B（155.42 MiB）** | `.tmp/release/koven-desktop-0.1.0-win-x64-unpacked.zip` |
 | 桌面壳解压后占用 | **376,676,515 B（359.23 MiB）/ 73 个文件** | 真解压 zip 后按文件字节累加 |
@@ -19,7 +19,7 @@
 - 测量时间：**2026-12-04T09:32:05+0800**
 - 机器：`Windows-10-10.0.26300-SP0`（Windows 11）/ AMD64 / **28 逻辑核** / 内存 **31.8 GiB**
 - CPU：`Intel64 Family 6 Model 183 Stepping 1, GenuineIntel`
-- 解释器：`E:\vscode\dev-swarm-desktop\backend\.venv\Scripts\python.exe`（**Python 3.11.15**）
+- 解释器：`E:\vscode\koven-desktop\backend\.venv\Scripts\python.exe`（**Python 3.11.15**）
 - 仓库：worktree `subagent-sa-3-664613c1`，HEAD `5c3a031`（分支 `hermes-subagent/subagent-sa-3-664613c1`）
 
 > 换机器 / 换 Python 版本 / 换盘（SSD vs HDD）都会让启动耗时有量级差不多的漂移；
@@ -33,11 +33,11 @@
 2. **不测引擎就绪时间**：`--version` 只到 argparse 的 version 分支，`status` 只读
    `<home>/gateway/state.json`；两者都**不启动 HTTP/WS 服务**。`koven serve` 到 READY 的耗时
    不在本基线范围内（原文见 `docs/packaging.md` 第 137 行的旧 sidecar 数据，已不适用）。
-3. **`status` 用临时数据根**：`DEV_SWARM_HOME=.tmp/measure-home`（脚本自建），不写用户真实
+3. **`status` 用临时数据根**：`KOVEN_HOME=.tmp/measure-home`（脚本自建），不写用户真实
    数据根；没有 `gateway/state.json` 时 `status` 正常 exit 0 并打印「引擎未运行」。
 4. **`koven status` 的 fallback**：本环境（`backend/.venv`）**没有装 `koven` console script**
-   （`Scripts/` 下无 `koven.exe`），脚本自动退回 `python -m dev_swarm.cli status` 并在输出里
-   标注。两者入口同为 `dev_swarm.cli:main`（`backend/pyproject.toml` 的 `[project.scripts]`），
+   （`Scripts/` 下无 `koven.exe`），脚本自动退回 `python -m koven.cli status` 并在输出里
+   标注。两者入口同为 `koven.cli:main`（`backend/pyproject.toml` 的 `[project.scripts]`），
    差别只是一个 ~几 ms 的脚本壳；用户侧用 `pipx install` 装出来的就是真 `koven`。
 5. **桌面体积 = 解压后占用**：脚本把 zip 真解压到 `.tmp/desktop-*` 再按文件字节累加，
    与用户 `koven desktop install` 解包后的占用一致（NTFS 实际占盘会因簇对齐略高，未计入）。
@@ -48,18 +48,18 @@
 ### 4.1 CLI 冷启动
 
 ```text
-$ <venv python> -m dev_swarm.cli --version
+$ <venv python> -m koven.cli --version
   5 次（ms）：380 367 367 396 325 → 中位数 367 ms（min 325 / max 396）
   exit=0 输出：koven 0.1.0
 
-$ <venv python> -m dev_swarm.cli status     # koven status 的等价入口
+$ <venv python> -m koven.cli status     # koven status 的等价入口
   5 次（ms）：329 377 486 296 288 → 中位数 329 ms（min 288 / max 486）
   exit=0 输出：Koven 引擎未运行（未找到状态文件：…\.tmp\measure-home\gateway\state.json）
 ```
 
 - 同一台机器连跑三轮，`--version` 中位数在 **315 / 328 / 367 ms** 之间浮动，
   `status` 在 **329 / 353 / 360 ms** 之间浮动 → **±15~20% 属正常噪声**，比较时看趋势别看单次。
-- 启动成本主要在 `dev_swarm.cli` 的 import 链（orchestrator / providers / harness），
+- 启动成本主要在 `koven.cli` 的 import 链（orchestrator / providers / harness），
   不是 argparse 本身；要优化得看 import 图，而不是改参数解析。
 
 ### 4.2 桌面壳体积
@@ -92,7 +92,7 @@ dev_swarm_backend-0.1.0-py3-none-any.whl：791,146 B（0.75 MiB）
 
 - 这个 wheel 是**当前 HEAD `5c3a031` 源码**用 `uv build --wheel --out-dir .tmp/release/wheel backend`
   现场构建的（不是旧产物）：`.tmp/release/wheel/` 里只有这一个文件。
-- 已核对 `entry_points.txt` 里有 `koven = dev_swarm.cli:main`，即这是能 `pipx install` 出
+- 已核对 `entry_points.txt` 里有 `koven = koven.cli:main`，即这是能 `pipx install` 出
   `koven` 命令的真发行包，不是半成品。
 - 参照：旧提交 `6c89209` 打出的同版本 wheel 是 790,671 B（sha256 `deb6c500…`），
   HEAD 比它 **+475 B** —— 10 个提交的 Python 侧改动就是这个量级，说明 wheel 没有意外膨胀。
@@ -119,7 +119,7 @@ dev_swarm_backend-0.1.0-py3-none-any.whl：791,146 B（0.75 MiB）
 
 ```bash
 # 仓库根（worktree 也行：只读 .tmp/release 里的产物 + 现场 uv build wheel）
-cd E:/vscode/dev-swarm-desktop
+cd E:/vscode/koven-desktop
 
 # 1) CLI wheel（HEAD 源码，无需联网、无需装依赖）
 uv build --wheel --out-dir .tmp/release/wheel backend

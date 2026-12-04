@@ -24,10 +24,10 @@ const REPO_ROOT = resolve(APPS_DESKTOP, '..', '..')
 const FIXTURE = join(HERE, 'fixtures', 'mock_llm_server.py')
 const SHOTS = join(REPO_ROOT, 'docs', 'design', 'od', 'screenshots')
 const TMP_REPO = 'E:/ds-tmp/e2e-repo'
-const MODEL = 'devswarm-mock'
+const MODEL = 'koven-mock'
 
 const PYTHON =
-  process.env.DEVSWARM_PYTHON?.trim() ||
+  process.env.KOVEN_PYTHON?.trim() ||
   join(REPO_ROOT, 'backend', '.venv', 'Scripts', 'python.exe')
 
 /** worktree 路径硬上限 90：数据根尽量留在仓库 .tmp，太深时退到同盘短目录。 */
@@ -36,7 +36,7 @@ function pickHome(): string {
   return inRepo.length + '/wt/12345678/12345678'.length < 90 ? inRepo : 'E:/ds-tmp/e2e-home'
 }
 
-const HOME = process.env.DEV_SWARM_E2E_HOME?.trim() || pickHome()
+const HOME = process.env.KOVEN_E2E_HOME?.trim() || pickHome()
 
 
 /** 临时 git 仓库：greet.py 返回 hello，测试期望 hello world（TDD 红）。 */
@@ -58,7 +58,7 @@ function prepareRepo(): void {
 function git(args: string[], cwd = TMP_REPO): string {
   return execFileSync(
     'git',
-    ['-C', cwd, '-c', 'user.name=Dev Swarm E2E', '-c', 'user.email=e2e@dev-swarm.local', ...args],
+    ['-C', cwd, '-c', 'user.name=Koven E2E', '-c', 'user.email=e2e@koven.local', ...args],
     { encoding: 'utf8', timeout: 120_000 }
   ).trim()
 }
@@ -171,14 +171,14 @@ async function shoot(page: Page, name: string): Promise<void> {
 async function launchApp(): Promise<ElectronApplication> {
   const env: Record<string, string | undefined> = {
     ...process.env,
-    DEV_SWARM_HOME: HOME,
-    DEVSWARM_PYTHON: PYTHON,
-    DEVSWARM_SHELL: 'cmd',
+    KOVEN_HOME: HOME,
+    KOVEN_PYTHON: PYTHON,
+    KOVEN_SHELL: 'cmd',
     PYTHONUTF8: '1',
     PATH: `${PYTHON.replace(/[\\/]python\.exe$/i, '')};${process.env.PATH ?? ''}`,
   }
   delete env.ELECTRON_RUN_AS_NODE
-  delete env.DEVSWARM_SMOKE
+  delete env.KOVEN_SMOKE
   // 从仓库根跑 Playwright 时 cwd 是仓库根，默认 electron 解析会落空；
   // 显式指向 apps/desktop 的 electron 可执行文件，两个入口行为一致。
   const executablePath = join(
@@ -193,7 +193,7 @@ async function launchApp(): Promise<ElectronApplication> {
 
 const GOAL = [
   '目标：把 greet.py 里 greet() 的返回值从 hello 改成 hello world，并让 tests/test_greet.py 通过。',
-  "严格按顺序调用工具（不要写代码、不要跑命令）：1) devswarm_init_run；2) devswarm_lock_contract；3) devswarm_dispatch_wave；",
+  "严格按顺序调用工具（不要写代码、不要跑命令）：1) koven_init_run；2) koven_lock_contract；3) koven_dispatch_wave；",
   '4) 用一句话回复：已派发第 1 轮，等待子成员。',
 ].join('\n')
 
@@ -387,7 +387,7 @@ test('offline swarm smoke: onboarding → swarm run → merge → drawers → fo
         ),
       { timeout: 60_000 }
     ).toEqual([])
-    await expect.poll(() => residualPids('dev_swarm.server_main'), { timeout: 60_000 }).toEqual([])
+    await expect.poll(() => residualPids('koven.server_main'), { timeout: 60_000 }).toEqual([])
     await expect.poll(() => residualPids('e2e-home'), { timeout: 60_000 }).toEqual([])
   } catch (error) {
     if (app !== null) {

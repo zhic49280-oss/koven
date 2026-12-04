@@ -6,7 +6,7 @@
  *   内存，远程 token 由主进程存在本机 engine.json；两者都不落 localStorage）；
  *   渲染层绝不拼接端口或读取环境变量；
  * - 统一错误类型 `ApiError`：HTTP 状态 + 后端 `detail.code/message/hint`（见
- *   `backend/dev_swarm/api/errors.py`），调用方只需 catch 一种；
+ *   `backend/koven/api/errors.py`），调用方只需 catch 一种；
  * - 全部返回类型显式声明，禁止 `any`；后端字段保持 snake_case（与 `types/swarm.ts`
  *   及 `schemas.py` 一致）。
  */

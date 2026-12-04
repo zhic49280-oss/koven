@@ -23,9 +23,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.providers.presets import PresetError, get_preset, load_presets
-from dev_swarm.runtime import handshake
+from koven.api.app import create_app
+from koven.providers.presets import PresetError, get_preset, load_presets
+from koven.runtime import handshake
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "provider-presets-home"
@@ -42,7 +42,7 @@ CLOSED_URL = "http://127.0.0.1:1/v1"
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
     (FIXTURE_HOME / "config").mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
 

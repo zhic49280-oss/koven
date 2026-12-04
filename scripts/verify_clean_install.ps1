@@ -234,14 +234,14 @@ try {
       # 子进程用同一个临时 home，别碰真实用户数据；ELECTRON_RUN_AS_NODE 会让 Electron 当 Node 跑。
       $app = $null
       try {
-        $savedHome = $env:DEV_SWARM_HOME
+        $savedHome = $env:KOVEN_HOME
         $savedRunAsNode = $env:ELECTRON_RUN_AS_NODE
-        $env:DEV_SWARM_HOME = $testHome
+        $env:KOVEN_HOME = $testHome
         Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
         try {
           $app = Start-Process -FilePath $exePath -WorkingDirectory $appDir -PassThru
         } finally {
-          if ($null -eq $savedHome) { Remove-Item Env:DEV_SWARM_HOME -ErrorAction SilentlyContinue } else { $env:DEV_SWARM_HOME = $savedHome }
+          if ($null -eq $savedHome) { Remove-Item Env:KOVEN_HOME -ErrorAction SilentlyContinue } else { $env:KOVEN_HOME = $savedHome }
           if ($null -eq $savedRunAsNode) { Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue } else { $env:ELECTRON_RUN_AS_NODE = $savedRunAsNode }
         }
         Add-Check '主程序进程已启动' ($null -ne $app -and $app.Id -gt 0) ("pid={0}" -f $(if ($app) { $app.Id } else { '无' }))

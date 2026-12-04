@@ -1,0 +1,475 @@
+"""``LocalAgentRuntime``：每个 Worker 一个 ``asyncio.Task`` + 一条 steer 队列。
+
+职责边界（05 P3-03 / 01 §4.2）：
+
+- **并发上限**来自 ``RoleProfile.max_concurrent``（05 P3-01 的单一事实源），不是
+  编排层随手写的数字；同一角色的第 N+1 个 worker 在信号量上**排队**而不是并行。
+- **超时**来自 ``RoleProfile.timeout_seconds``（spec 可显式覆盖，便于测试）；
+  超时/取消都会走 ``LocalWorkerLoop.cleanup()`` → ``cleanup_worktree_processes``
+  **按 pid 集合**杀掉本 worker 的子进程，再调结构化回调 ``on_worker_finished``。
+- **数据库零阻塞**：所有 ``SwarmDB`` 调用（压缩日志、孤儿清理）一律
+  ``asyncio.to_thread``；事件循环里不出现同步 sqlite 调用。
+- **steer** 只入队，不 await LLM：忙 worker 也能被实时插话；队列在下一轮请求前
+  被 ``LocalWorkerLoop`` 非阻塞排空。
+
+本类不 import ``api`` / ``tools``（分层门禁），工具执行器由构造函数注入。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable, Mapping, Optional
+
+from koven.roles.profiles import RoleProfile, default_profile
+from koven.runtime.interfaces import (
+    SteerPayload,
+    ToolExecutor,
+    WorkerResult,
+    WorkerTaskSpec,
+)
+from koven.runtime.worker_loop import (
+    DEFAULT_CONTEXT_WINDOW,
+    PROVIDER_CONTEXT_WINDOWS,
+    CompactionPolicy,
+    LocalWorkerLoop,
+    WorkerBudget,
+    reap_orphan_compaction_runs,
+)
+
+__all__ = ["LocalAgentRuntime", "WorkerBudgetError"]
+
+_TERMINAL = frozenset({"succeeded", "failed", "fused", "cancelled", "timed_out"})
+
+#: 孤儿压缩锁的默认年龄（A-009：>10 分钟）。
+ORPHAN_COMPACTION_SECONDS = 600.0
+
+#: B-D8b：CLI 卡片执行器未显式给超时时的兜底（秒）。
+CLI_WORKER_DEFAULT_TIMEOUT_S = 900
+
+
+class WorkerBudgetError(ValueError):
+    """无法为 worker 解析出合法预算（角色档案/窗口配置异常）。"""
+
+
+@dataclass
+class _WorkerHandle:
+    worker_id: str
+    spec: WorkerTaskSpec
+    profile: RoleProfile
+    budget: WorkerBudget
+    queue: asyncio.Queue[Any]
+    loop: LocalWorkerLoop
+    task: Optional[asyncio.Task[WorkerResult]] = None
+    status: str = "starting"
+    created_at: float = field(default_factory=time.time)
+    started_at: Optional[float] = None
+    finished_at: Optional[float] = None
+    cancel_requested: bool = False
+    steer_count: int = 0
+    result: Optional[WorkerResult] = None
+    callback_error: str = ""
+
+    @property
+    def done(self) -> bool:
+        return self.task is not None and self.task.done()
+
+
+class LocalAgentRuntime:
+    """进程内 ``AgentRuntime`` 实现（uvicorn 单 worker 事件循环内使用）。"""
+
+    def __init__(
+        self,
+        gateway: Any,
+        *,
+        db: Any = None,
+        event_bus: Any = None,
+        profiles: Optional[Mapping[str, RoleProfile]] = None,
+        profile_provider: Optional[Callable[[str], RoleProfile]] = None,
+        tool_executor_factory: Optional[Callable[[WorkerTaskSpec], Optional[ToolExecutor]]] = None,
+        on_worker_finished: Optional[Callable[[WorkerResult, Mapping[str, Any]], Any]] = None,
+        process_killer: Optional[Callable[[int], bool]] = None,
+        policy: Optional[CompactionPolicy] = None,
+        loop_factory: Optional[Callable[..., LocalWorkerLoop]] = None,
+        on_compaction_stage: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
+        handoff: Optional[Callable[[str], Any]] = None,
+        orphan_compaction_seconds: float = ORPHAN_COMPACTION_SECONDS,
+        cli_worker_runner: Any = None,
+    ) -> None:
+        self._gateway = gateway
+        self._db = db
+        self._event_bus = event_bus
+        self._profiles = dict(profiles or {})
+        self._profile_provider = profile_provider
+        self._tool_executor_factory = tool_executor_factory
+        self._on_worker_finished = on_worker_finished
+        self._process_killer = process_killer
+        self._policy = policy
+        self._loop_factory = loop_factory
+        self._on_compaction_stage = on_compaction_stage
+        self._handoff = handoff
+        self._orphan_compaction_seconds = float(orphan_compaction_seconds)
+        #: B-D8b：``type=cli_worker`` 卡片的执行器（注入 ``CliWorkerRunner``）。
+        self._cli_worker_runner = cli_worker_runner
+
+        self._workers: dict[str, _WorkerHandle] = {}
+        self._semaphores: dict[str, asyncio.Semaphore] = {}
+        self._reaped = False
+
+    # ---- 生命周期 -----------------------------------------------------
+
+    async def startup(self) -> list[dict[str, Any]]:
+        """进程启动清理：>10 分钟的 ``compaction_runs.started`` 孤儿置 ``failed``。
+
+        幂等；没有注入 ``db`` 时是 no-op（纯内存测试不需要假日志）。
+        """
+        if self._db is None:
+            self._reaped = True
+            return []
+        reaped = await reap_orphan_compaction_runs(
+            self._db, older_than_seconds=self._orphan_compaction_seconds
+        )
+        self._reaped = True
+        return reaped
+
+    async def shutdown(self) -> None:
+        """停止本运行时下所有 worker（应用退出时调用）。"""
+        for worker_id in list(self._workers):
+            await self.cancel(worker_id)
+
+    # ---- AgentRuntime 协议 --------------------------------------------
+
+    async def run(self, spec: WorkerTaskSpec) -> WorkerResult:
+        """启动并等待一个 worker 跑完；并发上限由角色档案决定。"""
+        if not self._reaped:
+            # 首次真正跑 worker 前先做一次孤儿清理（不等 orchestration 主动调）。
+            await self.startup()
+        provider_type = self._provider_type(spec.provider_id)
+        if provider_type == "cli_worker":
+            # B-D8b：卡片执行器不是 LLM 循环；建 worktree → 跑 CLI → 我们重跑 DoD。
+            return await self._run_cli_worker(spec)
+        profile = self._resolve_profile(spec.role)
+        budget = self._build_budget(spec, profile)
+        worker_id = str(spec.worker_id or f"wk_{uuid.uuid4().hex[:8]}")
+        if worker_id in self._workers and not self._workers[worker_id].done:
+            raise ValueError(f"worker_id 已在运行：{worker_id}")
+
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        loop = self._make_loop(spec, worker_id, budget, queue)
+        handle = _WorkerHandle(
+            worker_id=worker_id,
+            spec=spec,
+            profile=profile,
+            budget=budget,
+            queue=queue,
+            loop=loop,
+        )
+        self._workers[worker_id] = handle
+        handle.task = asyncio.create_task(
+            self._guarded(handle), name=f"koven-worker:{worker_id}"
+        )
+        # run() 返回终态；取消由 cancel() 发起，_guarded 统一转成 cancelled 结果。
+        return await handle.task
+
+    async def steer(self, worker_id: str, payload: SteerPayload) -> bool:
+        """把实时图文评论投进队列；队列只在“还没结束”的 worker 上存在。"""
+        handle = self._workers.get(str(worker_id))
+        if handle is None or handle.done or handle.status in _TERMINAL:
+            return False
+        handle.queue.put_nowait(payload)
+        handle.steer_count += 1
+        return True
+
+    async def steer_card(self, session_id: str, card_id: str, payload: SteerPayload) -> int:
+        """把引导投给该卡正在跑的 worker（按 card_id 精确匹配），返回投递成功数。"""
+
+        target = str(card_id or "").strip()
+        delivered = 0
+        for worker_id, handle in list(self._workers.items()):
+            if handle.spec.session_id != session_id or handle.done:
+                continue
+            if target and str(handle.spec.card_id or "") != target:
+                continue
+            handle.queue.put_nowait(payload)
+            handle.steer_count += 1
+            delivered += 1
+        return delivered
+
+    async def cancel(self, worker_id: str) -> bool:
+        """取消 worker（幂等）：任务的 ``finally``/``cleanup`` 负责杀子进程。"""
+        handle = self._workers.get(str(worker_id))
+        if handle is None or handle.task is None or handle.done:
+            return False
+        handle.cancel_requested = True
+        handle.task.cancel()
+        try:
+            await handle.task
+        except asyncio.CancelledError:
+            pass
+        except Exception:  # noqa: BLE001 - 取消路径不向外抛渲染层异常
+            pass
+        return True
+
+    async def cancel_session(self, session_id: str) -> int:
+        """停止某会话下所有仍在跑的 worker，返回取消数量。"""
+        targets = [
+            worker_id
+            for worker_id, handle in self._workers.items()
+            if handle.spec.session_id == session_id and not handle.done
+        ]
+        for worker_id in targets:
+            await self.cancel(worker_id)
+        return len(targets)
+
+    # ---- 可观测性（编排/测试用，不是协议） ----------------------------
+
+    def worker_status(self, worker_id: str) -> str:
+        handle = self._workers.get(str(worker_id))
+        return "missing" if handle is None else handle.status
+
+    def worker_loop(self, worker_id: str) -> Optional[LocalWorkerLoop]:
+        handle = self._workers.get(str(worker_id))
+        return None if handle is None else handle.loop
+
+    def worker_result(self, worker_id: str) -> Optional[WorkerResult]:
+        handle = self._workers.get(str(worker_id))
+        return None if handle is None else handle.result
+
+    def active_count(self) -> int:
+        """正在跑或排队中的 worker 数（不是并发数）。"""
+        return sum(1 for handle in self._workers.values() if not handle.done)
+
+    def running_count(self) -> int:
+        return sum(1 for handle in self._workers.values() if handle.status == "running")
+
+    def queued_count(self) -> int:
+        return sum(1 for handle in self._workers.values() if handle.status == "queued")
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "worker_id": handle.worker_id,
+                "role": handle.spec.role,
+                "status": handle.status,
+                "turns": handle.loop.turns,
+                "steer_count": handle.steer_count,
+                "max_turns": handle.budget.max_turns,
+                "context_window": handle.budget.context_window,
+                "callback_error": handle.callback_error,
+            }
+            for handle in self._workers.values()
+        ]
+
+    # ---- 内部 ---------------------------------------------------------
+
+    def _provider(self, provider_id: str) -> Any:
+        """取供应商配置；网关未实现 ``provider()`` 时返回 ``None``（不阻断旧测试）。"""
+
+        try:
+            return self._gateway.provider(provider_id)  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _provider_type(self, provider_id: str) -> str:
+        provider = self._provider(provider_id)
+        return str(getattr(provider, "type", "") or "").lower()
+
+    async def _run_cli_worker(self, spec: WorkerTaskSpec) -> WorkerResult:
+        """B-D8b：CLI 卡片执行器。判定权在 ``CliWorkerRunner``（DoD + 证据门禁）。"""
+
+        runner = self._cli_worker_runner
+        if runner is None:
+            return WorkerResult(
+                status="failed",
+                error_code="CLI_WORKER_NOT_CONFIGURED",
+                output="供应商类型为 cli_worker，但运行时未注入 CliWorkerRunner；拒绝伪造成功。",
+            )
+        provider = self._provider(spec.provider_id)
+        cli_id = str(getattr(provider, "cli_id", "") or "")
+        timeout_s = float(
+            spec.timeout_seconds
+            or getattr(provider, "timeout_s", 0)
+            or CLI_WORKER_DEFAULT_TIMEOUT_S
+        )
+        try:
+            report = await asyncio.to_thread(
+                runner.run,
+                spec.card_id,
+                session_id=spec.session_id,
+                cli_id=cli_id,
+                timeout_s=timeout_s,
+            )
+        except Exception as exc:  # noqa: BLE001 - 执行器崩溃必须收敛成显式失败
+            return WorkerResult(
+                status="failed",
+                error_code="CLI_WORKER_ERROR",
+                output=f"CLI 卡片执行器异常：{type(exc).__name__}: {exc}",
+            )
+        if bool(getattr(report, "ok", False)):
+            return WorkerResult(
+                status="succeeded",
+                turns=1,
+                output=str(getattr(report, "summary", lambda: "")()),
+            )
+        codes = tuple(getattr(report, "failure_codes", lambda: ())())
+        return WorkerResult(
+            status="failed",
+            turns=1,
+            error_code=str(codes[0]) if codes else "CLI_WORKER_FAILED",
+            output=str(getattr(report, "summary", lambda: "")())[:4000],
+        )
+
+    def _resolve_profile(self, role: str) -> RoleProfile:
+        if self._profile_provider is not None:
+            return self._profile_provider(role)
+        if self._profiles:
+            found = self._profiles.get(role)
+            if found is not None:
+                return found
+            raise WorkerBudgetError(f"角色 {role!r} 没有档案，无法确定并发/预算上限")
+        return default_profile(role)
+
+    def _build_budget(self, spec: WorkerTaskSpec, profile: RoleProfile) -> WorkerBudget:
+        max_turns = int(spec.max_turns or profile.max_turns)
+        timeout = int(spec.timeout_seconds or profile.timeout_seconds)
+        window, estimated = self._resolve_context_window(spec)
+        try:
+            return WorkerBudget(
+                max_turns=max_turns,
+                timeout_seconds=timeout,
+                context_window=window,
+                pressure_threshold=float(spec.pressure_threshold),
+                output_reserve_tokens=int(spec.output_reserve_tokens),
+                context_window_estimated=estimated,
+            )
+        except ValueError as exc:
+            raise WorkerBudgetError(str(exc)) from exc
+
+    def _resolve_context_window(self, spec: WorkerTaskSpec) -> tuple[int, bool]:
+        """窗口来源：spec 显式 > provider 配置类型默认值 > 全局兜底（标 estimated）。"""
+        if int(spec.context_window) > 0:
+            return int(spec.context_window), False
+        provider_type = ""
+        try:
+            provider = self._gateway.provider(spec.provider_id)  # type: ignore[attr-defined]
+            provider_type = str(getattr(provider, "type", "") or "").lower()
+        except Exception:  # noqa: BLE001 - 网关未实现 provider() 时走兜底
+            provider_type = ""
+        window = PROVIDER_CONTEXT_WINDOWS.get(provider_type)
+        if window:
+            return int(window), True
+        return DEFAULT_CONTEXT_WINDOW, True
+
+    def _semaphore(self, role: str, max_concurrent: int) -> asyncio.Semaphore:
+        semaphore = self._semaphores.get(role)
+        if semaphore is None:
+            semaphore = asyncio.Semaphore(max(1, int(max_concurrent)))
+            self._semaphores[role] = semaphore
+        return semaphore
+
+    def _make_loop(
+        self,
+        spec: WorkerTaskSpec,
+        worker_id: str,
+        budget: WorkerBudget,
+        queue: asyncio.Queue[Any],
+    ) -> LocalWorkerLoop:
+        executor = None
+        if self._tool_executor_factory is not None:
+            executor = self._tool_executor_factory(spec)
+        kwargs: dict[str, Any] = {
+            "worker_id": worker_id,
+            "budget": budget,
+            "db": self._db,
+            "tool_executor": executor,
+            "event_bus": self._event_bus,
+            "steer_queue": queue,
+            "policy": self._policy,
+            "process_killer": self._process_killer,
+            "on_compaction_stage": self._on_compaction_stage,
+            "handoff": self._handoff,
+        }
+        if self._loop_factory is not None:
+            return self._loop_factory(spec, self._gateway, **kwargs)
+        return LocalWorkerLoop(spec, self._gateway, **kwargs)
+
+    async def _guarded(self, handle: _WorkerHandle) -> WorkerResult:
+        semaphore = self._semaphore(handle.spec.role, handle.profile.max_concurrent)
+        result: Optional[WorkerResult] = None
+        info: dict[str, Any] = {}
+        try:
+            handle.status = "queued"
+            async with semaphore:
+                handle.status = "running"
+                handle.started_at = time.time()
+                try:
+                    async with asyncio.timeout(handle.budget.timeout_seconds):
+                        result = await handle.loop.run()
+                except TimeoutError:
+                    handle.status = "timed_out"
+                    info = await handle.loop.cleanup("timed_out")
+                    result = self._terminal_result(handle, "timed_out", "WORKER_TIMEOUT")
+                except asyncio.CancelledError:
+                    # 取消可能在 loop 内部已被转成结构化收尾；这里统一出结果。
+                    if handle.cancel_requested:
+                        handle.status = "cancelled"
+                        info = await handle.loop.cleanup("cancelled")
+                        result = self._terminal_result(handle, "cancelled", "CANCELLED")
+                    else:
+                        raise
+                else:
+                    handle.status = result.status
+                    info = await handle.loop.cleanup("finished")
+        except asyncio.CancelledError:
+            # 还在排队就被取消：没有 loop 运行，仍按结构化取消返回。
+            handle.status = "cancelled"
+            info = await handle.loop.cleanup("cancelled")
+            result = self._terminal_result(handle, "cancelled", "CANCELLED")
+        finally:
+            if result is None:  # pragma: no cover - 防御性兜底
+                result = self._terminal_result(handle, "failed", "UNKNOWN")
+                handle.status = "failed"
+            handle.finished_at = time.time()
+            handle.result = result
+            await self._notify(handle, result, info)
+        return result
+
+    def _terminal_result(self, handle: _WorkerHandle, status: str, error_code: str) -> WorkerResult:
+        loop = handle.loop
+        tokens = int(loop.last_measurement.total_tokens) if loop.last_measurement else 0
+        return WorkerResult(
+            status=status,  # type: ignore[arg-type]
+            turns=loop.turns,
+            tokens=tokens,
+            error_code=error_code,
+            output=loop.last_output,
+        )
+
+    async def _notify(
+        self,
+        handle: _WorkerHandle,
+        result: WorkerResult,
+        info: Mapping[str, Any],
+    ) -> None:
+        sink = self._on_worker_finished
+        if sink is None:
+            return
+        payload = {
+            **dict(info),
+            "worker_id": handle.worker_id,
+            "session_id": handle.spec.session_id,
+            "run_id": handle.spec.run_id,
+            "card_id": handle.spec.card_id,
+            "role": handle.spec.role,
+            "status": result.status,
+        }
+        try:
+            outcome: Any = sink(result, payload)
+            if inspect.isawaitable(outcome):
+                await outcome  # type: ignore[misc]
+        except Exception as exc:  # noqa: BLE001 - 回调失败必须可观测，但不得吞掉终态
+            handle.callback_error = f"{type(exc).__name__}: {exc}"
+

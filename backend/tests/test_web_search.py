@@ -24,19 +24,19 @@ from typing import Any
 import httpx
 import pytest
 
-from dev_swarm.api import search as search_api
-from dev_swarm.api.app import create_app
-from dev_swarm.integrations import web_search as ws
-from dev_swarm.integrations.web_search import (
+from koven.api import search as search_api
+from koven.api.app import create_app
+from koven.integrations import web_search as ws
+from koven.integrations.web_search import (
     SearchForbidden,
     SearchResult,
     WebSearchRouter,
     default_sources,
     has_trafilatura,
 )
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.roles.profiles import RoleProfileStore
-from dev_swarm.runtime import handshake
+from koven.providers.vault import MemoryVault
+from koven.roles.profiles import RoleProfileStore
+from koven.runtime import handshake
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "search-home"
@@ -452,7 +452,7 @@ async def test_api_adapters_normalize_results(
 def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

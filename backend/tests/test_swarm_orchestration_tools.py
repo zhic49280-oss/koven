@@ -31,10 +31,10 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.orchestrator import DevSwarmOrchestrator
-from dev_swarm.tools import swarm_tools
-from dev_swarm.tools.base import ToolContext, activity_kind_for
+from koven.core.db import SwarmDB
+from koven.core.orchestrator import KovenOrchestrator
+from koven.tools import swarm_tools
+from koven.tools.base import ToolContext, activity_kind_for
 from fakes import FakeAgentRuntime
 
 from orchestrator_support import make_orchestrator, make_project_session, open_db
@@ -43,13 +43,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 HOME = REPO_ROOT / ".tmp" / "orch-tools-home"
 REPO = HOME / "repo"
 COORD_TOOLS = (
-    "devswarm_init_run",
-    "devswarm_lock_contract",
-    "devswarm_dispatch_wave",
-    "devswarm_advance",
-    "devswarm_card_update",
-    "devswarm_post_message",
-    "devswarm_status",
+    "koven_init_run",
+    "koven_lock_contract",
+    "koven_dispatch_wave",
+    "koven_advance",
+    "koven_card_update",
+    "koven_post_message",
+    "koven_status",
 )
 CONTRACT = "# 契约\n\n范围：登录页与会话接口。\n\nDoD：pytest -q 全绿。"
 
@@ -62,7 +62,7 @@ CONTRACT = "# 契约\n\n范围：登录页与会话接口。\n\nDoD：pytest -q 
 @pytest.fixture()
 def db(monkeypatch: pytest.MonkeyPatch):
     shutil.rmtree(HOME, ignore_errors=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(HOME))
     database = open_db(HOME)
     try:
         yield database
@@ -78,7 +78,7 @@ def session(db: SwarmDB) -> str:
 
 
 @pytest.fixture()
-def orch(db: SwarmDB) -> DevSwarmOrchestrator:
+def orch(db: SwarmDB) -> KovenOrchestrator:
     return make_orchestrator(db, FakeAgentRuntime(), home=HOME)
 
 
@@ -133,7 +133,7 @@ def _payload(result: Any) -> dict[str, Any]:
 
 
 async def _init(ctx: ToolContext, **extra: Any) -> dict[str, Any]:
-    result = await _call(ctx, "devswarm_init_run", {"goal": "实现登录与会话接口", **extra})
+    result = await _call(ctx, "koven_init_run", {"goal": "实现登录与会话接口", **extra})
     assert result.ok is True, result.content
     return _payload(result)
 
@@ -146,7 +146,7 @@ async def _init(ctx: ToolContext, **extra: Any) -> dict[str, Any]:
 async def test_init_run_creates_run_wave_and_cards(db: SwarmDB, session: str, orch: Any) -> None:
     result = await _call(
         _ctx(db, session, orch),
-        "devswarm_init_run",
+        "koven_init_run",
         {"goal": "实现登录", "mode": "collab", "cards": [_card(ownership=["src/api/*.py"])]},
     )
 
@@ -170,7 +170,7 @@ async def test_init_run_creates_run_wave_and_cards(db: SwarmDB, session: str, or
 
 async def test_init_run_rejects_bad_mode(db: SwarmDB, session: str, orch: Any) -> None:
     result = await _call(
-        _ctx(db, session, orch), "devswarm_init_run", {"goal": "x", "mode": "turbo"}
+        _ctx(db, session, orch), "koven_init_run", {"goal": "x", "mode": "turbo"}
     )
 
     assert result.ok is False
@@ -200,7 +200,7 @@ async def test_lock_contract_creates_cards_and_returns_sha(db: SwarmDB, session:
 
     result = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {
             "run_id": run_id,
             "contract_md": CONTRACT,
@@ -234,7 +234,7 @@ async def test_lock_contract_on_existing_cards_does_not_duplicate(
 
     result = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {"run_id": run_id, "contract_md": CONTRACT, "file_boundaries": ["src/**/*.py"]},
     )
 
@@ -251,7 +251,7 @@ async def test_lock_contract_without_any_cards_is_rejected(db: SwarmDB, session:
     ctx = _ctx(db, session, orch)
     run_id = (await _init(ctx))["run_id"]
 
-    result = await _call(ctx, "devswarm_lock_contract", {"run_id": run_id, "contract_md": CONTRACT})
+    result = await _call(ctx, "koven_lock_contract", {"run_id": run_id, "contract_md": CONTRACT})
 
     assert result.ok is False
     assert result.error_code == "BAD_CARDS"
@@ -270,7 +270,7 @@ async def test_dispatch_wave_dispatches_ready_cards_and_posts_handoff(
     run_id = (await _init(ctx))["run_id"]
     locked = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {
             "run_id": run_id,
             "contract_md": CONTRACT,
@@ -279,7 +279,7 @@ async def test_dispatch_wave_dispatches_ready_cards_and_posts_handoff(
     )
     assert locked.ok is True, locked.content
 
-    result = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    result = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
 
     assert result.ok is True, result.content
     body = _payload(result)
@@ -307,7 +307,7 @@ async def test_dispatch_wave_dispatches_ready_cards_and_posts_handoff(
     await orch.wait_wave(run_id, 1)
     cards = db.list_cards(session, run_id=run_id)
     assert {card["status"] for card in cards} == {"review"}
-    again = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    again = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
     assert again.ok is True
     assert _payload(again)["dispatched"] == []
     for card in cards:
@@ -322,12 +322,12 @@ async def test_dispatch_wave_rejects_cards_without_ownership(
     run_id = (await _init(ctx))["run_id"]
     locked = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {"run_id": run_id, "contract_md": CONTRACT, "cards": [_card("无边界卡")]},
     )
     assert locked.ok is True, locked.content
 
-    result = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    result = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
 
     assert result.ok is False
     assert result.error_code == "MISSING_OWNERSHIP"
@@ -346,7 +346,7 @@ async def test_dispatch_wave_reports_dependency_blocked_cards(
     run_id = (await _init(ctx))["run_id"]
     locked = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {"run_id": run_id, "contract_md": CONTRACT, "cards": [_card("Card A", ownership=["src/a.py"])]},
     )
     assert locked.ok is True, locked.content
@@ -361,7 +361,7 @@ async def test_dispatch_wave_reports_dependency_blocked_cards(
         depends_on=["Card A"],
     )
 
-    result = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    result = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
 
     assert result.ok is True, result.content
     body = _payload(result)
@@ -387,13 +387,13 @@ async def test_init_lock_dispatch_advance_chain_completes_run(
 
     lock = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {"run_id": run_id, "contract_md": CONTRACT, "cards": [_card("后端接口", ownership=["src/api/*.py"])]},
     )
     assert lock.ok is True, lock.content
     assert _payload(lock)["phase"] == "running"
 
-    dispatch = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    dispatch = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
     assert dispatch.ok is True, dispatch.content
     dispatched = _payload(dispatch)["dispatched"]
     assert len(dispatched) == 1
@@ -401,7 +401,7 @@ async def test_init_lock_dispatch_advance_chain_completes_run(
     card_id = dispatched[0]
     assert db.get_card(session, card_id)["status"] == "review"
 
-    first = await _call(ctx, "devswarm_advance", {"run_id": run_id})
+    first = await _call(ctx, "koven_advance", {"run_id": run_id})
     assert first.ok is True, first.content
     first_body = _payload(first)
     assert first_body["advanced"] is True
@@ -412,19 +412,19 @@ async def test_init_lock_dispatch_advance_chain_completes_run(
     await orch.wait_wave(run_id, 1)
     assert db.get_card(session, card_id)["status"] == "done"
 
-    second = await _call(ctx, "devswarm_advance", {"run_id": run_id})
+    second = await _call(ctx, "koven_advance", {"run_id": run_id})
     assert second.ok is True, second.content
     second_body = _payload(second)
     assert second_body["advanced"] is True
     assert second_body["phase"] == "completed"
     assert db.get_run(session, run_id)["phase"] == "completed"
 
-    third = await _call(ctx, "devswarm_advance", {"run_id": run_id})
+    third = await _call(ctx, "koven_advance", {"run_id": run_id})
     assert third.ok is True
     assert _payload(third)["advanced"] is False
     assert _payload(third)["reason"] == "run_terminal"
 
-    status = await _call(ctx, "devswarm_status", {"run_id": run_id})
+    status = await _call(ctx, "koven_status", {"run_id": run_id})
     assert status.ok is True
     status_body = _payload(status)
     assert status_body["phase"] == "completed"
@@ -439,14 +439,14 @@ async def test_advance_refuses_unsettled_wave(db: SwarmDB, session: str, orch: A
     run_id = (await _init(ctx))["run_id"]
     locked = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {"run_id": run_id, "contract_md": CONTRACT, "cards": [_card("后端接口", ownership=["src/a.py"])]},
     )
     assert locked.ok is True
-    dispatched = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    dispatched = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
     assert dispatched.ok is True
 
-    result = await _call(ctx, "devswarm_advance", {"run_id": run_id})
+    result = await _call(ctx, "koven_advance", {"run_id": run_id})
 
     assert result.ok is True
     body = _payload(result)
@@ -462,7 +462,7 @@ async def test_advance_moves_cursor_to_next_wave(db: SwarmDB, session: str, orch
     run_id = (await _init(ctx))["run_id"]
     locked = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {
             "run_id": run_id,
             "contract_md": CONTRACT,
@@ -476,27 +476,27 @@ async def test_advance_moves_cursor_to_next_wave(db: SwarmDB, session: str, orch
     by_title = {card["title"]: card for card in db.list_cards(session, run_id=run_id)}
     assert by_title["Card B"]["wave"] == 2
 
-    first = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    first = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
     assert _payload(first)["dispatched"] == [by_title["Card A"]["id"]]
     await orch.wait_wave(run_id, 1)
-    assert (await _call(ctx, "devswarm_advance", {"run_id": run_id})).ok is True
+    assert (await _call(ctx, "koven_advance", {"run_id": run_id})).ok is True
     await orch.wait_wave(run_id, 1)
     assert db.get_card(session, by_title["Card A"]["id"])["status"] == "done"
 
-    promoted = await _call(ctx, "devswarm_advance", {"run_id": run_id})
+    promoted = await _call(ctx, "koven_advance", {"run_id": run_id})
     assert promoted.ok is True, promoted.content
     promoted_body = _payload(promoted)
     assert promoted_body["advanced"] is True
     assert promoted_body["next_wave"] == 2
     assert db.get_run(session, run_id)["current_wave"] == 2
 
-    second = await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id})
+    second = await _call(ctx, "koven_dispatch_wave", {"run_id": run_id})
     assert second.ok is True, second.content
     assert _payload(second)["dispatched"] == [by_title["Card B"]["id"]]
     await orch.wait_wave(run_id, 2)
-    assert (await _call(ctx, "devswarm_advance", {"run_id": run_id})).ok is True
+    assert (await _call(ctx, "koven_advance", {"run_id": run_id})).ok is True
     await orch.wait_wave(run_id, 2)
-    final = await _call(ctx, "devswarm_advance", {"run_id": run_id})
+    final = await _call(ctx, "koven_advance", {"run_id": run_id})
 
     assert final.ok is True, final.content
     assert _payload(final)["phase"] == "completed"
@@ -513,7 +513,7 @@ async def _locked_card(db: SwarmDB, session: str, orch: Any) -> tuple[ToolContex
     run_id = (await _init(ctx))["run_id"]
     locked = await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {"run_id": run_id, "contract_md": CONTRACT, "cards": [_card("后端接口", ownership=["src/a.py"])]},
     )
     assert locked.ok is True, locked.content
@@ -523,7 +523,7 @@ async def _locked_card(db: SwarmDB, session: str, orch: Any) -> tuple[ToolContex
 async def test_card_update_allows_legal_transitions(db: SwarmDB, session: str, orch: Any) -> None:
     ctx, _run_id, card_id = await _locked_card(db, session, orch)
 
-    first = await _call(ctx, "devswarm_card_update", {"card_id": card_id, "status": "developing"})
+    first = await _call(ctx, "koven_card_update", {"card_id": card_id, "status": "developing"})
     assert first.ok is True, first.content
     assert _payload(first) == {
         "card_id": card_id,
@@ -534,13 +534,13 @@ async def test_card_update_allows_legal_transitions(db: SwarmDB, session: str, o
     }
     assert db.get_card(session, card_id)["status"] == "developing"
 
-    second = await _call(ctx, "devswarm_card_update", {"card_id": card_id, "status": "review"})
+    second = await _call(ctx, "koven_card_update", {"card_id": card_id, "status": "review"})
     assert second.ok is True, second.content
     assert db.get_card(session, card_id)["status"] == "review"
 
     third = await _call(
         ctx,
-        "devswarm_card_update",
+        "koven_card_update",
         {"card_id": card_id, "status": "blocked", "summary": "缺接口文档，暂停"},
     )
     assert third.ok is True, third.content
@@ -552,7 +552,7 @@ async def test_card_update_allows_legal_transitions(db: SwarmDB, session: str, o
 async def test_card_update_rejects_illegal_transition(db: SwarmDB, session: str, orch: Any) -> None:
     ctx, _run_id, card_id = await _locked_card(db, session, orch)
 
-    result = await _call(ctx, "devswarm_card_update", {"card_id": card_id, "status": "done"})
+    result = await _call(ctx, "koven_card_update", {"card_id": card_id, "status": "done"})
 
     assert result.ok is False
     assert result.error_code == "BAD_TRANSITION"
@@ -563,7 +563,7 @@ async def test_card_update_rejects_illegal_transition(db: SwarmDB, session: str,
 async def test_card_update_blocked_requires_reason(db: SwarmDB, session: str, orch: Any) -> None:
     ctx, _run_id, card_id = await _locked_card(db, session, orch)
 
-    result = await _call(ctx, "devswarm_card_update", {"card_id": card_id, "status": "blocked"})
+    result = await _call(ctx, "koven_card_update", {"card_id": card_id, "status": "blocked"})
 
     assert result.ok is False
     assert result.error_code == "BAD_SUMMARY"
@@ -581,12 +581,12 @@ async def test_post_message_returns_queryable_seq(db: SwarmDB, session: str, orc
 
     first = await _call(
         ctx,
-        "devswarm_post_message",
+        "koven_post_message",
         {"run_id": run_id, "body": "进度：契约已锁定", "to_roles": ["backend", "verifier"]},
     )
     second = await _call(
         ctx,
-        "devswarm_post_message",
+        "koven_post_message",
         {"run_id": run_id, "body": "第二条：wave 1 派发完成", "kind": "progress"},
     )
 
@@ -612,7 +612,7 @@ async def test_post_message_rejects_bad_kind(db: SwarmDB, session: str, orch: An
     ctx = _ctx(db, session, orch)
     run_id = (await _init(ctx))["run_id"]
 
-    result = await _call(ctx, "devswarm_post_message", {"run_id": run_id, "body": "x", "kind": "chat"})
+    result = await _call(ctx, "koven_post_message", {"run_id": run_id, "body": "x", "kind": "chat"})
 
     assert result.ok is False
     assert result.error_code == "BAD_KIND"
@@ -624,7 +624,7 @@ async def test_status_counts_match_database_rows(db: SwarmDB, session: str, orch
     run_id = (await _init(ctx))["run_id"]
     await _call(
         ctx,
-        "devswarm_lock_contract",
+        "koven_lock_contract",
         {
             "run_id": run_id,
             "contract_md": CONTRACT,
@@ -639,7 +639,7 @@ async def test_status_counts_match_database_rows(db: SwarmDB, session: str, orch
     db.update_card(session, cards[0]["id"], status="developing")
     db.update_card(session, cards[1]["id"], status="done")
 
-    result = await _call(ctx, "devswarm_status", {"run_id": run_id})
+    result = await _call(ctx, "koven_status", {"run_id": run_id})
 
     assert result.ok is True, result.content
     body = _payload(result)
@@ -660,7 +660,7 @@ async def test_status_without_run_id_lists_session_runs(db: SwarmDB, session: st
     ctx = _ctx(db, session, orch)
     run_id = (await _init(ctx))["run_id"]
 
-    result = await _call(ctx, "devswarm_status")
+    result = await _call(ctx, "koven_status")
 
     assert result.ok is True, result.content
     body = _payload(result)
@@ -670,7 +670,7 @@ async def test_status_without_run_id_lists_session_runs(db: SwarmDB, session: st
 
 
 async def test_status_unknown_run_is_structured_error(db: SwarmDB, session: str, orch: Any) -> None:
-    result = await _call(_ctx(db, session, orch), "devswarm_status", {"run_id": "run-nope"})
+    result = await _call(_ctx(db, session, orch), "koven_status", {"run_id": "run-nope"})
 
     assert result.ok is False
     assert result.error_code == "RUN_NOT_FOUND"
@@ -685,9 +685,9 @@ async def test_status_unknown_run_is_structured_error(db: SwarmDB, session: str,
 def test_nine_specs_have_thinking_activity_kind() -> None:
     names = [spec.name for spec in swarm_tools.SPECS]
     assert names == [
-        "devswarm_pin_memory",
-        "devswarm_submit_card_result",
-        "devswarm_delegate",
+        "koven_pin_memory",
+        "koven_submit_card_result",
+        "koven_delegate",
         *COORD_TOOLS,
     ]
     for spec in swarm_tools.SPECS:
@@ -704,23 +704,23 @@ async def test_every_coordinator_output_is_compact_json(
 ) -> None:
     ctx = _ctx(db, session, orch)
     results = []
-    init = await _call(ctx, "devswarm_init_run", {"goal": "实现登录"})
+    init = await _call(ctx, "koven_init_run", {"goal": "实现登录"})
     results.append(init)
     run_id = _payload(init)["run_id"]
     results.append(
         await _call(
             ctx,
-            "devswarm_lock_contract",
+            "koven_lock_contract",
             {"run_id": run_id, "contract_md": CONTRACT, "cards": [_card("A", ownership=["a.py"])]},
         )
     )
-    results.append(await _call(ctx, "devswarm_dispatch_wave", {"run_id": run_id}))
+    results.append(await _call(ctx, "koven_dispatch_wave", {"run_id": run_id}))
     await orch.wait_wave(run_id, 1)
-    results.append(await _call(ctx, "devswarm_advance", {"run_id": run_id}))
-    results.append(await _call(ctx, "devswarm_post_message", {"run_id": run_id, "body": "进度"}))
-    results.append(await _call(ctx, "devswarm_status", {"run_id": run_id}))
+    results.append(await _call(ctx, "koven_advance", {"run_id": run_id}))
+    results.append(await _call(ctx, "koven_post_message", {"run_id": run_id, "body": "进度"}))
+    results.append(await _call(ctx, "koven_status", {"run_id": run_id}))
     card_id = db.list_cards(session, run_id=run_id)[0]["id"]
-    results.append(await _call(ctx, "devswarm_card_update", {"card_id": card_id, "status": "blocked", "summary": "停"}))
+    results.append(await _call(ctx, "koven_card_update", {"card_id": card_id, "status": "blocked", "summary": "停"}))
     await orch.wait_wave(run_id, 1)
 
     assert all(result.ok for result in results), [r.content for r in results if not r.ok]

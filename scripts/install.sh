@@ -124,7 +124,7 @@ esac
 # 工具链全部收进数据根（与 Node/浏览器同一套语义）：uv 本体、托管解释器、
 # uv tool venv、koven 命令目录、缓存，一个都不借用户环境（~/.local/bin、
 # ~/.local/share/uv）。必须放在参数解析之后：--home 会改变落点。
-RUNTIME_ROOT="${HOME_DIR:-${DEV_SWARM_HOME:-$HOME/.koven}}"
+RUNTIME_ROOT="${HOME_DIR:-${KOVEN_HOME:-$HOME/.koven}}"
 UV_DIR="$RUNTIME_ROOT/runtime/uv"
 UV_EXE_PATH="$UV_DIR/uv"
 PYTHON_DIR="$RUNTIME_ROOT/runtime/python"

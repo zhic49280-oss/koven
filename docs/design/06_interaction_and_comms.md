@@ -74,10 +74,10 @@ CREATE INDEX IF NOT EXISTS idx_msgs_card        ON board_messages(card_id, seq);
 
 > 没有触发规则的通道，Agent 会退化成"各干各的"。以下为硬性要求，由 `Orchestrator` 与 `ToolSandbox` 共同保证。
 
-1. **派单必发 `handoff`**：`devswarm_dispatch_wave` 内为每张卡写一条，含 contract 摘要、ownership glob、DoD 命令。同一 `(card_id, attempt)` 重复派单**幂等合并**，不产生第二条。
+1. **派单必发 `handoff`**：`koven_dispatch_wave` 内为每张卡写一条，含 contract 摘要、ownership glob、DoD 命令。同一 `(card_id, attempt)` 重复派单**幂等合并**，不产生第二条。
 2. **阻塞必发 `question` 或 `block`**：Worker 无法继续时必须二选一（缺信息 → `question`；缺工具/权限/冲突 → `block`），并在 `meta` 挂 id/原因码。**禁止静默卡住**：卡片超过 `timeout_seconds` 无任何消息 → 自动标 `stalled` 并发提醒给 architect。
 3. **回答必须闭环**：任意 `answer` 必须带 `reply_to_seq` 与 `open_question_id`；落库后由 Orchestrator **自动**将该 `working_memory_items` 置 `resolved`，并向提问方的 `steer_queue` 注入一条结构化上下文（不是重发全文）。
-4. **交卷必走 `review_request` + 证据**：`devswarm_submit_card_result` 生成 `review_request`，`evidence_refs` 必须非空且时序新鲜（沿用 `P3-09` 硬核验）。
+4. **交卷必走 `review_request` + 证据**：`koven_submit_card_result` 生成 `review_request`，`evidence_refs` 必须非空且时序新鲜（沿用 `P3-09` 硬核验）。
 5. **裁决必给失败项**：`review_result(reject)` 必须带 `failing_items[]`（每条含 `file`/`expected`/`actual`/`evidence_id`），Worker 据此返工，不允许"再改改"式打回。
 6. **公告只由 architect 发 `decision`**；`broadcast` 仅 architect，且 `thread_id='session'`。
 7. **消息体预算**：`body` ≤ 2000 字符；超长内容走 `attachments_json` 或 `evidence_refs_json` 引用，**禁止把整段日志塞进消息**。
@@ -141,7 +141,7 @@ architect ──answer───▶ @backend  (12:07:40)   已补：UNIQUE(sessio
 |---|---|
 | WS 事件 | 新增 `board.thread.updated`（payload: `{card_id, thread_id, last_seq, open_questions, state}`）与 `board.question.overdue`（`{card_id, seq, waited_sec}`） |
 | REST | `GET /api/v1/sessions/{id}/threads`（按 card 聚合，含每跳 `{seq, author, to_roles, kind, reply_to_seq, created_at, evidence_count}`）；`GET /api/v1/sessions/{id}/threads/{card_id}` |
-| 工具 | `devswarm_post_message(kind, to_roles, card_id, body, meta, reply_to_seq)` 暴露给所有角色；`devswarm_answer_question` 为 architect 专用便捷封装 |
+| 工具 | `koven_post_message(kind, to_roles, card_id, body, meta, reply_to_seq)` 暴露给所有角色；`koven_answer_question` 为 architect 专用便捷封装 |
 | 快照 | `GET /api/v1/sessions/{id}/snapshot` 增加 `threads` 摘要与 `work_activity[]`（供 Work Strip 首帧渲染，避免首屏空白） |
 
 ---
@@ -165,7 +165,7 @@ architect ──answer───▶ @backend  (12:07:40)   已补：UNIQUE(sessio
 |---|---|---|
 | `P2-01` 前置 | 采用 §2 的 DDL（含 `to_roles/reply_to_seq/thread_id/meta_json` 与三个索引） | 无 |
 | `P3-04` | Orchestrator 实现 §3 的 8 条触发规则 + 自动 resolve/unblock | `P2-01` |
-| `P3-06` | 新增 `devswarm_post_message` / 便捷封装；`submit_card_result` 产出 `review_request` | `P3-04` |
+| `P3-06` | 新增 `koven_post_message` / 便捷封装；`submit_card_result` 产出 `review_request` | `P3-04` |
 | `P4-05` | Work Strip + Threads 视图 + Live Activity 区分 handoff/review | `P3-04` |
 | `P4-04` | 中栏工具折叠成单行统计 + 跳转 ToolLogs | `P4-05` |
 | `P5-01` | 跑 §6 的 8 条验收 | 以上全部 |

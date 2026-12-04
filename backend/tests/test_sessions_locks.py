@@ -11,7 +11,7 @@
 （owner_pid 不存在 / 心跳超 TTL）、跨会话 ownership 软告警、snapshot 增量链与
 逐字节还原（含删除新增文件）、200MB 体积红线、Snapshot 聚合树。
 
-所有磁盘数据只落在仓库内 ``.tmp/l``（DEV_SWARM_HOME）与 ``.tmp/lr``（测试仓库），
+所有磁盘数据只落在仓库内 ``.tmp/l``（KOVEN_HOME）与 ``.tmp/lr``（测试仓库），
 teardown 全量删除；不触碰主工作树或用户目录。
 """
 
@@ -31,12 +31,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.lock_manager import LockConflict, LockManager
-from dev_swarm.core.snapshot_backup import SnapshotBackup, SnapshotError
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.lock_manager import LockConflict, LockManager
+from koven.core.snapshot_backup import SnapshotBackup, SnapshotError
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -118,7 +118,7 @@ def _db() -> SwarmDB:
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

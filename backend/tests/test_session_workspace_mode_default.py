@@ -9,7 +9,7 @@
   仍然报 ``SESSION_MODE_INVALID``（保持原有安全语义）；
 - ``agent_mode`` 缺省仍是 ``chat``。
 
-磁盘只落在仓库内 ``.tmp/m``（DEV_SWARM_HOME）与 ``.tmp/mr``（测试项目根），
+磁盘只落在仓库内 ``.tmp/m``（KOVEN_HOME）与 ``.tmp/mr``（测试项目根），
 teardown 全量删除；``.tmp/m`` 取短名是为了 Worktree 路径 < 90 字符的硬约束。
 """
 
@@ -25,12 +25,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.project_manager import ProjectManager
-from dev_swarm.core.session_manager import SessionError, SessionManager
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.project_manager import ProjectManager
+from koven.core.session_manager import SessionError, SessionManager
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "m"
@@ -95,7 +95,7 @@ def _db() -> SwarmDB:
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

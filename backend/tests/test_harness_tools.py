@@ -11,10 +11,10 @@ import time
 
 import pytest
 
-from dev_swarm.harness import tools as harness_tools
-from dev_swarm.harness.executor import ToolExecutor
-from dev_swarm.harness.types import RunPolicy, ToolCall
-from dev_swarm.runtime.interfaces import ToolExecutionResult
+from koven.harness import tools as harness_tools
+from koven.harness.executor import ToolExecutor
+from koven.harness.types import RunPolicy, ToolCall
+from koven.runtime.interfaces import ToolExecutionResult
 
 
 def _call(call_id: str, name: str, **args: object) -> ToolCall:
@@ -45,16 +45,16 @@ def test_registry_merges_all_tool_modules() -> None:
         "web_search",
         "web_extract",
         "memory",
-        "devswarm_pin_memory",
-        "devswarm_submit_card_result",
-        "devswarm_delegate",
-        "devswarm_init_run",
-        "devswarm_lock_contract",
-        "devswarm_dispatch_wave",
-        "devswarm_advance",
-        "devswarm_card_update",
-        "devswarm_post_message",
-        "devswarm_status",
+        "koven_pin_memory",
+        "koven_submit_card_result",
+        "koven_delegate",
+        "koven_init_run",
+        "koven_lock_contract",
+        "koven_dispatch_wave",
+        "koven_advance",
+        "koven_card_update",
+        "koven_post_message",
+        "koven_status",
     }
     assert set(harness_tools.REGISTRY) == expected
     assert len(harness_tools.all_specs()) == len(expected)

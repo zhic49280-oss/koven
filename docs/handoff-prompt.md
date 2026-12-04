@@ -8,14 +8,14 @@
 **第一步（硬性要求，不许跳过）**：按顺序完整读这四份文档，再用三句话复述给我：
 ①这个项目是什么、②CLI / 引擎 / 桌面三层怎么分工、③当前最该先动手的三条。
 
-1. `E:\vscode\dev-swarm-desktop\docs\README.md` —— 文档索引，标明哪份是当前事实来源、哪份是历史存档
-2. `E:\vscode\dev-swarm-desktop\docs\archive\HANDOFF.md` —— 架构、命令清单、文件地图、待修（含根因；历史存档，事实仍有效）
-3. `E:\vscode\dev-swarm-desktop\docs\BACKLOG.md` §F.4 —— 已关闭项与**仍未验证**项
-4. `E:\vscode\dev-swarm-desktop\docs\INSTALL-LAYOUT.md` —— 安装后 uv / Python / Node / 浏览器 / 桌面壳各落在哪
+1. `E:\vscode\koven-desktop\docs\README.md` —— 文档索引，标明哪份是当前事实来源、哪份是历史存档
+2. `E:\vscode\koven-desktop\docs\archive\HANDOFF.md` —— 架构、命令清单、文件地图、待修（含根因；历史存档，事实仍有效）
+3. `E:\vscode\koven-desktop\docs\BACKLOG.md` §F.4 —— 已关闭项与**仍未验证**项
+4. `E:\vscode\koven-desktop\docs\INSTALL-LAYOUT.md` —— 安装后 uv / Python / Node / 浏览器 / 桌面壳各落在哪
 
 复述完再动代码。**没读就开始改代码 = 不合格。**
 
-我是 Koven 的开发者，你接手继续推进。仓库 `E:\vscode\dev-swarm-desktop`，分支 `main`，
+我是 Koven 的开发者，你接手继续推进。仓库 `E:\vscode\koven-desktop`，分支 `main`，
 GitHub `https://github.com/zhic49280-oss/koven`（private）。上面几份文档互相不重复；
 与代码冲突时，以文档 + 代码为准，并当场把文档改对。
 

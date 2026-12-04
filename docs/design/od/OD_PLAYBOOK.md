@@ -14,7 +14,7 @@
 ## 1. 前置：资产同步（每次出稿前必跑）
 
 ```bash
-cd E:/vscode/dev-swarm-desktop
+cd E:/vscode/koven-desktop
 python scripts/sync_od_project.py            # 仓库 → OpenDesign 项目
 python scripts/sync_od_project.py --check    # 应输出 OK，全部一致
 ```
@@ -32,7 +32,7 @@ python scripts/sync_od_project.py --check    # 应输出 OK，全部一致
 
 ```
 mcp__open_design__start_run(
-  project   = "dev-swarm-desktop",
+  project   = "koven-desktop",
   agent     = "hermes",            # 本机 Hermes CLI
   model     = "default",           # → deepseek-v4.1-flash (nous)；用户已明确禁止付费 CLI
   skill     = "frontend-design",

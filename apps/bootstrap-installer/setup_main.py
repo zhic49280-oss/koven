@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="koven-setup",
         description="Koven 一键安装（uv → Python 3.12 → CLI → koven setup → 桌面壳 → 快捷方式）",
     )
-    parser.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%\\Koven）")
+    parser.add_argument("--home", default="", help="数据根（默认 KOVEN_HOME / %%LOCALAPPDATA%%\\Koven）")
     parser.add_argument("--version", default="", help="指定 Release（0.2.4 / v0.2.4；默认最新）")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prebuilt", action="store_true", help="桌面壳用 Release 的预构建 zip（不装 Node）")

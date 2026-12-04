@@ -54,7 +54,7 @@ DOMAIN_OVERRIDES = {
     "oneapi": "one-api.ai",
     "new-api": "newapi.pro",
 }
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) dev-swarm-logo-fetch/1.0"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) koven-logo-fetch/1.0"
 
 
 def kind_of(data: bytes) -> str:

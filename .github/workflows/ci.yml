@@ -33,7 +33,7 @@ jobs:
         working-directory: backend
         env:
           # rg 不在 runner 的 PATH 上；指到刚拉下来的内置副本（与打包版一致）
-          DEVSWARM_RG_PATH: ${{ github.workspace }}\.tmp\vendor\rg\rg.exe
+          KOVEN_RG_PATH: ${{ github.workspace }}\.tmp\vendor\rg\rg.exe
         run: .venv/Scripts/python.exe -m pytest -q
 
   desktop:

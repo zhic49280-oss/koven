@@ -4,13 +4,13 @@
 检查项：
 1. ``RunMode`` 枚举与 ``core/mode_policy.MODE_POLICY`` 完全一一对应
    （一个不漏、一个不多，且 ``ModePolicy.mode`` 与字典 key 一致）；
-2. ``backend/dev_swarm/**/*.py`` 禁止出现硬编码模式分支：
+2. ``backend/koven/**/*.py`` 禁止出现硬编码模式分支：
    ``mode == "collab"`` / ``mode != "batch"`` 等，一律改读 ``policy_for(mode)``。
    ``core/mode_policy.py`` 与 ``tests/`` 目录除外。
 
 用法：
   python scripts/check_mode_policy.py
-  python scripts/check_mode_policy.py --package-root .tmp/dev_swarm_neg  # 负向测试
+  python scripts/check_mode_policy.py --package-root .tmp/koven_neg  # 负向测试
 退出码：0 通过；1 违规或环境/导入错误。
 """
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 BACKEND = REPO / "backend"
-PACKAGE_ROOT = BACKEND / "dev_swarm"
+PACKAGE_ROOT = BACKEND / "koven"
 
 #: 策略表自身允许出现模式值；测试可构造反例。
 EXCLUDED_RELATIVE = {"core/mode_policy.py"}
@@ -35,8 +35,8 @@ MODE_BRANCH_RE = re.compile(r"""mode\s*[=!]=\s*["'](?:collab|audit|goal|batch)["
 def check_enum_matches_policy() -> list[str]:
     """a) 断言枚举与策略表完全对应。"""
     sys.path.insert(0, str(BACKEND))
-    from dev_swarm import schemas  # noqa: E402
-    from dev_swarm.core import mode_policy  # noqa: E402
+    from koven import schemas  # noqa: E402
+    from koven.core import mode_policy  # noqa: E402
 
     errors: list[str] = []
     enum_modes = set(schemas.RunMode)
@@ -59,7 +59,7 @@ def check_enum_matches_policy() -> list[str]:
 
 
 def check_no_hardcoded_mode_branches(package_root: Path = PACKAGE_ROOT) -> list[str]:
-    """b) 扫描 backend/dev_swarm，禁止硬编码模式分支。"""
+    """b) 扫描 backend/koven，禁止硬编码模式分支。"""
     errors: list[str] = []
     scanned = 0
     if not package_root.is_dir():
@@ -94,7 +94,7 @@ def main() -> int:
     ap.add_argument(
         "--package-root",
         default=str(PACKAGE_ROOT),
-        help="待扫描的后端包根（默认 backend/dev_swarm；负向测试可指向 .tmp 副本）",
+        help="待扫描的后端包根（默认 backend/koven；负向测试可指向 .tmp 副本）",
     )
     args = ap.parse_args()
     try:

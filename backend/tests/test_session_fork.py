@@ -7,7 +7,7 @@
 2. 跨项目引用一律 **403 CROSS_PROJECT_REFERENCE_DENIED**；未声明引用就读
    他会话消息一律 **403 REFERENCE_NOT_DECLARED**，且授权后也只返回 ≤120 字摘要。
 
-所有磁盘数据只落在仓库内 ``.tmp/f``（DEV_SWARM_HOME）与 ``.tmp/fr``（测试仓库），
+所有磁盘数据只落在仓库内 ``.tmp/f``（KOVEN_HOME）与 ``.tmp/fr``（测试仓库），
 teardown 全量删除；Worktree 由删除会话的固定顺序清理，不触碰主工作树。
 """
 
@@ -25,15 +25,15 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.session_fork import (
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.session_fork import (
     FORK_STALE_REASON_CHANGED,
     FORK_STALE_REASON_MISSING,
     FORK_STALE_REASON_NO_BASELINE,
 )
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -111,7 +111,7 @@ def _db() -> SwarmDB:
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

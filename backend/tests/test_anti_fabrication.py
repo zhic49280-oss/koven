@@ -21,13 +21,13 @@ from typing import Any, Iterator
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.runtime.anti_fabrication import (
+from koven.core.db import SwarmDB
+from koven.runtime.anti_fabrication import (
     FABRICATED_EVIDENCE,
     UNREAD_PATH,
     AntiFabricationGate,
 )
-from dev_swarm.runtime.controller_loop import ControllerChunk, ControllerLoop
+from koven.runtime.controller_loop import ControllerChunk, ControllerLoop
 
 from fakes import FakeAgentRuntime
 from orchestrator_support import (
@@ -43,7 +43,7 @@ REAL_EVIDENCE = "ev-abc12345"
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     db = open_db(home)
     runtime = FakeAgentRuntime(project_id="proj-gate")
     root = tmp_path / "repo"
@@ -125,15 +125,15 @@ def test_gate_warns_on_unread_path_but_allows(env: SimpleNamespace) -> None:
     env.db.upsert_context_anchor(
         session_id=env.session,
         anchor_type="file",
-        target_path="backend/dev_swarm/core/db.py",
+        target_path="backend/koven/core/db.py",
         content_sha256="0" * 64,
         status="fresh",
     )
     gate = AntiFabricationGate(env.db)
-    read = gate.check(session_id=env.session, run_id=run["id"], text="已确认 `backend/dev_swarm/core/db.py:120` 的分支。")
+    read = gate.check(session_id=env.session, run_id=run["id"], text="已确认 `backend/koven/core/db.py:120` 的分支。")
     assert read.ok is True and read.warnings == ()
 
-    unread = gate.check(session_id=env.session, run_id=run["id"], text="已确认 `backend/dev_swarm/api/orders.py` 的 500 分支。")
+    unread = gate.check(session_id=env.session, run_id=run["id"], text="已确认 `backend/koven/api/orders.py` 的 500 分支。")
     assert unread.ok is True
     assert any(w.code == UNREAD_PATH and "orders.py" in w.ref for w in unread.warnings)
 
@@ -191,7 +191,7 @@ async def test_controller_audit_mode_refuses_dispatch_and_launches_no_worker(env
     brain = ScriptedBrain(
         [
             [
-                ControllerChunk(tool_name="devswarm_dispatch_wave", tool_args={"wave": 1}, call_id="c1"),
+                ControllerChunk(tool_name="koven_dispatch_wave", tool_args={"wave": 1}, call_id="c1"),
                 ControllerChunk(text="审计结论：只读检查完成，未派发任何子成员。"),
             ]
         ]
@@ -201,7 +201,7 @@ async def test_controller_audit_mode_refuses_dispatch_and_launches_no_worker(env
     turn = await loop.run_turn(env.session, "/audit 只读审查这个仓库")
 
     assert turn.mode == "audit"
-    dispatch_call = next(call for call in turn.tool_calls if call["name"] == "devswarm_dispatch_wave")
+    dispatch_call = next(call for call in turn.tool_calls if call["name"] == "koven_dispatch_wave")
     assert dispatch_call["ok"] is False
     assert "AUDIT_MODE_READONLY" in str(dispatch_call["result"].get("error"))
     assert env.runtime.run_specs == []  # 一个子成员都没被拉起

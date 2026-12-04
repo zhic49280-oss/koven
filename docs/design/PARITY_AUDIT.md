@@ -37,7 +37,7 @@
 
 | 编号 | 决定 | 落点 |
 |---|---|---|
-| **A-008** | 新增独立 `token_meter` 服务；P3-03 的"80% 窗口"改由它计算；CJK 感知；记录测量所依据的 `session_seq` | `backend/dev_swarm/core/token_meter.py`、P3-03 |
+| **A-008** | 新增独立 `token_meter` 服务；P3-03 的"80% 窗口"改由它计算；CJK 感知；记录测量所依据的 `session_seq` | `backend/koven/core/token_meter.py`、P3-03 |
 | **A-009** | 压缩改为**写前日志事务**（`compaction_runs`，迁移 v5）+ 顺序固定 **剪枝 → 折叠 → 摘要**（能剪枝到阈值内就不摘要） | 迁移 v5、P3-03、P3-08 |
 | **A-010** | 新增 `LLMErrorCode` 归一化枚举 + `llm_requests` 落库（provider/model/tokens/cache/延迟/错误码），失败尝试单独记录不污染历史；`cost_ledger` 由此获得写入方 | P3-02、P3-04 |
 | **A-011** | 锚点表保持"当前状态投影"，另加 **append-only `anchor_events`**（谁、何时、从什么状态变为什么），可回放锚点失效时点 | 迁移 v5、P3-08 |

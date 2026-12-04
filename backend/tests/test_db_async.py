@@ -1,6 +1,6 @@
 """P2-02 行为测试：单写者异步 DB 桥（1000 并发写零锁 / 事件循环 <20ms）。
 
-全部数据落在仓库内 ``.tmp/dbasync-home``（``DEV_SWARM_HOME`` 注入），不写 C 盘用户目录。
+全部数据落在仓库内 ``.tmp/dbasync-home``（``KOVEN_HOME`` 注入），不写 C 盘用户目录。
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.core.db_async import (
+from koven.core.db_async import (
     AsyncSwarmDB,
     DBClosedError,
     install_event_loop_lag_meter,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_HOME = REPO_ROOT / ".tmp" / "dbasync-home"
@@ -40,7 +40,7 @@ LOOP_LAG_BUDGET_MS = 20.0
 def db_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     shutil.rmtree(DB_HOME, ignore_errors=True)
     DB_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(DB_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(DB_HOME))
     yield DB_HOME
     shutil.rmtree(DB_HOME, ignore_errors=True)
 

@@ -8,7 +8,7 @@
    不得把幂等键当摘要；
 4. 坏 JSON：当作没有摘要，不抛错。
 
-磁盘数据只落在仓库内 ``.tmp/p0s``（DEV_SWARM_HOME）与 ``.tmp/p0s-r``（项目根），
+磁盘数据只落在仓库内 ``.tmp/p0s``（KOVEN_HOME）与 ``.tmp/p0s-r``（项目根），
 teardown 全量删除。
 """
 
@@ -22,11 +22,11 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.session_manager import SessionManager
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.session_manager import SessionManager
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "p0s"
@@ -59,7 +59,7 @@ def _rmtree(path: Path) -> None:
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

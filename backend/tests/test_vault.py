@@ -19,8 +19,8 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.providers import vault as vault_mod
-from dev_swarm.providers.vault import (
+from koven.providers import vault as vault_mod
+from koven.providers.vault import (
     CRYPTPROTECT_UI_FORBIDDEN,
     SECRETS_FILENAME,
     DpapiVault,
@@ -30,7 +30,7 @@ from dev_swarm.providers.vault import (
     create_default_vault,
     mask_secret,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -287,7 +287,7 @@ def test_default_vault_falls_back_when_dpapi_unsupported(
 
 
 def test_validate_ref_rejects_and_accepts_three_families() -> None:
-    from dev_swarm.providers.vault import validate_ref
+    from koven.providers.vault import validate_ref
 
     for good in (
         "cred:provider:openai_main",

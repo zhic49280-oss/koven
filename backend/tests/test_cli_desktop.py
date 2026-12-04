@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm import cli
+from koven import cli
 
 
 
@@ -41,7 +41,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """隔离数据根；``status`` 必须保持只读，所以不预先创建。"""
 
     target = tmp_path / "koven-home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     return target
 
 

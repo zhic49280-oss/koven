@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.api.providers import ProviderOut
-from dev_swarm.providers.store import ProviderStore
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.storage.paths import AppPaths
+from koven.api.providers import ProviderOut
+from koven.providers.store import ProviderStore
+from koven.providers.vault import MemoryVault
+from koven.storage.paths import AppPaths
 
 #: 显然虚假的测试值：只用于判断「是否泄漏」，不参与业务。
 VAULT_SECRET = "«redacted:sk-…»"

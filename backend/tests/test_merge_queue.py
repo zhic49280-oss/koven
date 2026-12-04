@@ -2,7 +2,7 @@
 
 全部使用**真实 git**（不 mock），数据只落在仓库内 ``.tmp``：
 
-- ``.tmp/q``  → ``DEV_SWARM_HOME``（短路径，保证 ``wt/<proj8>/<sess8>`` < 90）；
+- ``.tmp/q``  → ``KOVEN_HOME``（短路径，保证 ``wt/<proj8>/<sess8>`` < 90）；
 - ``.tmp/qr`` → 测试仓库（每次用例独立 uuid 子目录）；
 - ``.tmp/qc`` → 一级合并测试用的卡片子 Worktree（用例结束清理）。
 
@@ -35,12 +35,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.merge_queue import MergeQueue
-from dev_swarm.runtime import handshake
-from dev_swarm.runtime.event_bus import EVENT_BUS
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.merge_queue import MergeQueue
+from koven.runtime import handshake
+from koven.runtime.event_bus import EVENT_BUS
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -191,7 +191,7 @@ def _anchor_sql(session_id: str, path: str) -> list[dict]:
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

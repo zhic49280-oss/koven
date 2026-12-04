@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.runtime.interfaces import ToolExecutionResult
-from dev_swarm.tools.base import (
+from koven.runtime.interfaces import ToolExecutionResult
+from koven.tools.base import (
     TOOL_ACTIVITY,
     ComposedExecutor,
     ToolContext,
@@ -118,22 +118,22 @@ def _run_fresh_import(code: str) -> subprocess.CompletedProcess[str]:
 @pytest.mark.parametrize(
     "prelude",
     (
-        # 只导 base：``devswarm_delegate`` 必须是字面表内容，而不是等工具模块
+        # 只导 base：``koven_delegate`` 必须是字面表内容，而不是等工具模块
         # 在导入期 ``setdefault`` 补进去（否则导入顺序会决定前端动画）。
         "",
-        "import dev_swarm.tools.swarm_tools",
-        "from dev_swarm.tools import builtin_tools, swarm_tools, web_tools",
-        "import dev_swarm.tools",
+        "import koven.tools.swarm_tools",
+        "from koven.tools import builtin_tools, swarm_tools, web_tools",
+        "import koven.tools",
     ),
     ids=("base_only", "swarm_first", "all_modules", "package"),
 )
-def test_devswarm_delegate_registered_regardless_of_import_order(prelude: str) -> None:
+def test_koven_delegate_registered_regardless_of_import_order(prelude: str) -> None:
     code = "\n".join(
         part
         for part in (
             prelude,
-            "from dev_swarm.tools.base import TOOL_ACTIVITY",
-            "assert TOOL_ACTIVITY['devswarm_delegate'] == 'thinking', TOOL_ACTIVITY",
+            "from koven.tools.base import TOOL_ACTIVITY",
+            "assert TOOL_ACTIVITY['koven_delegate'] == 'thinking', TOOL_ACTIVITY",
             "print('ok')",
         )
         if part
@@ -147,7 +147,7 @@ def test_devswarm_delegate_registered_regardless_of_import_order(prelude: str) -
 
 def test_every_tool_spec_is_registered_in_activity_table() -> None:
     for module_name in _REGISTRY_MODULES:
-        module = importlib.import_module(f"dev_swarm.tools.{module_name}")
+        module = importlib.import_module(f"koven.tools.{module_name}")
         specs = tuple(module.SPECS)
         assert specs, module_name
         for spec in specs:
@@ -161,6 +161,6 @@ def test_tool_modules_never_write_activity_table_at_import() -> None:
 
     pattern = re.compile(r"TOOL_ACTIVITY\s*(?:\.setdefault|\.update|\[[^\]]*\]\s*=)")
     for module_name in _REGISTRY_MODULES:
-        module = importlib.import_module(f"dev_swarm.tools.{module_name}")
+        module = importlib.import_module(f"koven.tools.{module_name}")
         match = pattern.search(inspect.getsource(module))
         assert match is None, f"{module_name} 在导入期改写 TOOL_ACTIVITY：{match.group(0)}"

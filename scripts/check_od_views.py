@@ -20,6 +20,7 @@ OD_DIR = Path(
     os.environ.get("OD_PROJECT_DIR")
     or Path(os.environ.get("APPDATA", r"C:\Users\35337\AppData\Roaming"))
     / "Open Design/namespaces/release-stable-win/data/projects/dev-swarm-desktop"
+    # 外部 OpenDesign 项目目录名属于用户本机数据，未随仓库更名迁移；可用 OD_PROJECT_DIR 覆盖。
 )
 
 # 全局红线：任何 OD 视图都不许出现

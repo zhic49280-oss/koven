@@ -1,6 +1,6 @@
 """A-008：``core.token_meter`` 行为测试（CJK 感知估算 / usage 锚点增量 / 压力占比）。
 
-全部数据落在仓库内 ``.tmp/meter-home``（``DEV_SWARM_HOME`` 注入），不写 C 盘
+全部数据落在仓库内 ``.tmp/meter-home``（``KOVEN_HOME`` 注入），不写 C 盘
 用户目录；断言只依赖真实 ``SwarmDB`` 写入的 ``chat_turns``，不 mock 被测函数。
 """
 
@@ -12,8 +12,8 @@ from typing import Iterator
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.token_meter import (
+from koven.core.db import SwarmDB
+from koven.core.token_meter import (
     BASELINE_ESTIMATED,
     BASELINE_USAGE,
     ROLE_FRAME_TOKENS,
@@ -24,7 +24,7 @@ from dev_swarm.core.token_meter import (
     measure,
     pressure,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_HOME = REPO_ROOT / ".tmp" / "meter-home"
@@ -38,7 +38,7 @@ MIXED_CHUNK = "执行 npm test 并检查 输出：OK\n"
 def db(monkeypatch: pytest.MonkeyPatch) -> Iterator[SwarmDB]:
     shutil.rmtree(DB_HOME, ignore_errors=True)
     DB_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(DB_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(DB_HOME))
     database = SwarmDB(AppPaths().db_path)
     try:
         yield database

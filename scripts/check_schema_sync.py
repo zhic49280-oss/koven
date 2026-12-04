@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dev Swarm Desktop — Pydantic ↔ TypeScript 契约同步门禁（P0-06）。
 
-权威定义：``backend/dev_swarm/schemas.py``（分层 0）。
+权威定义：``backend/koven/schemas.py``（分层 0）。
 镜像：``apps/desktop/src/types/swarm.ts``。
 
 检查项：
@@ -35,7 +35,7 @@ sys.path.insert(0, str(BACKEND))
 
 from pydantic import BaseModel  # noqa: E402
 
-from dev_swarm import schemas as S  # noqa: E402
+from koven import schemas as S  # noqa: E402
 
 ENUM_SPECS = (
     ("ActivityKind", "ACTIVITY_KINDS", S.ActivityKind),

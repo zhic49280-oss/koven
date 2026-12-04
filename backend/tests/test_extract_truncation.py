@@ -20,7 +20,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.integrations.web_search import (
+from koven.integrations.web_search import (
     MIN_EXTRACT_CHARS,
     ExtractItem,
     WebSearchRouter,

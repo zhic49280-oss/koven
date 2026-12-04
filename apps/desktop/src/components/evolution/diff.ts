@@ -1,7 +1,7 @@
 /**
  * Unified Diff → 双列展示模型（P4-08）。
  *
- * 后端（`dev_swarm.evolution.diffs`）只产出**单文件、多 hunk** 的 unified diff：
+ * 后端（`koven.evolution.diffs`）只产出**单文件、多 hunk** 的 unified diff：
  * `@@ -10,4 +10,4 @@` + ` ` / `-` / `+` 行。前端不重新做 diff 算法，只把同一份行做
  * **左右对齐**：
  * - 删除行落在左列（当前文件，红）；

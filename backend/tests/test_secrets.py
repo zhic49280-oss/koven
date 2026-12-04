@@ -15,16 +15,16 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api import secrets as secrets_api
-from dev_swarm.api.app import create_app
-from dev_swarm.providers.store import PROVIDER_TYPES, ProviderStore, ProviderStoreError
-from dev_swarm.providers.types import ProviderConfig
-from dev_swarm.providers.vault import DpapiVault, MemoryVault
-from dev_swarm.runtime import handshake
-from dev_swarm.secrets import catalog as catalog_mod
-from dev_swarm.secrets import cli_import
-from dev_swarm.secrets.catalog import CatalogEntry, CatalogError, load_catalog
-from dev_swarm.secrets.service import SecretService, SecretServiceError
+from koven.api import secrets as secrets_api
+from koven.api.app import create_app
+from koven.providers.store import PROVIDER_TYPES, ProviderStore, ProviderStoreError
+from koven.providers.types import ProviderConfig
+from koven.providers.vault import DpapiVault, MemoryVault
+from koven.runtime import handshake
+from koven.secrets import catalog as catalog_mod
+from koven.secrets import cli_import
+from koven.secrets.catalog import CatalogEntry, CatalogError, load_catalog
+from koven.secrets.service import SecretService, SecretServiceError
 
 TOKEN = "p601" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -204,7 +204,7 @@ def test_delete_removes_and_reports_false_on_second_call(client: TestClient, vau
 def test_dpapi_store_on_disk_has_no_plaintext(tmp_path: Path) -> None:
     if not DpapiVault.is_supported():  # pragma: no cover - 非 Windows 构建
         pytest.skip("当前平台不支持 DPAPI")
-    from dev_swarm.storage.paths import AppPaths
+    from koven.storage.paths import AppPaths
 
     paths = AppPaths(tmp_path / "dpapi-home")
     secret = "sk-dpapi-roundtrip-1234567890abcd"
@@ -475,13 +475,13 @@ def test_scan_endpoint_unknown_source_is_404(client: TestClient, tmp_path: Path)
 
 
 def _store(tmp_path: Path) -> ProviderStore:
-    from dev_swarm.storage.paths import AppPaths
+    from koven.storage.paths import AppPaths
 
     return ProviderStore(AppPaths(tmp_path / "providers-home"), vault=MemoryVault())
 
 
 def test_legacy_providers_json_without_new_fields_still_loads(tmp_path: Path) -> None:
-    from dev_swarm.storage.paths import AppPaths
+    from koven.storage.paths import AppPaths
 
     paths = AppPaths(tmp_path / "legacy-home")
     (paths.config_dir / "providers.json").write_text(

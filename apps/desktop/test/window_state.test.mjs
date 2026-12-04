@@ -7,7 +7,7 @@
  * 3. 可见面积 50% 不扰、< 30% 归位；
  * 4. 损坏 JSON / 字段类型错误 / 未知版本 → 默认值，不抛异常；
  * 5. 原子写盘 + 读回 + 损坏文件容错；
- * 6. DEV_SWARM_HOME 覆盖与默认 %LOCALAPPDATA%\DevSwarmDesktop 路径。
+ * 6. KOVEN_HOME 覆盖与默认 %LOCALAPPDATA%\Koven 路径。
  *
  * 临时文件只写仓库 `.tmp/p1-03`（.gitignore 已覆盖）。
  */
@@ -143,17 +143,17 @@ test('磁盘往返：原子写入后可读回；损坏文件回退默认值', ()
   assert.deepEqual(missing.state.bounds, centerIn(PRIMARY.workArea, DEFAULT_WINDOW_SIZE))
 })
 
-test('路径解析：DEV_SWARM_HOME 覆盖优先，默认 %LOCALAPPDATA%\\DevSwarmDesktop', () => {
-  const override = windowStatePath({ DEV_SWARM_HOME: 'E:/tmp/ds-home' }, 'win32')
+test('路径解析：KOVEN_HOME 覆盖优先，默认 %LOCALAPPDATA%\\Koven', () => {
+  const override = windowStatePath({ KOVEN_HOME: 'E:/tmp/ds-home' }, 'win32')
   assert.equal(override, join(resolve('E:/tmp/ds-home'), 'config', WINDOW_STATE_FILE))
 
   const localAppData = 'C:\\Users\\tester\\AppData\\Local'
   const fallback = windowStatePath({ LOCALAPPDATA: localAppData }, 'win32')
-  assert.equal(fallback, join(localAppData, 'DevSwarmDesktop', 'config', WINDOW_STATE_FILE))
+  assert.equal(fallback, join(localAppData, 'Koven', 'config', WINDOW_STATE_FILE))
 
   // 空字符串/空白不算覆盖。
   assert.equal(
-    windowStatePath({ DEV_SWARM_HOME: '   ', LOCALAPPDATA: localAppData }, 'win32'),
-    join(localAppData, 'DevSwarmDesktop', 'config', WINDOW_STATE_FILE)
+    windowStatePath({ KOVEN_HOME: '   ', LOCALAPPDATA: localAppData }, 'win32'),
+    join(localAppData, 'Koven', 'config', WINDOW_STATE_FILE)
   )
 })

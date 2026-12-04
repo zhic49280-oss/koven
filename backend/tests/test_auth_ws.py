@@ -36,10 +36,10 @@ import httpx
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from dev_swarm.api import auth as auth_module
-from dev_swarm.api.app import create_app
-from dev_swarm.runtime import event_bus as event_bus_module
-from dev_swarm.runtime import handshake
+from koven.api import auth as auth_module
+from koven.api.app import create_app
+from koven.runtime import event_bus as event_bus_module
+from koven.runtime import handshake
 
 #: 32 字节 hex token，与 server_main 的握手格式一致。
 TOKEN = "9f2c" * 16

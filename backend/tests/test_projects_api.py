@@ -12,7 +12,7 @@
 ``.git`` 为文件（linked worktree）同样识别为 Git；``AGENTS.md`` SHA256 优先于
 ``CLAUDE.md``。
 
-所有磁盘操作只发生在仓库内 ``.tmp/``（``DEV_SWARM_HOME`` 注入），teardown 全量删除。
+所有磁盘操作只发生在仓库内 ``.tmp/``（``KOVEN_HOME`` 注入），teardown 全量删除。
 """
 
 from __future__ import annotations
@@ -29,12 +29,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.db_async import install_event_loop_lag_meter
-from dev_swarm.core.project_manager import DEFAULT_PROJECT_ID, normalize_path, probe
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.db_async import install_event_loop_lag_meter
+from koven.core.project_manager import DEFAULT_PROJECT_ID, normalize_path, probe
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -106,7 +106,7 @@ def _init_repo(
             "-c",
             "user.name=Dev Swarm Test",
             "-c",
-            "user.email=test@dev-swarm.local",
+            "user.email=test@koven.local",
             "commit",
             "-q",
             "-m",
@@ -145,7 +145,7 @@ def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """隔离数据根：DB 落在 ``.tmp/projects-home``，测试结束删除。"""
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 
@@ -357,7 +357,7 @@ async def test_unreadable_directory_returns_400_permission_denied(
     """Windows 下难以构造真实 ACL 拒绝，直接让 scandir 抛 PermissionError。"""
     locked = workdir / "locked-dir"
     locked.mkdir()
-    import dev_swarm.core.project_manager as pm
+    import koven.core.project_manager as pm
 
     real_scandir = os.scandir
 

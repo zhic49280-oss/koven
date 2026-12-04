@@ -16,14 +16,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api import providers as providers_api
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.providers.errors import LLMError, LLMErrorCode, classify
-from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.store import ProviderStore
-from dev_swarm.providers.types import NormalizedChunk, ProviderConfig, merge_tool_calls
-from dev_swarm.providers.vault import MemoryVault
+from koven.api import providers as providers_api
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.providers.errors import LLMError, LLMErrorCode, classify
+from koven.providers.gateway import LLMGateway
+from koven.providers.store import ProviderStore
+from koven.providers.types import NormalizedChunk, ProviderConfig, merge_tool_calls
+from koven.providers.vault import MemoryVault
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_HOME = REPO_ROOT / ".tmp" / "llm-gateway-home"
@@ -58,7 +58,7 @@ def make_client(handler: Callable[[httpx.Request], httpx.Response]) -> tuple[htt
 def db(monkeypatch: pytest.MonkeyPatch):
     shutil.rmtree(TMP_HOME, ignore_errors=True)
     TMP_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(TMP_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(TMP_HOME))
     database = SwarmDB(TMP_HOME / "db" / "swarm.db")
     yield database
     database.close()
@@ -372,10 +372,10 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 @pytest.fixture()
 def api_env(monkeypatch: pytest.MonkeyPatch):
-    from dev_swarm.runtime import handshake
+    from koven.runtime import handshake
     shutil.rmtree(TMP_HOME, ignore_errors=True)
     TMP_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(TMP_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(TMP_HOME))
     handshake.set_handshake_token(TOKEN)
     calls: list[str] = []
 

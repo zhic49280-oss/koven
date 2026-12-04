@@ -17,9 +17,9 @@ from typing import Any, Callable
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.fs_watcher import DEFAULT_POLL_INTERVAL_MS, FsWatcher, sha256_file
-from dev_swarm.storage.paths import AppPaths
+from koven.core.db import SwarmDB
+from koven.core.fs_watcher import DEFAULT_POLL_INTERVAL_MS, FsWatcher, sha256_file
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "fs-watcher"

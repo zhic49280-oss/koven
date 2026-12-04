@@ -115,7 +115,7 @@ def download(destination: Path) -> None:
     started = time.monotonic()
     try:
         request = urllib.request.Request(
-            RG_URL, headers={"User-Agent": "dev-swarm-build/1.0 ripgrep-fetcher"}
+            RG_URL, headers={"User-Agent": "koven-build/1.0 ripgrep-fetcher"}
         )
         with urllib.request.urlopen(request, timeout=60) as response, partial.open("wb") as out:
             total = int(response.headers.get("Content-Length") or 0)

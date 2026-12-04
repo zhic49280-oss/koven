@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from dev_swarm.harness.guardrails import (
+from koven.harness.guardrails import (
     BUDGET_EXCEEDED,
     DESTRUCTIVE_COMMAND,
     MAX_TURNS,
@@ -15,7 +15,7 @@ from dev_swarm.harness.guardrails import (
     WRITE_FORBIDDEN,
     Guardrails,
 )
-from dev_swarm.harness.types import RunPolicy, ToolCall, Turn
+from koven.harness.types import RunPolicy, ToolCall, Turn
 
 
 def _call(name: str, **args: object) -> ToolCall:

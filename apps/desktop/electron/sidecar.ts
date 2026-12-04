@@ -95,7 +95,7 @@ export interface SidecarLaunch {
   mode: SidecarLaunchMode
   /** 实际 exec 的路径（开发态是 python.exe，打包态是 koven CLI 或过渡期的 sidecar.exe）。 */
   command: string
-  /** 开发态是 `['-m', 'dev_swarm.server_main']`；CLI 是 `serve --stdio-handshake`；bundled 为空。 */
+  /** 开发态是 `['-m', 'koven.server_main']`；CLI 是 `serve --stdio-handshake`；bundled 为空。 */
   args: string[]
   cwd: string
   repoRoot: string | null
@@ -105,11 +105,11 @@ export interface SidecarLaunch {
 }
 
 export interface SidecarOptions {
-  /** 仓库根（含 backend/dev_swarm/server_main.py）；默认从 cwd/__dirname 向上发现。 */
+  /** 仓库根（含 backend/koven/server_main.py）；默认从 cwd/__dirname 向上发现。 */
   repoRoot?: string
-  /** Python 解释器；默认 env DEVSWARM_PYTHON 或 backend/.venv/Scripts/python.exe。 */
+  /** Python 解释器；默认 env KOVEN_PYTHON 或 backend/.venv/Scripts/python.exe。 */
   pythonPath?: string
-  /** 传给 Python 的参数；默认 ['-m', 'dev_swarm.server_main']（测试注入假脚本时覆盖）。 */
+  /** 传给 Python 的参数；默认 ['-m', 'koven.server_main']（测试注入假脚本时覆盖）。 */
   args?: string[]
   /** 是否运行在安装后的 Electron 包内；main.ts 传 `app.isPackaged`。 */
   packaged?: boolean
@@ -117,7 +117,7 @@ export interface SidecarOptions {
   resourcesPath?: string
   /** 用户级数据根（CLI venv 在 <localAppData>/Koven/cli）；默认 env.LOCALAPPDATA。 */
   localAppData?: string | null
-  /** 显式 bundled sidecar.exe（测试/运维覆盖，等价 DEVSWARM_SIDECAR_EXE）。 */
+  /** 显式 bundled sidecar.exe（测试/运维覆盖，等价 KOVEN_SIDECAR_EXE）。 */
   bundledExe?: string
   /** 子进程工作目录；默认开发态 <repoRoot>/backend、安装态 <resources>/sidecar。 */
   cwd?: string
@@ -216,7 +216,7 @@ export function generateToken(): string {
 function discoverRepoRoot(start: string): string | null {
   let dir = resolve(start)
   for (let depth = 0; depth < 8; depth += 1) {
-    if (existsSync(join(dir, 'backend', 'dev_swarm', 'server_main.py'))) {
+    if (existsSync(join(dir, 'backend', 'koven', 'server_main.py'))) {
       return dir
     }
     const parent = dirname(dir)
@@ -501,21 +501,21 @@ function cliLaunch(
  * 解析「开发态 vs 安装态」的启动计划（纯函数，除 `existsSync` 外无副作用）。
  *
  * 决策顺序：
- * 1. `options.bundledExe` / `DEVSWARM_SIDECAR_EXE` → 强制 bundled（测试/运维覆盖）；
+ * 1. `options.bundledExe` / `KOVEN_SIDECAR_EXE` → 强制 bundled（测试/运维覆盖）；
  * 2. `options.packaged === true` → `resolveLocalEngine()`：CLI 优先，随包 sidecar 兜底，
  *    都没有抛 `ENGINE_CLI_MISSING`；
  * 3. `<resources>/sidecar/sidecar.exe` 存在（开发机上的安装布局，仍按 bundled 跑）；
- * 4. 开发态：`DEVSWARM_PYTHON` → `backend/.venv` → `.tmp/dist-runtime/sidecar/sidecar.exe`；
+ * 4. 开发态：`KOVEN_PYTHON` → `backend/.venv` → `.tmp/dist-runtime/sidecar/sidecar.exe`；
  * 5. 开发机没源码 venv 时，最后尝试已装的 koven CLI。
  *
  * bundled 形态**必须**传空参数（冻结 exe 自带入口）；CLI 追加 `serve --stdio-handshake`；
- * 开发态默认 `-m dev_swarm.server_main`。
+ * 开发态默认 `-m koven.server_main`。
  */
 export function resolveSidecarLaunch(options: SidecarOptions = {}): SidecarLaunch {
   const env = options.env ?? process.env
   const resourcesPath = options.resourcesPath ?? processResourcesPath()
   const localAppData = firstNonEmpty(options.localAppData, env.LOCALAPPDATA)
-  const explicitBundled = options.bundledExe ?? env.DEVSWARM_SIDECAR_EXE ?? null
+  const explicitBundled = options.bundledExe ?? env.KOVEN_SIDECAR_EXE ?? null
 
   // 1) 显式 bundled 覆盖：测试/运维强制走 sidecar.exe，行为与旧版一致。
   if (explicitBundled !== null) {
@@ -547,19 +547,19 @@ export function resolveSidecarLaunch(options: SidecarOptions = {}): SidecarLaunc
     null
   if (repoRoot === null) {
     throw new SidecarConfigError(
-      'cannot locate repo root containing backend/dev_swarm/server_main.py'
+      'cannot locate repo root containing backend/koven/server_main.py'
     )
   }
   const cwd = options.cwd ?? join(repoRoot, 'backend')
-  const pythonPath = options.pythonPath ?? env.DEVSWARM_PYTHON ?? defaultPythonPath(repoRoot)
+  const pythonPath = options.pythonPath ?? env.KOVEN_PYTHON ?? defaultPythonPath(repoRoot)
   if (existsSync(pythonPath)) {
-    if (!existsSync(join(cwd, 'dev_swarm', 'server_main.py'))) {
+    if (!existsSync(join(cwd, 'koven', 'server_main.py'))) {
       throw new SidecarConfigError(`backend package not found under ${cwd}`)
     }
     return {
       mode: 'development',
       command: pythonPath,
-      args: options.args ?? ['-m', 'dev_swarm.server_main'],
+      args: options.args ?? ['-m', 'koven.server_main'],
       cwd,
       repoRoot,
       resourcesPath,
@@ -588,7 +588,7 @@ export function resolveSidecarLaunch(options: SidecarOptions = {}): SidecarLaunc
 /** 本地引擎日志默认落在数据根 `logs/`（安装目录可能只读，绝不写 C 盘 Temp）。 */
 function defaultLogDir(launch: SidecarLaunch): string {
   if (launch.mode !== 'development') {
-    const home = process.env.DEV_SWARM_HOME?.trim()
+    const home = process.env.KOVEN_HOME?.trim()
     if (home) {
       return join(home, 'logs')
     }
@@ -615,13 +615,13 @@ function resolveConfig(options: SidecarOptions): ResolvedConfig {
     delete env.PYTHONPATH
     delete env.PYTHONHOME
     env.PYTHONUTF8 = '1'
-    // 刻意不设 DEVSWARM_BUNDLED：CLI 必须读写真实的用户配置目录。
+    // 刻意不设 KOVEN_BUNDLED：CLI 必须读写真实的用户配置目录。
   } else {
     // 冻结 exe 使用内嵌解释器：宿主机的 PYTHONPATH/PYTHONHOME 反而会污染导入。
     delete env.PYTHONPATH
     delete env.PYTHONHOME
     env.PYTHONUTF8 = '1'
-    env.DEVSWARM_BUNDLED = '1'
+    env.KOVEN_BUNDLED = '1'
   }
 
   const logDir = options.logDir ?? defaultLogDir(launch)

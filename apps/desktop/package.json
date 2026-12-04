@@ -1,9 +1,9 @@
 {
-  "name": "dev-swarm-desktop",
-  "version": "0.2.18",
+  "name": "koven-desktop",
+  "version": "0.2.20",
   "private": true,
-  "description": "Dev Swarm Desktop — Electron 壳 + React 渲染层",
-  "author": "Dev Swarm",
+  "description": "Koven Desktop — Electron 壳 + React 渲染层",
+  "author": "Koven",
   "license": "UNLICENSED",
   "main": "./out/main/main.js",
   "scripts": {

@@ -9,7 +9,7 @@
 3. **Python 回退**：既无内置也无 PATH（或解析到的 exe 瞬间消失）时降级纯 Python 扫描，
    仍然命中同一行，``engine == "python"``。
 
-真实 ``rg.exe`` 来源优先级：``DEVSWARM_TEST_RG`` → 仓库 ``.tmp/vendor/rg/rg.exe``
+真实 ``rg.exe`` 来源优先级：``KOVEN_TEST_RG`` → 仓库 ``.tmp/vendor/rg/rg.exe``
 （``scripts/fetch_ripgrep.py`` 的产物）→ ``PATH`` 上的 ``rg``；三者都没有则 skip，
 不在 CI 里伪造一个假 rg。
 """
@@ -26,9 +26,9 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.runtime.interfaces import ToolExecutionResult
-from dev_swarm.tools import builtin_tools as bt
-from dev_swarm.tools.base import ToolContext
+from koven.runtime.interfaces import ToolExecutionResult
+from koven.tools import builtin_tools as bt
+from koven.tools.base import ToolContext
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "rg-tools"
@@ -36,7 +36,7 @@ VENDOR_RG = REPO_ROOT / ".tmp" / "vendor" / "rg" / "rg.exe"
 
 
 def _real_rg() -> Path | None:
-    override = os.environ.get("DEVSWARM_TEST_RG", "").strip()
+    override = os.environ.get("KOVEN_TEST_RG", "").strip()
     if override and Path(override).is_file():
         return Path(override)
     if VENDOR_RG.is_file():

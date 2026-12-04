@@ -1,6 +1,6 @@
 """P0-05 核心基线单测：guards / skill_loader / roles.registry + FakeAgentRuntime 契约。
 
-这些断言全部从已迁移的 ``dev_swarm`` 代码真实行为出发，不 mock 被测函数，
+这些断言全部从已迁移的 ``koven`` 代码真实行为出发，不 mock 被测函数，
 不使用任何“跳过 / 预期失败”标记。三块覆盖：
 
 1. ``core.guards``：6 类危险命令命中、9 条安全命令零误报、模式数固定为 6。
@@ -20,21 +20,21 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.core.guards import (
+from koven.core.guards import (
     DESTRUCTIVE_PATTERN_COUNT,
     check_cost_budget,
     check_rejection_limit,
     estimate_tokens_cost_usd,
     is_destructive_command,
 )
-from dev_swarm.core.skill_loader import (
+from koven.core.skill_loader import (
     DEFAULT_MAX_CHARS,
     ROLE_SKILLS_DIR,
     build_worker_context,
     resolve_max_chars,
     select_skill_files,
 )
-from dev_swarm.roles.registry import (
+from koven.roles.registry import (
     AUXILIARY_TASK_SPECS,
     BUILT_IN_ROLES,
     WRITE_FORBIDDEN_ROLE_IDS,
@@ -74,7 +74,7 @@ SAFE_COMMANDS = [
     "git status --short",
     "git diff HEAD~1 -- backend",
     "ls -la backend/tests",
-    "rg -n 'restore' backend/dev_swarm",
+    "rg -n 'restore' backend/koven",
     "python scripts/check_import_layers.py",
     "git push origin feature/p0-05",
     "rm -rf .tmp/pytest",
@@ -283,7 +283,7 @@ def test_seven_roles_registered_with_architect_first() -> None:
 
 def test_write_forbidden_roles_declare_red_line_and_no_exec_capability() -> None:
     assert set(WRITE_FORBIDDEN_ROLE_IDS) == {"architect", "researcher", "security"}
-    provider = FixedToolsets({"file", "terminal", "browser", "web", "devswarm", "skills"})
+    provider = FixedToolsets({"file", "terminal", "browser", "web", "koven", "skills"})
 
     for role_id in WRITE_FORBIDDEN_ROLE_IDS:
         spec = get_role(role_id)
@@ -292,7 +292,7 @@ def test_write_forbidden_roles_declare_red_line_and_no_exec_capability() -> None
         assert "terminal" not in granted
         assert "browser" not in granted
         assert "skills" not in granted
-        assert set(spec.desired_toolsets) <= {"file", "web", "devswarm"}
+        assert set(spec.desired_toolsets) <= {"file", "web", "koven"}
 
     assert "READ-ONLY" in get_role("researcher").boundaries
     assert "READ-ONLY" in get_role("security").boundaries
@@ -308,7 +308,7 @@ def test_write_forbidden_roles_strip_exec_toolsets_even_if_spec_drifts(
         desired_toolsets=("file", "terminal", "web", "browser"),
     )
     monkeypatch.setitem(BUILT_IN_ROLES, "security", drifted)
-    full = FixedToolsets({"file", "terminal", "browser", "web", "devswarm"})
+    full = FixedToolsets({"file", "terminal", "browser", "web", "koven"})
 
     assert role_toolsets("security", provider=full) == ("file", "web")
     assert role_toolsets("security") == ("file", "web")
@@ -317,7 +317,7 @@ def test_write_forbidden_roles_strip_exec_toolsets_even_if_spec_drifts(
 
 
 def test_role_toolsets_intersects_provider_and_only_narrows() -> None:
-    full = FixedToolsets({"file", "terminal", "web", "browser", "devswarm", "skills", "hermes-cli"})
+    full = FixedToolsets({"file", "terminal", "web", "browser", "koven", "skills", "hermes-cli"})
     for role_id in EXPECTED_ROLES:
         spec = get_role(role_id)
         assert role_toolsets(role_id, provider=full) == tuple(
@@ -339,7 +339,7 @@ def test_empty_provider_yields_empty_set_and_never_silently_broadens() -> None:
     # provider 必须按角色 id 被询问，不能拿错角色的授予结果
     assert empty.calls == list(EXPECTED_ROLES)
     # 未注入 provider 时返回角色声明的完整能力组（不含 skills）
-    assert role_toolsets("security") == ("file", "web", "devswarm")
+    assert role_toolsets("security") == ("file", "web", "koven")
     with pytest.raises(ValueError):
         role_toolsets("wizard", provider=empty)
 

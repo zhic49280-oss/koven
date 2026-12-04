@@ -3,7 +3,7 @@
 三块都在验证「随包分发」的真实行为，而不是读一眼 JSON：
 
 1. ``config/mcp_catalog.json`` 结构合法、四项必备条目齐全，且与后端 UI 精选目录
-   （``dev_swarm.integrations.mcp_catalog.CATALOG``）同 id 的条目 command/args 一致
+   （``koven.integrations.mcp_catalog.CATALOG``）同 id 的条目 command/args 一致
    ——两份清单不允许悄悄漂移；
 2. 内置 ``web-search`` stdio server 真起子进程 ``initialize + tools/list``，工具集必须
    是 ``web_search`` / ``fetch_url``；
@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.integrations import mcp_catalog
-from dev_swarm.integrations.mcp_client import (
+from koven.integrations import mcp_catalog
+from koven.integrations.mcp_client import (
     MCPClient,
     list_tools_via_subprocess,
     spawn_argv,

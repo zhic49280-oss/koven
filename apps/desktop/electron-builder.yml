@@ -1,6 +1,6 @@
 appId: com.koven.desktop
 productName: Koven
-copyright: Copyright © 2026 Dev Swarm
+copyright: Copyright © 2026 Koven
 
 directories:
   output: ../../.tmp/release
@@ -24,7 +24,7 @@ files:
 # scripts/build_installer.py 把它压成
 #   koven-desktop-<version>-win-x64-unpacked.zip
 # 挂到 GitHub Release；用户侧由 `koven desktop install` 下载解包
-# （backend/dev_swarm/cli.py 的 _pick_desktop_asset 按名字挑这个 asset）。
+# （backend/koven/cli.py 的 _pick_desktop_asset 按名字挑这个 asset）。
 # 本地引擎一律来自用户自己装的 CLI（pipx / uv tool）：桌面壳只是它的客户端，
 # 解析顺序见 apps/desktop/electron/sidecar.ts（KOVEN_CLI → PATH → 用户 CLI venv）。
 win:

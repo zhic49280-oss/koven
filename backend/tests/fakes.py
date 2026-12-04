@@ -16,7 +16,7 @@
   只用于单测注入，绝不触碰 DPAPI，也不落盘。
 
 数据类字段顺序、类型与默认值逐字对齐 01 §4.2；``P3-03`` 落地
-``dev_swarm/runtime/agent_runtime.py`` 后，本文件的契约镜像应改为从该模块导入，
+``koven/runtime/agent_runtime.py`` 后，本文件的契约镜像应改为从该模块导入，
 避免两份契约漂移（见模块底部 ``RUNTIME_CONTRACT_SOURCE``）。
 """
 
@@ -28,10 +28,10 @@ import types
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Literal, Mapping, Optional, Protocol, Sequence, runtime_checkable
 
-from dev_swarm.roles.registry import BUILT_IN_ROLES
+from koven.roles.registry import BUILT_IN_ROLES
 
 try:  # P3-04：生产 ``AgentRuntime`` 返回的终态（P3-03 已落地）。
-    from dev_swarm.runtime.interfaces import WorkerResult as _RuntimeWorkerResult
+    from koven.runtime.interfaces import WorkerResult as _RuntimeWorkerResult
 except Exception:  # pragma: no cover - 仅当分层裁剪掉 runtime 时兜底
     _RuntimeWorkerResult = None  # type: ignore[assignment]
 
@@ -59,7 +59,7 @@ _REASONING_EFFORTS = frozenset({"low", "medium", "high"})
 class AttachmentRef:
     id: str
     mime_type: str              # e.g. "image/png"
-    local_path: str             # %LOCALAPPDATA%\DevSwarmDesktop\attachments\...
+    local_path: str             # %LOCALAPPDATA%\Koven\attachments\...
     width: int = 0
     height: int = 0
 
@@ -388,7 +388,7 @@ class FakeAgentRuntime:
         self._result_scripts[str(key)] = result
 
     async def run(self, spec: Any) -> Any:
-        """实现生产 :class:`dev_swarm.runtime.interfaces.AgentRuntime` 的 ``run``。
+        """实现生产 :class:`koven.runtime.interfaces.AgentRuntime` 的 ``run``。
 
         记录 spec、发射 ``worker.started/finished``，并按 ``set_result`` 预置返回
         ``WorkerResult``（默认成功）。难度点被保留：``await asyncio.sleep(0)`` 让

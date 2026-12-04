@@ -38,7 +38,7 @@
 - [ ] `apps/desktop/electron-builder.yml` → `productName` / `win.icon` / `nsis.shortcutName`
 - [ ] `apps/desktop/electron/main.ts` → 窗口标题、`app.setName()`、数据目录名（**改名会换数据目录，需要迁移**）
 - [ ] `scripts/build_installer.py` → 产物文件名
-- [ ] `build/devswarm.cmd.in` → 命令名（若名字不是 devswarm，这里也要改）
+- [ ] `build/koven.cmd.in` → 命令名（若名字不是 koven，这里也要改）
 - [ ] `docs/branding/icon.ico`（多尺寸）与 `icon.png`（512）
 - [ ] 安装包与关于页展示的版本信息
 

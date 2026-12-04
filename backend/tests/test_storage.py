@@ -1,6 +1,6 @@
 """P1-05 行为测试：AppPaths / ConfigStore / 日志脱敏 / 外部目录零污染。
 
-所有磁盘操作只发生在仓库内 ``.tmp/fixture-home``（通过 ``DEV_SWARM_HOME`` 注入），
+所有磁盘操作只发生在仓库内 ``.tmp/fixture-home``（通过 ``KOVEN_HOME`` 注入），
 不写 C 盘用户目录；每个用例结束由 fixture 清理并关闭本模块安装的日志 Handler。
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.storage import (
+from koven.storage import (
     CONFIG_FILENAMES,
     MANAGED_DIRS,
     AppPaths,
@@ -63,12 +63,12 @@ def _close_managed_logger(logger) -> None:
 
 @pytest.fixture()
 def fixture_home(monkeypatch: pytest.MonkeyPatch):
-    """隔离数据根：``<repo>/.tmp/fixture-home``，并注入 DEV_SWARM_HOME。"""
+    """隔离数据根：``<repo>/.tmp/fixture-home``，并注入 KOVEN_HOME。"""
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
-    _close_managed_logger(logging.getLogger("dev_swarm"))
+    _close_managed_logger(logging.getLogger("koven"))
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
 
 
@@ -78,7 +78,7 @@ def fixture_home(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_app_paths_env_override_creates_all_dirs(fixture_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # 即使 LOCALAPPDATA 指向别处，DEV_SWARM_HOME 也必须完全优先。
+    # 即使 LOCALAPPDATA 指向别处，KOVEN_HOME 也必须完全优先。
     monkeypatch.setenv("LOCALAPPDATA", str(TMP_ROOT / "should-not-be-used"))
 
     paths = AppPaths()
@@ -101,7 +101,7 @@ def test_app_paths_env_override_creates_all_dirs(fixture_home: Path, monkeypatch
 def test_default_root_falls_back_to_localappdata(monkeypatch: pytest.MonkeyPatch) -> None:
     base = FIXTURE_HOME / "localappdata-fallback"
     shutil.rmtree(base, ignore_errors=True)
-    monkeypatch.delenv("DEV_SWARM_HOME", raising=False)
+    monkeypatch.delenv("KOVEN_HOME", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(base))
     try:
         paths = AppPaths()

@@ -6,9 +6,9 @@ import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from dev_swarm.storage import migration
-from dev_swarm.storage.dotenv import parse
-from dev_swarm.storage.paths import AppPaths
+from koven.storage import migration
+from koven.storage.dotenv import parse
+from koven.storage.paths import AppPaths
 
 CATALOG = [
     SimpleNamespace(id="firecrawl", ref="cred:search:firecrawl", via="api_key"),

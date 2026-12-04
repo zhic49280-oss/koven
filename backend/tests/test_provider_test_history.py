@@ -22,11 +22,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.providers.store import ProviderStore, ProviderStoreError
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.providers.store import ProviderStore, ProviderStoreError
+from koven.providers.vault import MemoryVault
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 TOKEN = "1a57" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -196,7 +196,7 @@ def test_concurrent_record_test_keeps_other_fields_intact(tmp_path: Path) -> Non
 
 def test_test_endpoint_persists_failure_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "api-home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     handshake.set_handshake_token(TOKEN)
     try:
         with TestClient(create_app()) as client:

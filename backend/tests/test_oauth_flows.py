@@ -19,8 +19,8 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
-from dev_swarm.providers.oauth import PROVIDER_SPECS, flows, service
-from dev_swarm.providers.store import PROVIDER_TYPES
+from koven.providers.oauth import PROVIDER_SPECS, flows, service
+from koven.providers.store import PROVIDER_TYPES
 # 把 fixture 直接导入本模块命名空间，pytest 才会发现。
 from oauth_support import (  # noqa: F401
     API_TOKEN,
@@ -434,7 +434,7 @@ async def test_device_code_never_appears_in_api_responses(
 
 async def test_api_token_still_required(oauth_env: OAuthEnv) -> None:
     """OAuth 路由同样受 Bearer 中间件保护（无 token 401/403）。"""
-    transport = httpx.ASGITransport(app=__import__("dev_swarm.api.app", fromlist=["create_app"]).create_app())
+    transport = httpx.ASGITransport(app=__import__("koven.api.app", fromlist=["create_app"]).create_app())
     async with httpx.AsyncClient(transport=transport, base_url="http://sidecar.test") as client:
         response = await client.post("/api/v1/oauth/nous/start")
     assert response.status_code in (401, 403)

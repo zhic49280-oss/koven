@@ -10,7 +10,7 @@
   - 禁止任何环依赖
 
 用法：
-  python scripts/check_import_layers.py            # 检查 backend/dev_swarm
+  python scripts/check_import_layers.py            # 检查 backend/koven
   python scripts/check_import_layers.py --root X   # 指定包根
 退出码：0 通过（含"尚无模块"）；1 违规；2 路径错误
 """
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-DEFAULT_ROOT = REPO / "backend" / "dev_swarm"
+DEFAULT_ROOT = REPO / "backend" / "koven"
 
 LAYERS = {
     "schemas": 0,
@@ -95,7 +95,7 @@ def main() -> int:
     for path in files:
         mod = module_name(root, path)
         if not mod:
-            # 包根 __init__.py（如 dev_swarm/__init__.py）不属于任何分层目录，跳过
+            # 包根 __init__.py（如 koven/__init__.py）不属于任何分层目录，跳过
             continue
         src = top_layer(mod)
         if not src:
@@ -123,7 +123,7 @@ def main() -> int:
                         errors.append(f"[api-io] {mod}: api 层不得直接 import {node.module}")
             for t in targets:
                 parts = t.split(".")
-                # 归一化：允许 dev_swarm.xxx 与 xxx 两种写法
+                # 归一化：允许 koven.xxx 与 xxx 两种写法
                 if parts[0] == root.name:
                     parts = parts[1:]
                 tgt = ".".join(parts)

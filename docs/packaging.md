@@ -1,6 +1,6 @@
 # Windows 打包：CLI wheel + 桌面 dir/zip
 
-> 适用范围：`E:\vscode\dev-swarm-desktop` 的发版产物。
+> 适用范围：`E:\vscode\koven-desktop` 的发版产物。
 > 现行形态（2026-12-04 起，提交 `414b752`）：backend 打成 **CLI wheel 单独发布**，
 > 桌面壳只出 **`win-unpacked/` 目录 + zip**。旧的 PyInstaller sidecar 已删除，
 > 见第 7 节。
@@ -24,7 +24,7 @@
   `win-unpacked/` 压成 zip（有 7z 用 7z，没有就用 stdlib zipfile，内容一致）。
 - zip 里保留一层 `win-unpacked/`；`koven desktop install` 的 `_locate_unpacked_root`
   能认出这层。asset 名里的 `win` / `x64` / `unpacked` 是打分加分词，
-  `setup` / `portable` / `installer` 是减分词（见 `backend/dev_swarm/cli.py`）。
+  `setup` / `portable` / `installer` 是减分词（见 `backend/koven/cli.py`）。
 - wheel 文件名**保持 PEP 427 原名**。改成 `koven-<ver>-py3-none-any.whl` 后 pip/uv 会以
   「dist-info 目录名与文件名不一致」拒装（实测），CLI 的安装命令也就失效了。
 - 桌面壳**不带后端**：本地引擎来自用户 `pipx` / `uv tool` 装的 `koven`
@@ -77,7 +77,7 @@ target（无 nsis/portable/extraResources/extraFiles）；`release.yml` 保留�
 | 副本 | 谁在用 |
 |---|---|
 | `config/*.json`（仓库根） | 源码态运行；`fetch_provider_logos.py`、`verify_mcp_catalog.py`、`check_ui_copy.py` |
-| `backend/dev_swarm/config/*.json` | hatchling 默认打进 wheel；`storage/seed.py::bundled_config_dir()` 在 pip 安装布局下读它，再首次播种到 `<home>/config/` |
+| `backend/koven/config/*.json` | hatchling 默认打进 wheel；`storage/seed.py::bundled_config_dir()` 在 pip 安装布局下读它，再首次播种到 `<home>/config/` |
 
 `backend/tests/test_packaging_config_assets.py` 钉住「两份都在 + 内容一致」，不依赖真构建
 wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不同预设表。
@@ -89,7 +89,7 @@ wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不�
 ## 5. ripgrep（现状：不随包）
 
 - 打包版**不再携带** `bin/rg.exe`（以前的 sidecar 会带），`search_code` 的解析顺序实际是：
-  `DEVSWARM_RG_PATH` → `PATH` 上的 `rg` → 纯 Python 逐文件扫描（`meta.engine == "python"`）。
+  `KOVEN_RG_PATH` → `PATH` 上的 `rg` → 纯 Python 逐文件扫描（`meta.engine == "python"`）。
 - `scripts/fetch_ripgrep.py` 仍然保留，但服务对象只剩 CI 与后端测试
   （`.github/workflows/ci.yml` 会下载真 `rg` 给 `tests/test_builtin_rg.py` 用），与发版无关。
 - 代码里的 `sys._MEIPASS` / `sys.frozen` 兼容分支（`find_ripgrep`、`seed.bundled_config_dir`）
@@ -103,8 +103,8 @@ wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不�
 | --- | --- | --- | --- | ---: |
 | playwright | `npx -y @playwright/mcp@latest` | npx（需网络首次下载） | medium | 25 |
 | windows-computer-use | `uvx windows-mcp serve` | uvx | high（需 confirm） | 21 |
-| python-mcp | `python -m dev_swarm.integrations.builtin_mcp.demo_server` | 内置 Python | low | 3 |
-| web-search | `python -m dev_swarm.integrations.builtin_mcp.web_search_server` | 内置 Python | low | 2 |
+| python-mcp | `python -m koven.integrations.builtin_mcp.demo_server` | 内置 Python | low | 3 |
+| web-search | `python -m koven.integrations.builtin_mcp.web_search_server` | 内置 Python | low | 2 |
 
 `python scripts/verify_mcp_catalog.py` 逐条真起子进程跑 `initialize + tools/list`：
 任何一条失败 → exit 1 并打印错误码/消息/stderr 尾部；运行期依赖（npx/uvx）缺失直接判失败。
@@ -118,7 +118,7 @@ wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不�
 - **`windows-mcp` 缺子命令**：`uvx windows-mcp` 直接以 `Missing command.` 退出，
   必须 `uvx windows-mcp serve`。
 
-与 UI 精选目录的关系：`backend/dev_swarm/integrations/mcp_catalog.py` 是 P4-01 的安装目录，
+与 UI 精选目录的关系：`backend/koven/integrations/mcp_catalog.py` 是 P4-01 的安装目录，
 同 id 条目的 `command/args` 必须与 JSON 一致（`test_packaging_mcp.py` 守住）；
 `web-search` 目前只在打包清单里，UI 目录尚未暴露。
 
@@ -127,7 +127,7 @@ wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不�
 `scripts/build_runtime.py`、`scripts/sidecar_entry.py` 已删除，其职责由
 **CLI wheel + 桌面 dir/zip** 取代（`414b752` 起桌面壳不再随包后端，sidecar 产物无人消费）。
 
-- 旧脚本做什么：用 PyInstaller `--onedir` 把 `dev_swarm` 冻成 `sidecar.exe`（内嵌 Python 3.11 +
+- 旧脚本做什么：用 PyInstaller `--onedir` 把 `koven` 冻成 `sidecar.exe`（内嵌 Python 3.11 +
   自带 `bin/rg.exe`），带 `--exclude-module` 剔除表、裸环境冒烟、`runtime-manifest.json`。
 - 为什么删：CI（`.github/workflows/*.yml`）已不调用；`electron-builder.yml` 不再有
   `extraResources`；`rg` 全仓只命中测试与文档。留着只会让人误以为发版还要跑它。
@@ -146,7 +146,7 @@ wheel。改配置时两份一起改，否则源码跑与 pip 装跑会读到不�
   此路径核对。
 - 打包后**没有**自动的「解压 → 启动」冒烟：`build_installer.py` 只断言
   `win-unpacked/Koven.exe` 存在、zip 回读含该 exe、`release-manifest.json` 记了 sha256；
-  要验「解出来能跑」得手工解 zip，再以 `DEVSWARM_SMOKE=1` 启动 `Koven.exe`
+  要验「解出来能跑」得手工解 zip，再以 `KOVEN_SMOKE=1` 启动 `Koven.exe`
   （本地引擎来自用户机已装的 `koven` CLI，见 `sidecar.ts` 的解析顺序）。
 - 浏览器档（playwright）不是 CLI 的默认依赖，只在 `backend/pyproject.toml` 的
   `[project.optional-dependencies].browser` 里；普通 `pipx install` 装出来的 CLI 没有它，
@@ -170,5 +170,5 @@ PATH 上没有 `koven` 时脚本直接 FAIL（退出码 2）并说明原因，�
 
 ### 冒烟约定
 
-- 安装后的 exe **不要**传 `--smoke`（打包版 Electron 判 bad option），只用环境变量 `DEVSWARM_SMOKE=1`。
+- 安装后的 exe **不要**传 `--smoke`（打包版 Electron 判 bad option），只用环境变量 `KOVEN_SMOKE=1`。
 - 启动前必须剔除 `ELECTRON_RUN_AS_NODE`，否则 electron 会当 node 跑：秒退、`--version` 输出 Node 版本。

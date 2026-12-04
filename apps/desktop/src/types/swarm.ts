@@ -1,7 +1,7 @@
 /**
  * 前后端共享类型（P0-06）。
  *
- * 权威定义：`backend/dev_swarm/schemas.py`（Pydantic v2，分层 0）。
+ * 权威定义：`backend/koven/schemas.py`（Pydantic v2，分层 0）。
  * 本文件是 TS 镜像，由 `scripts/check_schema_sync.py` 门禁校验：
  * 枚举集合、模型字段名/可选性、ACTIVITY_KIND_BY_TOOL 工具映射必须逐项一致。
  * 字段名保持 snake_case，禁止用宽泛类型代替联合事件类型。

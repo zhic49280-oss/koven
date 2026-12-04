@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm import __version__, cli
+from koven import __version__, cli
 
 
 @pytest.fixture()
@@ -32,7 +32,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """每个用例一个隔离数据根；既不碰真实 %LOCALAPPDATA%，也不碰仓库 .tmp。"""
 
     target = tmp_path / "koven-home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     return target
 
 
@@ -230,7 +230,7 @@ def test_skills_list_includes_user_and_bundled(home: Path, capsys: pytest.Captur
     rows = {row["name"]: row for row in payload["skills"]}
     assert rows["my-local-skill"]["source"] == "user"
     assert rows["my-local-skill"]["path"].endswith("my-local-skill")
-    assert rows["dev_swarm"]["source"] == "bundled"
+    assert rows["koven"]["source"] == "bundled"
 
 
 def test_skills_list_human_output(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

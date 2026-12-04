@@ -20,9 +20,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_swarm.storage import dotenv, migration
-from dev_swarm.storage.dotenv import parse
-from dev_swarm.storage.paths import AppPaths
+from koven.storage import dotenv, migration
+from koven.storage.dotenv import parse
+from koven.storage.paths import AppPaths
 
 # 精简目录：覆盖「普通 API Key」「特殊环境变量名」「订阅类条目」三种映射。
 CATALOG = [

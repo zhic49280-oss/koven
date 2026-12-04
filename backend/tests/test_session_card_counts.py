@@ -7,7 +7,7 @@
 3. 计数来自**一条** ``GROUP BY`` 聚合 SQL：会话列表批量聚合、snapshot 按会话聚合，
    都不逐卡 / 逐会话查询（无 N+1）。
 
-所有磁盘数据只落在仓库内 ``.tmp/b3``（DEV_SWARM_HOME）与 ``.tmp/b3r``（项目根），
+所有磁盘数据只落在仓库内 ``.tmp/b3``（KOVEN_HOME）与 ``.tmp/b3r``（项目根），
 teardown 全量删除，不触碰用户目录。
 """
 
@@ -22,11 +22,11 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.session_manager import SessionManager
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.session_manager import SessionManager
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "b3"
@@ -54,7 +54,7 @@ def _rmtree(path: Path) -> None:
 def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

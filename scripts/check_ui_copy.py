@@ -8,7 +8,7 @@
 - i18n 文案表 `apps/desktop/src/i18n/locales/*.ts` 里的**字符串值**
   （只取值，不扫注释，也不扫 key 名：`branch.worktree` 这类 key 是内部标识）
 - 密钥目录 `config/secrets_catalog.json` 与
-  `backend/dev_swarm/config/secrets_catalog.json` 的 `note` / `description` 字段
+  `backend/koven/config/secrets_catalog.json` 的 `note` / `description` 字段
   （设置页「工具与密钥」会把它们原样展示给用户）
 
 不扫代码里的状态字面量（`'stale'` 作为数据值合法），所以不会把逻辑误判成文案。
@@ -36,7 +36,7 @@ SRC = ROOT / "apps" / "desktop" / "src"
 LOCALES = SRC / "i18n" / "locales"
 CATALOGS = (
     ROOT / "config" / "secrets_catalog.json",
-    ROOT / "backend" / "dev_swarm" / "config" / "secrets_catalog.json",
+    ROOT / "backend" / "koven" / "config" / "secrets_catalog.json",
 )
 
 #: 内部实现名词 / 工程黑话：出现在用户可见文案里就算不合格。

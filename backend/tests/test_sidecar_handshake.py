@@ -1,6 +1,6 @@
 """P1-01 集成测试：真实子进程验证 Sidecar 握手、READY、自退出与零残留。
 
-**不使用 mock**：每条用例都通过 ``python -m dev_swarm.server_main`` 拉起真进程，
+**不使用 mock**：每条用例都通过 ``python -m koven.server_main`` 拉起真进程，
 经 ``stdin`` 写握手，再走真实 TCP 请求 ``/api/v1/health``。
 
 覆盖的四条验收场景：
@@ -16,7 +16,7 @@ Python 子进程。
 
 from __future__ import annotations
 
-from dev_swarm import __version__
+from koven import __version__
 
 import ctypes
 import json
@@ -90,7 +90,7 @@ class SidecarProcess:
 
     def __init__(self) -> None:
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "dev_swarm.server_main"],
+            [sys.executable, "-m", "koven.server_main"],
             cwd=str(BACKEND_ROOT),
             env=_child_env(),
             stdin=subprocess.PIPE,
@@ -307,7 +307,7 @@ import sys
 import time
 
 sys.path.insert(0, {backend!r})
-from dev_swarm.runtime import win32_job
+from koven.runtime import win32_job
 
 assert win32_job.is_supported() is True, "is_supported() 应为 True"
 assert win32_job.create_kill_on_close_job() is not None, "CreateJobObjectW 失败"

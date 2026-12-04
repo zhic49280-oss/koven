@@ -42,15 +42,15 @@
 - `03` 号 §2.3（中栏工具摘要折叠条）→ 改为「单轮一行统计，点击跳 ToolLogs」。
 - `03` 号 §2.4（Board 双视图）→ 改为三视图 `Cards | Feed | Threads`。
 
-**影响范围**：`P2-01`（DDL）、`P3-04`（编排触发规则）、`P3-06`（`devswarm_post_message`）、`P4-04`（中栏折叠）、`P4-05`（Work Strip + Threads）、`P5-01`（验收）。
+**影响范围**：`P2-01`（DDL）、`P3-04`（编排触发规则）、`P3-06`（`koven_post_message`）、`P4-04`（中栏折叠）、`P4-05`（Work Strip + Threads）、`P5-01`（验收）。
 
 ---
 
 ## A-003 2026-12-02 · 类型定义的权威位置（`P0-06`）
 
-**冲突**：`05` 指定 `backend/dev_swarm/api/schemas.py`，但 `ARCHITECTURE.md` §2.1 规定 `core` 不得 import `api`；若 `core`/`runtime` 引用类型会立刻触发分层门禁 FAIL。
+**冲突**：`05` 指定 `backend/koven/api/schemas.py`，但 `ARCHITECTURE.md` §2.1 规定 `core` 不得 import `api`；若 `core`/`runtime` 引用类型会立刻触发分层门禁 FAIL。
 
-**决策**：权威定义放 **`backend/dev_swarm/schemas.py`（顶层模块，分层 0）**；`api/schemas.py` 仅做 re-export 薄层供路由使用。
+**决策**：权威定义放 **`backend/koven/schemas.py`（顶层模块，分层 0）**；`api/schemas.py` 仅做 re-export 薄层供路由使用。
 
 **理由**：类型是横切契约，必须位于依赖图最底层（谁能 import 它，它不 import 任何人）。
 
@@ -102,9 +102,9 @@
 | `core/mode_policy.py` 的 `ModePolicy` / `MODE_POLICY` / `policy_for()` | **本轮** |
 | `scripts/check_mode_policy.py`（枚举↔策略对应 + 禁止硬编码模式分支） | **本轮** |
 | `batch` 执行器（定时导入/批处理） | `P3-04`（依赖 LLM 网关与工具沙箱） |
-| CLI 入口 `devswarm run --mode batch` | `P3-04` |
+| CLI 入口 `koven run --mode batch` | `P3-04` |
 
-**四条策略**（`backend/dev_swarm/core/mode_policy.py`）：
+**四条策略**（`backend/koven/core/mode_policy.py`）：
 
 | mode | isolated_worktree | requires_verifier | requires_merge | requires_ui | allows_parallel_cards | max_cards_default |
 |---|---|---|---|---|---|---|
@@ -123,7 +123,7 @@
 
 ## A-007 2026-12-02 · `05` P2-04 文件路径 · Worktree 管理器落在 `core/worktree.py`
 
-**偏差**：`05` P2-04 写的是 `backend/dev_swarm/runtime/worktree_manager.py`；实际交付为 `backend/dev_swarm/core/worktree.py`。
+**偏差**：`05` P2-04 写的是 `backend/koven/runtime/worktree_manager.py`；实际交付为 `backend/koven/core/worktree.py`。
 
 **理由**：
 
@@ -140,7 +140,7 @@
 **依据**：`PARITY_AUDIT.md` §1 面 2。P3-03 原文写"当**估算** token 达到模型窗口 `80%` 时"，但仓库内 `token_meter|count_tokens|tiktoken` **零命中**（`rg` 实测），即这句话在施工时无从执行；参照实现 `dsh` 的 `ctx.tokenMeter` 是独立服务：usage 锚点 + 增量重定价 + 每 surface node 单价 + `logRevision`。
 
 **改动**：
-1. 新增 `backend/dev_swarm/core/token_meter.py`：
+1. 新增 `backend/koven/core/token_meter.py`：
    - `measure(session_id, request_header?) -> TokenMeasurement`，字段至少含 `based_on_seq`（测量所依据的会话最大 seq）、`total_tokens`、`surface_tokens`、`nodes[]`；
    - 估算规则**必须 CJK 感知**（中文/日文/韩文按字符近似 `1 char ≈ 1 token`，ASCII 按 `4 chars ≈ 1 token`）；禁止直接抄 dsh 的 4 字符/token（其 README 自认低估 CJK）；
    - 能拿到 provider 真实 usage 时以 usage 为锚点，只对锚点之后的增量重定价。

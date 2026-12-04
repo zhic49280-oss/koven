@@ -6,9 +6,9 @@ import copy
 
 import pytest
 
-from dev_swarm.storage import app_config as ac
-from dev_swarm.storage.layout import CONFIG_YAML_TEMPLATE
-from dev_swarm.storage.paths import AppPaths
+from koven.storage import app_config as ac
+from koven.storage.layout import CONFIG_YAML_TEMPLATE
+from koven.storage.paths import AppPaths
 
 
 def _home(tmp_path) -> AppPaths:
@@ -45,10 +45,10 @@ gateway:
     cfg = ac.load_config(
         home,
         env={
-            "DEV_SWARM__WEB__SEARCH__PRIMARY": "firecrawl",
-            "DEV_SWARM__AGENT__MAX_TURNS": "7",
-            "DEV_SWARM__STREAMING__ENABLED": "false",
-            "DEV_SWARM__GATEWAY__HOST": "0.0.0.0",
+            "KOVEN__WEB__SEARCH__PRIMARY": "firecrawl",
+            "KOVEN__AGENT__MAX_TURNS": "7",
+            "KOVEN__STREAMING__ENABLED": "false",
+            "KOVEN__GATEWAY__HOST": "0.0.0.0",
             "OTHER__IGNORED": "1",
         },
     )
@@ -64,17 +64,17 @@ gateway:
 
 def test_env_list_values(tmp_path):
     home = _home(tmp_path)
-    cfg = ac.load_config(home, env={"DEV_SWARM__WEB__SEARCH__ORDER": "tavily,builtin"})
+    cfg = ac.load_config(home, env={"KOVEN__WEB__SEARCH__ORDER": "tavily,builtin"})
     assert cfg.web.search.order == ["tavily", "builtin"]
 
-    cfg = ac.load_config(home, env={"DEV_SWARM__WEB__SEARCH__ORDER": '["exa", "browser"]'})
+    cfg = ac.load_config(home, env={"KOVEN__WEB__SEARCH__ORDER": '["exa", "browser"]'})
     assert cfg.web.search.order == ["exa", "browser"]
 
 
 def test_invalid_value_reports_dot_path_and_422(tmp_path):
     home = _home(tmp_path)
     with pytest.raises(ac.ConfigValidationError) as excinfo:
-        ac.load_config(home, env={"DEV_SWARM__WEB__SEARCH__PRIMARY": "bing"})
+        ac.load_config(home, env={"KOVEN__WEB__SEARCH__PRIMARY": "bing"})
 
     error = excinfo.value
     assert error.status_code == 422

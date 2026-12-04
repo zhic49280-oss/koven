@@ -1,8 +1,8 @@
 /**
  * 窗口尺寸/位置/最大化持久化（P1-03）。
  *
- * 落盘位置：``<DEV_SWARM_HOME>/config/window_state.json``；
- * ``DEV_SWARM_HOME`` 未设置时与 P1-05 的 AppPaths 保持一致，默认
+ * 落盘位置：``<KOVEN_HOME>/config/window_state.json``；
+ * ``KOVEN_HOME`` 未设置时与 P1-05 的 AppPaths 保持一致，默认
  * ``%LOCALAPPDATA%\\Koven``（非 Windows 用等价目录）。
  *
  * 关键边界：多显示器拔插后旧坐标可能完全落在屏幕外，Windows 会照单全收，
@@ -89,14 +89,14 @@ function normalizeRect(rect: Rect): Rect {
 }
 
 /**
- * ``DEV_SWARM_HOME`` 优先；否则按平台给出与 P1-05 AppPaths 相同的默认根。
+ * ``KOVEN_HOME`` 优先；否则按平台给出与 P1-05 AppPaths 相同的默认根。
  * 纯函数：env / platform 可注入，测试不依赖真实机器。
  */
-export function resolveDevSwarmHome(
+export function resolveKovenHome(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): string {
-  const override = env.DEV_SWARM_HOME
+  const override = env.KOVEN_HOME
   if (typeof override === 'string' && override.trim().length > 0) {
     return resolve(override.trim())
   }
@@ -118,12 +118,12 @@ export function resolveDevSwarmHome(
   return join(dataHome, 'Koven')
 }
 
-/** ``<DEV_SWARM_HOME>/config/window_state.json``。 */
+/** ``<KOVEN_HOME>/config/window_state.json``。 */
 export function windowStatePath(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): string {
-  return join(resolveDevSwarmHome(env, platform), 'config', WINDOW_STATE_FILE)
+  return join(resolveKovenHome(env, platform), 'config', WINDOW_STATE_FILE)
 }
 
 /** 两个矩形交集面积（不相交为 0）。 */

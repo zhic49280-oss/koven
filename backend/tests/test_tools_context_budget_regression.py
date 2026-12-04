@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dev_swarm.api.swarm_service import (
+from koven.api.swarm_service import (
     CHAT_BEHAVIOR_RULES,
     CHAT_HISTORY_TURNS,
     CHAT_PROJECT_MAX_CHARS,
@@ -28,14 +28,14 @@ from dev_swarm.api.swarm_service import (
     SwarmService,
     build_chat_system_prompt,
 )
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.memory_compactor import MemoryCompactor
-from dev_swarm.harness import tools as harness_tools
-from dev_swarm.harness.loop import DEFAULT_PROMPT_MAX_CHARS, build_system_prompt
-from dev_swarm.harness.types import RunPolicy
-from dev_swarm.schemas import ACTIVITY_KIND_BY_TOOL
-from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools.base import TOOL_ACTIVITY
+from koven.core.db import SwarmDB
+from koven.core.memory_compactor import MemoryCompactor
+from koven.harness import tools as harness_tools
+from koven.harness.loop import DEFAULT_PROMPT_MAX_CHARS, build_system_prompt
+from koven.harness.types import RunPolicy
+from koven.schemas import ACTIVITY_KIND_BY_TOOL
+from koven.storage.paths import AppPaths
+from koven.tools.base import TOOL_ACTIVITY
 
 #: ``build_system_prompt`` 的截断标记（行为契约，不从私有常量导入）。
 BUDGET_MARKER = "truncated to fit prompt budget"
@@ -113,7 +113,7 @@ def test_registry_has_no_web_fetch_alias_and_chat_tools_are_complete() -> None:
     assert {"read_file", "list_dir", "search_code", "run_command"} <= chat_names
     assert {"web_search", "web_extract"} <= chat_names
     assert "memory" in chat_names
-    assert "devswarm_delegate" in chat_names
+    assert "koven_delegate" in chat_names
 
     # 每个下发工具都能生成 OpenAI schema，且动画类型来自唯一映射表。
     for name in sorted(chat_names):

@@ -20,7 +20,7 @@ import { teamStore } from '@/stores/teamStore'
 
 const PROJECT: Project = {
   id: 'p1',
-  name: 'dev-swarm-desktop',
+  name: 'koven-desktop',
   root_path: 'E:/vscode/koven-agent',
   created_at: 1,
   updated_at: 1,

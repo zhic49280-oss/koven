@@ -42,8 +42,8 @@ from typing import Any, Callable, Iterator, Mapping, Sequence
 import httpx
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.evidence_gate import (
+from koven.core.db import SwarmDB
+from koven.core.evidence_gate import (
     DOD_NOT_RUN,
     EVIDENCE_ATTEMPT_MISMATCH,
     EVIDENCE_EXIT_NONZERO,
@@ -52,9 +52,9 @@ from dev_swarm.core.evidence_gate import (
     FILE_NOT_CHANGED,
     EvidenceGate,
 )
-from dev_swarm.core.lock_manager import LockManager, pid_is_alive
-from dev_swarm.core.merge_queue import MergeQueue
-from dev_swarm.integrations.mcp_client import (
+from koven.core.lock_manager import LockManager, pid_is_alive
+from koven.core.merge_queue import MergeQueue
+from koven.integrations.mcp_client import (
     MCPClient,
     MCPClientError,
     MCPProcessError,
@@ -62,14 +62,14 @@ from dev_swarm.integrations.mcp_client import (
     MCPProtocolError,
     MCPTimeoutError,
 )
-from dev_swarm.providers.errors import LLMError, LLMErrorCode
-from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.types import NormalizedChunk, ProviderConfig
-from dev_swarm.runtime.interfaces import WorkerTaskSpec
-from dev_swarm.runtime.verifier_flow import VerifierFlow
-from dev_swarm.runtime.worker_loop import LocalWorkerLoop, WorkerBudget
-from dev_swarm.tools import builtin_tools
-from dev_swarm.tools.base import ToolContext, ToolError
+from koven.providers.errors import LLMError, LLMErrorCode
+from koven.providers.gateway import LLMGateway
+from koven.providers.types import NormalizedChunk, ProviderConfig
+from koven.runtime.interfaces import WorkerTaskSpec
+from koven.runtime.verifier_flow import VerifierFlow
+from koven.runtime.worker_loop import LocalWorkerLoop, WorkerBudget
+from koven.tools import builtin_tools
+from koven.tools.base import ToolContext, ToolError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PYTHON = sys.executable
@@ -129,7 +129,7 @@ def _new_env(
 ) -> SimpleNamespace:
     home = tmp_path / "home"
     home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     root = tmp_path / ("repo" if git else "plain")
     if git:
         _init_repo(root)
@@ -277,8 +277,8 @@ parser.add_argument("--target", default="")
 args = parser.parse_args()
 
 sys.path.insert(0, args.backend)
-from dev_swarm.core.db import SwarmDB            # noqa: E402
-from dev_swarm.core.lock_manager import LockManager  # noqa: E402
+from koven.core.db import SwarmDB            # noqa: E402
+from koven.core.lock_manager import LockManager  # noqa: E402
 
 db = SwarmDB(args.db)
 LockManager(db).acquire(

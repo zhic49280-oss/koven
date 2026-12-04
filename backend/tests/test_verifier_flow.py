@@ -25,10 +25,10 @@ from typing import Any, Iterator, Sequence
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.orchestrator import DevSwarmOrchestrator
-from dev_swarm.runtime.interfaces import ToolInvocation
-from dev_swarm.runtime.verifier_flow import (
+from koven.core.db import SwarmDB
+from koven.core.orchestrator import KovenOrchestrator
+from koven.runtime.interfaces import ToolInvocation
+from koven.runtime.verifier_flow import (
     VERIFIER_CITED_DEV_EVIDENCE,
     VERIFIER_NO_DOD,
     VerifierFlow,
@@ -170,8 +170,8 @@ def _submit_done(env: SimpleNamespace, evidence_ids: Sequence[str]) -> None:
     )
 
 
-def _orchestrator(env: SimpleNamespace) -> DevSwarmOrchestrator:
-    return DevSwarmOrchestrator(env.db, verifier_flow=env.flow)
+def _orchestrator(env: SimpleNamespace) -> KovenOrchestrator:
+    return KovenOrchestrator(env.db, verifier_flow=env.flow)
 
 
 def _verifier_rows(env: SimpleNamespace) -> list[dict[str, Any]]:

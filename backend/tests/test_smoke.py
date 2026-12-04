@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from dev_swarm import __version__
+from koven import __version__
 
 
 def test_package_version_is_semver() -> None:

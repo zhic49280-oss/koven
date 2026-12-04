@@ -26,15 +26,15 @@ from typing import Any, Iterator
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.worktree import WorktreeManager
-from dev_swarm.providers.cli_agent import CliSpec
-from dev_swarm.providers.errors import LLMError
-from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.store import PROVIDER_TYPES, ProviderStore, ProviderStoreError
-from dev_swarm.providers.types import ProviderConfig
-from dev_swarm.runtime.agent_runtime import LocalAgentRuntime
-from dev_swarm.runtime.cli_worker import (
+from koven.core.db import SwarmDB
+from koven.core.worktree import WorktreeManager
+from koven.providers.cli_agent import CliSpec
+from koven.providers.errors import LLMError
+from koven.providers.gateway import LLMGateway
+from koven.providers.store import PROVIDER_TYPES, ProviderStore, ProviderStoreError
+from koven.providers.types import ProviderConfig
+from koven.runtime.agent_runtime import LocalAgentRuntime
+from koven.runtime.cli_worker import (
     CLI_EXIT_NONZERO,
     CLI_NOT_INSTALLED,
     CLI_TIMEOUT,
@@ -42,8 +42,8 @@ from dev_swarm.runtime.cli_worker import (
     WORKTREE_UNWRITABLE,
     CliWorkerRunner,
 )
-from dev_swarm.runtime.interfaces import WorkerTaskSpec
-from dev_swarm.storage.paths import AppPaths
+from koven.runtime.interfaces import WorkerTaskSpec
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "b-d8b-cli-worker"
@@ -194,7 +194,7 @@ def test_cli_worker_success_requires_our_dod(env: SimpleNamespace, tmp_path: Pat
 def test_cli_worker_creates_card_worktree_when_session_has_none(
     env: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dev_swarm.core import worktree as worktree_module
+    from koven.core import worktree as worktree_module
 
     # 测试目录层级比生产数据根深；放宽路径上限，专门验证「会建卡片 worktree」这条逻辑。
     monkeypatch.setattr(worktree_module, "MAX_WORKTREE_PATH_LEN", 400)
@@ -386,7 +386,7 @@ def test_no_dod_is_rejected_even_if_cli_succeeds(env: SimpleNamespace, tmp_path:
 def test_store_accepts_cli_worker_but_gateway_refuses_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DEV_SWARM_HOME", str(tmp_path / "store-home"))
+    monkeypatch.setenv("KOVEN_HOME", str(tmp_path / "store-home"))
     assert "cli_worker" in PROVIDER_TYPES
     store = ProviderStore()
     record = store.create(

@@ -11,7 +11,7 @@
 6. ``GET /api/v1/skills``、``POST .../enable|disable``、``GET .../route`` 的 HTTP 语义；
 7. 空技能目录、``LICENSE_NOTICES.md`` 归属、内置只读技能可见性。
 
-所有落盘只在仓库 ``.tmp/skills-home``（``DEV_SWARM_HOME`` 注入），teardown 全删。
+所有落盘只在仓库 ``.tmp/skills-home``（``KOVEN_HOME`` 注入），teardown 全删。
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.skills_manager import (
+from koven.api.app import create_app
+from koven.core.skills_manager import (
     SKILLS_CONFIG_FILENAME,
     TIER_GLOBAL,
     TIER_ROLE,
@@ -36,8 +36,8 @@ from dev_swarm.core.skills_manager import (
     parse_frontmatter,
     truncate_to_budget,
 )
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -57,7 +57,7 @@ def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """隔离数据根到仓库 ``.tmp/skills-home``。"""
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
 

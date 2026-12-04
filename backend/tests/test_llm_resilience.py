@@ -22,12 +22,12 @@ from typing import Any, Callable, Iterator, Mapping, Sequence
 import httpx
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.providers.errors import LLMError, LLMErrorCode
-from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.types import NormalizedChunk, ProviderConfig, TokenUsage
-from dev_swarm.runtime.interfaces import WorkerTaskSpec
-from dev_swarm.runtime.worker_loop import (
+from koven.core.db import SwarmDB
+from koven.providers.errors import LLMError, LLMErrorCode
+from koven.providers.gateway import LLMGateway
+from koven.providers.types import NormalizedChunk, ProviderConfig, TokenUsage
+from koven.runtime.interfaces import WorkerTaskSpec
+from koven.runtime.worker_loop import (
     MAX_TOOL_CALL_CORRECTIONS,
     LocalWorkerLoop,
     WorkerBudget,
@@ -45,7 +45,7 @@ SESSION = "sess-bb1"
 def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SwarmDB]:
     home = tmp_path / "home"
     home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     (tmp_path / "repo").mkdir(exist_ok=True)
     database = SwarmDB(tmp_path / "db" / "swarm.db")
     project = database.create_project(name="bb1", root_path=str(tmp_path / "repo"))

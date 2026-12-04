@@ -188,7 +188,7 @@ def run_shell(command: str, cwd: Path, timeout_s: float = 120.0) -> dict[str, An
     """跑一条命令并返回 ``exit`` / ``output`` / ``duration_s``。
 
     ``{python}`` 会被替换成当前解释器（评测必须用跑本脚本的那个 python，
-    否则 pytest / dev_swarm 可能不是同一套依赖）。
+    否则 pytest / koven 可能不是同一套依赖）。
     """
 
     expanded = str(command).replace("{python}", _quote_python())
@@ -727,10 +727,10 @@ async def run_agent_turn(
 ) -> Any:
     """在工作区里跑一次真实 harness 回合（工具权限 / 守卫与生产一致）。"""
 
-    from dev_swarm.harness.executor import ToolExecutor
-    from dev_swarm.harness.guardrails import Guardrails
-    from dev_swarm.harness.loop import run_turn
-    from dev_swarm.harness.types import RunPolicy
+    from koven.harness.executor import ToolExecutor
+    from koven.harness.guardrails import Guardrails
+    from koven.harness.loop import run_turn
+    from koven.harness.types import RunPolicy
 
     policy_cfg = dict(case.get("tool_policy") or {})
     limit = dict(case.get("limit") or {})
@@ -767,10 +767,10 @@ def build_gateway(args: argparse.Namespace) -> tuple[Any, dict[str, Any]]:
     """按桌面端已保存的供应商配置构建 ``LLMGateway``（key 走 DPAPI 保险库）。"""
 
     sys.path.insert(0, str(REPO_ROOT / "backend"))
-    from dev_swarm.providers.gateway import LLMGateway
-    from dev_swarm.providers.store import ProviderStore
-    from dev_swarm.providers.vault import DpapiVault
-    from dev_swarm.storage.paths import AppPaths
+    from koven.providers.gateway import LLMGateway
+    from koven.providers.store import ProviderStore
+    from koven.providers.vault import DpapiVault
+    from koven.storage.paths import AppPaths
 
     paths = AppPaths(args.home or None)
     store = ProviderStore(paths, vault=DpapiVault(paths))
@@ -1030,7 +1030,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--case", action="append", default=[], metavar="ID", help="只跑匹配 id/kind 的用例（可重复）")
     parser.add_argument("--cases-dir", default=str(CASES_DIR), help="用例目录（默认 eval/cases）")
     parser.add_argument("--work-root", default=str(DEFAULT_WORK_ROOT), help="工作区根（默认 .tmp/eval，已 gitignore）")
-    parser.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%\\Koven）")
+    parser.add_argument("--home", default="", help="数据根（默认 KOVEN_HOME / %%LOCALAPPDATA%%\\Koven）")
     parser.add_argument("--max-requests", type=int, default=60, help="真实 LLM 请求上限，超过即中止（默认 60）")
     parser.add_argument("--fail-under", type=float, default=0.0, help="通过率低于该值则退出码 1（默认 0）")
     parser.add_argument("--json", default="", help="结构化报告输出路径（默认 <work-root>/results/*.json）")

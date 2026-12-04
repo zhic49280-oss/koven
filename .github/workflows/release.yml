@@ -6,7 +6,7 @@ name: release
 # 2026-12-04 起的产物形态（路线 2）：不发 NSIS 安装器。
 #   * 桌面：koven-desktop-<version>-win-x64-unpacked.zip（electron-builder 的
 #     win-unpacked 目录压缩包，用户侧 `koven desktop install` 下载解包）
-#   * CLI ：dev_swarm_backend-<version>-py3-none-any.whl（pipx / uv tool 安装）
+#   * CLI ：koven_agent-<version>-py3-none-any.whl（pipx / uv tool 安装）
 
 on:
   push:

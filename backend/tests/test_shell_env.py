@@ -1,7 +1,7 @@
 """终端环境解析测试（Windows）。
 
 钉住三件事：
-1. `auto` 解析顺序 pwsh → powershell → cmd，且可被 `DEVSWARM_SHELL` 覆盖；
+1. `auto` 解析顺序 pwsh → powershell → cmd，且可被 `KOVEN_SHELL` 覆盖；
 2. PowerShell 语义真的生效（`$env:`、UTF-8 中文、`$LASTEXITCODE` 透传）；
 3. PS 5.1 遇到 `&&` 会降级到 cmd 而不是报语法错误。
 """
@@ -13,9 +13,9 @@ import subprocess
 
 import pytest
 
-from dev_swarm.tools.base import ToolContext
-from dev_swarm.tools.builtin_tools import _run_command
-from dev_swarm.storage.shell_env import ShellSpec, build_argv, resolve_shell
+from koven.tools.base import ToolContext
+from koven.tools.builtin_tools import _run_command
+from koven.storage.shell_env import ShellSpec, build_argv, resolve_shell
 
 WINDOWS = os.name == "nt"
 pytestmark = pytest.mark.skipif(not WINDOWS, reason="Windows 终端语义")
@@ -33,7 +33,7 @@ def test_resolve_prefers_pwsh_then_powershell_then_cmd(monkeypatch):
 
 
 def test_env_override_bad_value_falls_back_to_auto(monkeypatch):
-    monkeypatch.setenv("DEVSWARM_SHELL", "not-a-shell")
+    monkeypatch.setenv("KOVEN_SHELL", "not-a-shell")
     assert resolve_shell().kind in {"pwsh", "powershell", "cmd"}
 
 
@@ -68,8 +68,8 @@ def test_pwsh_supports_and_and_without_downgrade():
 
 @pytest.mark.skipif(resolve_shell().kind == "cmd", reason="需要 PowerShell")
 def test_run_command_powershell_env_semantics(monkeypatch, tmp_path):
-    monkeypatch.setenv("DEVSWARM_SHELL_PROBE", "probe-123")
-    result = _run_command(_ctx(tmp_path), {"command": "Write-Output $env:DEVSWARM_SHELL_PROBE"})
+    monkeypatch.setenv("KOVEN_SHELL_PROBE", "probe-123")
+    result = _run_command(_ctx(tmp_path), {"command": "Write-Output $env:KOVEN_SHELL_PROBE"})
     assert result.ok
     # cmd.exe 会原样打印 `$env:...`；PowerShell 会展开成值 —— 这条断言就是在钉语义。
     assert "probe-123" in result.content
@@ -99,7 +99,7 @@ def test_run_command_native_exit_code_from_stderr_tool(tmp_path):
 
 
 def test_cmd_shell_runs_when_forced(monkeypatch, tmp_path):
-    monkeypatch.setenv("DEVSWARM_SHELL", "cmd")
+    monkeypatch.setenv("KOVEN_SHELL", "cmd")
     result = _run_command(_ctx(tmp_path), {"command": "echo cmd-mode"})
     assert result.ok
     assert "cmd-mode" in result.content
@@ -107,14 +107,14 @@ def test_cmd_shell_runs_when_forced(monkeypatch, tmp_path):
 
 
 def test_timeout_kills_process_tree(monkeypatch, tmp_path):
-    monkeypatch.setenv("DEVSWARM_SHELL", "cmd")
+    monkeypatch.setenv("KOVEN_SHELL", "cmd")
     result = _run_command(_ctx(tmp_path), {"command": "ping -n 20 127.0.0.1", "timeout_sec": 1})
     assert not result.ok
     assert result.error_code == "COMMAND_TIMEOUT"
 
 
 def test_shell_hint_mentions_version_and_limits():
-    from dev_swarm.storage.shell_env import shell_hint
+    from koven.storage.shell_env import shell_hint
 
     spec = resolve_shell()
     hint = shell_hint(spec)
@@ -128,7 +128,7 @@ def test_shell_hint_mentions_version_and_limits():
 
 
 def test_shell_hint_for_ps51_explicit():
-    from dev_swarm.storage.shell_env import shell_hint
+    from koven.storage.shell_env import shell_hint
 
     hint = shell_hint(ShellSpec("powershell", "powershell.exe", "5"))
     assert "5" in hint and "不支持" in hint

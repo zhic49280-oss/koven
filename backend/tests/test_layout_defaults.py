@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_swarm.storage import layout
+from koven.storage import layout
 
 
 def _home(tmp_path: Path) -> Path:
@@ -21,7 +21,7 @@ def test_seeded_files_are_user_facing(tmp_path: Path) -> None:
     config = (home / "config.yaml").read_text(encoding="utf-8")
 
     # 面向用户的默认文件不出现仓库路径、内部文件名、开发期决策。
-    for banned in ("backend/dev_swarm", "backend/tests", "provider_presets.json", "用户要求"):
+    for banned in ("backend/koven", "backend/tests", "provider_presets.json", "用户要求"):
         assert banned not in agents, banned
         assert banned not in config, banned
     assert "怎么说话" in agents
@@ -39,7 +39,7 @@ def test_legacy_defaults_are_refreshed(tmp_path: Path) -> None:
     refreshed = layout.refresh_legacy_defaults(home)
 
     assert sorted(refreshed) == ["AGENTS.md", "config.yaml"]
-    assert "backend/dev_swarm" not in (home / "AGENTS.md").read_text(encoding="utf-8")
+    assert "backend/koven" not in (home / "AGENTS.md").read_text(encoding="utf-8")
     assert "用户要求" not in (home / "config.yaml").read_text(encoding="utf-8")
 
 

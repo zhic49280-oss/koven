@@ -22,10 +22,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm import cli
-from dev_swarm.api import capabilities as caps
-from dev_swarm.integrations import mcp_catalog, mcp_client
-from dev_swarm.storage import node_runtime, toolchain
+from koven import cli
+from koven.api import capabilities as caps
+from koven.integrations import mcp_catalog, mcp_client
+from koven.storage import node_runtime, toolchain
 
 VERSION = "22.11.0"
 
@@ -40,7 +40,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """隔离数据根，既不碰真实 %LOCALAPPDATA% 也不碰仓库 .tmp。"""
 
     target = tmp_path / "koven-home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     return target
 
 
@@ -418,7 +418,7 @@ def test_mcp_catalog_npx_missing_points_to_setup_node(home: Path, monkeypatch: p
     """没装自带 Node 时 hint 必须指向 ``koven setup-node``（以前什么提示都没有）。"""
 
     monkeypatch.setattr(mcp_catalog.shutil, "which", lambda name: "")
-    monkeypatch.setattr("dev_swarm.storage.node_runtime.which_node_tool", lambda name, home=None: "")
+    monkeypatch.setattr("koven.storage.node_runtime.which_node_tool", lambda name, home=None: "")
 
     entry = mcp_catalog.get_entry("playwright")
     assert entry is not None

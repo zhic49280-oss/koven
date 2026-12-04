@@ -3,11 +3,11 @@
 对应用户架构决定「CLI/引擎是主产物，桌面只是壳」：Linux 只跑无握手网关，
 桌面（含远程）通过 HTTP+Bearer 连它。本文件锁住三条安全/可观测契约：
 
-1. **非回环监听必须有 token**：``DEV_SWARM_HOST=0.0.0.0`` 且无 token ⇒ ``SystemExit``，
+1. **非回环监听必须有 token**：``KOVEN_HOST=0.0.0.0`` 且无 token ⇒ ``SystemExit``，
    绝不裸奔；
 2. ``gateway/state.json`` 供 ``koven status`` / 桌面读取运行态：pid/port/host/version
    正确，且**任何形式的 token 都不落盘**；
-3. 真实 ``python -m dev_swarm.server_main`` 网关进程：health 免鉴权 200，
+3. 真实 ``python -m koven.server_main`` 网关进程：health 免鉴权 200，
    不带 token 的 ``/api/v1/projects`` 必须 401（fail closed），带 token 才 200。
 
 测试只新建本文件，不改产品代码；所有临时数据走 ``tmp_path``，子进程在 ``finally``
@@ -31,7 +31,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm import server_main
+from koven import server_main
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,11 +41,11 @@ TOKEN = "9f2c7a1b" * 4
 OTHER_TOKEN = "deadbeef" * 4
 
 GATEWAY_ENV_KEYS = (
-    "DEV_SWARM_GATEWAY",
-    "DEV_SWARM_HOST",
-    "DEV_SWARM_PORT",
-    "DEV_SWARM_TOKEN",
-    "DEV_SWARM_TOKEN_FILE",
+    "KOVEN_GATEWAY",
+    "KOVEN_HOST",
+    "KOVEN_PORT",
+    "KOVEN_TOKEN",
+    "KOVEN_TOKEN_FILE",
 )
 
 STARTUP_TIMEOUT_S = 25.0
@@ -72,12 +72,12 @@ def _child_env(home: Path, token: str, port: int) -> dict[str, str]:
         parts.append(env["PYTHONPATH"])
     env["PYTHONPATH"] = os.pathsep.join(parts)
     env["PYTHONUNBUFFERED"] = "1"
-    env["DEV_SWARM_HOME"] = str(home)
-    env["DEV_SWARM_GATEWAY"] = "1"
-    env["DEV_SWARM_HOST"] = "127.0.0.1"
-    env["DEV_SWARM_PORT"] = str(port)
-    env["DEV_SWARM_TOKEN"] = token
-    env.pop("DEV_SWARM_TOKEN_FILE", None)
+    env["KOVEN_HOME"] = str(home)
+    env["KOVEN_GATEWAY"] = "1"
+    env["KOVEN_HOST"] = "127.0.0.1"
+    env["KOVEN_PORT"] = str(port)
+    env["KOVEN_TOKEN"] = token
+    env.pop("KOVEN_TOKEN_FILE", None)
     return env
 
 
@@ -125,7 +125,7 @@ class _GatewayProcess:
 
     def __init__(self, home: Path, token: str, port: int) -> None:
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "dev_swarm.server_main"],
+            [sys.executable, "-m", "koven.server_main"],
             cwd=str(BACKEND_ROOT),
             env=_child_env(home, token, port),
             stdin=subprocess.DEVNULL,
@@ -236,21 +236,21 @@ class _GatewayProcess:
 
 
 def test_gateway_env_defaults_to_sidecar_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    """未设置 DEV_SWARM_GATEWAY ⇒ None，走原有 stdin 握手 sidecar 路径。"""
+    """未设置 KOVEN_GATEWAY ⇒ None，走原有 stdin 握手 sidecar 路径。"""
     _clear_gateway_env(monkeypatch)
     assert server_main._gateway_env() is None
 
     # 只有非真值也不算网关模式（避免 "0"/"false" 被误判）。
-    monkeypatch.setenv("DEV_SWARM_GATEWAY", "0")
+    monkeypatch.setenv("KOVEN_GATEWAY", "0")
     assert server_main._gateway_env() is None
 
 
 def test_gateway_env_non_loopback_without_token_refuses_to_start(monkeypatch: pytest.MonkeyPatch) -> None:
     """对外监听（0.0.0.0）且无 token ⇒ SystemExit，绝不裸奔。"""
     _clear_gateway_env(monkeypatch)
-    monkeypatch.setenv("DEV_SWARM_GATEWAY", "1")
-    monkeypatch.setenv("DEV_SWARM_HOST", "0.0.0.0")
-    monkeypatch.setenv("DEV_SWARM_PORT", "8765")
+    monkeypatch.setenv("KOVEN_GATEWAY", "1")
+    monkeypatch.setenv("KOVEN_HOST", "0.0.0.0")
+    monkeypatch.setenv("KOVEN_PORT", "8765")
 
     with pytest.raises(SystemExit) as excinfo:
         server_main._gateway_env()
@@ -262,31 +262,31 @@ def test_gateway_env_non_loopback_without_token_refuses_to_start(monkeypatch: py
 def test_gateway_env_loopback_without_token_returns_empty_token(monkeypatch: pytest.MonkeyPatch) -> None:
     """回环监听允许无 token：返回 (127.0.0.1, 0, '')，由鉴权中间件 fail closed。"""
     _clear_gateway_env(monkeypatch)
-    monkeypatch.setenv("DEV_SWARM_GATEWAY", "1")
-    monkeypatch.delenv("DEV_SWARM_HOST", raising=False)
-    monkeypatch.delenv("DEV_SWARM_PORT", raising=False)
+    monkeypatch.setenv("KOVEN_GATEWAY", "1")
+    monkeypatch.delenv("KOVEN_HOST", raising=False)
+    monkeypatch.delenv("KOVEN_PORT", raising=False)
 
     assert server_main._gateway_env() == ("127.0.0.1", 0, "")
 
-    monkeypatch.setenv("DEV_SWARM_HOST", "127.0.0.1")
-    monkeypatch.setenv("DEV_SWARM_PORT", "0")
+    monkeypatch.setenv("KOVEN_HOST", "127.0.0.1")
+    monkeypatch.setenv("KOVEN_PORT", "0")
     assert server_main._gateway_env() == ("127.0.0.1", 0, "")
 
 
 def test_gateway_env_reads_token_from_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """DEV_SWARM_TOKEN_FILE：读文件并 strip（文件常带换行），token 不落 argv/env 值。"""
+    """KOVEN_TOKEN_FILE：读文件并 strip（文件常带换行），token 不落 argv/env 值。"""
     _clear_gateway_env(monkeypatch)
     token_file = tmp_path / "gateway-token"
     token_file.write_text(f"  {TOKEN}\n", encoding="utf-8")
 
-    monkeypatch.setenv("DEV_SWARM_GATEWAY", "1")
-    monkeypatch.setenv("DEV_SWARM_HOST", "0.0.0.0")
-    monkeypatch.setenv("DEV_SWARM_TOKEN_FILE", str(token_file))
+    monkeypatch.setenv("KOVEN_GATEWAY", "1")
+    monkeypatch.setenv("KOVEN_HOST", "0.0.0.0")
+    monkeypatch.setenv("KOVEN_TOKEN_FILE", str(token_file))
 
     assert server_main._gateway_env() == ("0.0.0.0", 0, TOKEN)
 
-    # 显式 DEV_SWARM_TOKEN 优先于文件（容器里注入的密钥不被旧文件覆盖）。
-    monkeypatch.setenv("DEV_SWARM_TOKEN", OTHER_TOKEN)
+    # 显式 KOVEN_TOKEN 优先于文件（容器里注入的密钥不被旧文件覆盖）。
+    monkeypatch.setenv("KOVEN_TOKEN", OTHER_TOKEN)
     assert server_main._gateway_env() == ("0.0.0.0", 0, OTHER_TOKEN)
 
 
@@ -298,7 +298,7 @@ def test_gateway_env_reads_token_from_file(monkeypatch: pytest.MonkeyPatch, tmp_
 def test_write_gateway_state_records_runtime_without_token(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("DEV_SWARM_HOME", str(tmp_path))
+    monkeypatch.setenv("KOVEN_HOME", str(tmp_path))
 
     server_main._write_gateway_state("0.0.0.0", 4321, True)
 
@@ -324,7 +324,7 @@ def test_write_gateway_state_records_runtime_without_token(
 def test_clear_gateway_state_removes_file_and_is_idempotent(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("DEV_SWARM_HOME", str(tmp_path))
+    monkeypatch.setenv("KOVEN_HOME", str(tmp_path))
     state_path = tmp_path / "gateway" / "state.json"
 
     server_main._write_gateway_state("127.0.0.1", 4322, False)

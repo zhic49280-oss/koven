@@ -29,7 +29,7 @@ import {
 const TEST_DIR = fileURLToPath(new URL('.', import.meta.url))
 const REPO_ROOT = resolve(TEST_DIR, '../../..')
 const PYTHON =
-  process.env.DEVSWARM_PYTHON ??
+  process.env.KOVEN_PYTHON ??
   join(REPO_ROOT, 'backend', '.venv', 'Scripts', 'python.exe')
 const TMP_ROOT = join(REPO_ROOT, '.tmp', 'p1-02')
 const FAKE_SIDECAR = join(TEST_DIR, 'fixtures', 'fake_sidecar_crash.py')
@@ -101,11 +101,11 @@ test('resolveSidecarLaunch 安装态：缺 sidecar.exe 直接报配置错误', (
   )
 })
 
-test('resolveSidecarLaunch 开发态：venv Python + -m dev_swarm.server_main', () => {
+test('resolveSidecarLaunch 开发态：venv Python + -m koven.server_main', () => {
   const repo = mkdtempSync(join(TMP_ROOT, 'repo-dev-'))
   const backend = join(repo, 'backend')
-  mkdirSync(join(backend, 'dev_swarm'), { recursive: true })
-  writeFileSync(join(backend, 'dev_swarm', 'server_main.py'), '')
+  mkdirSync(join(backend, 'koven'), { recursive: true })
+  writeFileSync(join(backend, 'koven', 'server_main.py'), '')
   const python = join(repo, 'backend', '.venv', 'Scripts', 'python.exe')
   mkdirSync(join(repo, 'backend', '.venv', 'Scripts'), { recursive: true })
   writeFileSync(python, '')
@@ -113,15 +113,15 @@ test('resolveSidecarLaunch 开发态：venv Python + -m dev_swarm.server_main', 
   const launch = resolveSidecarLaunch({ repoRoot: repo, env: {} })
   assert.equal(launch.mode, 'development')
   assert.equal(launch.command, python)
-  assert.deepEqual(launch.args, ['-m', 'dev_swarm.server_main'])
+  assert.deepEqual(launch.args, ['-m', 'koven.server_main'])
   assert.equal(launch.cwd, backend)
   assert.equal(launch.repoRoot, repo)
 })
 
 test('resolveSidecarLaunch 开发态：无 .venv 时回退 .tmp/dist-runtime/sidecar.exe', () => {
   const repo = mkdtempSync(join(TMP_ROOT, 'repo-dist-'))
-  mkdirSync(join(repo, 'backend', 'dev_swarm'), { recursive: true })
-  writeFileSync(join(repo, 'backend', 'dev_swarm', 'server_main.py'), '')
+  mkdirSync(join(repo, 'backend', 'koven'), { recursive: true })
+  writeFileSync(join(repo, 'backend', 'koven', 'server_main.py'), '')
   const distExe = join(repo, '.tmp', 'dist-runtime', 'sidecar', 'sidecar.exe')
   mkdirSync(join(repo, '.tmp', 'dist-runtime', 'sidecar'), { recursive: true })
   writeFileSync(distExe, '')
@@ -132,17 +132,17 @@ test('resolveSidecarLaunch 开发态：无 .venv 时回退 .tmp/dist-runtime/sid
   assert.deepEqual(launch.args, [])
 })
 
-test('resolveSidecarLaunch：DEVSWARM_SIDECAR_EXE 覆盖开发态', () => {
+test('resolveSidecarLaunch：KOVEN_SIDECAR_EXE 覆盖开发态', () => {
   const repo = mkdtempSync(join(TMP_ROOT, 'repo-override-'))
-  mkdirSync(join(repo, 'backend', 'dev_swarm'), { recursive: true })
-  writeFileSync(join(repo, 'backend', 'dev_swarm', 'server_main.py'), '')
+  mkdirSync(join(repo, 'backend', 'koven'), { recursive: true })
+  writeFileSync(join(repo, 'backend', 'koven', 'server_main.py'), '')
   const exe = join(repo, 'override', 'sidecar.exe')
   mkdirSync(join(repo, 'override'), { recursive: true })
   writeFileSync(exe, '')
 
   const launch = resolveSidecarLaunch({
     repoRoot: repo,
-    env: { DEVSWARM_SIDECAR_EXE: exe }
+    env: { KOVEN_SIDECAR_EXE: exe }
   })
   assert.equal(launch.mode, 'bundled')
   assert.equal(launch.command, exe)
@@ -155,10 +155,13 @@ test(
     assert.ok(existsSync(PYTHON), `python interpreter not found: ${PYTHON}`)
     assert.ok(existsSync(FAKE_SIDECAR), `fixture missing: ${FAKE_SIDECAR}`)
 
+    // 开发态引擎会拒绝与非隔离的安装版共用数据家目录（exit 2），这里显式给临时 KOVEN_HOME。
+    const devHome = mkdtempSync(join(TMP_ROOT, 'home-'))
     const handle = await startSidecar({
       repoRoot: REPO_ROOT,
       pythonPath: PYTHON,
-      logDir: TMP_ROOT
+      logDir: TMP_ROOT,
+      env: { KOVEN_HOME: devHome }
     })
     t.after(async () => {
       await handle.stop()

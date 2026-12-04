@@ -31,8 +31,8 @@ from typing import Any, Iterator, Sequence
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.evidence_gate import (
+from koven.core.db import SwarmDB
+from koven.core.evidence_gate import (
     DOD_CWD_MISMATCH,
     DOD_FAILED,
     DOD_NOT_RUN,
@@ -284,7 +284,7 @@ def test_evidence_counts_groups_by_card(env: SimpleNamespace) -> None:
 
 def test_command_signature_ignores_interpreter_path() -> None:
     """DoD 写 `python -m pytest -q`，成员用绝对路径跑，必须视为同一条命令。"""
-    from dev_swarm.core.evidence_gate import _command_signature as sig
+    from koven.core.evidence_gate import _command_signature as sig
 
     assert sig("python -m pytest -q") == "python -m pytest -q"
     assert sig('"E:/vscode/koven-agent/backend/.venv/Scripts/python.exe" -m pytest -q') == (

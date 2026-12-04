@@ -7,11 +7,11 @@
  *   ``{baseUrl, token}`` 经 ``ds:runtime`` IPC 暴露给受控 preload；
  * - 窗口/应用退出前先优雅停掉 Sidecar（不留 python 残留）；
  * - P1-03：``titleBarStyle: 'hidden'`` + 36px ``titleBarOverlay``（跟随系统主题），
- *   窗口尺寸/位置/最大化持久化到 ``<DEV_SWARM_HOME>/config/window_state.json``，
+ *   窗口尺寸/位置/最大化持久化到 ``<KOVEN_HOME>/config/window_state.json``，
  *   多显示器拔插越界自动归位主屏；
  * - 原生能力白名单全部在 ``electron/ipc_handlers.ts``，注册时逐通道校验
  *   ``isTrustedSender()``；
- * - ``DEVSWARM_SMOKE=1`` 无 GUI 链路冒烟；``=2`` 窗口壳自测（窗口状态归位 +
+ * - ``KOVEN_SMOKE=1`` 无 GUI 链路冒烟；``=2`` 窗口壳自测（窗口状态归位 +
  *   剪贴板 PNG 兜底 + IPC 注册表）；``=3`` 截 1440×900 标题栏验收图。
  */
 
@@ -59,9 +59,9 @@ import {
 import type { Rect, ResolvedWindowState, WindowState } from './window_state'
 import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX, themePalette } from '../shared/titlebar'
 
-/** ``DEVSWARM_SMOKE=1|2|3``（``--smoke`` 等价于 1）。0 表示正常启动。 */
+/** ``KOVEN_SMOKE=1|2|3``（``--smoke`` 等价于 1）。0 表示正常启动。 */
 const SMOKE_LEVEL = (() => {
-  const raw = process.env.DEVSWARM_SMOKE
+  const raw = process.env.KOVEN_SMOKE
   if (raw === undefined || raw.trim().length === 0) {
     return process.argv.includes('--smoke') ? 1 : 0
   }
@@ -70,7 +70,7 @@ const SMOKE_LEVEL = (() => {
 })()
 const SMOKE = SMOKE_LEVEL > 0
 /** 可选：无 GUI 冒烟时把结果写成 JSON（安装包验收用；不设则不落盘）。 */
-const SMOKE_RESULT_PATH = process.env.DEVSWARM_SMOKE_RESULT?.trim() || null
+const SMOKE_RESULT_PATH = process.env.KOVEN_SMOKE_RESULT?.trim() || null
 
 function writeSmokeResult(payload: Record<string, unknown>): void {
   if (SMOKE_RESULT_PATH === null) {
@@ -140,9 +140,9 @@ function findRepoRoot(): string {
 }
 
 // 冒烟会写 window_state.json / SQLite 等运行数据：默认隔离到仓库 .tmp，
-// 避免污染真实用户目录；显式设置 DEV_SWARM_HOME 时尊重调用方。
-if (SMOKE_LEVEL >= 2 && !process.env.DEV_SWARM_HOME) {
-  process.env.DEV_SWARM_HOME = join(findRepoRoot(), '.tmp', 'p1-03-smoke', 'home')
+// 避免污染真实用户目录；显式设置 KOVEN_HOME 时尊重调用方。
+if (SMOKE_LEVEL >= 2 && !process.env.KOVEN_HOME) {
+  process.env.KOVEN_HOME = join(findRepoRoot(), '.tmp', 'p1-03-smoke', 'home')
 }
 
 function registerIpc(): string[] {

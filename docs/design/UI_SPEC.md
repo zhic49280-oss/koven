@@ -89,7 +89,7 @@ OD 稿是**卡片套卡片**：左栏项目卡 → 会话卡；中栏消息块 �
 | `od-07` | 进化提案弹窗 | ✅ | `compare-od07-evolution.png` | 稿是 644px 单列 Unified Diff，实现是 880px 双列（已登记 AMENDMENTS） |
 
 **验收硬要求（每张界面）**：
-1. 1440×900 截图，`DEVSWARM_SMOKE=3` 生成；
+1. 1440×900 截图，`KOVEN_SMOKE=3` 生成；
 2. 与对应 `od-0x` 的 50% 叠加图 + 上下并排图；
 3. `check_ui_density.py` PASS（字号种类 ≥3、状态色 ≥4、卡片 ≥6）；
 4. `check_i18n.py --strict` 与 `check_ui_copy.py` PASS（中英双份）。

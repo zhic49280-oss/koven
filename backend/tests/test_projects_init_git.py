@@ -25,8 +25,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.runtime import handshake
+from koven.api.app import create_app
+from koven.runtime import handshake
 
 TOKEN = "p1init" * 8
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -67,12 +67,12 @@ def _rmtree(path: Path) -> None:
 def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """隔离数据根：DB 落在系统临时目录下的短路径里，不碰真实用户目录。
 
-    为什么不用 ``tmp_path``：``DEV_SWARM_HOME`` 里会拼 ``wt/<session>/<hash>``
+    为什么不用 ``tmp_path``：``KOVEN_HOME`` 里会拼 ``wt/<session>/<hash>``
     作为 worktree 路径，深目录会先撞上核心层的 90 字符上限（WORKTREE_PATH_TOO_LONG），
     让测试失败在一个与「初始化 git」无关的约束上。
     """
     root = Path(tempfile.mkdtemp(prefix="dsinit-"))
-    monkeypatch.setenv("DEV_SWARM_HOME", str(root))
+    monkeypatch.setenv("KOVEN_HOME", str(root))
     yield root
     _rmtree(root)
 

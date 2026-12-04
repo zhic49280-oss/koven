@@ -15,12 +15,12 @@ from urllib.parse import urlparse
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api import secrets as secrets_api
-from dev_swarm.api.app import create_app
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.runtime import handshake
-from dev_swarm.secrets.catalog import CatalogEntry, CatalogError, load_catalog
-from dev_swarm.secrets.service import SecretService, SecretServiceError
+from koven.api import secrets as secrets_api
+from koven.api.app import create_app
+from koven.providers.vault import MemoryVault
+from koven.runtime import handshake
+from koven.secrets.catalog import CatalogEntry, CatalogError, load_catalog
+from koven.secrets.service import SecretService, SecretServiceError
 
 TOKEN = "p601" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}

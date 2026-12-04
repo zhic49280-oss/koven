@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.core.db import BOARD_OPEN_STATUSES, SwarmDB
-from dev_swarm.runtime import board_tick
-from dev_swarm.runtime.board_tick import (
+from koven.core.db import BOARD_OPEN_STATUSES, SwarmDB
+from koven.runtime import board_tick
+from koven.runtime.board_tick import (
     DEFAULT_INTERVAL_SECONDS,
     ENV_BOARD_TICK_INTERVAL,
     BoardTickLoop,

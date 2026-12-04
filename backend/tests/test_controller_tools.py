@@ -1,6 +1,6 @@
 """ControllerLoop 工具路由的回归用例（P0 T0.1/T0.2）。
 
-历史事故：``dispatch_controller_tool("devswarm_post_message")`` 把模型给的
+历史事故：``dispatch_controller_tool("koven_post_message")`` 把模型给的
 ``body/to_roles`` 直接 ``**data`` 塞进 ``orchestrator.post_message()``，
 既重复传了 ``run_id``，又用了不存在的参数名 → 每次调用都 TypeError，
 architect 永远发不出 handoff，卡永远停在 contract（用户侧表现：发一条消息就看到任务失败）。
@@ -20,7 +20,7 @@ from typing import Iterator
 
 import pytest
 
-from dev_swarm.runtime.controller_loop import ControllerLoop
+from koven.runtime.controller_loop import ControllerLoop
 
 from fakes import FakeAgentRuntime
 from orchestrator_support import make_orchestrator, make_project_session, open_db
@@ -29,7 +29,7 @@ from orchestrator_support import make_orchestrator, make_project_session, open_d
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     db = open_db(home)
     runtime = FakeAgentRuntime(project_id="proj-msg")
     root = tmp_path / "repo"
@@ -68,7 +68,7 @@ def test_post_message_maps_body_and_to_roles(env: SimpleNamespace) -> None:
     loop = _loop(env)
 
     result = loop.dispatch_controller_tool(
-        "devswarm_post_message",
+        "koven_post_message",
         {"run_id": run["id"], "kind": "handoff", "body": "请执行只读扫描", "to_roles": ["researcher"]},
         session_id=env.session,
     )
@@ -89,7 +89,7 @@ def test_post_message_accepts_legacy_content_and_to_role(env: SimpleNamespace) -
     loop = _loop(env)
 
     result = loop.dispatch_controller_tool(
-        "devswarm_post_message",
+        "koven_post_message",
         {"run_id": run["id"], "content": "旧键调用", "to_role": "verifier"},
         session_id=env.session,
     )
@@ -105,7 +105,7 @@ def test_post_message_empty_body_is_structured_error(env: SimpleNamespace) -> No
     loop = _loop(env)
 
     result = loop.dispatch_controller_tool(
-        "devswarm_post_message",
+        "koven_post_message",
         {"run_id": run["id"], "body": "   "},
         session_id=env.session,
     )

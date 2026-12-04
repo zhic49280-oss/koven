@@ -15,12 +15,12 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.migrations import MIGRATIONS, split_sql_statements
-from dev_swarm.core.orchestrator import DevSwarmOrchestrator
-from dev_swarm.runtime.controller_loop import ControllerChunk
-from dev_swarm.runtime.interfaces import WorkerTaskSpec
-from dev_swarm.storage.paths import AppPaths
+from koven.core.db import SwarmDB
+from koven.core.migrations import MIGRATIONS, split_sql_statements
+from koven.core.orchestrator import KovenOrchestrator
+from koven.runtime.controller_loop import ControllerChunk
+from koven.runtime.interfaces import WorkerTaskSpec
+from koven.storage.paths import AppPaths
 
 
 def open_db(home: Path) -> SwarmDB:
@@ -49,13 +49,13 @@ def make_orchestrator(
     config: Optional[Mapping[str, Any]] = None,
     role_routing: Optional[Mapping[str, Mapping[str, str]]] = None,
     **kwargs: Any,
-) -> DevSwarmOrchestrator:
+) -> KovenOrchestrator:
     """生产协议 spec 工厂：所有关键字都直接落进 :class:`WorkerTaskSpec`。"""
 
     def spec_factory(**spec_kwargs: Any) -> WorkerTaskSpec:
         return WorkerTaskSpec(**spec_kwargs)
 
-    return DevSwarmOrchestrator(
+    return KovenOrchestrator(
         db,
         runtime=runtime,
         paths=AppPaths(str(home), create=False),

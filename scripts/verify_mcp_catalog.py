@@ -2,7 +2,7 @@
 
 硬规则（P5-03 交付 3）：
 
-* **真子进程**：复用产品自己的 :class:`dev_swarm.integrations.mcp_client.MCPClient`
+* **真子进程**：复用产品自己的 :class:`koven.integrations.mcp_client.MCPClient`
   （同一套 JSON-RPC 握手、同一套超时/僵尸清理），不 mock、不读缓存；
 * **任何一条失败 → exit 1**，并打印该条目的错误码、消息与服务端 stderr 尾部；绝不
   “4 项里 3 项通过也算成功”；
@@ -177,7 +177,7 @@ def verify_entry(entry: dict[str, Any], timeout_s: float) -> dict[str, Any]:
             str(BACKEND_DIR) + (os.pathsep + existing if existing else "")
         )
 
-    from dev_swarm.integrations.mcp_client import MCPClientError, list_tools_via_subprocess
+    from koven.integrations.mcp_client import MCPClientError, list_tools_via_subprocess
 
     try:
         tools = list_tools_via_subprocess(

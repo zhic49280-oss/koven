@@ -28,18 +28,18 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.core.worktree import (
+from koven.core.worktree import (
     MAX_LINK_DELTA_BYTES,
     MAX_WORKTREE_PATH_LEN,
     WorktreeError,
     WorktreeManager,
     is_reparse_point,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-#: DEV_SWARM_HOME 直接取 ``<repo>/.tmp/w``：worktree 短路径 = 68 + ``\wt\<8hex>\<8hex>``
-#: = 89 字符（部署时 ``%LOCALAPPDATA%\DevSwarmDesktop`` 只有 63 字符，余量更大）。
+#: KOVEN_HOME 直接取 ``<repo>/.tmp/w``：worktree 短路径 = 68 + ``\wt\<8hex>\<8hex>``
+#: = 89 字符（部署时 ``%LOCALAPPDATA%\Koven`` 只有 63 字符，余量更大）。
 #: 用单层短目录是为了让测试**在真实 90 上限下**跑，而不是放宽断言。
 TMP_ROOT = REPO_ROOT / ".tmp" / "w"
 #: 测试仓库与「越界 worktree」放在数据根**之外**（同级兄弟目录），才能验证孤儿判定。
@@ -432,7 +432,7 @@ def test_list_orphans_detects_ghost_and_prune_clears_it(
     assert ghost_key in orphans
     assert "missing" in orphans[ghost_key]["reason"]
     assert outside_key in orphans
-    assert "outside_dev_swarm_home" in orphans[outside_key]["reason"]
+    assert "outside_koven_home" in orphans[outside_key]["reason"]
     # 正常 worktree 与主工作树都不是孤儿
     assert os.path.normcase(str(Path(kept["worktree_path"]).resolve())) not in orphans
     assert os.path.normcase(str(repo.resolve())) not in orphans
@@ -454,7 +454,7 @@ def test_list_orphans_detects_ghost_and_prune_clears_it(
 
 
 def test_short_path_rejects_overlong_home() -> None:
-    """DEV_SWARM_HOME 太深时，短路径断言必须硬失败而不是悄悄创建。"""
+    """KOVEN_HOME 太深时，短路径断言必须硬失败而不是悄悄创建。"""
     deep = TMP_ROOT / ("d" * 40) / ("e" * 30)
     manager = WorktreeManager(AppPaths(root=deep))
     with pytest.raises(WorktreeError) as excinfo:

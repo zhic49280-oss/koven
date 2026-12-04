@@ -17,10 +17,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.layout import MEMORY_TEMPLATE, USER_TEMPLATE
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.runtime import handshake
+from koven.storage.layout import MEMORY_TEMPLATE, USER_TEMPLATE
+from koven.storage.paths import AppPaths
 
 TOKEN = "e7f1" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -32,7 +32,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """每个用例独立数据根，避免碰到真实 ``%LOCALAPPDATA%\\Koven``。"""
 
     target = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     handshake.set_handshake_token(TOKEN)
     try:
         yield target

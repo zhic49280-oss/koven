@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
-from dev_swarm.providers.oauth import flows, service
+from koven.providers.oauth import flows, service
 from oauth_support import OAuthEnv, api_client, json_of, oauth_env  # noqa: F401
 
 OPENROUTER_KEYS = "/api/v1/auth/keys"
@@ -152,7 +152,7 @@ async def test_loopback_token_never_reaches_logs(
     oauth_env: OAuthEnv, caplog: pytest.LogCaptureFixture
 ) -> None:
     """token / 授权码只在 vault 与内存里，INFO 日志不得出现。"""
-    caplog.set_level(logging.DEBUG, logger="dev_swarm.providers.oauth")
+    caplog.set_level(logging.DEBUG, logger="koven.providers.oauth")
     oauth_env.portal.add_json("POST", OPENROUTER_KEYS, {"key": "sk-or-v1-ultra-secret"})
     start = await service.login_start(
         "openrouter", paths=oauth_env.paths, vault=oauth_env.vault

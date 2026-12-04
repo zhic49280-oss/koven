@@ -267,7 +267,7 @@ def _inspect_wheel(wheel: Path, version: str) -> dict[str, Any]:
     if "koven" not in info["console_scripts"]:
         raise SystemExit(
             "[package] wheel 没有 koven console script（backend/pyproject.toml 需要 "
-            '[project.scripts] koven = "dev_swarm.cli:main"）；用户 pipx 装完不会有 koven 命令'
+            '[project.scripts] koven = "koven.cli:main"）；用户 pipx 装完不会有 koven 命令'
         )
     return info
 

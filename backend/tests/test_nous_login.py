@@ -12,7 +12,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from dev_swarm.providers.oauth import (
+from koven.providers.oauth import (
     PROVIDER_SPECS,
     SUPPORTED_PROVIDERS,
     flows,

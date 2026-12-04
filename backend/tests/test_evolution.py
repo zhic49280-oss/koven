@@ -27,29 +27,29 @@ from typing import Any, AsyncIterator, Mapping, Sequence
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.evolution.diffs import apply_unified_diff
-from dev_swarm.evolution.friction_detector import FrictionDetector
-from dev_swarm.evolution.proposal_engine import ProposalEngine
-from dev_swarm.evolution.proposals import (
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.evolution.diffs import apply_unified_diff
+from koven.evolution.friction_detector import FrictionDetector
+from koven.evolution.proposal_engine import ProposalEngine
+from koven.evolution.proposals import (
     apply_proposal,
     create_proposal,
     dismiss_proposal,
     list_proposals,
     rollback_proposal,
 )
-from dev_swarm.evolution.targets import (
+from koven.evolution.targets import (
     DOD_TARGET,
     EvolutionError,
     canonical_sha256,
     sha256_text,
     validate_target_path,
 )
-from dev_swarm.providers.types import NormalizedChunk, TokenUsage
-from dev_swarm.roles.profiles import RoleProfileStore
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.providers.types import NormalizedChunk, TokenUsage
+from koven.roles.profiles import RoleProfileStore
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "evolution-tests"
@@ -143,7 +143,7 @@ def env(monkeypatch: pytest.MonkeyPatch):
     repo = root / "repo"
     repo.mkdir(parents=True, exist_ok=False)
     (repo / "AGENTS.md").write_text(AGENTS_BASE, encoding="utf-8")
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     paths = AppPaths(home)
     db = SwarmDB(paths.db_path)
     project = db.create_project(
@@ -437,7 +437,7 @@ async def test_engine_rejects_orchestrator_py_without_writing(env: Any) -> None:
     payload = {
         "title": "危险提案",
         "summary": "试图改源码",
-        "target_path": "backend/dev_swarm/core/orchestrator.py",
+        "target_path": "backend/koven/core/orchestrator.py",
         "unified_diff": "--- a/orchestrator.py\n+++ b/orchestrator.py\n@@ -1 +1 @@\n-x\n+y\n",
         "risk_note": "should never be written",
     }
@@ -459,7 +459,7 @@ async def test_engine_rejects_orchestrator_py_without_writing(env: Any) -> None:
 @pytest.mark.parametrize(
     "target",
     [
-        "backend/dev_swarm/core/orchestrator.py",
+        "backend/koven/core/orchestrator.py",
         "apps/desktop/src/App.tsx",
         "src/main.ts",
         "src/index.js",
@@ -715,7 +715,7 @@ def _raw_forbidden_proposal(env: Any) -> str:
                 target_path, base_sha256, unified_diff, risk_note,
                 source_signal_ids_json, created_at, applied_at, rolled_back_at
             ) VALUES (?, ?, ?, 1, 'pending', 'legacy dirty row', '',
-                      'backend/dev_swarm/core/orchestrator.py', '', '', '', '[]', ?, NULL, NULL)
+                      'backend/koven/core/orchestrator.py', '', '', '', '[]', ?, NULL, NULL)
             """,
             (proposal_id, env.project["id"], env.session["id"], 1.0),
         )

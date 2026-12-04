@@ -14,12 +14,12 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api import search as search_api
-from dev_swarm.api.app import create_app
-from dev_swarm.integrations import search_registry
-from dev_swarm.integrations.web_search import WebSearchRouter
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.runtime import handshake
+from koven.api import search as search_api
+from koven.api.app import create_app
+from koven.integrations import search_registry
+from koven.integrations.web_search import WebSearchRouter
+from koven.providers.vault import MemoryVault
+from koven.runtime import handshake
 
 TOKEN = "p6s1" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -34,11 +34,11 @@ def _vault(**keys: str) -> MemoryVault:
 
 @pytest.fixture()
 def data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """每个用例独立的 ``DEV_SWARM_HOME``（search.json 不串）。"""
+    """每个用例独立的 ``KOVEN_HOME``（search.json 不串）。"""
 
     home = tmp_path / "search-home"
     home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     return home
 
 

@@ -18,8 +18,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.secrets import cli_import
+from koven.providers.vault import MemoryVault
+from koven.secrets import cli_import
 from oauth_support import OAuthEnv, api_client, oauth_env  # noqa: F401
 
 DEVICE_PATH = "/oauth2/device/code"

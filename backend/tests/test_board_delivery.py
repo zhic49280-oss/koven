@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.core.board import ack, scan_overdue
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.migrations import (
+from koven.core.board import ack, scan_overdue
+from koven.core.db import SwarmDB
+from koven.core.migrations import (
     MIGRATIONS,
     SCHEMA_MIGRATIONS_DDL,
     split_sql_statements,

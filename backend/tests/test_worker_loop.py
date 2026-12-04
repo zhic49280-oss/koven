@@ -29,12 +29,12 @@ from typing import Any, Iterator, Mapping, Sequence
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.migrations import MIGRATIONS
-from dev_swarm.providers.types import NormalizedChunk, TokenUsage
-from dev_swarm.roles.profiles import RoleProfile, default_profile
-from dev_swarm.runtime.agent_runtime import LocalAgentRuntime
-from dev_swarm.runtime.interfaces import (
+from koven.core.db import SwarmDB
+from koven.core.migrations import MIGRATIONS
+from koven.providers.types import NormalizedChunk, TokenUsage
+from koven.roles.profiles import RoleProfile, default_profile
+from koven.runtime.agent_runtime import LocalAgentRuntime
+from koven.runtime.interfaces import (
     AgentRuntime,
     AttachmentRef,
     SteerPayload,
@@ -43,13 +43,13 @@ from dev_swarm.runtime.interfaces import (
     WorkerResult,
     WorkerTaskSpec,
 )
-from dev_swarm.runtime.worker_loop import (
+from koven.runtime.worker_loop import (
     ARCHIVED_TEMPLATE,
     CompactionPolicy,
     LocalWorkerLoop,
     cleanup_worktree_processes,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_HOME = REPO_ROOT / ".tmp" / "worker-loop-home"
@@ -75,7 +75,7 @@ PNG_BYTES = base64.b64decode(
 def db(monkeypatch: pytest.MonkeyPatch) -> Iterator[SwarmDB]:
     shutil.rmtree(DB_HOME, ignore_errors=True)
     DB_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(DB_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(DB_HOME))
     database = SwarmDB(AppPaths().db_path)
     try:
         yield database

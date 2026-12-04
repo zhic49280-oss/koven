@@ -16,12 +16,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-import dev_swarm
-from dev_swarm.api.app import create_app
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.migrations import MIGRATIONS
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+import koven
+from koven.api.app import create_app
+from koven.core.db import SwarmDB
+from koven.core.migrations import MIGRATIONS
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 TOKEN = "b4d1" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -38,7 +38,7 @@ LOG_SK = "sk-logsecret-1234567890"
 @pytest.fixture()
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     target = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     handshake.set_handshake_token(TOKEN)
     try:
         yield target
@@ -64,10 +64,10 @@ def seeded(home: Path) -> AppPaths:
     (paths.logs_dir / "backend.log").write_text(
         "\n".join(
             [
-                "2026-12-04 INFO dev_swarm.runtime started",
-                f"2026-12-04 INFO dev_swarm.providers Authorization: Bearer {LOG_BEARER}",
-                f"2026-12-04 INFO dev_swarm.providers api_key={LOG_SK}",
-                "2026-12-04 INFO dev_swarm.core.tail-marker",
+                "2026-12-04 INFO koven.runtime started",
+                f"2026-12-04 INFO koven.providers Authorization: Bearer {LOG_BEARER}",
+                f"2026-12-04 INFO koven.providers api_key={LOG_SK}",
+                "2026-12-04 INFO koven.core.tail-marker",
             ]
         )
         + "\n",
@@ -122,7 +122,7 @@ def test_export_contains_required_sections_with_real_values(
     assert report["schema"] == 1
     assert report["generated_at"].endswith("+00:00")
     assert report["system"]["app"] == "Koven"
-    assert report["system"]["app_version"] == dev_swarm.__version__
+    assert report["system"]["app_version"] == koven.__version__
     assert report["system"]["python_version"] == platform.python_version()
     assert report["system"]["platform"] == sys.platform
     assert report["system"]["frozen"] in (True, False)
@@ -204,11 +204,11 @@ def test_export_redacts_oauth_tokens_in_logs(client: Any, seeded: AppPaths) -> N
     refresh_token = "nous-refresh-token-9d8c7b6a"
     with (seeded.logs_dir / "backend.log").open("a", encoding="utf-8") as handle:
         handle.write(
-            "2026-12-04 INFO dev_swarm.providers.oauth "
+            "2026-12-04 INFO koven.providers.oauth "
             f"access_token={access_token} refresh_token={refresh_token}\n"
         )
         handle.write(
-            '2026-12-04 INFO dev_swarm.providers.oauth '
+            '2026-12-04 INFO koven.providers.oauth '
             f'{{"access_token": "{access_token}", "refresh_token": "{refresh_token}"}}\n'
         )
 
@@ -220,4 +220,4 @@ def test_export_redacts_oauth_tokens_in_logs(client: Any, seeded: AppPaths) -> N
     assert refresh_token.encode("utf-8") not in blob
     assert "[REDACTED]" in text
     # 脱敏不等于整行删除：排障上下文仍在。
-    assert "dev_swarm.providers.oauth" in text
+    assert "koven.providers.oauth" in text

@@ -34,10 +34,10 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.runtime.interfaces import ToolExecutionResult
-from dev_swarm.schemas import ACTIVITY_KIND_BY_TOOL
-from dev_swarm.tools import builtin_tools as bt
-from dev_swarm.tools.base import TOOL_ACTIVITY, ToolContext, ToolError
+from koven.runtime.interfaces import ToolExecutionResult
+from koven.schemas import ACTIVITY_KIND_BY_TOOL
+from koven.tools import builtin_tools as bt
+from koven.tools.base import TOOL_ACTIVITY, ToolContext, ToolError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "tools"
@@ -385,7 +385,7 @@ async def test_search_code_falls_back_to_python_without_rg(
 ) -> None:
     _seed_search_tree(worktree)
     monkeypatch.setattr(bt.shutil, "which", lambda name: None)
-    # CI 里会设 DEVSWARM_RG_PATH 指向内置 rg（让另一条用例能测 rg 引擎）；
+    # CI 里会设 KOVEN_RG_PATH 指向内置 rg（让另一条用例能测 rg 引擎）；
     # 这条要验的是「没有 rg 时降级」，必须把它也摘掉，否则测的是别人的环境。
     monkeypatch.delenv(bt.RG_PATH_ENV, raising=False)
 

@@ -30,7 +30,7 @@
 }
 ```
 
-存储：`%LOCALAPPDATA%\DevSwarmDesktop\config\role_profiles.json`（原子写，DPAPI 不涉及——这里没有密钥）。
+存储：`%LOCALAPPDATA%\Koven\config\role_profiles.json`（原子写，DPAPI 不涉及——这里没有密钥）。
 **代码里不再有角色名单**：`roles/registry.py` 只保留"读取配置 + 校验 + 提供默认基线"，名单来自 JSON。
 
 ---
@@ -124,11 +124,11 @@
 **本轮已落地（契约层）**：
 
 1. `RunMode` 枚举为 `collab | audit | goal | batch`；`apps/desktop/src/types/swarm.ts` 的 `RUN_MODES` 同步，`scripts/check_schema_sync.py` 强制前后端一致。
-2. `backend/dev_swarm/core/mode_policy.py` 提供 `ModePolicy` 与 `MODE_POLICY` 四条策略：`collab`（worktree✅ / verifier✅ / merge✅ / ui✅）、`audit`（全 False，只读）、`goal`（同 `collab`，卡片上限更大）、`batch`（worktree❌ / verifier❌ / merge❌ / **ui❌**，串行，`max_cards_default=1`）。`policy_for()` 对未知模式抛 `ValueError`，不默认回落。
+2. `backend/koven/core/mode_policy.py` 提供 `ModePolicy` 与 `MODE_POLICY` 四条策略：`collab`（worktree✅ / verifier✅ / merge✅ / ui✅）、`audit`（全 False，只读）、`goal`（同 `collab`，卡片上限更大）、`batch`（worktree❌ / verifier❌ / merge❌ / **ui❌**，串行，`max_cards_default=1`）。`policy_for()` 对未知模式抛 `ValueError`，不默认回落。
 3. `scripts/check_mode_policy.py` 强制枚举与策略表一一对应，并禁止编排层出现 `if mode == "collab"` 一类硬编码分支（`core/mode_policy.py` 与 `tests/` 除外）；新增模式只加 policy，不返工。
 4. `runs.mode` 列保持 `TEXT`，加枚举值不需要迁移。
 
-**后续落地（`P3-04`）**：`batch` 执行器（定时导入/批处理）依赖 LLM 网关与工具沙箱，随 `P3-04` 实现；CLI 入口 `devswarm run --mode batch` 同样在 `P3-04` 实现。
+**后续落地（`P3-04`）**：`batch` 执行器（定时导入/批处理）依赖 LLM 网关与工具沙箱，随 `P3-04` 实现；CLI 入口 `koven run --mode batch` 同样在 `P3-04` 实现。
 
 ---
 

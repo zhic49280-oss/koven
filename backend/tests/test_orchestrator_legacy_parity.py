@@ -9,7 +9,7 @@
 3. 目标测试名唯一、可被 pytest 收集，且命名规则 ``test_parity_<源函数名去掉 test_>``
    可机械回溯到源用例。
 
-参考仓路径可用环境变量 ``DEV_SWARM_REF_REPO`` 覆盖；默认指向只读参考仓，
+参考仓路径可用环境变量 ``KOVEN_REF_REPO`` 覆盖；默认指向只读参考仓，
 不复制、不改写源文件。
 """
 
@@ -28,25 +28,25 @@ from typing import Any, Iterator, Mapping
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.merge_queue import MergeQueue
-from dev_swarm.core.mode_policy import MODE_POLICY, policy_for
-from dev_swarm.core.orchestrator import (
+from koven.core.db import SwarmDB
+from koven.core.merge_queue import MergeQueue
+from koven.core.mode_policy import MODE_POLICY, policy_for
+from koven.core.orchestrator import (
     CARD_ROLES,
     parse_shortcut,
     extract_repo_path,
     is_readonly_audit_intent,
 )
-from dev_swarm.core.skill_loader import build_worker_context, select_skill_files
-from dev_swarm.roles.registry import (
+from koven.core.skill_loader import build_worker_context, select_skill_files
+from koven.roles.registry import (
     AUXILIARY_TASK_SPECS,
     BUILT_IN_ROLES,
     list_roles_payload,
     role_toolsets,
 )
-from dev_swarm.runtime.interfaces import WorkerResult
-from dev_swarm.schemas import RunMode
-from dev_swarm.storage.paths import AppPaths
+from koven.runtime.interfaces import WorkerResult
+from koven.schemas import RunMode
+from koven.storage.paths import AppPaths
 from fakes import FakeAgentRuntime
 
 from orchestrator_support import (
@@ -57,7 +57,7 @@ from orchestrator_support import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-REF_REPO = Path(os.environ.get("DEV_SWARM_REF_REPO", r"E:\vscode\hermes-dev-swarm"))
+REF_REPO = Path(os.environ.get("KOVEN_REF_REPO", r"E:\vscode\hermes-dev-swarm"))
 REF_SOURCE = REF_REPO / "tests" / "test_dev_swarm.py"
 MATRIX_PATH = REPO_ROOT / "docs" / "design" / "legacy_parity_matrix.md"
 EXPECTED_CASES = 35
@@ -80,7 +80,7 @@ def _source_test_names() -> list[str]:
         # CI 上没有那份参考仓副本：跳过而不是失败，避免把「环境缺件」误报成回归。
         pytest.skip(
             f"参考仓源文件不存在：{REF_SOURCE}（本机应有 E:/vscode/hermes-dev-swarm，"
-            "或用 DEV_SWARM_REF_REPO 指定）"
+            "或用 KOVEN_REF_REPO 指定）"
         )
     tree = ast.parse(REF_SOURCE.read_text(encoding="utf-8"))
     return _collect_source_tests(tree.body)
@@ -187,7 +187,7 @@ LEGACY_CASES: list[dict[str, Any]] = [
     {
         "id": 4,
         "source_test": "test_zero_global_skills_and_safe_toolset_intersection",
-        "scenario": '所有角色能力组不含 skills，且与父会话工具集求交只收窄不放宽（父级缺 dev-swarm 时安全省略）。',
+        "scenario": '所有角色能力组不含 skills，且与父会话工具集求交只收窄不放宽（父级缺 koven 时安全省略）。',
         "target": "test_parity_zero_global_skills_and_safe_toolset_intersection",
     },
     {
@@ -289,7 +289,7 @@ LEGACY_CASES: list[dict[str, Any]] = [
     {
         "id": 21,
         "source_test": "test_worker_blocked_from_coordinator_tools_but_allowed_post_message",
-        "scenario": 'worker 会话调用 6 个协调者工具被 block，devswarm_post_message/status 放行。',
+        "scenario": 'worker 会话调用 6 个协调者工具被 block，koven_post_message/status 放行。',
         "target": "test_parity_worker_blocked_from_coordinator_tools_but_allowed_post_message",
     },
     {
@@ -355,7 +355,7 @@ LEGACY_CASES: list[dict[str, Any]] = [
     {
         "id": 32,
         "source_test": "test_config_yaml_role_routing_respected",
-        "scenario": '配置中 dev_swarm_verifier 的 provider/model 只作用于 verifier，其他角色回退 (None, None)。',
+        "scenario": '配置中 koven_verifier 的 provider/model 只作用于 verifier，其他角色回退 (None, None)。',
         "target": "test_parity_config_yaml_role_routing_respected",
     },
     {
@@ -384,7 +384,7 @@ LEGACY_CASES: list[dict[str, Any]] = [
 #
 # 迁移说明（诚实登记差异）：
 # - 旧仓用例经 Hermes 插件 ``ctx`` / ``subagent_lifecycle`` / REST 面板驱动；
-#   本仓把同一**编排语义**迁到 ``DevSwarmOrchestrator`` + ``FakeAgentRuntime``。
+#   本仓把同一**编排语义**迁到 ``KovenOrchestrator`` + ``FakeAgentRuntime``。
 # - 「批准开干」门禁已被 05 P3-04 红线明文禁止，同名用例断言改为
 #   「派发无需批准，锁契约自动 plan_approved=1」。
 # - REST 层属 P4，本文件用编排服务同语义接口（orchestrator.*）+ 真 DB 断言。
@@ -394,7 +394,7 @@ LEGACY_CASES: list[dict[str, Any]] = [
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     db = open_db(home)
     runtime = FakeAgentRuntime(project_id="proj-p304")
     root = tmp_path / "repo"
@@ -480,7 +480,7 @@ def test_parity_legacy_db_without_controller_session_id_migrates_cleanly(tmp_pat
     build_partial_db(db_path, up_to=5)
     db = SwarmDB(db_path)
     try:
-        from dev_swarm.core.migrations import MIGRATIONS
+        from koven.core.migrations import MIGRATIONS
 
         assert db.schema_version == max(version for version, _sql, _desc in MIGRATIONS)
         columns = {row[1] for row in db.connection.execute("PRAGMA table_info(runs)").fetchall()}
@@ -518,7 +518,7 @@ def test_parity_zero_global_skills_and_safe_toolset_intersection() -> None:
         def available_toolsets(self, role_id: str) -> tuple[str, ...]:
             return self._available
 
-    parent = ("file", "terminal", "web", "browser", "devswarm", "skills")
+    parent = ("file", "terminal", "web", "browser", "koven", "skills")
     for role_id, spec in BUILT_IN_ROLES.items():
         assert "skills" not in spec.desired_toolsets
         granted = role_toolsets(role_id, _Provider(parent))
@@ -620,7 +620,7 @@ def test_parity_rest_endpoints_end_to_end(env: SimpleNamespace) -> None:
     """REST 面板同语义服务面：health/roles/runs/detail/approve/reply/pause/resume。"""
 
     health = env.orch.health_payload()
-    assert health["plugin"] == "dev-swarm" and len(health["capabilities"]) == 6
+    assert health["plugin"] == "koven" and len(health["capabilities"]) == 6
     assert len(list_roles_payload()) == 7
 
     run = _new_run(env, mode="collab", title="UI Test", goal="Ship dashboard")
@@ -716,7 +716,7 @@ def test_parity_empty_run_approve_guard_and_session_bind(env: SimpleNamespace) -
     approved = env.orch.approve_run({"run_id": run["id"]})
     assert approved["ok"] and approved["card_count"] == 0 and approved["woke_controller"]
     wake = env.orch.pending_wakes("ses_bound_42")[-1].text
-    assert "0 cards yet" in wake and "devswarm_lock_contract" in wake
+    assert "0 cards yet" in wake and "koven_lock_contract" in wake
 
     unbound = env.db.create_run(session_id=env.session, title="Unbound", goal="No cards", mode="collab")
     env.db.update_run(env.session, unbound["id"], controller_session_id="", controller_session_key="")
@@ -775,7 +775,7 @@ async def test_parity_slash_auto_audit_and_end_to_end_lightweight_audit_flow(env
     assert run["mode"] == "audit" and run["phase"] == "planning" and run["plan_approved"] == 1
     assert run["repo_path"] == str(env.root)
     kickoff = env.orch.pending_wakes()[0]
-    assert "devswarm_lock_contract" in kickoff.text
+    assert "koven_lock_contract" in kickoff.text
 
     locked = env.orch.lock_contract(
         {
@@ -858,7 +858,7 @@ def test_parity_serial_merge_clean_and_conflict(tmp_path: Path, monkeypatch: pyt
     """真实 git：干净分支 rebase 后合入；冲突分支返回 conflict 且主分支保持原样。"""
 
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     db = open_db(home)
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -987,20 +987,20 @@ def test_parity_post_message_tool_and_rest_with_role_attribution(env: SimpleName
 
 
 def test_parity_worker_blocked_from_coordinator_tools_but_allowed_post_message(env: SimpleNamespace) -> None:
-    """worker 调 6 个协调者工具被 block，devswarm_post_message/status 放行。"""
+    """worker 调 6 个协调者工具被 block，koven_post_message/status 放行。"""
 
     run = _new_run(env)
     card = env.db.create_card(session_id=env.session, run_id=run["id"], role="frontend", title="UI", goal="Build UI")
     env.orch.register_child_session(session_id="ses_worker_fe_1", run_id=run["id"], card_id=card["id"], role="frontend")
     for tool in (
-        "devswarm_init_run", "devswarm_lock_contract", "devswarm_approve_run",
-        "devswarm_dispatch_wave", "devswarm_advance", "devswarm_card_update",
+        "koven_init_run", "koven_lock_contract", "koven_approve_run",
+        "koven_dispatch_wave", "koven_advance", "koven_card_update",
     ):
         blocked = env.orch.pre_tool_call(session_id="ses_worker_fe_1", tool_name=tool, args={})
         assert blocked is not None and blocked["action"] == "block", tool
         assert blocked["code"] == "WORKER_COORDINATOR_TOOL"
-    assert env.orch.pre_tool_call(session_id="ses_worker_fe_1", tool_name="devswarm_post_message", args={}) is None
-    assert env.orch.pre_tool_call(session_id="ses_worker_fe_1", tool_name="devswarm_status", args={}) is None
+    assert env.orch.pre_tool_call(session_id="ses_worker_fe_1", tool_name="koven_post_message", args={}) is None
+    assert env.orch.pre_tool_call(session_id="ses_worker_fe_1", tool_name="koven_status", args={}) is None
 
 
 def test_parity_architect_delegation_guard_blocks_exec_and_bulk_reads(env: SimpleNamespace) -> None:
@@ -1110,8 +1110,8 @@ def test_parity_security_and_docs_roles_skills_and_orchestrator(env: SimpleNames
     """security/docs 角色注册、只读能力组、技能路由与 lock_contract/post_message 全链路。"""
 
     assert "security" in BUILT_IN_ROLES and "docs" in BUILT_IN_ROLES
-    assert BUILT_IN_ROLES["security"].aux_task_key == "dev_swarm_security"
-    assert BUILT_IN_ROLES["docs"].aux_task_key == "dev_swarm_docs"
+    assert BUILT_IN_ROLES["security"].aux_task_key == "koven_security"
+    assert BUILT_IN_ROLES["docs"].aux_task_key == "koven_docs"
     assert "security" not in role_toolsets("security", None)
     assert select_skill_files("security") == ["security/security-audit.md"]
     assert select_skill_files("docs") == ["docs/technical-docs.md"]
@@ -1155,7 +1155,7 @@ def test_parity_slash_command_triggers_kickoff_and_pre_llm_call_sustains_orchest
     run = out["run"]
     assert run["phase"] == "planning" and run["controller_session_key"] == "route:local:chat1"
     kickoff = env.orch.pending_wakes("route:local:chat1")[0]
-    assert "devswarm_lock_contract" in kickoff.text
+    assert "koven_lock_contract" in kickoff.text
 
     injected = env.orch.pre_llm_call(session_id=env.session, user_message="继续")
     assert injected is not None and run["id"] in injected["context"]
@@ -1197,7 +1197,7 @@ def test_parity_config_yaml_role_routing_respected(env: SimpleNamespace) -> None
         home=env.home,
         repo_root=str(env.root),
         config={"default_provider": "", "default_model": ""},
-        role_routing={"dev_swarm_verifier": {"provider": "nous", "model": "openai/gpt-6-luna"}},
+        role_routing={"koven_verifier": {"provider": "nous", "model": "openai/gpt-6-luna"}},
     )
     assert orch.resolve_role_route("verifier") == ("nous", "openai/gpt-6-luna")
     for role in ("backend", "architect", "security"):

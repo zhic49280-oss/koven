@@ -36,7 +36,7 @@ E2E_DOD_PYTHON = str(REPO_ROOT / "backend" / ".venv" / "Scripts" / "python.exe")
 E2E_DOD_CMD = f'"{E2E_DOD_PYTHON}" -m pytest -q'  # 仓库已在项目树外，pytest -q 0.06s
 TMP_ROOT = REPO_ROOT / ".tmp" / "p5-02-real"
 #: 临时 git 仓库必须放在项目树外：否则 pytest 的 rootdir 会向上发现
-#: dev-swarm-desktop 的配置，把整个仓库收集进去（实测 120s/600s 都跑不完）。
+#: koven-desktop 的配置，把整个仓库收集进去（实测 120s/600s 都跑不完）。
 E2E_REPO_ROOT = Path(os.environ.get("P5_02_REPO", "E:/ds-tmp/p5-02-repo"))
 #: Sidecar 数据根：worktree 路径有 90 字符上限（WORKTREE_PATH_TOO_LONG），
 #: 长的 worktree 检出目录放不下，所以数据根单独放在同盘的短目录（仍是 E 盘，不碰 C:）。
@@ -52,7 +52,7 @@ __doc__ = """P5-02 真实 LLM 闭环冒烟。
 2. 起真 Sidecar（stdin 握手 → READY），``POST /providers`` 配 Provider
    （``openai`` 兼容协议 + 小米 MiMo base_url），``POST /projects`` 建项目，
    ``POST /projects/{id}/sessions`` 建 isolated_worktree 会话（真 git worktree）；
-3. ``POST /sessions/{id}/turns`` 发极小目标 → Architect 真实拆卡（devswarm_init_run /
+3. ``POST /sessions/{id}/turns`` 发极小目标 → Architect 真实拆卡（koven_init_run /
    lock_contract / dispatch_wave 全部是真实 tool-calling）；
 4. 子成员真实改文件 → Evidence Gate 硬核验 → ``POST .../advance`` 启动 verifier →
    白纸验收重跑 DoD → ``advance`` 收口 Run；
@@ -108,7 +108,7 @@ def read_secret_env(explicit: str = "") -> dict[str, str]:
     candidates: list[Path] = []
     if explicit:
         candidates.append(Path(explicit))
-    env_path = os.environ.get("DEV_SWARM_SECRETS", "")
+    env_path = os.environ.get("KOVEN_SECRETS", "")
     if env_path:
         candidates.append(Path(env_path))
     candidates.append(REPO_ROOT / ".tmp" / "secrets" / "xiaomi.env")
@@ -211,13 +211,13 @@ class Sidecar:
 
         self.home.mkdir(parents=True, exist_ok=True)
         env = dict(os.environ)
-        env["DEV_SWARM_HOME"] = str(self.home)
+        env["KOVEN_HOME"] = str(self.home)
         env["PYTHONPATH"] = str(BACKEND) + os.pathsep + env.get("PYTHONPATH", "")
         env["PYTHONUTF8"] = "1"
         log_path = self.home / "sidecar.stderr.log"
         self._log = open(log_path, "w", encoding="utf-8", errors="replace")
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "dev_swarm.server_main"],
+            [sys.executable, "-m", "koven.server_main"],
             cwd=str(BACKEND),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -318,19 +318,19 @@ class MockLLM:
         return self._developer(messages, names)
 
     def _architect(self, messages, names) -> dict[str, Any]:
-        if "devswarm_init_run" not in names:
+        if "koven_init_run" not in names:
             args = {
                 "goal": "把 greet.py 的 greet() 返回值改成 hello world 并让 tests/test_greet.py 通过",
                 "title": "greet hello world",
                 "mode": "collab",
             }
-            return self._call("devswarm_init_run", args)
+            return self._call("koven_init_run", args)
         text = self._tool_text(messages)
         run_id = ""
         found = re.search(r'"run_id"\s*:\s*"([^"]+)"', text)
         if found:
             run_id = found.group(1)
-        if "devswarm_lock_contract" not in names and run_id:
+        if "koven_lock_contract" not in names and run_id:
             args = {
                 "run_id": run_id,
                 "contract_md": f"## Contract - 只改 greet.py 与 tests/test_greet.py；DoD: {E2E_DOD_CMD}（只跑这一条，不要跑全仓库测试）",
@@ -343,9 +343,9 @@ class MockLLM:
                     }
                 ],
             }
-            return self._call("devswarm_lock_contract", args)
-        if "devswarm_dispatch_wave" not in names and run_id:
-            return self._call("devswarm_dispatch_wave", {"run_id": run_id})
+            return self._call("koven_lock_contract", args)
+        if "koven_dispatch_wave" not in names and run_id:
+            return self._call("koven_dispatch_wave", {"run_id": run_id})
         return {"content": "已派发第 1 轮，等待子成员。（mock）"}
 
     def _developer(self, messages, names) -> dict[str, Any]:
@@ -376,10 +376,10 @@ class MockLLM:
                     },
                 ],
             }
-        if "devswarm_submit_card_result" not in names:
+        if "koven_submit_card_result" not in names:
             evidence = sorted(set(re.findall(r"ev-[0-9a-zA-Z]{4,}", self._tool_text(messages))))
             return self._call(
-                "devswarm_submit_card_result",
+                "koven_submit_card_result",
                 {
                     "status": "done",
                     "summary": "greet() 已返回 hello world；DoD 断言通过。",
@@ -391,10 +391,10 @@ class MockLLM:
     def _verifier(self, messages, names) -> dict[str, Any]:
         if "run_command" not in names:
             return self._call("run_command", {"command": E2E_DOD_CMD})
-        if "devswarm_submit_card_result" not in names:
+        if "koven_submit_card_result" not in names:
             evidence = sorted(set(re.findall(r"ev-[0-9a-zA-Z]{4,}", self._tool_text(messages))))
             return self._call(
-                "devswarm_submit_card_result",
+                "koven_submit_card_result",
                 {
                     "status": "done",
                     "summary": "白纸重跑 DoD 断言通过。",
@@ -415,7 +415,7 @@ class MockLLM:
 
 def git(repo: Path, *args: str) -> str:
     done = subprocess.run(
-        ["git", "-C", str(repo), "-c", "user.name=Dev Swarm E2E", "-c", "user.email=e2e@dev-swarm.local", *args],
+        ["git", "-C", str(repo), "-c", "user.name=Dev Swarm E2E", "-c", "user.email=e2e@koven.local", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -541,12 +541,12 @@ GOAL = chr(10).join(
     [
         "目标：把 greet.py 里 greet() 的返回值从 hello 改成 hello world，并让 tests/test_greet.py 通过。",
         "严格按顺序调用工具（不要写代码、不要跑命令）：",
-        "1) devswarm_init_run(goal=同上, mode='collab')；",
-        "2) devswarm_lock_contract(run_id, contract_md='## Contract - 只改 greet.py 与 tests/test_greet.py；"
+        "1) koven_init_run(goal=同上, mode='collab')；",
+        "2) koven_lock_contract(run_id, contract_md='## Contract - 只改 greet.py 与 tests/test_greet.py；"
         f"DoD: {E2E_DOD_CMD}', cards=[{{role:'backend', title:'greet returns hello world', "
         "goal:'把 greet() 返回值改成 hello world 并只跑 contract 里那条 DoD 命令', "
         "ownership:['greet.py','tests/**']}])；",
-        "3) devswarm_dispatch_wave(run_id)；",
+        "3) koven_dispatch_wave(run_id)；",
         "4) 用一句话回复：已派发第 1 轮，等待子成员。",
         "硬约束：contract_md 里的 DoD 必须逐字使用上面给出的那条命令，禁止改写成 pytest 或其它形式。",
     ]
@@ -737,7 +737,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # 0 真实额度：不读任何密钥文件，Provider 指向本机 mock。
         key = "sk-mock"
         base_url = ""
-        model = args.model or "devswarm-mock"
+        model = args.model or "koven-mock"
         print(f"[secret] key={mask(key)} source=mock-local", flush=True)
     else:
         secrets = read_secret_env(args.secrets)
@@ -762,7 +762,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             # 让 run_command 的 `python` 命中当前 venv（里面的 pytest 才是 DoD 依赖）；
             # cmd.exe 在本机 GUI/无控制台环境下比 Store 版 pwsh 稳定，避免假 timeout。
             os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")
-            os.environ["DEVSWARM_SHELL"] = "cmd"
+            os.environ["KOVEN_SHELL"] = "cmd"
             mock_proc, base_url = start_mock_llm()
             print(f"[mock] base_url={base_url} pid={mock_proc.pid}", flush=True)
             budget_limit = 10_000

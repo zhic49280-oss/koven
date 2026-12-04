@@ -1,7 +1,7 @@
 # Koven 安装后文件都在哪（uv / Python / CLI / Node / 浏览器 / 桌面壳）
 
 > 一句话：**运行时与工具链全部收在 Koven 家目录里**（`%LOCALAPPDATA%\Koven` 或
-> `DEV_SWARM_HOME`）：uv 本体、它下载的 Python、CLI 的 venv、`koven` 命令、Node、
+> `KOVEN_HOME`）：uv 本体、它下载的 Python、CLI 的 venv、`koven` 命令、Node、
 > Chromium、桌面壳都在 `<home>` 下。用户机器上只需要网络，**不预装任何东西**，
 > 也不写系统 PATH、不碰 `%APPDATA%\uv`、`~/.local/bin`。
 
@@ -22,7 +22,7 @@
 | 配置 | `%LOCALAPPDATA%\Koven\{config.yaml,.env,config\}` | `.env` 只放本地密钥 |
 | 日志 | `%LOCALAPPDATA%\Koven\logs\` | `setup-*.log`、`cli-upgrade.log`、引擎日志 |
 
-Linux / macOS 对应关系（`<home>` = `${DEV_SWARM_HOME:-~/.koven}`）：
+Linux / macOS 对应关系（`<home>` = `${KOVEN_HOME:-~/.koven}`）：
 
 | 东西 | 路径 |
 |---|---|
@@ -30,7 +30,7 @@ Linux / macOS 对应关系（`<home>` = `${DEV_SWARM_HOME:-~/.koven}`）：
 | Python | `<home>/runtime/python/cpython-3.12.*/bin/python3` |
 | CLI venv | `<home>/runtime/uv-tools/koven-agent` |
 | shim | `<home>/bin/koven` |
-| 家目录 | `${DEV_SWARM_HOME:-~/.koven}`（Node 在 `<home>/runtime/node/bin/node`） |
+| 家目录 | `${KOVEN_HOME:-~/.koven}`（Node 在 `<home>/runtime/node/bin/node`） |
 
 ## 2. 为什么全部收进家目录
 

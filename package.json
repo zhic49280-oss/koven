@@ -1,5 +1,5 @@
 {
-  "name": "dev-swarm-desktop-e2e",
+  "name": "koven-desktop-e2e",
   "private": true,
   "description": "仓库根 Playwright 入口（验收命令 npx playwright test apps/desktop/e2e/swarm_smoke.spec.ts）",
   "scripts": {

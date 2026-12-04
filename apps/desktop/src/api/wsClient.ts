@@ -1,7 +1,7 @@
 /**
  * 会话事件 WebSocket 客户端（P4-03 / 03 §4.3）。
  *
- * 连接协议（backend/dev_swarm/api/ws.py）：
+ * 连接协议（backend/koven/api/ws.py）：
  * 1. 先 `POST /api/v1/auth/ws-ticket` 换一次性 30s ticket（Bearer 保护）；
  * 2. 连 `ws(s)://<host>/ws/events?ticket=...&session_id=...&since_seq=<lastSeq>`；
  * 3. `since_seq` 让后端从 2000 条环形缓冲补推；超窗时后端先发

@@ -12,7 +12,7 @@
 7. 未知字段被 ``extra='forbid'`` 拒绝；
 8. 未知角色 404、非法 ``reasoning_effort`` 422。
 
-所有数据只写仓库内 ``.tmp/roles-home``（``DEV_SWARM_HOME`` 注入）。
+所有数据只写仓库内 ``.tmp/roles-home``（``KOVEN_HOME`` 注入）。
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from dev_swarm.api.app import create_app
-from dev_swarm.roles.profiles import (
+from koven.api.app import create_app
+from koven.roles.profiles import (
     CONFIG_FILENAME,
     ROLE_ORDER,
     WRITE_FORBIDDEN_ROLES,
@@ -36,7 +36,7 @@ from dev_swarm.roles.profiles import (
     RoleProfile,
     RoleProfileStore,
 )
-from dev_swarm.roles.team_presets import (
+from koven.roles.team_presets import (
     BUILT_IN_TEAM_PRESETS,
     PresetRole,
     TeamPreset,
@@ -44,7 +44,7 @@ from dev_swarm.roles.team_presets import (
     get_preset,
     list_presets,
 )
-from dev_swarm.runtime import handshake
+from koven.runtime import handshake
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "roles-home"
@@ -71,7 +71,7 @@ def fixture_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """隔离数据根：``<repo>/.tmp/roles-home``，每个用例前后清空。"""
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 

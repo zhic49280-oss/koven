@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.harness import tools as harness_tools
-from dev_swarm.tools import cli_probe, memory_tools
-from dev_swarm.tools.base import TOOL_ACTIVITY, ToolContext, ToolError
+from koven.harness import tools as harness_tools
+from koven.tools import cli_probe, memory_tools
+from koven.tools.base import TOOL_ACTIVITY, ToolContext, ToolError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_ROOT = REPO_ROOT / "backend"
@@ -318,9 +318,9 @@ def _fresh_import(code: str) -> subprocess.CompletedProcess[str]:
     "prelude",
     (
         "",
-        "import dev_swarm.tools.memory_tools",
-        "from dev_swarm.tools import memory_tools, builtin_tools",
-        "import dev_swarm.harness.tools",
+        "import koven.tools.memory_tools",
+        "from koven.tools import memory_tools, builtin_tools",
+        "import koven.harness.tools",
     ),
     ids=("base_only", "memory_first", "memory_and_builtin", "harness_registry"),
 )
@@ -329,7 +329,7 @@ def test_memory_activity_is_independent_of_import_order(prelude: str) -> None:
         part
         for part in (
             prelude,
-            "from dev_swarm.tools.base import TOOL_ACTIVITY",
+            "from koven.tools.base import TOOL_ACTIVITY",
             "assert TOOL_ACTIVITY['memory'] == 'thinking', TOOL_ACTIVITY",
             "print('ok')",
         )

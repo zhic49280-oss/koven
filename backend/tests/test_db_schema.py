@@ -1,6 +1,6 @@
 """P2-01 行为测试：21 表冷启动、幂等迁移、锚点隔离、CAS 并发、启动对账。
 
-全部数据落在仓库内 ``.tmp/db-home``（``DEV_SWARM_HOME`` 注入），不写 C 盘用户目录。
+全部数据落在仓库内 ``.tmp/db-home``（``KOVEN_HOME`` 注入），不写 C 盘用户目录。
 """
 
 from __future__ import annotations
@@ -14,18 +14,18 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.core.db import (
+from koven.core.db import (
     SwarmDB,
     compute_card_counts,
     enrich_run_live_state,
 )
-from dev_swarm.core.migrations import (
+from koven.core.migrations import (
     MIGRATIONS,
     SchemaVersionError,
     apply_migrations,
     current_version,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DB_HOME = REPO_ROOT / ".tmp" / "db-home"
@@ -98,7 +98,7 @@ REQUIRED_INDEXES = {
 def db_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     shutil.rmtree(DB_HOME, ignore_errors=True)
     DB_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(DB_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(DB_HOME))
     yield DB_HOME
     shutil.rmtree(DB_HOME, ignore_errors=True)
 

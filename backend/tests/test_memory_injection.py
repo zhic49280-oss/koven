@@ -19,17 +19,17 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.api.swarm_service import SwarmService
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.providers.types import NormalizedChunk, TokenUsage
-from dev_swarm.runtime.memory_store import (
+from koven.api.swarm_service import SwarmService
+from koven.core.db import SwarmDB
+from koven.providers.types import NormalizedChunk, TokenUsage
+from koven.runtime.memory_store import (
     TRUNCATION_MARKER,
     MemoryBundle,
     load_memory,
 )
-from dev_swarm.storage.app_config import AppConfig, MemoryConfig
-from dev_swarm.storage.layout import MEMORY_TEMPLATE, USER_TEMPLATE
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.app_config import AppConfig, MemoryConfig
+from koven.storage.layout import MEMORY_TEMPLATE, USER_TEMPLATE
+from koven.storage.paths import AppPaths
 
 FACTS = "# Memory\n\n## Facts\n\n- 用户的项目叫 Koven，主要用 Windows。\n"
 PROFILE = "# User\n\n## 基本信息\n\n- 称呼：老王；语言：中文。\n"

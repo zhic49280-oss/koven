@@ -34,7 +34,7 @@ def expected_accents() -> dict[str, str]:
 
 def main() -> int:
     sys.path.insert(0, str(ROOT / "backend"))
-    from dev_swarm.roles.profiles import _DEFAULT_PROFILE_DATA  # noqa: PLC0415
+    from koven.roles.profiles import _DEFAULT_PROFILE_DATA  # noqa: PLC0415
 
     want = expected_accents()
     bad: list[tuple[str, str, str]] = []

@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm import mcp_launcher
-from dev_swarm.integrations import mcp_catalog
-from dev_swarm.storage import toolchain
+from koven import mcp_launcher
+from koven.integrations import mcp_catalog
+from koven.storage import toolchain
 
 
 
@@ -28,7 +28,7 @@ def test_child_env_prefers_sidecar_interpreter(monkeypatch) -> None:
     import sys
     from pathlib import Path as _Path
 
-    from dev_swarm.storage.toolchain import child_env
+    from koven.storage.toolchain import child_env
 
     env = child_env()
     parts = env["PATH"].split(";")
@@ -49,7 +49,7 @@ def test_child_env_forces_managed_uv_dirs_into_home(monkeypatch, tmp_path):
     """uv 四条路径必须强制指向数据根，继承来的用户级 UV_TOOL_DIR 一律覆盖。"""
 
     home = tmp_path / "koven-home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     monkeypatch.setenv("UV_TOOL_DIR", "C:/Users/someone/AppData/Roaming/uv/tools")
     monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", "C:/Users/someone/AppData/Roaming/uv/python")
     monkeypatch.setenv("UV_TOOL_BIN_DIR", "C:/Users/someone/.local/bin")

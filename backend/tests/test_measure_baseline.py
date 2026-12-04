@@ -103,9 +103,9 @@ def test_measure_wheel_reads_console_scripts(measure: ModuleType, tmp_path: Path
     with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr(
             "koven_agent-0.1.0.dist-info/entry_points.txt",
-            "[console_scripts]\nkoven = dev_swarm.cli:main\n",
+            "[console_scripts]\nkoven = koven.cli:main\n",
         )
-        bundle.writestr("dev_swarm/__init__.py", "__version__ = '0.1.0'\n")
+        bundle.writestr("koven/__init__.py", "__version__ = '0.1.0'\n")
 
     record = measure.measure_wheel(tmp_path)
 

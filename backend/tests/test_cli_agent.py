@@ -29,10 +29,10 @@ from typing import Any, Sequence
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.providers import cli_agent as cli_module
-from dev_swarm.providers.adapters.cli_adapter import CliAgentAdapter
-from dev_swarm.providers.cli_agent import (
+from koven.api.app import create_app
+from koven.providers import cli_agent as cli_module
+from koven.providers.adapters.cli_adapter import CliAgentAdapter
+from koven.providers.cli_agent import (
     CLI_IDS,
     CliAgent,
     CliSpec,
@@ -40,11 +40,11 @@ from dev_swarm.providers.cli_agent import (
     render_single_prompt,
     scan_clis,
 )
-from dev_swarm.providers.errors import LLMError, LLMErrorCode
-from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.store import PROVIDER_TYPES, ProviderStore, ProviderStoreError
-from dev_swarm.providers.types import ProviderConfig
-from dev_swarm.runtime import handshake
+from koven.providers.errors import LLMError, LLMErrorCode
+from koven.providers.gateway import LLMGateway
+from koven.providers.store import PROVIDER_TYPES, ProviderStore, ProviderStoreError
+from koven.providers.types import ProviderConfig
+from koven.runtime import handshake
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_HOME = REPO_ROOT / ".tmp" / "cli-agent-home"
@@ -434,7 +434,7 @@ def test_gateway_probe_reports_cli_availability(
 
 
 def test_store_accepts_cli_agent_without_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEV_SWARM_HOME", str(tmp_path / "store-home"))
+    monkeypatch.setenv("KOVEN_HOME", str(tmp_path / "store-home"))
     assert "cli_agent" in PROVIDER_TYPES
     store = ProviderStore()
     record = store.create(
@@ -469,7 +469,7 @@ def test_store_accepts_cli_agent_without_key(tmp_path: Path, monkeypatch: pytest
 def api_home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
     (FIXTURE_HOME / "config").mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     shutil.rmtree(FIXTURE_HOME, ignore_errors=True)
 

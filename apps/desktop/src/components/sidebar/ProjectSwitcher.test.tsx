@@ -9,8 +9,8 @@ import ProjectSwitcher from './ProjectSwitcher'
 
 const GIT: Project = {
   id: 'p1',
-  name: 'hermes-dev-swarm',
-  root_path: 'E:/vscode/hermes-dev-swarm',
+  name: 'koven-agent',
+  root_path: 'E:/vscode/koven-agent',
   vcs_type: 'git',
   default_base_branch: 'main',
   created_at: 1,

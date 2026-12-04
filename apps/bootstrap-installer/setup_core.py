@@ -107,8 +107,8 @@ def format_command(argv: Sequence[str]) -> str:
 
 
 def default_home() -> Path:
-    """数据根：``DEV_SWARM_HOME`` 优先，其次 ``%LOCALAPPDATA%\\Koven``。"""
-    env = (os.environ.get("DEV_SWARM_HOME") or "").strip()
+    """数据根：``KOVEN_HOME`` 优先，其次 ``%LOCALAPPDATA%\\Koven``。"""
+    env = (os.environ.get("KOVEN_HOME") or "").strip()
     if env:
         return Path(env)
     local = (os.environ.get("LOCALAPPDATA") or "").strip()

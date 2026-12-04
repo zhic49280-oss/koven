@@ -100,7 +100,7 @@ bash scripts/install.sh
 
 ```bash
 # 1) uv：下载官方独立版到 <home>/runtime/uv（不跑 astral 安装脚本、不写 ~/.local/bin）
-KOVEN_HOME="${DEV_SWARM_HOME:-$HOME/.koven}"
+KOVEN_HOME="${KOVEN_HOME:-$HOME/.koven}"
 mkdir -p "$KOVEN_HOME/runtime/uv" && cd "$KOVEN_HOME/runtime/uv"
 curl -fsSL -o uv.tar.gz https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz
 tar -xzf uv.tar.gz --strip-components=1 && rm uv.tar.gz
@@ -128,7 +128,7 @@ PY="$KOVEN_HOME/runtime/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3"
   --from ./koven_agent-0.2.4-py3-none-any.whl koven-agent
 ```
 
-两条路装出的是同一个 console script `koven`（`[project.scripts] koven = "dev_swarm.cli:main"`），
+两条路装出的是同一个 console script `koven`（`[project.scripts] koven = "koven.cli:main"`），
 落在 `<home>/bin`（`UV_TOOL_BIN_DIR`）——Windows 是 `<home>\bin\koven.exe`，安装器会把它
 幂等写进 HKCU 用户 PATH。升级用 `koven update` 或同一命令加 `--force` 重装。
 
@@ -433,7 +433,7 @@ KOVEN_CLI 环境变量
 
 ### 2.4 注意
 
-- 桌面和 CLI 必须指向**同一个**家目录；不要只给桌面单独设 `DEV_SWARM_HOME`，
+- 桌面和 CLI 必须指向**同一个**家目录；不要只给桌面单独设 `KOVEN_HOME`，
   否则会出现「桌面看不到 CLI 那边配置的模型」。
 - 桌面包不带浏览器，也**不会**自动执行 `setup-browser`。要浏览器档：
   先 `koven setup-browser`，再让引擎进程带上 `PLAYWRIGHT_BROWSERS_PATH`（见 §4.4 / §5-1）。
@@ -459,7 +459,7 @@ koven update --desktop-only
 
 为什么要「退出后安装」：在 Windows 上 `uv tool install --force` 会先删正在运行的
 `Lib/` 目录，命中「拒绝访问 (os error 5)」，会把装好的环境写成半残
-（`ModuleNotFoundError: No module named 'dev_swarm'`）。所以受管环境内只排队、不就地装。
+（`ModuleNotFoundError: No module named 'koven'`）。所以受管环境内只排队、不就地装。
 
 升级完成后自查：
 
@@ -497,7 +497,7 @@ cd backend
 uv venv --python 3.11 .venv
 uv pip install -e ".[dev]" --python .venv/Scripts/python.exe
 .venv/Scripts/python.exe -m pytest --basetemp=../.tmp/pytest
-.venv/Scripts/python.exe -m dev_swarm.cli doctor
+.venv/Scripts/python.exe -m koven.cli doctor
 ```
 
 Linux/macOS 把 `.venv/Scripts/python.exe` 换成 `.venv/bin/python`。
@@ -513,11 +513,11 @@ npm run dev
 
 ### 3.4 数据隔离
 
-`DEV_SWARM_HOME` 非空时**完全**以它为准（默认 `%LOCALAPPDATA%\Koven`）。
+`KOVEN_HOME` 非空时**完全**以它为准（默认 `%LOCALAPPDATA%\Koven`）。
 跑测试、多环境、便携使用时指到独立目录，避免污染日常数据：
 
 ```bash
-export DEV_SWARM_HOME=E:/dev-swarm-data
+export KOVEN_HOME=E:/koven-data
 ```
 
 ### 3.5 打包
@@ -543,7 +543,7 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
 
 ### 4.1 家目录结构
 
-默认根：`DEV_SWARM_HOME` → `%LOCALAPPDATA%\Koven`（Linux/macOS 若设了
+默认根：`KOVEN_HOME` → `%LOCALAPPDATA%\Koven`（Linux/macOS 若设了
 `XDG_DATA_HOME` 则用 `$XDG_DATA_HOME/Koven`）。
 
 ```text
@@ -631,7 +631,7 @@ schema 校验，引擎还没有读它们——改了不会改变行为，等对�
 另外支持环境变量覆盖（双下划线分段、段名小写），优先级高于 `config.yaml`：
 
 ```bash
-export DEV_SWARM__WEB__SEARCH__PRIMARY=builtin
+export KOVEN__WEB__SEARCH__PRIMARY=builtin
 ```
 
 ### 4.4 可选依赖：搜索与浏览器
@@ -740,7 +740,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -SkipSet
 
 ### 8) 想把数据放到别的盘？
 
-设 `DEV_SWARM_HOME`（例如 `E:\dev-swarm-data`），CLI 和桌面都要设成同一个值。
+设 `KOVEN_HOME`（例如 `E:\koven-data`），CLI 和桌面都要设成同一个值。
 非空时完全以它为准，不会再把数据写回 `%LOCALAPPDATA%\Koven`。
 
 ### 9) 为什么有的会话是只读的？

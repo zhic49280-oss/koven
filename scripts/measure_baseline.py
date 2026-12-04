@@ -7,15 +7,15 @@
 
 1. **CLI 冷启动**：每次测量都是独立的新进程（``subprocess.run``），各跑
    ``--runs`` 次（默认 5）取**中位数**；同时给出全量样本与 min/max。
-   * ``python -m dev_swarm.cli --version``：argparse `version` 分支，
-     但会完整 import ``dev_swarm.cli``（含 orchestrator/providers 等）。
+   * ``python -m koven.cli --version``：argparse `version` 分支，
+     但会完整 import ``koven.cli``（含 orchestrator/providers 等）。
    * ``koven status``：优先用真正的 console script（PATH 或 ``<python>/Scripts/koven``）；
-     环境里没装 ``koven`` 时退回 ``python -m dev_swarm.cli status`` 并在输出里
-     明确标注 fallback（两者入口同为 ``dev_swarm.cli:main``，只差一个 ~几 ms
+     环境里没装 ``koven`` 时退回 ``python -m koven.cli status`` 并在输出里
+     明确标注 fallback（两者入口同为 ``koven.cli:main``，只差一个 ~几 ms
      的脚本壳）。
    * 说明：不清理 OS 文件缓存，所以这是「新进程启动耗时」，第一次样本可能偏冷；
      中位数就是为了压掉单次抖动。**不要**把这里的数字当成「引擎就绪时间」。
-   * ``status`` 用临时 ``DEV_SWARM_HOME``（``.tmp/measure-home``），不写用户真实
+   * ``status`` 用临时 ``KOVEN_HOME``（``.tmp/measure-home``），不写用户真实
      数据根；没有 ``gateway/state.json`` 时 ``status`` 正常 exit 0 并打印「未运行」。
 
 2. **桌面壳安装体积**：从 ``.tmp/release`` 找 ``*-unpacked.zip``，**真解压**到
@@ -208,7 +208,7 @@ def time_runs(argv: list[str], runs: int, env: dict[str, str]) -> tuple[list[flo
 
 def measure_cli(python_exe: str, runs: int, home: Path) -> list[dict[str, Any]]:
     env = os.environ.copy()
-    env["DEV_SWARM_HOME"] = str(home)
+    env["KOVEN_HOME"] = str(home)
     env["PYTHONUTF8"] = "1"
     # 宿主 Hermes venv 的 PYTHONPATH 会污染被测解释器的 import 解析。
     env.pop("PYTHONPATH", None)
@@ -217,13 +217,13 @@ def measure_cli(python_exe: str, runs: int, home: Path) -> list[dict[str, Any]]:
     koven = resolve_koven(python_exe)
     targets: list[dict[str, Any]] = [
         {
-            "name": "python -m dev_swarm.cli --version",
-            "argv": [python_exe, "-m", "dev_swarm.cli", "--version"],
+            "name": "python -m koven.cli --version",
+            "argv": [python_exe, "-m", "koven.cli", "--version"],
             "note": "",
         },
         {
             "name": "koven status",
-            "argv": [koven, "status"] if koven else [python_exe, "-m", "dev_swarm.cli", "status"],
+            "argv": [koven, "status"] if koven else [python_exe, "-m", "koven.cli", "status"],
             "note": "" if koven else "fallback: 环境未安装 koven console script，改用等价的模块入口",
         },
     ]

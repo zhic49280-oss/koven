@@ -30,7 +30,7 @@
 | [`BASELINE.md`](BASELINE.md) | 首启耗与体积的**实测**基线（CLI 367ms、桌面 zip 155.42MiB 等），附回归告警线 |
 | [`INSTALL.md`](INSTALL.md) | 安装与首次启动：一键安装、`koven` 命令、开发环境、VPS 无头网关、FAQ |
 | [`INSTALL-LAYOUT.md`](INSTALL-LAYOUT.md) | 安装后文件都在哪：uv / Python / Node / 浏览器 / 桌面壳全在 `<home>` 下，不依赖系统环境 |
-| [`DEV-VS-RELEASE.md`](DEV-VS-RELEASE.md) | 开发仓库与发布安装是两套目录：两套 AGENTS.md、默认配置、密钥、数据各自落在哪，开发必须设 `DEV_SWARM_HOME` |
+| [`DEV-VS-RELEASE.md`](DEV-VS-RELEASE.md) | 开发仓库与发布安装是两套目录：两套 AGENTS.md、默认配置、密钥、数据各自落在哪，开发必须设 `KOVEN_HOME` |
 | [`desktop-installer.md`](desktop-installer.md) | 双击 `koven-setup.exe` 与命令行 `scripts/install.ps1` 两种装法、SmartScreen 说明 |
 | [`packaging.md`](packaging.md) | 发版形态：CLI wheel + 桌面 `win-unpacked/` + zip；CI 构建、产物断言、§7 已废的 PyInstaller sidecar |
 | [`testing-policy.md`](testing-policy.md) | 每个改动该跑哪一层测试（类型 / 前端单测 / 定向 pytest / 全量）与耗时 |

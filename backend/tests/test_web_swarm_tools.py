@@ -10,10 +10,10 @@
    且 ``<script>/<nav>`` 等噪音不泄漏；历史入参 ``web_fetch`` 仍走同一实现并归一到新名；
 6. 非法 URL / 连接失败 → 结构化错误码；
 7. 上游误返回原始 HTML 时工具层硬拒（``HTML_NOT_EXTRACTED``）；
-8. ``devswarm_pin_memory`` 写库、``mem-*`` id、``activity_kind=thinking``；
+8. ``koven_pin_memory`` 写库、``mem-*`` id、``activity_kind=thinking``；
 9. 同会话同标题二次调用 → 库中仍只有 1 行（幂等）；
 10. 非法 category（含 ``evidence_ledger``）→ ``BAD_CATEGORY``；
-11. ``devswarm_submit_card_result`` 写 ``kind='handoff'`` 看板行 + 卡片置 ``done``；
+11. ``koven_submit_card_result`` 写 ``kind='handoff'`` 看板行 + 卡片置 ``done``；
 12. ``blocked`` 同步写 ``blocked_reason``；
 13. 缺 ``card_id`` 且无 ``to_roles`` → ``MISSING_ROUTING``，不产生无主消息；
 14. 只有 ``to_roles`` 时也能路由（``thread_id='session'``）；
@@ -32,14 +32,14 @@ from typing import Any
 import httpx
 import pytest
 
-from dev_swarm import schemas
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.integrations.web_search import WebSearchRouter
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.roles.registry import TOOL_TOOLSET, WEB_TOOLSET_TOOLS
-from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools import swarm_tools, web_tools
-from dev_swarm.tools.base import (
+from koven import schemas
+from koven.core.db import SwarmDB
+from koven.integrations.web_search import WebSearchRouter
+from koven.providers.vault import MemoryVault
+from koven.roles.registry import TOOL_TOOLSET, WEB_TOOLSET_TOOLS
+from koven.storage.paths import AppPaths
+from koven.tools import swarm_tools, web_tools
+from koven.tools.base import (
     TOOL_ACTIVITY,
     ComposedExecutor,
     ToolContext,
@@ -60,7 +60,7 @@ HOME = REPO_ROOT / ".tmp" / "web-swarm-home"
 def db(monkeypatch: pytest.MonkeyPatch):
     shutil.rmtree(HOME, ignore_errors=True)
     HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(HOME))
     database = SwarmDB(AppPaths().db_path)
     try:
         yield database
@@ -397,14 +397,14 @@ async def test_web_fetch_alias_rejects_raw_html_payload() -> None:
 
 
 # ---------------------------------------------------------------------------
-# devswarm_pin_memory
+# koven_pin_memory
 # ---------------------------------------------------------------------------
 
 
 async def test_pin_memory_writes_row_with_mem_id(db: SwarmDB, session: str) -> None:
     result = await swarm_tools.execute(
         _ctx(db, session),
-        "devswarm_pin_memory",
+        "koven_pin_memory",
         {
             "category": "decision",
             "title": "SQLite 使用 WAL",
@@ -432,8 +432,8 @@ async def test_pin_memory_same_title_is_idempotent(db: SwarmDB, session: str) ->
         "title": "tools/base.py 提供 ComposedExecutor",
         "content": "组合执行器按 SPECS 分发，工具名重复会 ValueError。",
     }
-    first = await swarm_tools.execute(ctx, "devswarm_pin_memory", args)
-    second = await swarm_tools.execute(ctx, "devswarm_pin_memory", args)
+    first = await swarm_tools.execute(ctx, "koven_pin_memory", args)
+    second = await swarm_tools.execute(ctx, "koven_pin_memory", args)
 
     assert first.ok and second.ok
     assert first.meta["id"] == second.meta["id"]
@@ -447,7 +447,7 @@ async def test_pin_memory_same_title_is_idempotent(db: SwarmDB, session: str) ->
 async def test_pin_memory_rejects_system_only_category(db: SwarmDB, session: str) -> None:
     result = await swarm_tools.execute(
         _ctx(db, session),
-        "devswarm_pin_memory",
+        "koven_pin_memory",
         {"category": "evidence_ledger", "title": "伪造台账", "content": "不应写入"},
     )
 
@@ -458,7 +458,7 @@ async def test_pin_memory_rejects_system_only_category(db: SwarmDB, session: str
 
 
 # ---------------------------------------------------------------------------
-# devswarm_submit_card_result
+# koven_submit_card_result
 # ---------------------------------------------------------------------------
 
 
@@ -468,7 +468,7 @@ async def test_submit_card_result_posts_handoff_and_marks_done(
     summary = "实现 4 个工具 + 16 条测试；pytest tests/test_web_swarm_tools.py 全绿。"
     result = await swarm_tools.execute(
         _ctx(db, session, card_id=card["id"]),
-        "devswarm_submit_card_result",
+        "koven_submit_card_result",
         {
             "summary": summary,
             "status": "done",
@@ -512,7 +512,7 @@ async def test_submit_card_result_blocked_records_reason(
     summary = "缺少 DPAPI 权限，无法读取搜索 Key；已保底用 builtin 但无法验收付费源。"
     result = await swarm_tools.execute(
         _ctx(db, session, card_id=card["id"]),
-        "devswarm_submit_card_result",
+        "koven_submit_card_result",
         {"summary": summary, "status": "blocked"},
     )
 
@@ -534,7 +534,7 @@ async def test_submit_card_result_without_routing_is_rejected(
 ) -> None:
     result = await swarm_tools.execute(
         _ctx(db, session, card_id=""),
-        "devswarm_submit_card_result",
+        "koven_submit_card_result",
         {"summary": "没有卡片的调用", "status": "done"},
     )
 
@@ -547,7 +547,7 @@ async def test_submit_card_result_without_routing_is_rejected(
 async def test_submit_card_result_can_route_by_to_roles(db: SwarmDB, session: str) -> None:
     result = await swarm_tools.execute(
         _ctx(db, session, card_id=""),
-        "devswarm_submit_card_result",
+        "koven_submit_card_result",
         {"summary": "会话级汇报", "status": "done", "to_roles": ["architect"]},
     )
 
@@ -564,7 +564,7 @@ async def test_submit_card_result_rejects_bad_status(
 ) -> None:
     result = await swarm_tools.execute(
         _ctx(db, session, card_id=card["id"]),
-        "devswarm_submit_card_result",
+        "koven_submit_card_result",
         {"summary": "想直接进 review", "status": "review"},
     )
 
@@ -577,7 +577,7 @@ async def test_submit_card_result_rejects_bad_status(
 async def test_pin_memory_without_db_is_structured_error(session: str) -> None:
     result = await swarm_tools.execute(
         _ctx(None, session),
-        "devswarm_pin_memory",
+        "koven_pin_memory",
         {"category": "decision", "title": "x", "content": "y"},
     )
 
@@ -596,17 +596,17 @@ async def test_composed_executor_routes_both_modules(db: SwarmDB, session: str) 
     assert names == [
         "web_search",
         "web_extract",
-        "devswarm_pin_memory",
-        "devswarm_submit_card_result",
-        "devswarm_delegate",
+        "koven_pin_memory",
+        "koven_submit_card_result",
+        "koven_delegate",
         # P3-06c：7 个总控编排工具
-        "devswarm_init_run",
-        "devswarm_lock_contract",
-        "devswarm_dispatch_wave",
-        "devswarm_advance",
-        "devswarm_card_update",
-        "devswarm_post_message",
-        "devswarm_status",
+        "koven_init_run",
+        "koven_lock_contract",
+        "koven_dispatch_wave",
+        "koven_advance",
+        "koven_card_update",
+        "koven_post_message",
+        "koven_status",
     ]
     assert all(spec.roles == () for spec in executor.specs)
     assert {spec.activity_kind for spec in executor.specs} == {"searching", "thinking"}

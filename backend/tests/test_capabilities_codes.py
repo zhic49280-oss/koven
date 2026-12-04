@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.api import capabilities as caps
+from koven.api import capabilities as caps
 
 
 def _patch_browser(monkeypatch: pytest.MonkeyPatch, *, playwright: bool, browser: str) -> None:
@@ -56,7 +56,7 @@ def test_browser_healthy_has_no_code(monkeypatch: pytest.MonkeyPatch) -> None:
 def _isolate_browser_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """把数据根与 Playwright 默认缓存全指到 tmp，避免读到开发机上的真实浏览器。"""
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
     monkeypatch.setenv("HOME", str(tmp_path / "user"))

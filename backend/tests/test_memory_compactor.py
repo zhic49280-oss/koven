@@ -17,16 +17,16 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.api.sessions import SessionSnapshotOut
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.fs_watcher import sha256_file
-from dev_swarm.core.memory_compactor import (
+from koven.api.sessions import SessionSnapshotOut
+from koven.core.db import SwarmDB
+from koven.core.fs_watcher import sha256_file
+from koven.core.memory_compactor import (
     HANDOFF_SECTIONS,
     PARTITION_NAMES,
     MemoryCompactor,
 )
-from dev_swarm.core.session_manager import SessionManager
-from dev_swarm.storage.paths import AppPaths
+from koven.core.session_manager import SessionManager
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "memory-compactor"

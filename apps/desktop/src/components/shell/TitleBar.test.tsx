@@ -31,7 +31,7 @@ function proposal(id: string): EvolutionProposal {
 
 function renderTitleBar(locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
   return renderMarkup(
-    <TitleBar projectName="dev-swarm-desktop" branch="feat/ui" sessionTitle="两级 Merge Queue" connectivity="connected" />,
+    <TitleBar projectName="koven-desktop" branch="feat/ui" sessionTitle="两级 Merge Queue" connectivity="connected" />,
     locale
   )
 }

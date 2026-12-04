@@ -79,7 +79,7 @@
 
 **任何环依赖一律 FAIL**（`core → runtime → core` 这类必须在接口层打断，用 Protocol / 回调注入）。
 
-> 包根进程入口 `dev_swarm/server_main.py` 是**组合根（第 5 层）**：允许 import 所有层，
+> 包根进程入口 `koven/server_main.py` 是**组合根（第 5 层）**：允许 import 所有层，
 > 但任何层反向 import 它都算违规。它只负责进程生命周期（握手、端口、Job Object），
 > 不放业务逻辑。
 
@@ -120,8 +120,8 @@ src/theme/ + src/types/
 
 | 契约 | 权威位置 | 镜像 | 门禁 |
 |---|---|---|---|
-| 前后端类型 | `backend/dev_swarm/api/schemas.py`（Pydantic） | `apps/desktop/src/types/swarm.ts` | `scripts/check_schema_sync.py`（`P0-06`） |
-| 数据库结构 | `backend/dev_swarm/core/migrations.py` | `docs/design/02` 的 DDL（只读基线 + `AMENDMENTS`） | 迁移幂等测试（`P2-01`） |
+| 前后端类型 | `backend/koven/api/schemas.py`（Pydantic） | `apps/desktop/src/types/swarm.ts` | `scripts/check_schema_sync.py`（`P0-06`） |
+| 数据库结构 | `backend/koven/core/migrations.py` | `docs/design/02` 的 DDL（只读基线 + `AMENDMENTS`） | 迁移幂等测试（`P2-01`） |
 | WS 事件 | `runtime/event_bus.py` 的 `EVENT_TYPES` 枚举 | `types/swarm.ts` 联合类型 | 同 `check_schema_sync.py` |
 
 > 通信协议的权威定义在 `docs/design/06_interaction_and_comms.md`；`board_messages` 的 `kind` 枚举在 `schemas.py` 与 DB CHECK 约束两处必须一致。
@@ -161,7 +161,7 @@ src/theme/ + src/types/
 4. 门禁：`check_schema_sync.py`。
 
 ### 5.6 Worktree 生命周期（`core/worktree.py`，`P2-04`）
-1. 路径只用 `<DEV_SWARM_HOME>/wt/<proj_8hex>/<sess_8hex>`，`short_path()` 断言总长 `< 90`；别在项目深层建 worktree，也别为省事放宽上限。
+1. 路径只用 `<KOVEN_HOME>/wt/<proj_8hex>/<sess_8hex>`，`short_path()` 断言总长 `< 90`；别在项目深层建 worktree，也别为省事放宽上限。
 2. 顺序固定：`create` →（可选）`link_deps` 用 junction 只读复用主仓 `node_modules`/`.venv`/`.next`/`target` → `remove` 内部先 `unlink_deps`、再 `git worktree remove --force`、最后 `git worktree prune`；删除会话前一律走 `remove()`。
 3. **禁止**复制依赖、在 worktree 内 `npm install`，**禁止**对 junction 递归删除（必须 `os.rmdir` 摘链接本身）；`shutil.rmtree` 看似安全也只是当下实现细节，别押注。
 4. 门禁：`pytest tests/test_worktree.py`（真 git：体积 `< 1MB` 证明未复制、unlink 后主仓文件仍在、幽灵条目 prune 后消失）。

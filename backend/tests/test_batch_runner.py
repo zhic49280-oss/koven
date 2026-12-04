@@ -6,7 +6,7 @@
 3. 结果写 ``runs`` / ``cards`` / ``evidence_records``；
 4. 单卡失败不拖垮整批；
 5. 策略表被改动（例如 batch 要求 verifier）时执行器硬拒；
-6. CLI ``python -m dev_swarm.cli run --mode batch`` 真实可跑（``--dry-run`` 模式验证计划）。
+6. CLI ``python -m koven.cli run --mode batch`` 真实可跑（``--dry-run`` 模式验证计划）。
 """
 
 from __future__ import annotations
@@ -21,11 +21,11 @@ from typing import Iterator
 
 import pytest
 
-from dev_swarm.core.batch_runner import BatchItem, BatchPolicyError, BatchRunner
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.mode_policy import policy_for
-from dev_swarm.schemas import RunMode
-from dev_swarm.storage.paths import AppPaths
+from koven.core.batch_runner import BatchItem, BatchPolicyError, BatchRunner
+from koven.core.db import SwarmDB
+from koven.core.mode_policy import policy_for
+from koven.schemas import RunMode
+from koven.storage.paths import AppPaths
 
 from fakes import FakeAgentRuntime
 from orchestrator_support import make_orchestrator, make_project_session, open_db
@@ -41,7 +41,7 @@ ITEMS = [
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     home = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("KOVEN_HOME", str(home))
     db = open_db(home)
     runtime = FakeAgentRuntime(project_id="proj-batch")
     root = tmp_path / "repo"
@@ -126,7 +126,7 @@ async def test_single_card_failure_does_not_abort_batch(env: SimpleNamespace) ->
 
 
 def _failed_result():
-    from dev_swarm.runtime.interfaces import WorkerResult
+    from koven.runtime.interfaces import WorkerResult
 
     return WorkerResult(status="failed", turns=0, tokens=0, error_code="IMPORT_PARSE_ERROR", output="boom: page 2 unparsable")
 
@@ -151,7 +151,7 @@ def test_cli_batch_dry_run_builds_plan(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "dev_swarm.cli",
+            "koven.cli",
             "run",
             "--mode",
             "batch",

@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.storage import app_config
-from dev_swarm.storage.layout import (
+from koven.storage import app_config
+from koven.storage.layout import (
     AGENTS_TEMPLATE,
     CONFIG_YAML_TEMPLATE,
     LAYOUT_DIRS,
@@ -28,7 +28,7 @@ from dev_swarm.storage.layout import (
     refresh_legacy_defaults,
     seed_files,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 
 def _paths(root: Path) -> AppPaths:
@@ -127,7 +127,7 @@ def test_config_template_parses_into_app_config(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     ensure_layout(paths)
 
-    # ``env={}`` 显式屏蔽外部 DEV_SWARM__* 变量，避免宿主环境影响断言。
+    # ``env={}`` 显式屏蔽外部 KOVEN__* 变量，避免宿主环境影响断言。
     config = app_config.load_config(paths, env={})
 
     assert isinstance(config, app_config.AppConfig)

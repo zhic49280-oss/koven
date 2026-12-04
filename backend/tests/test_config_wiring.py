@@ -24,14 +24,14 @@ from typing import Any
 
 import pytest
 
-from dev_swarm import cli, server_main
-from dev_swarm.api.swarm_service import SwarmService, _ReadOnlyToolExecutor
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.storage.app_config import AppConfig, ConfigError, write_config
-from dev_swarm.storage.bootstrap import bootstrap, inspect_config, load_env
-from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools import builtin_tools, swarm_tools
-from dev_swarm.tools.base import ComposedExecutor
+from koven import cli, server_main
+from koven.api.swarm_service import SwarmService, _ReadOnlyToolExecutor
+from koven.core.db import SwarmDB
+from koven.storage.app_config import AppConfig, ConfigError, write_config
+from koven.storage.bootstrap import bootstrap, inspect_config, load_env
+from koven.storage.paths import AppPaths
+from koven.tools import builtin_tools, swarm_tools
+from koven.tools.base import ComposedExecutor
 
 CUSTOM_CONFIG = """\
 _config_version: 1
@@ -51,7 +51,7 @@ web:
 @pytest.fixture()
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     target = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     # 清掉可能污染白名单行为的真实环境变量（测试机可能真的配了 Key）。
     for key in ("FIRECRAWL_API_KEY", "TAVILY_API_KEY", "NOUS_API_KEY"):
         monkeypatch.delenv(key, raising=False)
@@ -139,7 +139,7 @@ def test_bootstrap_syntax_error_raises_but_validation_error_falls_back(home: Pat
 def test_service_applies_web_search_primary_to_default_router(home: Path) -> None:
     """组合根注入 AppConfig 时，``web.search.primary`` 必须排到搜索链第一位。"""
 
-    from dev_swarm.tools import web_tools
+    from koven.tools import web_tools
 
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.yaml").write_text(CUSTOM_CONFIG, encoding="utf-8")
@@ -254,7 +254,7 @@ def test_cli_config_set_get_roundtrip_uses_same_file(home: Path) -> None:
     assert target.is_file()
 
     # 用引擎的加载器读同一份文件，确认写进去的真的生效。
-    from dev_swarm.storage.app_config import load_config
+    from koven.storage.app_config import load_config
 
     assert load_config(AppPaths(home)).model.model == "demo-model"
 

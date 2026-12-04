@@ -1,6 +1,6 @@
 """P1-07 验收：附件魔数校验、15MB 上限、带鉴权下载、会话清理。
 
-所有磁盘操作只发生在仓库内 ``.tmp/attachments-home``（``DEV_SWARM_HOME`` 注入），
+所有磁盘操作只发生在仓库内 ``.tmp/attachments-home``（``KOVEN_HOME`` 注入），
 并且把 ``tempfile`` 的默认目录也指向 ``.tmp/``，确保 multipart 解析的大文件缓冲
 不会写 C 盘用户临时目录。
 """
@@ -18,9 +18,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.runtime import handshake
-from dev_swarm.storage import (
+from koven.api.app import create_app
+from koven.runtime import handshake
+from koven.storage import (
     MAX_ATTACHMENT_BYTES,
     AppPaths,
     AttachmentStore,
@@ -64,7 +64,7 @@ def fixture_home(monkeypatch: pytest.MonkeyPatch):
     for stale in SCRATCH_DIR.iterdir():
         if stale.is_file():
             stale.unlink()
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     monkeypatch.setenv("TEMP", str(SCRATCH_DIR))
     monkeypatch.setenv("TMP", str(SCRATCH_DIR))
     monkeypatch.setattr(tempfile, "tempdir", str(SCRATCH_DIR))
@@ -267,12 +267,12 @@ def test_cleanup_orphans_removes_unindexed_files(fixture_home: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 5. 隔离：只写 DEV_SWARM_HOME，路径注入被拒绝
+# 5. 隔离：只写 KOVEN_HOME，路径注入被拒绝
 # ---------------------------------------------------------------------------
 
 
-def test_attachments_only_live_under_dev_swarm_home(client: TestClient, fixture_home: Path) -> None:
-    assert Path(os.environ["DEV_SWARM_HOME"]).resolve() == fixture_home.resolve()
+def test_attachments_only_live_under_koven_home(client: TestClient, fixture_home: Path) -> None:
+    assert Path(os.environ["KOVEN_HOME"]).resolve() == fixture_home.resolve()
     assert AppPaths().root == fixture_home.resolve()
 
     response = _upload(client, PNG_1X1)

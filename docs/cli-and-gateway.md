@@ -58,7 +58,7 @@
 | `koven sessions list / resume` | 会话列表与继续 | 无 |
 | `koven gateway start/stop/status` | 后台常驻 + 自启 | 无 |
 
-入口：`pyproject.toml` 加 `[project.scripts] koven = "dev_swarm.cli:main"`，
+入口：`pyproject.toml` 加 `[project.scripts] koven = "koven.cli:main"`，
 这样 `pipx install koven` 在 Windows/Linux 得到**同一条命令**（纯 Python，无 Electron）。
 
 ## 四、远程网关（用户本机桌面 → Linux CLI）
@@ -122,7 +122,7 @@ Linux 永远不需要桌面端：`pipx install` → `koven serve` → 你本机�
 
 仓库当前已具备：
 
-- `backend/pyproject.toml` 的 `[project.scripts] koven = "dev_swarm.cli:main"`；
+- `backend/pyproject.toml` 的 `[project.scripts] koven = "koven.cli:main"`；
 - `koven serve|status|config|doctor|skills|tools|setup|desktop|update` 子命令；
 - 构建时同时产出 CLI wheel（`.tmp/release/wheel/`），供离线安装；
 - `koven serve --host/--port/--token-file`，非回环地址无 token 拒绝启动；

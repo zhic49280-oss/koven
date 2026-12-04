@@ -26,9 +26,9 @@ from typing import Any, get_args
 
 import pytest
 
-from dev_swarm.harness.guardrails import MAX_TURNS, Guardrails
-from dev_swarm.harness.loop import AgentTurn, run_turn
-from dev_swarm.harness.types import (
+from koven.harness.guardrails import MAX_TURNS, Guardrails
+from koven.harness.loop import AgentTurn, run_turn
+from koven.harness.types import (
     EVENT_NAMES,
     SINK_METHOD_EVENT_NAMES,
     EventSink,

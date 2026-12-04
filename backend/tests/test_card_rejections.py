@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.orchestrator import DevSwarmOrchestrator
-from dev_swarm.core.session_manager import SessionManager
-from dev_swarm.storage.paths import AppPaths
+from koven.core.db import SwarmDB
+from koven.core.orchestrator import KovenOrchestrator
+from koven.core.session_manager import SessionManager
+from koven.storage.paths import AppPaths
 from fakes import FakeAgentRuntime
 
 from orchestrator_support import make_orchestrator, make_project_session, open_db
@@ -32,7 +32,7 @@ REPO = HOME / "repo"
 @pytest.fixture()
 def db(monkeypatch: pytest.MonkeyPatch):
     shutil.rmtree(HOME, ignore_errors=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(HOME))
     database = open_db(HOME)
     try:
         yield database
@@ -48,7 +48,7 @@ def session(db: SwarmDB) -> str:
 
 
 @pytest.fixture()
-def orch(db: SwarmDB) -> DevSwarmOrchestrator:
+def orch(db: SwarmDB) -> KovenOrchestrator:
     return make_orchestrator(db, FakeAgentRuntime(), home=HOME)
 
 
@@ -117,7 +117,7 @@ def test_rejections_are_append_only_and_ordered(db: SwarmDB, session: str) -> No
 
 
 def test_card_update_rejection_records_human_event(
-    db: SwarmDB, session: str, orch: DevSwarmOrchestrator
+    db: SwarmDB, session: str, orch: KovenOrchestrator
 ) -> None:
     run, card = _run_and_card(db, session)
 
@@ -138,7 +138,7 @@ def test_card_update_rejection_records_human_event(
 
 
 def test_verifier_rejection_records_verifier_event(
-    db: SwarmDB, session: str, orch: DevSwarmOrchestrator
+    db: SwarmDB, session: str, orch: KovenOrchestrator
 ) -> None:
     run, card = _run_and_card(db, session)
 

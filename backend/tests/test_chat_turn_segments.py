@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.core.migrations import MIGRATIONS
+from koven.core.db import SwarmDB
+from koven.core.migrations import MIGRATIONS
 
 
 def _db(tmp_path: Path) -> tuple[SwarmDB, str]:

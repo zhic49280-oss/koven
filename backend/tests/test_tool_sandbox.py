@@ -32,18 +32,18 @@ from typing import Any
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.roles.profiles import WRITE_FORBIDDEN_ROLES, default_profile
-from dev_swarm.runtime.interfaces import ToolExecutor, ToolInvocation
-from dev_swarm.runtime.tool_sandbox import (
+from koven.core.db import SwarmDB
+from koven.roles.profiles import WRITE_FORBIDDEN_ROLES, default_profile
+from koven.runtime.interfaces import ToolExecutor, ToolInvocation
+from koven.runtime.tool_sandbox import (
     EXEC_TOOLS,
     READONLY_EXEC_ROLES,
     ToolSandbox,
     is_readonly_command,
 )
-from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools import builtin_tools, web_tools
-from dev_swarm.tools.base import ComposedExecutor
+from koven.storage.paths import AppPaths
+from koven.tools import builtin_tools, web_tools
+from koven.tools.base import ComposedExecutor
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp" / "sandbox"
@@ -301,7 +301,7 @@ async def test_relative_escape_blocked_and_no_file(env: SimpleNamespace) -> None
 @pytest.mark.skipif(os.name != "nt", reason="Windows 盘符切换才有意义")
 async def test_absolute_drive_switch_blocked(env: SimpleNamespace) -> None:
     sandbox = make_sandbox(env, role="frontend", ownership=("**",))
-    probe = Path("C:/Windows/devswarm_sandbox_probe.txt")
+    probe = Path("C:/Windows/koven_sandbox_probe.txt")
     result = await call(sandbox, "write_file", path=str(probe), content="pwn")
     assert result.error_code == "PATH_ESCAPE"
     assert not probe.exists()

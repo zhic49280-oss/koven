@@ -16,11 +16,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from dev_swarm.api.app import create_app
-from dev_swarm.providers import presets as presets_module
-from dev_swarm.secrets import catalog as catalog_module
-from dev_swarm.storage.paths import AppPaths
-from dev_swarm.storage.seed import SEEDED_FILES, bundled_config_dir, seed_user_config
+from koven.api.app import create_app
+from koven.providers import presets as presets_module
+from koven.secrets import catalog as catalog_module
+from koven.storage.paths import AppPaths
+from koven.storage.seed import SEEDED_FILES, bundled_config_dir, seed_user_config
 
 TOKEN = "a1b2" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -29,8 +29,8 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 @pytest.fixture()
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     target = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
-    from dev_swarm.runtime import handshake
+    monkeypatch.setenv("KOVEN_HOME", str(target))
+    from koven.runtime import handshake
 
     handshake.set_handshake_token(TOKEN)
     yield target

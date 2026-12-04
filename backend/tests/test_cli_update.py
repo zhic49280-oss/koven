@@ -27,7 +27,7 @@ from typing import Iterable
 
 import pytest
 
-from dev_swarm import cli
+from koven import cli
 
 
 @pytest.fixture()
@@ -35,7 +35,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """隔离数据根；``--check`` 必须保持只读，所以不预先创建。"""
 
     target = tmp_path / "koven-home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     return target
 
 
@@ -367,10 +367,9 @@ def test_desktop_only_skips_cli_section(home: Path, capsys: pytest.CaptureFixtur
 def test_detect_cli_install_kinds(tmp_path: Path) -> None:
     """安装方式识别只看解释器路径：pipx / uv / 普通 pip 环境。"""
 
-    # 旧发行名（dev-swarm-backend）的 venv 目录也要能识别：老用户升级前就装在里面。
-    pipx_python = tmp_path / "pipx" / "venvs" / "dev-swarm-backend" / "Scripts" / "python.exe"
-    uv_python = tmp_path / "uv" / "tools" / "dev-swarm-backend" / "Scripts" / "python.exe"
-    pip_python = tmp_path / "venv" / "Lib" / "site-packages" / "dev_swarm" / "python.exe"
+    pipx_python = tmp_path / "pipx" / "venvs" / "koven-agent" / "Scripts" / "python.exe"
+    uv_python = tmp_path / "uv" / "tools" / "koven-agent" / "Scripts" / "python.exe"
+    pip_python = tmp_path / "venv" / "Lib" / "site-packages" / "koven" / "python.exe"
 
     assert cli._detect_cli_install(str(pipx_python), environ={})[0] == "pipx"
     assert cli._detect_cli_install(str(uv_python), environ={})[0] == "uv"
@@ -447,7 +446,7 @@ def test_managed_env_queues_worker_after_parent_pid_exit(
 
     2026-12-04 真机事故：旧实现生成 ``koven-cli-upgrade.cmd``，靠 ``cmd.exe`` +
     ``tasklist|find`` 等父进程，会弹出一个控制台窗口；用户关掉窗口升级就静默丢失。
-    现在必须是「python -m dev_swarm.cli _upgrade-worker」分离进程，且不生成 .cmd。
+    现在必须是「python -m koven.cli _upgrade-worker」分离进程，且不生成 .cmd。
     """
 
     tool_dir = tmp_path / "uptools"
@@ -481,7 +480,7 @@ def test_managed_env_queues_worker_after_parent_pid_exit(
     # 唯一的子进程是分离的 python worker；安装命令与四种 uv 目录变量由 worker 负责。
     assert len(calls) == 1
     launcher = calls[0]
-    assert launcher[1:4] == ["-m", "dev_swarm.cli", "_upgrade-worker"], launcher
+    assert launcher[1:4] == ["-m", "koven.cli", "_upgrade-worker"], launcher
     assert "--wheel" in launcher and str(wheel) in launcher
     assert "--parent-pid" in launcher and str(os.getpid()) in launcher
     assert "--home" in launcher
@@ -502,7 +501,6 @@ def test_upgrade_worker_waits_parent_then_installs(
 
     monkeypatch.setattr(cli, "_wait_for_process_exit", lambda pid, timeout: True)
     monkeypatch.setattr(cli, "_resolve_cli_tool", lambda name, home_: "uv")
-    monkeypatch.setattr(cli, "_uninstall_legacy_cli_dist", lambda kind, tool: None)
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
@@ -764,19 +762,17 @@ def test_cli_from_same_version_still_installs(
 def test_local_update_dir_picks_newest_wheel_and_zip(tmp_path: Path) -> None:
     """无参数 update 的本地更新源：分别挑版本最高的 wheel 与桌面 zip。"""
 
-    # 用户本地更新目录里可能还留着旧命名（dev_swarm_backend-*）的 wheel：
-    # 老资产的识别属于迁移兼容，不能被新发行名弄丢。
     root = tmp_path / "updates"
     (root / "old").mkdir(parents=True)
-    (root / "dev_swarm_backend-0.2.9-py3-none-any.whl").write_bytes(b"")
-    (root / "dev_swarm_backend-0.2.11-py3-none-any.whl").write_bytes(b"")
+    (root / "koven_agent-0.2.9-py3-none-any.whl").write_bytes(b"")
+    (root / "koven_agent-0.2.11-py3-none-any.whl").write_bytes(b"")
     (root / "old" / "koven-desktop-0.2.10-win-x64-unpacked.zip").write_bytes(b"")
     (root / "koven-desktop-0.2.11-win-x64-unpacked.zip").write_bytes(b"")
     (root / "notes.txt").write_text("ignore me", encoding="utf-8")
 
     wheel, desktop, desc = cli._latest_local_update_artifacts(tmp_path)
 
-    assert wheel is not None and wheel.name == "dev_swarm_backend-0.2.11-py3-none-any.whl"
+    assert wheel is not None and wheel.name == "koven_agent-0.2.11-py3-none-any.whl"
     assert desktop is not None and desktop.name == "koven-desktop-0.2.11-win-x64-unpacked.zip"
     assert "CLI 0.2.11" in desc and "桌面 0.2.11" in desc
 
@@ -800,10 +796,9 @@ def test_update_without_args_uses_local_updates_dir(
     installed = _make_unpacked(tmp_path / "old" / "win-unpacked", "0.2.10", marker="old")
     assert cli.main(["desktop", "install", "--from", str(installed), "--no-shortcut"]) == 0
 
-    # 旧命名的 wheel 仍要能从本地更新目录里被识别（迁移兼容）。
     updates = home / "updates"
     updates.mkdir(parents=True, exist_ok=True)
-    (updates / "dev_swarm_backend-0.2.11-py3-none-any.whl").write_bytes(b"")
+    (updates / "koven_agent-0.2.11-py3-none-any.whl").write_bytes(b"")
     new_zip = tmp_path / "new" / "win-unpacked"
     _make_unpacked(new_zip, "0.2.11", marker="new")
     # 桌面 zip 用 L_latest 能识别的文件名放进去
@@ -825,3 +820,79 @@ def test_update_without_args_uses_local_updates_dir(
     assert "0.2.11" in out
     joined = [" ".join(argv) for argv in calls]
     assert any("0.2.11" in item for item in joined), calls
+
+
+def test_queue_writes_worker_pid_not_own_pid(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """锁里必须是 **worker 的** PID：写自己的 PID 等于写个马上作废的值。"""
+
+    class _Proc:
+        pid = 777
+
+        def __init__(self, argv, **_kwargs):
+            self.argv = list(argv)
+
+    monkeypatch.setattr(cli.subprocess, "Popen", _Proc)
+    monkeypatch.setattr(cli, "_resolve_cli_tool", lambda name, home_: "C:/fake/uv.exe")
+    wheel = _wheel(tmp_path, "9.9.9")
+
+    ok, reason = cli._queue_cli_upgrade_after_exit("uv", wheel, home)
+
+    assert ok is True, reason
+    assert cli._cli_upgrade_lock_path(home).read_text(encoding="utf-8").strip() == "777"
+
+
+def test_queue_is_idempotent_while_worker_alive(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """已经排过一个活着的 worker：不许再排第二个（两个 uv 同时改同一个 venv）。"""
+
+    lock = cli._cli_upgrade_lock_path(home)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(str(os.getpid()), encoding="utf-8")
+
+    def _forbid(*_a, **_k):  # pragma: no cover - 不该起第二个 worker
+        raise AssertionError("不该排第二个 worker")
+
+    monkeypatch.setattr(cli.subprocess, "Popen", _forbid)
+    monkeypatch.setattr(cli, "_resolve_cli_tool", lambda name, home_: "C:/fake/uv.exe")
+
+    ok, reason = cli._queue_cli_upgrade_after_exit("uv", _wheel(tmp_path, "9.9.9"), home)
+
+    out = capsys.readouterr().out
+    assert ok is True and reason == ""
+    assert "已有升级在进行" in out
+
+
+def test_stale_lock_is_dropped(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """worker 崩了留下的锁要当残留清掉，不能永久挡住后续升级。"""
+
+    lock = cli._cli_upgrade_lock_path(home)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text("999999", encoding="utf-8")
+    monkeypatch.setattr(cli, "_process_alive", lambda pid: False)
+
+    assert cli._read_upgrade_lock(home) is None
+    assert not lock.exists()
+
+
+def test_legacy_helper_is_reaped_on_startup(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """旧版本 .cmd helper 的残留：启动时删脚本，Windows 上还要杀掉卡住的 cmd 进程。"""
+
+    work = cli._cli_upgrade_cache_dir(home)
+    work.mkdir(parents=True, exist_ok=True)
+    script = work / "koven-cli-upgrade.cmd"
+    script.write_text("@echo off\r\n", encoding="utf-8")
+    killed: list[str] = []
+    monkeypatch.setattr(
+        cli, "_kill_windows_processes_matching", lambda needle: killed.append(needle) or True
+    )
+
+    cli._report_upgrade_outcome(home)
+
+    assert not script.exists()
+    if os.name == "nt":
+        assert killed == ["koven-cli-upgrade.cmd"]

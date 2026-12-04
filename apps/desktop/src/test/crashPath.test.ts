@@ -16,8 +16,8 @@ afterEach(() => {
 })
 
 describe('resolveLogsDir', () => {
-  it('DEV_SWARM_HOME 优先，与后端 AppPaths 的 logs/ 对齐', () => {
-    expect(resolveLogsDir({ env: { DEV_SWARM_HOME: 'D:/koven-home' } })).toBe(
+  it('KOVEN_HOME 优先，与后端 AppPaths 的 logs/ 对齐', () => {
+    expect(resolveLogsDir({ env: { KOVEN_HOME: 'D:/koven-home' } })).toBe(
       join('D:/koven-home', 'logs')
     )
   })
@@ -47,7 +47,7 @@ describe('appendRendererCrashLog', () => {
         stack: 'Bearer bearer-secret-1234',
         line: 3,
       },
-      { env: { DEV_SWARM_HOME: root }, now: new Date('2026-12-04T01:02:03Z') }
+      { env: { KOVEN_HOME: root }, now: new Date('2026-12-04T01:02:03Z') }
     )
 
     expect(ok).toBe(true)
@@ -66,7 +66,7 @@ describe('appendRendererCrashLog', () => {
   it('非法条目返回 false，不写空行', () => {
     const root = mkdtempSync(join(tmpdir(), 'koven-crash-'))
     dirs.push(root)
-    expect(appendRendererCrashLog({ kind: 'uncaught-error' }, { env: { DEV_SWARM_HOME: root } })).toBe(
+    expect(appendRendererCrashLog({ kind: 'uncaught-error' }, { env: { KOVEN_HOME: root } })).toBe(
       false
     )
   })

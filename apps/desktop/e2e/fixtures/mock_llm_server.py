@@ -28,7 +28,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping, Sequence
 
-DEFAULT_MODEL = "devswarm-mock"
+DEFAULT_MODEL = "koven-mock"
 DOD_COMMAND = "python -m pytest -q"
 
 ARCHITECT_MARK = "架构师"
@@ -87,18 +87,18 @@ class MockLLM:
         return self._developer(messages, names)
 
     def _architect(self, messages, names) -> dict[str, Any]:
-        if "devswarm_init_run" not in names:
+        if "koven_init_run" not in names:
             return self._call(
-                "devswarm_init_run",
+                "koven_init_run",
                 {
                     "goal": "把 greet.py 的 greet() 返回值改成 hello world 并让 tests/test_greet.py 通过",
                     "title": "greet hello world",
                     "mode": "collab",
                 },
             )
-        if "devswarm_lock_contract" not in names:
+        if "koven_lock_contract" not in names:
             return self._call(
-                "devswarm_lock_contract",
+                "koven_lock_contract",
                 {
                     "contract_md": (
                         "## Contract\n"
@@ -115,8 +115,8 @@ class MockLLM:
                     ],
                 },
             )
-        if "devswarm_dispatch_wave" not in names:
-            return self._call("devswarm_dispatch_wave", {})
+        if "koven_dispatch_wave" not in names:
+            return self._call("koven_dispatch_wave", {})
         return {"content": "已派发第 1 轮，等待子成员。（mock）"}
 
     def _developer(self, messages, names) -> dict[str, Any]:
@@ -148,10 +148,10 @@ class MockLLM:
                     },
                 ],
             }
-        if "devswarm_submit_card_result" not in names:
+        if "koven_submit_card_result" not in names:
             evidence = sorted(set(re.findall(r"(?<![A-Za-z0-9_-])ev-[0-9a-f]{6,8}", self._tool_text(messages))))
             return self._call(
-                "devswarm_submit_card_result",
+                "koven_submit_card_result",
                 {
                     "status": "done",
                     "summary": "greet() 已返回 hello world；python -m pytest -q 通过。",
@@ -163,10 +163,10 @@ class MockLLM:
     def _verifier(self, messages, names) -> dict[str, Any]:
         if "run_command" not in names:
             return self._call("run_command", {"command": DOD_COMMAND})
-        if "devswarm_submit_card_result" not in names:
+        if "koven_submit_card_result" not in names:
             evidence = sorted(set(re.findall(r"(?<![A-Za-z0-9_-])ev-[0-9a-f]{6,8}", self._tool_text(messages))))
             return self._call(
-                "devswarm_submit_card_result",
+                "koven_submit_card_result",
                 {
                     "status": "done",
                     "summary": "白纸重跑 python -m pytest -q 通过。",
@@ -294,7 +294,7 @@ class _Handler(BaseHTTPRequestHandler):
                 {
                     "object": "list",
                     "data": [
-                        {"id": DEFAULT_MODEL, "object": "model", "owned_by": "devswarm-e2e"}
+                        {"id": DEFAULT_MODEL, "object": "model", "owned_by": "koven-e2e"}
                     ],
                 },
             )
@@ -418,7 +418,7 @@ def selftest():
         _, calls = parse_stream(raw)
         assert len(calls) == 1, calls
         call = calls[0]
-        assert call["name"] == "devswarm_init_run", call
+        assert call["name"] == "koven_init_run", call
         args = json.loads(call["arguments"])
         assert args["mode"] == "collab", args
     finally:
@@ -428,7 +428,7 @@ def selftest():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="deterministic mock LLM for dev-swarm E2E")
+    parser = argparse.ArgumentParser(description="deterministic mock LLM for koven E2E")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--selftest", action="store_true")

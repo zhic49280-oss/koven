@@ -51,8 +51,8 @@ secrets.dpapi
 *.dpapi
 config/local/
 
-# 运行数据（默认在 E:\dev-swarm-data，若被误建在仓库内也不入库）
-dev-swarm-data/
+# 运行数据（默认在 E:\koven-data，若被误建在仓库内也不入库）
+koven-data/
 data/
 
 # 系统

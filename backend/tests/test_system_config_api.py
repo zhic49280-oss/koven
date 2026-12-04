@@ -16,18 +16,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-import dev_swarm.storage.app_config as app_config
-from dev_swarm.api.app import create_app
-from dev_swarm.api.system_config import WHITELIST, is_secret_key
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.app_config import (
+import koven.storage.app_config as app_config
+from koven.api.app import create_app
+from koven.api.system_config import WHITELIST, is_secret_key
+from koven.runtime import handshake
+from koven.storage.app_config import (
     SEARCH_SOURCES,
     AppConfig,
     config_path,
     get_path,
     read_file_config,
 )
-from dev_swarm.storage.paths import AppPaths
+from koven.storage.paths import AppPaths
 
 TOKEN = "c3d4" * 16
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -39,7 +39,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """每个用例独立数据根；避免碰到真实 ``%LOCALAPPDATA%\\Koven``。"""
 
     target = tmp_path / "home"
-    monkeypatch.setenv("DEV_SWARM_HOME", str(target))
+    monkeypatch.setenv("KOVEN_HOME", str(target))
     handshake.set_handshake_token(TOKEN)
     try:
         yield target

@@ -3,7 +3,7 @@
 @import "./theme/scale.css";
 
 /* =============================================================================
-   Dev Swarm Desktop 布局样式（P1-03 / P4-03 / P4-04b）
+   Koven Desktop 布局样式（P1-03 / P4-03 / P4-04b）
    设计令牌（--ds-* / --role-* / 8 套精灵动效）统一在 `src/theme/tokens.css`；
    字号 / 间距 / 卡片 / 状态色在 `src/theme/scale.css`（docs/design/UI_SPEC.md）。
    本文件只写布局与组件外壳：font-size 一律 var(--fs-*)，卡片留白一律 var(--card-*)，

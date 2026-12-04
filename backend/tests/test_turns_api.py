@@ -3,7 +3,7 @@
 覆盖（全部真 ``SwarmDB`` + 真 ``ControllerLoop`` + 真编排器，只把模型换成脚本网关）：
 
 1. 发消息 → user turn + architect turn 双落库，响应 ``ok=true``；
-2. 脚本网关先给 ``devswarm_init_run`` 工具调用 → 真建 Run，且**默认值注入**把
+2. 脚本网关先给 ``koven_init_run`` 工具调用 → 真建 Run，且**默认值注入**把
    ``repo_path`` 指向会话 worktree、``dod_commands`` 落到 Run 上；
 3. 空消息 → 422 ``EMPTY_TURN``；未知会话 → 404；无 Provider → 409 ``PROVIDER_MISSING``
    （绝不伪造成功）；
@@ -25,13 +25,13 @@ from typing import Any, Mapping, Sequence
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.api.swarm_service import GatewayBrain, SwarmService, _tool_schemas
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.providers.types import NormalizedChunk, TokenUsage
-from dev_swarm.runtime import handshake
-from dev_swarm.runtime.controller_loop import CONTROLLER_TOOLS
-from dev_swarm.storage.paths import AppPaths
+from koven.api.app import create_app
+from koven.api.swarm_service import GatewayBrain, SwarmService, _tool_schemas
+from koven.core.db import SwarmDB
+from koven.providers.types import NormalizedChunk, TokenUsage
+from koven.runtime import handshake
+from koven.runtime.controller_loop import CONTROLLER_TOOLS
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -94,7 +94,7 @@ class ScriptedGateway:
 def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     _rmtree(FIXTURE_HOME)
     FIXTURE_HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(FIXTURE_HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(FIXTURE_HOME))
     yield FIXTURE_HOME
     _rmtree(FIXTURE_HOME)
 
@@ -218,7 +218,7 @@ async def test_segments_write_failure_falls_back_to_legacy_format(
     )
     _install(monkeypatch, service)
 
-    with caplog.at_level("WARNING", logger="dev_swarm.api.swarm_service"):
+    with caplog.at_level("WARNING", logger="koven.api.swarm_service"):
         response = await client.post(
             f"/api/v1/sessions/{session}/turns", json={"content": "你好"}
         )
@@ -264,7 +264,7 @@ async def test_controller_tool_call_creates_run_with_defaults(
                 "tool_calls": [
                     {
                         "id": "call_init",
-                        "name": "devswarm_init_run",
+                        "name": "koven_init_run",
                         "arguments": '{"goal": "把 greet 改成 hello world", "title": "greet"}',
                     }
                 ]
@@ -284,7 +284,7 @@ async def test_controller_tool_call_creates_run_with_defaults(
     body = response.json()
     assert body["ok"] is True
     assert body["run_id"], body
-    assert [call["name"] for call in body["tool_calls"]] == ["devswarm_init_run"]
+    assert [call["name"] for call in body["tool_calls"]] == ["koven_init_run"]
     assert body["tool_calls"][0]["ok"] is True
 
     run = db.get_run(session, body["run_id"])
@@ -307,7 +307,7 @@ async def test_lock_contract_without_ownership_gets_default_boundary(
                 "tool_calls": [
                     {
                         "id": "call_init",
-                        "name": "devswarm_init_run",
+                        "name": "koven_init_run",
                         "arguments": '{"goal": "改 greet", "title": "greet"}',
                     }
                 ]
@@ -329,7 +329,7 @@ async def test_lock_contract_without_ownership_gets_default_boundary(
             "tool_calls": [
                 {
                     "id": "call_lock",
-                    "name": "devswarm_lock_contract",
+                    "name": "koven_lock_contract",
                     "arguments": (
                         '{"run_id": "%s", "contract_md": "## Contract - 只改 greet.py",'
                         ' "cards": [{"role": "backend", "title": "改 greet",'
@@ -343,7 +343,7 @@ async def test_lock_contract_without_ownership_gets_default_boundary(
     ]
     second = await client.post(f"/api/v1/sessions/{session}/turns", json={"content": "锁契约"})
     assert second.status_code == 200, second.text
-    assert second.json()["tool_calls"] == [{"name": "devswarm_lock_contract", "ok": True}]
+    assert second.json()["tool_calls"] == [{"name": "koven_lock_contract", "ok": True}]
 
     cards = db.list_cards(session, run_id=run_id)
     assert len(cards) == 1
@@ -470,7 +470,7 @@ async def test_gateway_brain_merges_tool_call_deltas() -> None:
                     {
                         "index": 0,
                         "id": "call_a",
-                        "name": "devswarm_dispatch_wave",
+                        "name": "koven_dispatch_wave",
                         "arguments": '{"run_id": "run_1"}',
                     }
                 ]
@@ -481,7 +481,7 @@ async def test_gateway_brain_merges_tool_call_deltas() -> None:
     chunks = [chunk async for chunk in brain.stream(session_id="s1", messages=[], tools=[])]
     tool_chunks = [chunk for chunk in chunks if chunk.tool_name]
     assert [(c.tool_name, dict(c.tool_args)) for c in tool_chunks] == [
-        ("devswarm_dispatch_wave", {"run_id": "run_1"})
+        ("koven_dispatch_wave", {"run_id": "run_1"})
     ]
     assert brain.calls == 1
 
@@ -495,5 +495,5 @@ def test_tool_schemas_are_real_json_schema() -> None:
         assert function["name"]
         assert function["parameters"]["type"] == "object"
         assert "properties" in function["parameters"]
-    init = next(item for item in schemas if item["function"]["name"] == "devswarm_init_run")
+    init = next(item for item in schemas if item["function"]["name"] == "koven_init_run")
     assert "goal" in init["function"]["parameters"]["required"]

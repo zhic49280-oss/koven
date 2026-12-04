@@ -2,7 +2,7 @@
  * 主进程侧崩溃日志落盘（B-B4）。
  *
  * 路径必须与后端 `AppPaths` 一致，诊断包才能读到渲染层崩溃：
- * `DEV_SWARM_HOME/logs` → `%LOCALAPPDATA%\Koven\logs` → `$XDG_DATA_HOME/Koven/logs`
+ * `KOVEN_HOME/logs` → `%LOCALAPPDATA%\Koven\logs` → `$XDG_DATA_HOME/Koven/logs`
  * → `~/AppData/Local/Koven/logs`。只追加，不轮转、不联网。
  */
 
@@ -21,10 +21,10 @@ export interface CrashLogDeps {
   now?: Date
 }
 
-/** 与 `backend/dev_swarm/storage/paths.py::default_home` + `logs/` 对齐。 */
+/** 与 `backend/koven/storage/paths.py::default_home` + `logs/` 对齐。 */
 export function resolveLogsDir(deps: CrashLogDeps = {}): string {
   const env = deps.env ?? process.env
-  const override = env.DEV_SWARM_HOME?.trim()
+  const override = env.KOVEN_HOME?.trim()
   if (override) {
     return join(override, 'logs')
   }

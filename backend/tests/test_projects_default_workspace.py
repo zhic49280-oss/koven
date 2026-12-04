@@ -21,8 +21,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dev_swarm.api.app import create_app
-from dev_swarm.core.project_manager import (
+from koven.api.app import create_app
+from koven.core.project_manager import (
     DEFAULT_PROJECT_ID,
     ProjectError,
     ProjectManager,
@@ -30,8 +30,8 @@ from dev_swarm.core.project_manager import (
     ensure_default_project,
     normalize_path,
 )
-from dev_swarm.runtime import handshake
-from dev_swarm.storage.paths import AppPaths
+from koven.runtime import handshake
+from koven.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -56,7 +56,7 @@ def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """隔离数据根：DB / 默认工作区都落在 ``.tmp/projects-default-<uuid>``。"""
     root = TMP_ROOT / f"projects-default-{uuid.uuid4().hex}"
     root.mkdir(parents=True, exist_ok=False)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(root))
+    monkeypatch.setenv("KOVEN_HOME", str(root))
     yield root
     _rmtree(root)
 
@@ -67,7 +67,7 @@ def paths(home: Path) -> AppPaths:
 
 
 @pytest.fixture()
-async def client(home: Path):  # noqa: ARG001 - 依赖 home 设置 DEV_SWARM_HOME
+async def client(home: Path):  # noqa: ARG001 - 依赖 home 设置 KOVEN_HOME
     handshake.set_handshake_token(TOKEN)
     transport = httpx.ASGITransport(app=create_app())
     async with httpx.AsyncClient(

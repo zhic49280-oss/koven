@@ -25,7 +25,7 @@ from typing import Any
 import httpx
 import pytest
 
-from dev_swarm.api.swarm_service import (
+from koven.api.swarm_service import (
     CHAT_OVERFLOW_KEEP_TURNS,
     CHAT_OVERFLOW_MESSAGE,
     ChatBrain,
@@ -33,11 +33,11 @@ from dev_swarm.api.swarm_service import (
     SwarmService,
     trim_messages_for_overflow,
 )
-from dev_swarm.core.db import SwarmDB
-from dev_swarm.providers.errors import LLMError, LLMErrorCode
-from dev_swarm.providers.gateway import LLMGateway
-from dev_swarm.providers.types import NormalizedChunk, ProviderConfig, TokenUsage
-from dev_swarm.storage.paths import AppPaths
+from koven.core.db import SwarmDB
+from koven.providers.errors import LLMError, LLMErrorCode
+from koven.providers.gateway import LLMGateway
+from koven.providers.types import NormalizedChunk, ProviderConfig, TokenUsage
+from koven.storage.paths import AppPaths
 
 #: system 段模拟长 AGENTS.md：丢轮时必须原样保留（角色约束不能被静默裁掉）。
 SYSTEM = "## 行为约束\n- 用中文回答\n\n## AGENTS.md\n" + ("规则 " * 200)

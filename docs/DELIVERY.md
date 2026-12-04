@@ -22,7 +22,7 @@
 - 已完成 40：Phase 0–4 全部 + `P5-01` 故障注入 + `P5-03` 运行时裁剪
 - 未完成：
   - `P5-02` 真实 LLM 闭环 + Electron E2E —— **进行中**（已打通 architect 拆卡与 worker 真实 turn，卡在 DoD 解释器）
-  - `P5-04` NSIS 安装包 + `devswarm` 命令 —— WIP 分支 `hermes-subagent/subagent-sa-1-2de6646f`（`441fb10`）
+  - `P5-04` NSIS 安装包 + `koven` 命令 —— WIP 分支 `hermes-subagent/subagent-sa-1-2de6646f`（`441fb10`）
   - `P5-05` 干净环境实测 —— 脚本就绪 `scripts/verify_clean_install.ps1 -ZipPath <zip>`（zip 形态：临时 home → `koven desktop install` → 产物/`desktop.json` 断言 → 清理）
 
 ## 2. 用户可感知欠账（必须做完才算"好用"）
@@ -83,7 +83,7 @@
 | 项 | 状态 |
 |---|---|
 | 桌面 win-unpacked 目录 + `koven-desktop-<ver>-win-x64-unpacked.zip`（无 NSIS） | 已接线（`scripts/build_installer.py` + `release.yml`；本机未做完整 electron-builder 打包） |
-| `devswarm` 终端命令（PATH shim，卸载可摘） | WIP（`build/devswarm.cmd.in` 已在 WIP 分支） |
+| `koven` 终端命令（PATH shim，卸载可摘） | WIP（`build/koven.cmd.in` 已在 WIP 分支） |
 | 干净环境实测（`scripts/verify_clean_install.ps1 -ZipPath <zip>`） | 未开始（无需 Sandbox，新本地用户/另一台机器皆可） |
 
 ## 7. 文档一致性（容易被忽略，但属于交付）
@@ -111,7 +111,7 @@ i18n               zh/en 473 keys 一致
 | 产品名（中/英） | **待你拍板**（ 6 个候选，推荐 匠行/Guild 或 蜂巢/Hive） |
 | 应用图标 512 PNG | 6 个候选已生成（），待选 |
 |  多尺寸 | 选定后生成 |
-| 改名落地（productName / icon / 窗口标题 / 数据目录 / 安装包名 / devswarm 命令） | 选定后一次性改完 |
+| 改名落地（productName / icon / 窗口标题 / 数据目录 / 安装包名 / koven 命令） | 选定后一次性改完 |
 
 > 改名会改变数据目录（）；现在没发布，成本最低，越晚改越贵。
 

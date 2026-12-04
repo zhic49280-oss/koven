@@ -22,7 +22,7 @@
    ``build_installer.py``、上传 ``*.zip`` 与 ``*.whl``、不再发 ``*.exe``；
 5. wheel 本体：METADATA/WHEEL/RECORD 结构、版本 = pyproject、entry_points 里有
    ``koven``，并且能被 ``pip install --dry-run``（没有 pip 时退回 uv）识别；
-6. 真调用 ``dev_swarm.cli._pick_desktop_asset``：给定本仓库会产出的 asset 名，
+6. 真调用 ``koven.cli._pick_desktop_asset``：给定本仓库会产出的 asset 名，
    必须挑中桌面 zip（而不是旧安装器/便携版）。
 
 用法::
@@ -104,7 +104,7 @@ def check_pyproject(version: str) -> None:
         record(
             "pyproject.scripts",
             "fail",
-            '缺 [project.scripts] koven = "dev_swarm.cli:main"（wheel 装进 venv 后不会有 koven 命令）',
+            '缺 [project.scripts] koven = "koven.cli:main"（wheel 装进 venv 后不会有 koven 命令）',
         )
         return
     target = entry.group(1)
@@ -317,11 +317,11 @@ def check_wheel_structure(wheel: Path, version: str) -> None:
         problems.append(
             f"wheel 版本 {version_match.group(1).strip()} != backend/pyproject.toml {version}"
         )
-    if "dev_swarm/__init__.py" not in names:
-        problems.append("wheel 里没有 dev_swarm/__init__.py")
+    if "koven/__init__.py" not in names:
+        problems.append("wheel 里没有 koven/__init__.py")
     entry_points = texts.get("entry_points.txt", "")
-    if "dev_swarm.cli:main" not in entry_points:
-        problems.append("entry_points.txt 里没有 dev_swarm.cli:main")
+    if "koven.cli:main" not in entry_points:
+        problems.append("entry_points.txt 里没有 koven.cli:main")
     console_names = [
         line.split("=")[0].strip()
         for line in entry_points.splitlines()
@@ -417,9 +417,9 @@ def check_asset_picker() -> None:
     try:
         if str(BACKEND_DIR) not in sys.path:
             sys.path.insert(0, str(BACKEND_DIR))
-        from dev_swarm.cli import _pick_desktop_asset  # type: ignore[attr-defined]
+        from koven.cli import _pick_desktop_asset  # type: ignore[attr-defined]
     except Exception as exc:  # pragma: no cover - 依赖没装时跳过
-        record("cli.asset-picker", "skip", f"import dev_swarm.cli 失败，跳过（{exc}）")
+        record("cli.asset-picker", "skip", f"import koven.cli 失败，跳过（{exc}）")
         return
 
     version = ""

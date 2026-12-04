@@ -1,4 +1,4 @@
-"""定向测试：旧版数据目录（DevSwarmDesktop）的只读探测与启动提示。
+"""定向测试：旧版数据目录（Koven）的只读探测与启动提示。
 
 只验证三件事：
 
@@ -16,15 +16,15 @@ from pathlib import Path
 
 import pytest
 
-from dev_swarm.storage import migration
-from dev_swarm.storage.migration import (
+from koven.storage import migration
+from koven.storage.migration import (
     LEGACY_HOME_ENV,
     detect_legacy_home,
     format_legacy_warning,
     reset_legacy_warning_state,
     warn_legacy_home,
 )
-from dev_swarm.storage.paths import default_home
+from koven.storage.paths import default_home
 
 DB_BYTES = b"SQLite format 3\x00" + b"\x00" * 64
 
@@ -33,7 +33,7 @@ DB_BYTES = b"SQLite format 3\x00" + b"\x00" * 64
 def _clean_warning_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """每个用例前后清空"每进程一次"标记，并把平台默认目录钉在 tmp_path。
 
-    这台开发机上真的存在 ``%LOCALAPPDATA%\\DevSwarmDesktop``，不隔离的话
+    这台开发机上真的存在 ``%LOCALAPPDATA%\\Koven``，不隔离的话
     用例会去探测真实用户数据（只读也不该碰）。
     """
 
@@ -45,10 +45,10 @@ def _clean_warning_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     reset_legacy_warning_state()
 
 
-def _make_legacy(base: Path, *, with_db: bool = False, name: str = "DevSwarmDesktop") -> Path:
-    """造一个"看起来用过"的旧数据目录。"""
+def _make_legacy(base: Path, *, with_db: bool = False, name: str = "") -> Path:
+    """造一个"看起来用过"的旧数据目录（默认用真实的旧目录名常量）。"""
 
-    root = base / name
+    root = base / (name or migration.LEGACY_APP_DIR_NAME)
     (root / "config").mkdir(parents=True)
     (root / "config" / "settings.json").write_text("{}", encoding="utf-8")
     if with_db:
@@ -197,7 +197,7 @@ def test_default_home_warns_once_per_process(
     """
 
     legacy = _make_legacy(tmp_path / "localappdata", with_db=True)
-    monkeypatch.delenv("DEV_SWARM_HOME", raising=False)
+    monkeypatch.delenv("KOVEN_HOME", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
     reset_legacy_warning_state()
 
@@ -213,12 +213,12 @@ def test_default_home_warns_once_per_process(
     assert not home.exists()
 
 
-def test_dev_swarm_home_override_suppresses_probe(
+def test_koven_home_override_suppresses_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _make_legacy(tmp_path / "localappdata", with_db=True)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
-    monkeypatch.setenv("DEV_SWARM_HOME", str(tmp_path / "explicit-home"))
+    monkeypatch.setenv("KOVEN_HOME", str(tmp_path / "explicit-home"))
 
     assert default_home() == tmp_path / "explicit-home"
     assert capsys.readouterr().err == ""
@@ -227,5 +227,5 @@ def test_dev_swarm_home_override_suppresses_probe(
 def test_empty_legacy_directory_is_not_reported(tmp_path: Path) -> None:
     """卸载残留的空壳目录不值得提醒。"""
 
-    (tmp_path / "DevSwarmDesktop" / "db").mkdir(parents=True)
+    (tmp_path / "Koven" / "db").mkdir(parents=True)
     assert detect_legacy_home(tmp_path / "Koven") is None

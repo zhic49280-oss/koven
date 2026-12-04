@@ -1,7 +1,7 @@
 """P4-01 行为测试：stdio MCP 客户端、精选目录一键安装与高风险二次确认。
 
 全部用**真子进程**跑 ``tests/fixtures/echo_mcp_server.py``（或内置
-``dev_swarm.integrations.builtin_mcp.demo_server``），不 mock JSON-RPC：
+``koven.integrations.builtin_mcp.demo_server``），不 mock JSON-RPC：
 
 1. ``initialize`` → ``tools/list``（分页 + schema）→ ``tools/call`` 全链路；
 2. ``tools/list`` 结果被客户端缓存（server 端计数器不增长）；
@@ -11,7 +11,7 @@
 6. high risk 未 ``confirm`` → **403 MCP_CONFIRM_REQUIRED**，且不 spawn、不落盘；
 7. 精选目录一键安装：先真连再写配置，安装后可列出、可作为 test 端点复用。
 
-所有磁盘写入只发生在仓库内 ``.tmp/``（``DEV_SWARM_HOME`` 注入），teardown 全删。
+所有磁盘写入只发生在仓库内 ``.tmp/``（``KOVEN_HOME`` 注入），teardown 全删。
 """
 
 from __future__ import annotations
@@ -28,10 +28,10 @@ from typing import Any
 import httpx
 import pytest
 
-from dev_swarm.api import mcp as api_mcp
-from dev_swarm.api.app import create_app
-from dev_swarm.integrations import mcp_catalog
-from dev_swarm.integrations.mcp_client import (
+from koven.api import mcp as api_mcp
+from koven.api.app import create_app
+from koven.integrations import mcp_catalog
+from koven.integrations.mcp_client import (
     MCPClient,
     MCPConfirmRequired,
     MCPProtocolError,
@@ -44,8 +44,8 @@ from dev_swarm.integrations.mcp_client import (
     resolve_env,
     upsert_server,
 )
-from dev_swarm.providers.vault import MemoryVault
-from dev_swarm.runtime import handshake
+from koven.providers.vault import MemoryVault
+from koven.runtime import handshake
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TMP_ROOT = REPO_ROOT / ".tmp"
@@ -108,7 +108,7 @@ def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """隔离数据根：``config/mcp_servers.json`` 落在 ``.tmp/mcp-home``。"""
     _rmtree(HOME)
     HOME.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("DEV_SWARM_HOME", str(HOME))
+    monkeypatch.setenv("KOVEN_HOME", str(HOME))
     yield HOME
     _rmtree(HOME)
 

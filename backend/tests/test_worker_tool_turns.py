@@ -18,15 +18,15 @@ from typing import Iterator
 
 import pytest
 
-from dev_swarm.core.db import SwarmDB, tool_call_from_log
-from dev_swarm.core.session_manager import SessionManager
-from dev_swarm.roles.profiles import default_profile
-from dev_swarm.runtime.controller_loop import ControllerLoop, ControllerTurn
-from dev_swarm.runtime.interfaces import ToolInvocation
-from dev_swarm.runtime.tool_sandbox import ToolSandbox
-from dev_swarm.storage.paths import AppPaths
-from dev_swarm.tools import builtin_tools
-from dev_swarm.tools.base import ComposedExecutor
+from koven.core.db import SwarmDB, tool_call_from_log
+from koven.core.session_manager import SessionManager
+from koven.roles.profiles import default_profile
+from koven.runtime.controller_loop import ControllerLoop, ControllerTurn
+from koven.runtime.interfaces import ToolInvocation
+from koven.runtime.tool_sandbox import ToolSandbox
+from koven.storage.paths import AppPaths
+from koven.tools import builtin_tools
+from koven.tools.base import ComposedExecutor
 
 from fakes import FakeAgentRuntime
 from orchestrator_support import make_orchestrator
@@ -148,7 +148,7 @@ def test_persist_turn_backfills_worker_calls_when_worker_ran_first(env: SimpleNa
         final_text="子代理已完成。",
         tool_calls=[
             {
-                "name": "devswarm_dispatch_wave",
+                "name": "koven_dispatch_wave",
                 "args": {"wave": 1},
                 "ok": True,
                 "result": {"ok": True},
@@ -158,7 +158,7 @@ def test_persist_turn_backfills_worker_calls_when_worker_ran_first(env: SimpleNa
     loop._persist_turn(env.session, "run-2", first)
 
     calls = env.db.list_turns(env.session)[0]["tool_calls"]
-    assert [call["name"] for call in calls] == ["devswarm_dispatch_wave", "write_file"]
+    assert [call["name"] for call in calls] == ["koven_dispatch_wave", "write_file"]
     assert calls[1]["call_id"] == f"log:{row['id']}"
 
     # 同一 Run 的下一轮：已经补过的 worker 调用不能再次写进新 turn。
