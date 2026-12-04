@@ -749,3 +749,66 @@ def test_cli_from_same_version_still_installs(
     assert status == "done", reason
     joined = [" ".join(argv) for argv in calls]
     assert any("install" in item and "--force" in item and "0.2.10" in item for item in joined), calls
+
+
+def test_local_update_dir_picks_newest_wheel_and_zip(tmp_path: Path) -> None:
+    """无参数 update 的本地更新源：分别挑版本最高的 wheel 与桌面 zip。"""
+
+    root = tmp_path / "updates"
+    (root / "old").mkdir(parents=True)
+    (root / "dev_swarm_backend-0.2.9-py3-none-any.whl").write_bytes(b"")
+    (root / "dev_swarm_backend-0.2.11-py3-none-any.whl").write_bytes(b"")
+    (root / "old" / "koven-desktop-0.2.10-win-x64-unpacked.zip").write_bytes(b"")
+    (root / "koven-desktop-0.2.11-win-x64-unpacked.zip").write_bytes(b"")
+    (root / "notes.txt").write_text("ignore me", encoding="utf-8")
+
+    wheel, desktop, desc = cli._latest_local_update_artifacts(tmp_path)
+
+    assert wheel is not None and wheel.name == "dev_swarm_backend-0.2.11-py3-none-any.whl"
+    assert desktop is not None and desktop.name == "koven-desktop-0.2.11-win-x64-unpacked.zip"
+    assert "CLI 0.2.11" in desc and "桌面 0.2.11" in desc
+
+
+def test_update_without_args_uses_local_updates_dir(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`koven update` 不带参数：发现 <home>/updates 里的产物就直接用，不查 Release。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    calls = _install_fake_popen(monkeypatch, code=0)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.2.10")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+
+    def _no_release(_work: Path) -> None:  # pragma: no cover - 本地有产物就不该联网
+        raise AssertionError("本地更新目录有产物时不应再查 GitHub Release")
+
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", _no_release)
+
+    installed = _make_unpacked(tmp_path / "old" / "win-unpacked", "0.2.10", marker="old")
+    assert cli.main(["desktop", "install", "--from", str(installed), "--no-shortcut"]) == 0
+
+    updates = home / "updates"
+    updates.mkdir(parents=True, exist_ok=True)
+    (updates / "dev_swarm_backend-0.2.11-py3-none-any.whl").write_bytes(b"")
+    new_zip = tmp_path / "new" / "win-unpacked"
+    _make_unpacked(new_zip, "0.2.11", marker="new")
+    # 桌面 zip 用 L_latest 能识别的文件名放进去
+    import shutil as _shutil
+    import zipfile as _zipfile
+
+    zip_path = updates / "koven-desktop-0.2.11-win-x64-unpacked.zip"
+    with _zipfile.ZipFile(zip_path, "w") as zf:
+        for item in new_zip.rglob("*"):
+            if item.is_file():
+                zf.write(item, f"win-unpacked/{item.relative_to(new_zip)}")
+
+    capsys.readouterr()
+    code = cli.main(["update", "--no-shortcut"])
+    out = capsys.readouterr().out
+
+    assert code == 0, out
+    assert "本地更新源" in out
+    assert "0.2.11" in out
+    joined = [" ".join(argv) for argv in calls]
+    assert any("0.2.11" in item for item in joined), calls

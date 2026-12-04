@@ -345,6 +345,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--desktop-only", action="store_true", help="跳过 CLI 升级，只处理桌面壳"
     )
     update.add_argument(
+        "--build-from",
+        dest="build_from",
+        default="",
+        help="从源码目录构建产物后再更新（需要 pyproject + apps/desktop；等价于先跑 scripts/build_installer.py）",
+    )
+    update.add_argument(
         "--cli-from",
         dest="cli_from",
         default="",
@@ -4497,6 +4503,120 @@ def _format_desktop_check_section(home: Path) -> list[str]:
     ]
 
 
+#: `koven update` 无参数时的本地更新源目录（相对数据根）；可用 ``KOVEN_UPDATE_DIR`` 覆盖。
+LOCAL_UPDATE_DIR_REL = "updates"
+
+
+def _local_update_dir(home: Path) -> Path:
+    raw = str(os.environ.get("KOVEN_UPDATE_DIR", "") or "").strip()
+    return Path(raw).expanduser() if raw else Path(home) / LOCAL_UPDATE_DIR_REL
+
+
+def _latest_local_update_artifacts(home: Path) -> tuple[Optional[Path], Optional[Path], str]:
+    """在本地更新目录里挑最新的一对产物，返回 ``(wheel, desktop_zip, 说明)``。
+
+    目录约定（也接受子目录）：
+
+        <home>/updates/
+          dev_swarm_backend-0.2.12-py3-none-any.whl
+          koven-desktop-0.2.12-win-x64-unpacked.zip
+
+    择新规则：分别取 wheel 与桌面 zip 里版本号最高的那个；版本号解析不出来的
+    产物忽略（宁可报「没有可用产物」，也不装一个版本不明的包）。
+    """
+
+    root = _local_update_dir(home)
+    if not root.is_dir():
+        return None, None, f"未找到本地更新目录 {root}"
+    wheel: Optional[tuple[tuple[int, ...], Path]] = None
+    desktop: Optional[tuple[tuple[int, ...], Path]] = None
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        name = path.name
+        if name.endswith(".whl") and name.startswith("dev_swarm_backend-"):
+            version = _parse_version_tuple(_wheel_version_from_filename(name))
+            if version is not None and (wheel is None or version > wheel[0]):
+                wheel = (version, path)
+        elif name.endswith(".zip") and name.startswith("koven-desktop-"):
+            match = re.match(r"^koven-desktop-(\d+(?:\.\d+)*)", name)
+            version = tuple(int(part) for part in match.group(1).split(".")) if match else None
+            if version is not None and (desktop is None or version > desktop[0]):
+                desktop = (version, path)
+    if wheel is None and desktop is None:
+        return None, None, f"{root} 里没有可用的 wheel / 桌面 zip"
+    desc = "、".join(
+        part
+        for part in (
+            f"CLI {'.'.join(map(str, wheel[0]))}" if wheel else "",
+            f"桌面 {'.'.join(map(str, desktop[0]))}" if desktop else "",
+        )
+        if part
+    )
+    return (wheel[1] if wheel else None), (desktop[1] if desktop else None), f"{desc}（来自 {root}）"
+
+
+def _build_release_from_source(repo: Path, home: Path) -> tuple[Optional[Path], Optional[Path], str]:
+    """在源码目录里打一次包，返回 ``(wheel, zip, 说明)``；失败返回空并给原因。
+
+    依赖 ``scripts/build_installer.py``（uv + electron-builder）。用户机器上要求
+    该目录已装好前端依赖——脚本自己会跑 ``npm ci``（可用 ``--skip-node-install`` 跳过）。
+    """
+
+    script = repo / "scripts" / "build_installer.py"
+    if not script.is_file():
+        return None, None, f"{repo} 里没有 scripts/build_installer.py，不是 Koven 源码目录"
+    print(f"  构建: {script}（源码 {repo}）")
+    sys.stdout.flush()
+    try:
+        completed = subprocess.run(
+            [sys.executable, str(script)],
+            cwd=str(repo),
+            capture_output=False,
+            text=True,
+        )
+    except OSError as exc:
+        return None, None, f"启动构建失败: {exc}"
+    if completed.returncode != 0:
+        return None, None, f"构建失败（exit {completed.returncode}）"
+    return _local_update_artifacts_in(repo / ".tmp" / "release", home, label=str(repo / ".tmp" / "release"))
+
+
+def _local_update_artifacts_in(
+    root: Path, home: Path, *, label: str = ""
+) -> tuple[Optional[Path], Optional[Path], str]:
+    """在指定目录（构建产物目录）里挑最新 wheel / 桌面 zip。"""
+
+    if not root.is_dir():
+        return None, None, f"{root} 不存在"
+    wheel: Optional[tuple[tuple[int, ...], Path]] = None
+    desktop: Optional[tuple[tuple[int, ...], Path]] = None
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        name = path.name
+        if name.endswith(".whl") and name.startswith("dev_swarm_backend-"):
+            version = _parse_version_tuple(_wheel_version_from_filename(name))
+            if version is not None and (wheel is None or version > wheel[0]):
+                wheel = (version, path)
+        elif name.endswith(".zip") and name.startswith("koven-desktop-"):
+            match = re.match(r"^koven-desktop-(\d+(?:\.\d+)*)", name)
+            version = tuple(int(part) for part in match.group(1).split(".")) if match else None
+            if version is not None and (desktop is None or version > desktop[0]):
+                desktop = (version, path)
+    if wheel is None and desktop is None:
+        return None, None, f"{root} 里没有构建产物"
+    desc = "、".join(
+        part
+        for part in (
+            f"CLI {'.'.join(map(str, wheel[0]))}" if wheel else "",
+            f"桌面 {'.'.join(map(str, desktop[0]))}" if desktop else "",
+        )
+        if part
+    )
+    return (wheel[1] if wheel else None), (desktop[1] if desktop else None), f"{desc}（{label or root}）"
+
+
 def _format_data_update_section(home: Path) -> list[str]:
     """第 3 段：数据根与备份位置——更新前后都能照着找回现场。"""
 
@@ -4521,6 +4641,28 @@ def _cmd_update(args: argparse.Namespace) -> int:
     home = _home(args)
     check = bool(getattr(args, "check", False))
     desktop_only = bool(getattr(args, "desktop_only", False))
+
+    # 无参数 `koven update`：先看本地更新目录（离线/私有仓库也能用），
+    # 再把找到的产物当成显式来源，避免回落到只能联网的 Release 分支。
+    if not check:
+        build_from = str(getattr(args, "build_from", "") or "").strip()
+        if build_from:
+            wheel, zip_path, desc = _build_release_from_source(Path(build_from).expanduser(), home)
+            if wheel is None and zip_path is None:
+                print(f"构建未产出可安装产物: {desc}")
+                return 1
+            print(f"构建完成: {desc}")
+            args.cli_from = str(wheel) if wheel is not None else ""
+            args.from_source = str(zip_path) if zip_path is not None else ""
+        elif not str(getattr(args, "cli_from", "") or "").strip():
+            if not str(getattr(args, "from_source", "") or "").strip():
+                local_wheel, local_zip, local_desc = _latest_local_update_artifacts(home)
+                if local_wheel is not None or local_zip is not None:
+                    print(f"本地更新源: {local_desc}")
+                    if local_wheel is not None:
+                        args.cli_from = str(local_wheel)
+                    if local_zip is not None:
+                        args.from_source = str(local_zip)
     failures: list[str] = []
     print("Koven 更新检查（--check：只检查，不执行）" if check else "Koven 更新")
 
