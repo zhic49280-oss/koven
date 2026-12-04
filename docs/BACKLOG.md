@@ -11,7 +11,7 @@
 | `B-A2` | 中栏缺「更早 N 轮已压缩为索引」分隔行 | 压缩（`memory_compactor`）只写库，没进对话流 | 造 40 轮会话 → 分隔行出现且数字 = 被折叠轮数 |
 | `B-A3` | 会话卡缺「3/7 任务」计数 | `swarm_sessions` 无卡计数字段，前端不造假所以没显示 | 新增只读聚合查询（不改表）→ 卡片显示真实计数，0 时不显示 |
 | `B-A4` | 中栏缺琥珀色「打回」独立卡 | 只有工具行 error 与结算卡「打回 N」 | 快照补 `rejections` 聚合 → 独立卡显示「谁打回 / 原因 / 时间」，点击跳到任务卡 |
-| `B-A5` | 右栏结构与 OD 稿 Threads 视图不同 | TeamPanel 是 Overview/任务板/成员 + 合并队列 | 二选一：改 TeamPanel 结构，或把 od-01 改为当前结构并在 `AMENDMENTS.md` 登记 |
+| `B-A5` | 右栏结构与 OD 稿 Threads 视图不同 | TeamPanel 是 Overview/任务板/成员 + 合并队列 | **已决策 2026-12-04：保留现状 + AMENDMENTS 登记**。不改 TeamPanel 结构（理由与 16 项差异清单见 `docs/design/AMENDMENTS.md` A-013）；od-01 的 Work Strip / Threads 保留为设计目标，未删稿、未改 `check_od_views.py` |
 | `B-A6` | 消息附件只有 chip，没有缩略图行 / `@file` 提及 | 附件只落盘 + 显示文件名 | 图片附件显示 32px 缩略图，点击预览；`@` 触发文件补全 |
 | `B-A7` | 设置面板「外观」显示「即将开放」 | 只跟随系统 | 三态：跟随系统 / 浅色 / 深色，切换即时生效并持久化 |
 
@@ -71,9 +71,9 @@
 1. **P5 收口后第一轮**：`B-A1`、`B-A2`、`B-A3`、`B-A7`（都是小改动、用户每天都在看）。
 2. **并行推进**：`B-D1`→`B-D2`→`B-D3`→`B-D4`（后端先行，`B-D5` 前端紧随；`B-D8a`/`B-D8b` 排在其后，避免与 `providers/` 冲突）。
 3. **第二轮**：`B-B1` + `B-B2`（先有真实跑通和评测集，后面所有优化才有依据）。
-4. **第三轮**：`B-A4`、`B-A5`、`B-A6`、`B-B3`、`B-D6`。
+4. **第三轮**：`B-A4`、`B-A6`、`B-B3`、`B-D6`（`B-A5` 已于 2026-12-04 决策：保留现状，见 `docs/design/AMENDMENTS.md` A-013，无需排期）。
 5. **上线前**：`B-B4`、`B-B5`、`B-B6`、`B-D7`。
-| `B-D15` | ~~Linux 桌面产物~~ → **改为 Linux 无头网关**（用户 2026-12-03 决定：Linux 不做桌面端） | 现状：sidecar 只 `bind(127.0.0.1, 0)` 临时端口、token 走 stdin 握手；桌面端只会 spawn 本地 sidecar，没有远程模式 | 1) `koven serve --host --port --token-file`（显式端口 + 固定 token，拒绝无 token 对外监听）；2) 桌面端加「引擎：本地 / 远程」，远程时跳过 spawn，直接把 baseUrl+token 注入渲染层；3) 安全：默认只建议 Tailscale / SSH 隧道，HTTP 不做裸公网；4) VPS 用 `pipx install` 或 venv 装 CLI（纯 Python，无 Electron） |
+| `B-D15` | ~~Linux 桌面产物~~ → **改为 Linux 无头网关**（用户 2026-12-03 决定：Linux 不做桌面端） | 已完成（2026-12-04）：`serve` 支持 `--host/--port/--token-file`，非回环地址无 token 直接 exit 2；桌面「本地 / 远程」切换，远程不 spawn，baseUrl+token 注入渲染层；启动前两段式探测已接；Windows Server / VPS 安装与隧道步骤见 `INSTALL.md` §1.6。**真实 VPS 上的 7×24 常驻未实测** | 1) `koven serve --host --port --token-file`（显式端口 + 固定 token，拒绝无 token 对外监听）；2) 桌面端加「引擎：本地 / 远程」，远程时跳过 spawn，直接把 baseUrl+token 注入渲染层；3) 安全：默认只建议 Tailscale / SSH 隧道，HTTP 不做裸公网；4) VPS 用 `pipx install` 或 venv 装 CLI（纯 Python，无 Electron）。验收：`test_cli_commands.py` / `test_gateway_mode.py` / `engineHost.test.ts` / `client.engine.test.ts` 全绿；实机 VPS 待跑 |
 
 ## F. 2026-12-04 同步（追加，不改 A–E 的判断）
 

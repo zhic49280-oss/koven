@@ -205,3 +205,45 @@
 4. 硬验收：①折叠路径 `mock LLM` 调用计数 **= 0** ②`Active Decisions` 逐字保留 ③开启 handoff 后输入不含任何 `chat_turns` 原文（断言输入字符串不含旧 turn 的正文片段）④提示语包含 stale 路径列表。
 
 **代价**：多一条可选路径与一份模板；不做的代价是"意图"在折叠后丢失（模型知道做过什么，不知道为什么）。
+
+---
+
+## A-013 2026-12-04 · `od-01` 右栏（Work Strip / Board Threads）· BACKLOG `B-A5`
+
+**对象**：`docs/design/od/views/od-01.html` 右栏（第 644–924 行）vs 实现 `apps/desktop/src/components/team/TeamPanel.tsx`（686 行）、`TeamBoard.tsx`（143 行）、`team.css`（1528 行）。
+
+**决策（2026-12-04）**：**保留现状**。右栏维持 `Overview | Board | Members` 三页签、「五列任务板（todo/doing/review/done/blocked）+ 角色筛选条」与「待合并队列」；**不**按 od-01 的 `Cards | Feed | Threads` 三视图和 Work Strip 改结构。od-01 稿与 `OD_VIEW_SPECS.md` 的 Work Strip / Threads 机检契约**保留为设计目标**，不删稿、不改 `scripts/check_od_views.py`（它们校验的是稿本身，不是实现）。
+
+**理由**：
+
+1. 用户已多次明确「不擅改界面结构」——结构类改动必须由用户在场拍板，本轮不满足前提；`B-A5` 原文也给的是二选一，本卡选「保留现状 + 登记」。
+2. 不是换一个组件：Threads 需要 Board 增加视图切换 + 按 `card_id` 聚合跳（hop）链。前端 `stores/teamStore.ts` **没有** thread/hop 派生（`types/swarm.ts:339` 只有可选 `thread_id?`，快照与事件都不给 hop 序列）；后端写入侧已有 `thread_id` / `to_roles` / `reply_to_seq`（`tools/swarm_tools.py:614-615, 776-827`），但读侧无按线程聚合的接口 → 要跨前端 store、快照契约、后端读取三层新增，不属于「收口」量级。
+3. 回归面：`TeamPanel.test.tsx` **23 例** + `TeamPanel.snapshot.test.tsx` **1 例**（含「严格三页签、绝不出现 Graph」断言）会直接红；且 `B-A4` / `B-A6` 同轮在改中栏，右栏结构改动与它们的冲突成本高于收益。
+4. Work Strip 的信息需求已被 Overview 的 7 角色阵列 + 实时动态**部分覆盖**，差别只在「只列忙碌角色 + 动作/目标/计时」；这部分可单独立卡，不必捆绑右栏结构重做。
+
+**差异清单（稿 vs 实现，逐项）**：
+
+| # | od-01 稿 | 现状实现 | 处置 |
+|---|---|---|---|
+| 1 | 面板头 `Live` 徽章（647-649） | 状态胶囊，六态 `live/planning/paused/blocked/done/idle` + 连接灯（`TeamPanel.tsx:596-630`） | 接受，实现信息更全 |
+| 2 | **Work Strip**：`data-ds="work-strip"` 一行，只列 3 个工作中 + 1 个阻塞角色，chip 带 动作/目标/计时（654-684） | **无 Work Strip** | 接受差异；如要做，单独立卡（见「后续」） |
+| 3 | 面板动作行有 `暂停` 按钮（687） | **无暂停**；推进/合并在 Overview 底部 `RunActions`（启动验收 / 合入 main，`TeamPanel.tsx:333-398`，B-D12） | 接受：无暂停后端接口，不做假按钮 |
+| 4 | `Tool Logs` 计数入口（688） | 有，`data-testid="open-tool-logs"` + 条数（`TeamPanel.tsx:617-629`） | 一致 |
+| 5 | 三页签 `Overview / Board(7) / Members(3)`（692-696） | 三页签同名 + 计数（Board=卡片总数，Members=有卡角色数，`TeamPanel.tsx:567-575, 632-650`） | 一致 |
+| 6 | Board 内视图切换 `Cards \| Feed \| Threads` + meta「2 条交接线 · 1 未回答」（702-708） | **无视图切换**；Board 只有五列看板 + 7 角色筛选条（`TeamBoard.tsx:56-142`） | 接受差异（结构改动，本轮不做） |
+| 7 | **Threads 卡片列表**：卡 id/标题/状态徽章/N 跳/hop 链（`from ─kind→ to` + 时间 + note）/未回答 question 琥珀点/「展开更早 N 跳」/「打开卡片」（710-811） | **无 Threads**；同类信息只散落在「实时动态」行与卡片抽屉 | 接受差异（依赖第 2 条的读取路径） |
+| 8 | Overview 进度条 4 段（完成/执行中/阻塞/待处理）+ 图例 + `7 cards`（817-837） | 3 段（done/working/blocked）+ 4 KPI + 「第 N 轮 · done/total」行（`TeamPanel.tsx:190-221`） | 部分差异：无「待处理」段与图例，接受 |
+| 9 | Swarm 阵列含「全部」tile（843-846） | 7 角色 tile 无「全部」tile；「全部 ›」在分区标题右侧、点击跳 Members（`TeamPanel.tsx:223-261`） | 接受（入口存在，位置不同） |
+| 10 | Live Activity 行字段：角色 / 工具 / 目标 / 耗时（880-905） | 时间 / 类型标签 / 摘要；**无耗时字段**（`TeamPanel.tsx:273-299`） | 接受：事件流不带耗时 |
+| 11 | Merge Queue 在页签容器**外**常驻面板底部（910-922） | `MergeQueueStrip` 只在 Overview 页签内，且队列为空时整块不渲染（`TeamPanel.tsx:327, 400-470`） | 差异：切到 Board/Members 看不到合并队列；接受 |
+| 12 | Merge Queue 三个按钮：查看冲突详情 / 重试合并 / 通知 Architect（917-921） | 两个按钮：重试合并 / 通知架构师（`TeamPanel.tsx:442-463`） | 缺「查看冲突详情」；接受（抽屉内已有冲突文件列表） |
+| 13 | 状态用中文徽章 `Conflict`（914） | 直接渲染 `item.status` 原始值（`TeamPanel.tsx:434`） | **文案缺口**，非结构问题，记入后续小修 |
+| 14 | Members 页签只声明、**无 pane 内容**（`od-01.html:695`） | 完整成员卡（7 角色 + 状态 + 当前动作 + 内联 steer + 归档折叠，`TeamMembers.tsx` 203 行） | 稿未画，无法逐项比对；实现超出稿，接受 |
+| 15 | Board `Cards` 态未导出（稿只落 Threads 态） | 五列 todo/doing/review/done/blocked（`TeamBoard.tsx:88-142`） | 列布局无法逐项比对；与 `OD_VIEW_SPECS.md` 通用约束不冲突 |
+| 16 | 右栏宽 372px（`UI_SPEC.md` §9.1 实测） | `--ds-right-w: 372px` / `--ds-right-min: 22rem`（`theme/tokens.css:93-94`） | 一致 |
+
+**不做的事**：不改任何 `.tsx` / `.css` / `od-01.html`；不删 `check_od_views.py` 里的 work-strip / threads 检查（稿仍是目标态）；不新建 `REVIEW-*` 卡。
+
+**后续（不在本卡）**：① `Merge Queue` 状态文案改中文徽章（第 13 条，1 处渲染 + i18n 双写）；② Work Strip 若做，先只读一行、只列 `doing/blocked` 角色，再考虑计时；③ Threads 若做，先补按 `thread_id` 聚合的读取路径（后端接口 + `teamStore` 选择器），再动 UI。
+
+**影响**：`docs/BACKLOG.md` 的 `B-A5` 关闭为「已决策：保留现状 + AMENDMENTS 登记」；`docs/design/UI_SPEC.md` §9.4 第 6 条加指针。

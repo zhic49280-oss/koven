@@ -122,7 +122,8 @@ koven serve          # 起本机引擎；Ctrl-C 停止
 koven serve --host 0.0.0.0 --port 8765 --token-file ~/.koven/token
 ```
 
-> 远程模式建议配 Tailscale / SSH 隧道，不要裸公网 HTTP。
+> 远程模式建议配 Tailscale / SSH 隧道，不要裸公网 HTTP。Windows 服务器 / VPS 的
+> 完整步骤（pipx、令牌、隧道、自启、桌面端连接）见 §1.6。
 
 ### 1.5 命令面（全部子命令）
 
@@ -134,6 +135,173 @@ koven config get model.provider
 koven config set agent.max_turns 40
 koven skills list
 koven tools test web_search --query "python asyncio"
+```
+
+### 1.6 Windows 服务器 / VPS：无头网关（桌面连远程）
+
+适用场景：一台常开的 Windows Server 或云主机只跑引擎，不装桌面端；日常在自己的
+电脑上用桌面端连过去。服务器上装的是同一个 CLI，只是启动时显式给地址、端口和令牌。
+
+#### 1.6.1 前置
+
+- Windows Server 2019/2022 或 Windows 10/11（64 位）；
+- Python 3.11–3.13（python.org 安装包，安装时勾选 “Add python.exe to PATH”）；
+- Git：在线安装需要；离线装 wheel 则不需要；
+- 一个固定端口，下文用 8765。
+
+#### 1.6.2 装 pipx 和 CLI
+
+```powershell
+py -m pip install --user pipx
+py -m pipx ensurepath
+# 关掉当前 PowerShell 再重新打开，让 PATH 生效
+pipx install "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend"
+koven --version
+```
+
+服务器不能直连 GitHub 时，把同版本的 wheel 拷过去离线装（wheel 在发版产物
+`.tmp/release/wheel/` 里，见 [`packaging.md`](packaging.md)）：
+
+```powershell
+pipx install .\dev_swarm_backend-0.1.0-py3-none-any.whl
+```
+
+#### 1.6.3 初始化（跳过桌面壳）
+
+```powershell
+koven setup --no-desktop
+koven doctor
+```
+
+家目录默认在 `C:\Users\<账号>\AppData\Local\Koven`；模型密钥写进该目录的 `.env`，
+也可以改用系统环境变量。`--no-desktop` 只跳过桌面壳，家目录、`.env`、浏览器运行时
+照常准备。
+
+#### 1.6.4 生成访问令牌并限制权限
+
+令牌必须是 **≥32 位、偶数长度的十六进制**（`secrets.token_hex(32)` 出来的就是 64 位；
+没有 `py` 启动器就把命令里的 `py` 换成 `python`）：
+
+```powershell
+$dir = "C:\ProgramData\Koven"
+New-Item -ItemType Directory -Force $dir | Out-Null
+py -c "import secrets; print(secrets.token_hex(32))" | Out-File -Encoding ascii -NoNewline "$dir\token"
+icacls "$dir\token" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+Get-Content "$dir\token"    # 记下来：桌面端要填同一串
+```
+
+令牌是明文文件，只给运行引擎的账号读权限；不要写进仓库、聊天或工单。
+
+#### 1.6.5 启动服务并当场验收
+
+推荐只监听本机，再通过隧道访问：
+
+```powershell
+koven serve --host 127.0.0.1 --port 8765 --token-file C:\ProgramData\Koven\token
+```
+
+控制台会打印 `Koven 引擎已启动：http://127.0.0.1:8765（pid=…，Ctrl-C 停止）`。
+另开一个窗口验收（`system/ping` 是需要令牌的端点，用来区分“地址不通”和“令牌不对”）：
+
+```powershell
+curl.exe http://127.0.0.1:8765/api/v1/health
+# {"status":"ok"}
+curl.exe http://127.0.0.1:8765/api/v1/system/ping
+# 401（没带令牌，属于正常表现）
+curl.exe -H "Authorization: Bearer <刚才记下的令牌>" http://127.0.0.1:8765/api/v1/system/ping
+# {"ok":true,...} 200
+```
+
+只有确有必要才直接对外监听：
+
+```powershell
+koven serve --host 0.0.0.0 --port 8765 --token-file C:\ProgramData\Koven\token
+```
+
+`--host` 不是回环地址（`0.0.0.0`、`::`、局域网 IP、主机名都算）又没给
+`--token-file` 时，命令会直接拒绝启动并以 exit 2 结束。这是有意的安全边界，不要绕过。
+直接对外监听还要同时做两件事：
+
+```powershell
+# 防火墙只放行你的来源地址，不要对整个公网开放
+New-NetFirewallRule -DisplayName "Koven 引擎 8765" -Direction Inbound -Protocol TCP `
+  -LocalPort 8765 -Action Allow -RemoteAddress <你的固定 IP 或 Tailscale 网段>
+```
+
+- 外面加 TLS（反向代理或 Tailscale），不要让令牌走明文公网；
+- 换令牌后重启 `koven serve` 才生效。
+
+#### 1.6.6 隧道（二选一）
+
+**方式 A：SSH 隧道**（服务器继续只监听 127.0.0.1）
+
+在自己电脑上执行：
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 <用户>@<服务器地址>
+```
+
+桌面端地址填 `http://127.0.0.1:8765`。
+
+**方式 B：Tailscale**
+
+服务器和桌面端加入同一个 Tailscale 网络。服务器可以继续监听 127.0.0.1，再用
+`tailscale serve --bg 8765` 把它发布到网络内（以本机 `tailscale serve --help` 为准）；
+也可以直接监听 Tailscale 地址（`koven serve --host <100.x.y.z> --token-file ...`，
+此时同样必须带令牌）。桌面端填 Tailscale 主机名或地址。
+
+#### 1.6.7 开机自启（Windows Server）
+
+任务计划程序 → 创建任务：
+
+- 常规：勾选「不管用户是否登录都要运行」「使用最高权限运行」；
+- 触发器：启动时；
+- 操作：程序填 `koven.exe` 的完整路径（`where koven` 查，pipx 默认在
+  `C:\Users\<账号>\.local\bin\koven.exe`），参数填
+  `serve --host 127.0.0.1 --port 8765 --token-file C:\ProgramData\Koven\token`；
+- 设置：失败后每隔 1 分钟重启，最多 3 次。
+
+#### 1.6.8 桌面端连远程
+
+桌面端：设置 → 通用 → 引擎 → 选「远程」→ 填地址（例如 `http://127.0.0.1:8765`）
+和访问令牌 →「测试连接」看到「连接正常」→「保存并重连」。
+
+- 远程模式下桌面端**不会**启动本机引擎，所有请求都发往你填的地址；
+- 项目路径是**服务器上的**路径，建项目/开会话时按服务器的文件系统来；
+- 提示「服务可达，但访问令牌无效或缺失」= 地址对了、令牌错；提示「连不上服务」
+  = 地址/端口/隧道不通，先按 §1.6.5 在服务器本机用 `curl` 验一遍。
+
+#### 1.6.9 Linux VPS 速查
+
+步骤相同，换成 bash（发行版自带的 Python 3.11–3.13）：
+
+```bash
+python3 -m pip install --user pipx && python3 -m pipx ensurepath
+pipx install "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend"
+koven setup --no-desktop
+mkdir -p ~/.koven && python3 -c "import secrets;print(secrets.token_hex(32))" > ~/.koven/token && chmod 600 ~/.koven/token
+koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
+```
+
+常驻用 systemd（`/etc/systemd/system/koven.service`，`User=` 换成你的账号）：
+
+```ini
+[Unit]
+Description=Koven gateway
+After=network-online.target
+
+[Service]
+User=koven
+ExecStart=/home/koven/.local/bin/koven serve --host 127.0.0.1 --port 8765 --token-file /home/koven/.koven/token
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now koven
 ```
 
 ---

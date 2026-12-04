@@ -49,7 +49,7 @@
 
 | 命令 | 作用 | 对应现状 |
 |---|---|---|
-| `koven serve [--host --port --token-file]` | 起本地/远程引擎（HTTP+WS） | sidecar 只绑 127.0.0.1 随机端口，需改造 |
+| `koven serve [--host --port --token-file]` | 起本地/远程引擎（HTTP+WS） | 已支持显式 host/port/token-file；非回环地址无 token 直接拒启 |
 | `koven status [--json]` | 引擎状态、活跃 run、端口、版本 | 无 |
 | `koven doctor` | 自检：配置、密钥、rg、git、目录权限 | 无 |
 | `koven config get/set` | 读写 `config.yaml`（密钥永不打印） | 无 |
@@ -79,14 +79,28 @@ Linux VPS                         你的 Windows 桌面
 3. 模型密钥只存在**服务端**（Linux），桌面只发指令，永不下发明文；
 4. `gateway/state.json` 里记录 `served_projects`，桌面据此显示「远程引擎在跑哪些项目」。
 
+### 四·现状（2026-12-04）
+
+- CLI：`koven serve --host --port --token-file` 已可用；回环地址不带 token 时现场生成
+  一次性 token 写进 `gateway/state.json`，非回环地址不带 token 直接 exit 2
+  （`backend/tests/test_cli_commands.py`、`test_gateway_mode.py` 覆盖）；
+- 鉴权：`/api/v1/health` 匿名；`/api/v1/system/ping` 走正常 Bearer，401/200 可区分；
+- 桌面：设置 → 通用 → 引擎 支持「本地 / 远程」；远程模式不 spawn sidecar，把
+  `<userData>/engine.json` 里的 baseUrl+token 交给渲染层；启动前做两段式探测
+  （先匿名 health，再带 Bearer 探 `/system/ping`），401 归类为令牌错误
+  （`apps/desktop/src/test/engineHost.test.ts`）；
+- 安装 / 隧道 / 自启的完整步骤见 [`INSTALL.md` §1.6](INSTALL.md#16-windows-服务器--vps无头网关桌面连远程)。
+
+仍未闭环：没有在真实 VPS 上跑过 7×24 常驻与断线重连，需要在部署机上跑一轮真活。
+
 ## 五、实施顺序
 
 1. **P0 收口**（进行中）：UI 交互修复，不打包；
-2. **CLI 骨架**（0.5 天）：`[project.scripts]` + `serve/status/doctor/config` 四个命令；
-3. **文件配置层**（0.5 天）：`config.yaml` + `.env` 读写，`config/` 已播种完成（本次已做）；
-4. **网关模式**（1 天）：显式 host/port/token、`gateway/state.json`、自启脚本；
-5. **桌面远程模式**（0.5 天）：设置里切「本地/远程」，跳过 spawn；
-6. **VPS 验证**（半天）：`pipx install` + `koven serve` + 桌面远程连过去跑一轮真活。
+2. **CLI 骨架**（已完成）：`[project.scripts]` + `serve/status/doctor/config` 四个命令；
+3. **文件配置层**（已完成）：`config.yaml` + `.env` 读写，`config/` 已播种完成；
+4. **网关模式**（已完成）：显式 host/port/token、`gateway/state.json`；
+5. **桌面远程模式**（已完成）：设置里切「本地/远程」，远程跳过 spawn；
+6. **VPS 验证**（待做）：`pipx install` + `koven serve` + 桌面远程连过去跑一轮真活。
 
 ## 六、安装形态（用户 2026-12-03 明确）
 
@@ -100,15 +114,16 @@ koven serve          # 起引擎（网关）
 koven status         # 看状态
 ```
 
-桌面端安装包（Windows NSIS）只负责两件事：
+桌面端安装包（Windows 的 `win-unpacked` zip，由 `koven desktop install` 分发）只负责两件事：
 1. 查 `koven` 是否已存在（PATH / `%LOCALAPPDATA%\Koven\bin`）；
-2. **不存在就把 CLI 装上**（随包带 wheel + 内置 Python，离线可装），然后只做 UI，连 localhost 的引擎。
+2. **不存在就把 CLI 装上**（pipx，或随包的 wheel 建用户级 venv；离线可装），然后只做 UI，连 localhost 的引擎。
 
 Linux 永远不需要桌面端：`pipx install` → `koven serve` → 你本机桌面填远程地址即可。
 
-因此仓库里需要有：
+仓库当前已具备：
 
-- `backend/pyproject.toml` 的 `[project.scripts] koven = "dev_swarm.cli:main"`（当前缺失）；
-- `koven serve|status|config|doctor|skills` 子命令（当前只有 `run`）；
-- 安装包构建时把 wheel 一起打进去，供「本机没装 CLI」时静默安装；
-- `koven serve --host/--port/--token-file`（当前 sidecar 只 bind 127.0.0.1 随机端口）。
+- `backend/pyproject.toml` 的 `[project.scripts] koven = "dev_swarm.cli:main"`；
+- `koven serve|status|config|doctor|skills|tools|setup|desktop|update` 子命令；
+- 构建时同时产出 CLI wheel（`.tmp/release/wheel/`），供离线安装；
+- `koven serve --host/--port/--token-file`，非回环地址无 token 拒绝启动；
+- 桌面端「本地 / 远程」引擎切换（远程模式不 spawn，直接连远程地址）。
