@@ -5,7 +5,7 @@
 
 | 方式 | 适合谁 | 入口 |
 |---|---|---|
-| 双击引导器 | 不想开终端；只要「装上能用」 | Release 里的 `koven-setup-<版本>-win-x64.zip` → 解压 → 双击 `koven-setup\koven-setup.exe` |
+| 双击引导器 | 不想开终端；只要「装上能用」 | Release 里的 **`koven-setup.exe`** → 双击（单文件，无需解压） |
 | 命令行脚本 | 已装 Python / 想看清每一步输出 / CI | 仓库里 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1` |
 
 > **没有代码签名**：仓库目前没有证书，`koven-setup.exe` 与 `Koven.exe` 都是未签名产物。
@@ -83,19 +83,15 @@ python scripts/build_setup_exe.py --no-smoke # 跳过构建后的 --dry-run 冒�
 
 ```
 .tmp/release/
-├── koven-setup/                            # PyInstaller onedir：koven-setup.exe + _internal/
-├── koven-setup-<版本>-win-x64.zip          # Release asset（与 onedir 内容一致）
+└── koven-setup.exe                         # 单文件 Release asset（PyInstaller onefile）
 └── setup-manifest.json                     # 版本 / 字节 / sha256 / signed: false
 ```
 
-### 为什么是 onedir，为什么发 zip
+### 为什么是单文件 exe
 
-- **onedir 不是单文件**：onefile 每次启动都要解压到临时目录（双击后要等几秒才出窗口，
-  用户以为没反应），而且自解压行为容易被杀软误报。
-- 所以 onedir 的 `koven-setup.exe` 必须和自己的 `_internal/` 同目录；**分发用 zip**，
-  解压后双击 `koven-setup\koven-setup.exe`。不要把 zip 改名成 `.exe`。
-- PyInstaller 只装在 `.tmp/setup-build-venv`（脚本自己建），**不会**污染
-  `backend/.venv`、也不会往用户机器上装它。
+- 发布资产就是一个 `koven-setup.exe`：双击即装，不用解压、也不会有人只拷走一半依赖。
+- 代价：PyInstaller onefile 首次启动要先自解压到临时目录，约 2–4 秒才出窗口；部分杀软/EDR 会误报，添加信任即可。
+- **没有代码签名**：首次运行 Windows 会提示「未知发布者」，点「更多信息 → 仍要运行」。
 
 ### CI 怎么发
 
@@ -103,7 +99,7 @@ python scripts/build_setup_exe.py --no-smoke # 跳过构建后的 --dry-run 冒�
 
 1. tag 推送 / 手动触发都会构建并跑内置 `--dry-run` 冒烟；
 2. 产物上传为 workflow artifact `koven-setup-windows`；
-3. 打 `v*` tag 时 `gh release upload --clobber` 把 zip 挂到同名 Release
+3. 打 `v*` tag 时 `gh release upload --clobber` 把 `koven-setup.exe` 挂到同名 Release
    （排在 `build-windows` 之后，Release 已经存在，不会抢建）。
 
 ---

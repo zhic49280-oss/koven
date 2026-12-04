@@ -80,7 +80,7 @@ jobs:
 
   # Python 引导器 koven-setup.exe（不想开终端的用户双击安装）。
   # 必须在 build-windows 之后跑：Release 已经由上一个 job 建好，这里只追加 asset。
-  # 产物是 PyInstaller **onedir**，所以发的是 koven-setup-<ver>-win-x64.zip（不是裸 exe）。
+  # 产物是 PyInstaller **onefile**：Release asset 就是一个裸 koven-setup.exe（双击即装）。
   # 无代码签名证书：产物未签名，首次运行会有 SmartScreen 提示（见 docs/desktop-installer.md）。
   build-setup-installer:
     needs: build-windows
@@ -102,14 +102,14 @@ jobs:
 
       # 构建 venv 由脚本自己建（.tmp/setup-build-venv，只装 PyInstaller），
       # 不污染任何项目环境；脚本内置 --dry-run 冒烟，失败即红。
-      - name: 构建 koven-setup.exe（onedir + zip + 冒烟）
+      - name: 构建 koven-setup.exe（onefile + 冒烟）
         run: python scripts/build_setup_exe.py
 
       - name: 检查产物
         run: |
           Get-Content .tmp/release/setup-manifest.json
-          if (-not (Test-Path .tmp/release/koven-setup/koven-setup.exe)) {
-            throw "缺少 .tmp/release/koven-setup/koven-setup.exe"
+          if (-not (Test-Path .tmp/release/koven-setup.exe)) {
+            throw "缺少 .tmp/release/koven-setup.exe"
           }
 
       - name: 留存构建产物（workflow_dispatch 也能下载）
@@ -117,7 +117,7 @@ jobs:
         with:
           name: koven-setup-windows
           path: |
-            .tmp/release/koven-setup-*.zip
+            .tmp/release/koven-setup.exe
             .tmp/release/setup-manifest.json
           if-no-files-found: error
 
@@ -126,6 +126,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $zip = Get-ChildItem .tmp/release -Filter 'koven-setup-*.zip' -File | Select-Object -First 1
-          if ($null -eq $zip) { throw "没有 koven-setup zip 可上传" }
-          gh release upload "${{ github.ref_name }}" $zip.FullName --clobber
+          $exe = Join-Path $PWD '.tmp/release/koven-setup.exe'
+          if (-not (Test-Path $exe)) { throw "没有 koven-setup.exe 可上传" }
+          gh release upload "${{ github.ref_name }}" $exe --clobber

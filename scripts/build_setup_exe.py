@@ -1,25 +1,19 @@
-"""把 ``apps/bootstrap-installer`` 打成 ``koven-setup.exe``（PyInstaller **onedir**）。
+"""把 ``apps/bootstrap-installer`` 打成单文件 ``koven-setup.exe``（PyInstaller **onefile**）。
 
-为什么是 onedir 而不是 onefile（别改回去）：
+为什么是 onefile（用户拍板：要「双击一个裸 exe」）：
 
-* onefile 每次启动都要解压到临时目录：双击后要等好几秒才出窗口，用户以为没反应；
-* onefile 的自解压行为被杀软/EDR 当成可疑动作误报（实测反馈最多的一类）。
-
-代价：onedir 天生**不是单文件**——产物是 ``.tmp/release/koven-setup/`` 目录
-（``koven-setup.exe`` + ``_internal/``）。所以发布时压成
-``.tmp/release/koven-setup-<version>-win-x64.zip`` 作为 Release asset，
-用户解压后双击 ``koven-setup\\koven-setup.exe``。**不要**把 zip 改名成 .exe。
+* 发布资产就是一个 ``koven-setup.exe``，不用解压 zip、不会有人只拷走一半依赖；
+* 代价：首次启动要自解压到临时目录，约 2–4 秒才出窗口，杀软/EDR 也可能误报。
 
 产物（全部在仓库 ``.tmp/`` 下，绝不落系统 temp）：
 
 ```
 .tmp/
-├── setup-build-venv/                     # 只装 PyInstaller 的构建 venv（不污染 backend/.venv）
-├── pyinstaller/{build,spec}/             # PyInstaller 中间物
+├── setup-build-venv/                 # 只装 PyInstaller 的构建 venv（不污染 backend/.venv）
+├── pyinstaller/{build,spec}/         # PyInstaller 中间物
 └── release/
-    ├── koven-setup/                      # onedir 目录（exe + _internal）
-    ├── koven-setup-<ver>-win-x64.zip     # Release asset
-    └── setup-manifest.json               # 版本 / 字节 / sha256 / 构建时间
+    ├── koven-setup.exe               # 单文件 Release asset
+    └── setup-manifest.json           # 版本 / 字节 / sha256 / 构建时间
 ```
 
 代码签名：本仓库**没有证书**，这里不做任何「假签名」步骤；产物是未签名 exe，
@@ -66,9 +60,10 @@ RELEASE_DIR = TMP_DIR / "release"
 BUILD_VENV = TMP_DIR / "setup-build-venv"
 VENV_PYTHON = BUILD_VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 PYINSTALLER_WORK = TMP_DIR / "pyinstaller"
-#: onedir 产物目录名（distpath 直接指 .tmp/release）。
+#: onefile 产物直接落在 distpath（.tmp/release）。
 APP_NAME = "koven-setup"
-DIST_DIR = RELEASE_DIR / APP_NAME
+#: onefile：exe 直接落在 distpath（.tmp/release/koven-setup.exe），没有同级 _internal 目录。
+DIST_DIR = RELEASE_DIR
 EXE_NAME = "koven-setup.exe"
 PYINSTALLER_SPEC = "pyinstaller>=6,<7"
 MANIFEST_NAME = "setup-manifest.json"
@@ -152,7 +147,7 @@ def pyinstaller_argv(python: Path) -> list[str]:
         "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--onedir",
+        "--onefile",
         "--windowed",  # 双击不弹控制台；--dry-run 走日志文件 + stdout（有控制台时）
         "--name",
         APP_NAME,
@@ -207,42 +202,19 @@ def dir_stats(path: Path) -> tuple[int, int]:
     return sum(item.stat().st_size for item in files), len(files)
 
 
-def zip_dist(version: str) -> Path:
-    """把 onedir 目录压成 Release asset：条目带一层 ``koven-setup/``。"""
-    archive = RELEASE_DIR / f"{APP_NAME}-{version}-win-x64.zip"
-    archive.unlink(missing_ok=True)
-    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
-        for item in sorted(DIST_DIR.rglob("*")):
-            if not item.is_file():
-                continue
-            arcname = f"{DIST_DIR.name}/{item.relative_to(DIST_DIR).as_posix()}"
-            bundle.write(item, arcname)
-    if not archive.is_file() or archive.stat().st_size == 0:
-        raise BuildError(f"zip 产物缺失或为空：{archive}")
-    with zipfile.ZipFile(archive) as bundle:
-        names = {name.replace("\\", "/") for name in bundle.namelist()}
-    expected = f"{DIST_DIR.name}/{EXE_NAME}"
-    if expected not in names:
-        raise BuildError(f"zip 里没有 {expected}（解压后没法双击）：{archive}")
-    return archive
-
-
-def write_manifest(version: str, exe: Path, archive: Path, elapsed: float) -> Path:
-    exe_bytes, exe_files = dir_stats(DIST_DIR)
+def write_manifest(version: str, exe: Path, elapsed: float) -> Path:
+    exe_bytes, exe_files = exe.stat().st_size, 1
     manifest = {
         "product": "koven-setup",
         "version": version,
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "build_seconds": round(elapsed, 1),
         "platform": sys.platform,
-        "layout": "onedir",
+        "layout": "onefile",
         "signed": False,  # 没有证书：不伪造签名，文档里明说 SmartScreen 会提示
         "exe": str(exe.relative_to(REPO_ROOT)),
-        "exe_dir_bytes": exe_bytes,
-        "exe_dir_files": exe_files,
-        "archive": archive.name,
-        "archive_bytes": archive.stat().st_size,
-        "archive_sha256": sha256_file(archive),
+        "exe_bytes": exe_bytes,
+        "exe_sha256": sha256_file(exe),
         "install_doc": "docs/desktop-installer.md",
     }
     target = RELEASE_DIR / MANIFEST_NAME
@@ -252,7 +224,7 @@ def write_manifest(version: str, exe: Path, archive: Path, elapsed: float) -> Pa
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="构建 koven-setup.exe（PyInstaller onedir）")
+    parser = argparse.ArgumentParser(description="构建 koven-setup.exe（PyInstaller onefile）")
     parser.add_argument("--python", default="", help="已装 PyInstaller 的解释器（默认建 .tmp/setup-build-venv）")
     parser.add_argument("--skip-venv", action="store_true", help="复用 .tmp/setup-build-venv，不重装 PyInstaller")
     parser.add_argument("--no-smoke", action="store_true", help="跳过构建后的 --dry-run 冒烟")
@@ -270,8 +242,7 @@ def main(argv: list[str] | None = None) -> int:
             log(f"  uv venv {BUILD_VENV} --python 3.11")
             log(f"  uv pip install --python {VENV_PYTHON} {PYINSTALLER_SPEC}")
         log("  " + " ".join(pyinstaller_argv(python)))
-        log(f"  → {DIST_DIR / EXE_NAME}")
-        log(f"  → {RELEASE_DIR / f'{APP_NAME}-{version}-win-x64.zip'}")
+        log(f"  → {RELEASE_DIR / EXE_NAME}")
         return 0
 
     if not ENTRY.is_file():
@@ -284,28 +255,25 @@ def main(argv: list[str] | None = None) -> int:
     RELEASE_DIR.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(DIST_DIR, ignore_errors=True)
 
-    run(pyinstaller_argv(python), cwd=REPO_ROOT, label="PyInstaller（onedir）")
+    run(pyinstaller_argv(python), cwd=REPO_ROOT, label="PyInstaller（onefile）")
 
     exe = DIST_DIR / EXE_NAME
     if not exe.is_file():
         raise BuildError(f"PyInstaller 没产出 {exe}")
-    exe_bytes, exe_files = dir_stats(DIST_DIR)
-    log(f"onedir 就绪：{exe.relative_to(REPO_ROOT)}（{exe_bytes} bytes / {exe_files} files）")
+    log(f"onefile 就绪：{exe.relative_to(REPO_ROOT)}（{exe.stat().st_size / 1024 / 1024:.1f} MiB）")
 
     if not args.no_smoke:
         smoke_test(exe, version)
 
-    archive = zip_dist(version)
-    manifest_path = write_manifest(version, exe, archive, time.perf_counter() - started)
+    manifest_path = write_manifest(version, exe, time.perf_counter() - started)
 
     print("")
     log("产物：")
-    log(f"  {DIST_DIR.relative_to(REPO_ROOT)}/   （onedir，双击 {EXE_NAME}）")
-    log(f"  {archive.relative_to(REPO_ROOT)}   （{archive.stat().st_size / 1024 / 1024:.1f} MiB）")
+    log(f"  {exe.relative_to(REPO_ROOT)}   （单文件 {exe.stat().st_size / 1024 / 1024:.1f} MiB）")
     log(f"  {manifest_path.relative_to(REPO_ROOT)}")
     log(
         "注意：产物未签名（无证书），首次运行会有 SmartScreen 提示；"
-        "onedir 不是单文件，分发用上面的 zip。"
+        "分发就是这一个 exe。"
     )
     return 0
 

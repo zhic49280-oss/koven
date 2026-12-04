@@ -392,17 +392,17 @@ def _load_script(module_name: str, path: Path):
     return module
 
 
-def test_build_script_dry_run_prints_onedir_plan(capsys) -> None:
+def test_build_script_dry_run_prints_onefile_plan(capsys) -> None:
     module = _load_script("build_setup_exe_under_test", BUILD_SCRIPT)
 
     code = module.main(["--dry-run"])
 
     out = capsys.readouterr().out
     assert code == 0
-    # 钉死关键选择：onedir（不是 onefile）+ windowed + 产物落 .tmp/release。
-    assert "--onedir" in out and "--onefile" not in out
+    # 钉死关键选择：onefile（单文件 exe，用户拍板「双击一个裸 exe」）+ windowed。
+    assert "--onefile" in out and "--onedir" not in out
     assert "--windowed" in out
-    assert "koven-setup-" in out and "win-x64.zip" in out
+    assert "koven-setup.exe" in out
     assert str(module.RELEASE_DIR) in out
 
 
