@@ -102,6 +102,7 @@ describe('SettingsDialog', () => {
       'models',
       'providers',
       'account',
+      'chat',
       'memory',
       'tools',
       'search',

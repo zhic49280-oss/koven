@@ -3125,6 +3125,292 @@
   color: var(--ds-text-muted);
 }
 
+/* ---------- 对话与上下文（od-16）---------- */
+
+.ds-cfg-chat {
+  gap: 0;
+}
+
+.ds-cfg-chat__page {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ds-cfg-chat__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  padding-bottom: var(--sp-5);
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.ds-cfg-chat__title {
+  margin: 0;
+  color: var(--ds-text);
+  font-size: var(--fs-title);
+  font-weight: 500;
+  line-height: var(--lh-title);
+  white-space: nowrap;
+}
+
+.ds-cfg-chat__save {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: nowrap;
+}
+
+.ds-cfg-chat__card {
+  margin-top: var(--sp-6);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--card-r);
+  background: var(--ds-surface-1);
+  overflow: hidden;
+}
+
+/* Reusable row: 56px tall, hairline divider, right-aligned control. */
+.ds-cfg-configrow {
+  min-width: 0;
+}
+
+.ds-cfg-configrow + .ds-cfg-configrow {
+  border-top: 1px solid var(--ds-border);
+}
+
+.ds-cfg-configrow__main {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  padding: 0 var(--sp-7);
+}
+
+.ds-cfg-configrow__labelwrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-cfg-configrow__label {
+  color: var(--ds-text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.ds-cfg-configrow__hint {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-cfg-configrow__control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ds-cfg-configrow__error {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-7) var(--sp-3);
+  color: var(--st-error);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-cfg-chat__retry {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--st-error);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ds-cfg-chat__num {
+  width: 72px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--card-r-sm);
+  background: var(--ds-surface-0);
+  color: var(--ds-text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.ds-cfg-chat__num::-webkit-outer-spin-button,
+.ds-cfg-chat__num::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.ds-cfg-chat__num:hover:not(:disabled) {
+  border-color: var(--ds-text-muted);
+}
+
+.ds-cfg-chat__num:focus-visible {
+  border-color: var(--ds-accent);
+  outline: 2px solid var(--ds-accent-soft);
+  outline-offset: 1px;
+}
+
+.ds-cfg-chat__num:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ds-cfg-chat__unit {
+  min-width: 28px;
+  flex: none;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-cfg-chat__switch {
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--card-r-sm);
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ds-cfg-chat__switch-track {
+  width: 34px;
+  height: 18px;
+  padding: 0 2px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--r-pill);
+  background: var(--ds-surface-2);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.ds-cfg-chat__switch-knob {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--r-pill);
+  background: var(--ds-surface-0);
+  transform: translateX(0);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.ds-cfg-chat__switch[aria-checked="true"] .ds-cfg-chat__switch-track {
+  background: var(--ds-accent);
+  border-color: var(--ds-accent);
+}
+
+.ds-cfg-chat__switch[aria-checked="true"] .ds-cfg-chat__switch-knob {
+  transform: translateX(16px);
+  border-color: var(--ds-accent);
+}
+
+.ds-cfg-chat__switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ds-cfg-chat__switch:focus-visible {
+  outline: 2px solid var(--ds-accent-soft);
+  outline-offset: 1px;
+}
+
+/* Advanced drawer */
+.ds-cfg-chat__adv {
+  margin-top: var(--sp-6);
+}
+
+.ds-cfg-chat__adv-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--card-r-sm);
+  background: none;
+  color: var(--ds-accent);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ds-cfg-chat__adv-toggle svg {
+  transition: transform 0.18s ease;
+}
+
+.ds-cfg-chat__adv-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.ds-cfg-chat__adv-toggle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ds-cfg-chat__adv-toggle:focus-visible {
+  outline: 2px solid var(--ds-accent-soft);
+  outline-offset: 2px;
+}
+
+.ds-cfg-chat__adv-panel {
+  margin-top: var(--sp-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--card-r);
+  background: var(--ds-surface-1);
+}
+
+.ds-cfg-chat__adv-text {
+  min-width: 0;
+  margin: 0;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  overflow-wrap: anywhere;
+}
+
+.ds-cfg-chat__adv-error {
+  margin: var(--sp-2) 0 0;
+  color: var(--st-error);
+  font-size: var(--fs-meta);
+}
+
 body { margin: 0; background: #e8edf3; }
 .p4-gallery { display: flex; flex-direction: column; gap: 20px; padding: 20px; }
 .p4-label { font: 11px/1.5 ui-monospace, monospace; color: #475569; margin-bottom: 6px; }
@@ -3138,7 +3424,8 @@ body { margin: 0; background: #e8edf3; }
 </head>
 <body>
 <main class="p4-gallery">
-<div class="p4-item"><div class="p4-label">设置 · 导航（彩色图标块 + 搜索 + 折叠）+ 通用页</div><div class="p4-frame"><div class="p4-titlebar"><span class="p4-brand"><i></i>Koven</span><span>设置</span><span class="p4-winctl">— □ ×</span></div><div class="p4-panel-wrap"><div class="ds-settings-scrim"><section class="ds-settings" role="dialog" aria-modal="true" aria-label="设置" data-settings-tab="general"><header class="ds-settings__head"><button type="button" class="ds-cfg-back" data-testid="settings-close" aria-label="返回工作台" title="返回工作台"><span aria-hidden="true">←</span></button><div class="ds-settings__titles"><h2>设置</h2><p>界面语言与基础偏好</p></div><span class="ds-settings__state"><span class="ds-cfg-dot is-live" aria-hidden="true"></span>仅在本机保存</span></header><div class="ds-settings__body"><div class="ds-settings__sidebar"><nav class="ds-settings__tabs" role="tablist" aria-label="配置中心"><div class="ds-settings__search"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search ds-settings__search-icon" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input class="ds-settings__search-input" type="text" placeholder="搜索设置" aria-label="搜索设置" value=""/></div><div class="ds-settings__nav-group" data-nav-group="general"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">基础</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-general" aria-selected="true" aria-controls="settings-pane" aria-current="page" data-active="true" data-nav-hue="general" class="ds-settings__tab is-active"><span class="ds-settings__tab-icon" data-nav-icon="general" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></span><span class="ds-settings__tab-text">通用</span></button></div><div class="ds-settings__nav-group" data-nav-group="modelAccount"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">模型与账号</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-models" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="models" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cpu" aria-hidden="true"><path d="M12 20v2"></path><path d="M12 2v2"></path><path d="M17 20v2"></path><path d="M17 2v2"></path><path d="M2 12h2"></path><path d="M2 17h2"></path><path d="M2 7h2"></path><path d="M20 12h2"></path><path d="M20 17h2"></path><path d="M20 7h2"></path><path d="M7 20v2"></path><path d="M7 2v2"></path><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="8" y="8" width="8" height="8" rx="1"></rect></svg></span><span class="ds-settings__tab-text">模型</span></button><button type="button" role="tab" id="settings-tab-providers" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="providers" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plug" aria-hidden="true"><path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path></svg></span><span class="ds-settings__tab-text">提供方</span></button><button type="button" role="tab" id="settings-tab-account" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="account" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-in" aria-hidden="true"><path d="m10 17 5-5-5-5"></path><path d="M15 12H3"></path><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path></svg></span><span class="ds-settings__tab-text">登录与订阅</span></button></div><div class="ds-settings__nav-group" data-nav-group="agent"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">代理</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-memory" aria-selected="false" aria-controls="settings-pane" data-nav-hue="agent" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="memory" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-brain" aria-hidden="true"><path d="M12 18V5"></path><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"></path><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"></path><path d="M17.996 5.125a4 4 0 012.526 5.77"></path><path d="M18 18a4 4 0 002-7.465"></path><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"></path><path d="M6 18a4 4 0 01-2-7.465"></path><path d="M6.004 5.125a4 4 0 00-2.526 5.77"></path></svg></span><span class="ds-settings__tab-text">记忆</span></button></div><div class="ds-settings__nav-group" data-nav-group="capability"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">能力</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-tools" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="tools" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg></span><span class="ds-settings__tab-text">工具与密钥</span></button><button type="button" role="tab" id="settings-tab-search" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="search" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></span><span class="ds-settings__tab-text">搜索</span></button><button type="button" role="tab" id="settings-tab-extensions" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="extensions" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-puzzle" aria-hidden="true"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"></path></svg></span><span class="ds-settings__tab-text">扩展</span></button></div><div class="ds-settings__nav-group" data-nav-group="team"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">团队</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-roles" aria-selected="false" aria-controls="settings-pane" data-nav-hue="team" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="roles" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></span><span class="ds-settings__tab-text">角色</span></button></div><div class="ds-settings__nav-group" data-nav-group="about"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">关于</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-about" aria-selected="false" aria-controls="settings-pane" data-nav-hue="about" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="about" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></span><span class="ds-settings__tab-text">关于</span></button></div></nav><footer class="ds-settings__navfoot"><span class="ds-settings__navfoot-version">v0.2.10</span></footer></div><div class="ds-cfg-pane" id="settings-pane" role="tabpanel" aria-labelledby="settings-tab-general"><div class="ds-cfg-page ds-cfg-page--general ds-cfg-scroll"><section class="ds-cfg-sec" style="flex:none"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">工作台</span><h2>设置</h2></div><p class="ds-cfg-hint">只影响本机界面</p></div><div class="ds-cfg-row"><div><p class="ds-cfg-row__label">界面语言</p></div><div class="ds-cfg-choices" role="radiogroup" aria-label="界面语言"><button type="button" role="radio" aria-checked="true" class="ds-cfg-choice is-active">中文</button><button type="button" role="radio" aria-checked="false" class="ds-cfg-choice">English</button></div></div><div class="ds-cfg-row" data-settings-appearance="true"><div><p class="ds-cfg-row__label">外观</p></div><div class="ds-cfg-choices" role="radiogroup" aria-label="外观" data-theme-choices="true"><button type="button" role="radio" aria-checked="true" data-theme-choice="system" class="ds-cfg-choice is-active">跟随系统</button><button type="button" role="radio" aria-checked="false" data-theme-choice="light" class="ds-cfg-choice">浅色</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" class="ds-cfg-choice">深色</button></div></div></section><section class="ds-cfg-sec" style="flex:none" data-settings-paths="true"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">本机存储</span><h2>数据目录</h2></div></div><p class="ds-cfg-empty">正在读取目录…</p></section><section class="ds-cfg-sec" style="flex:none" data-settings-diagnostics="true"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">排障</span><h2>诊断日志</h2></div></div><div class="ds-cfg-row"><div><p class="ds-cfg-row__label">导出诊断日志</p><p class="ds-cfg-hint" data-diagnostics-local-only="true">只存本机，不上传</p></div><button type="button" class="ds-cfg-btn" data-diagnostics-export="true" aria-busy="false">导出</button></div></section><section class="ds-cfg-sec" style="flex:none" data-settings-config="true"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">配置文件</span><h2>运行时配置</h2></div></div><p class="ds-cfg-empty">正在读取配置…</p></section><div style="flex:none"><section class="ds-cfg-sec" data-engine-mode="local"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">服务</span><h2>本机或远程服务</h2></div><p class="ds-cfg-hint">远程模式不启动本机服务</p></div><div class="ds-cfg-row"><p class="ds-cfg-row__label">运行位置</p><div class="ds-cfg-choices" role="radiogroup" aria-label="运行位置"><button type="button" role="radio" aria-checked="true" class="ds-cfg-choice is-active">本地</button><button type="button" role="radio" aria-checked="false" class="ds-cfg-choice">远程</button></div></div><div class="ds-cfg-row"><div><p class="ds-cfg-row__label">当前服务</p><p class="ds-cfg-hint ds-cfg-mono">—</p></div><span class="ds-cfg-engine__state is-unknown" data-engine-connected="false" data-engine-known="false">未知</span></div></section></div></div></div></div></section></div></div></div></div>
+<div class="p4-item"><div class="p4-label">设置 · 导航（彩色图标块 + 搜索 + 折叠）+ 通用页</div><div class="p4-frame"><div class="p4-titlebar"><span class="p4-brand"><i></i>Koven</span><span>设置</span><span class="p4-winctl">— □ ×</span></div><div class="p4-panel-wrap"><div class="ds-settings-scrim"><section class="ds-settings" role="dialog" aria-modal="true" aria-label="设置" data-settings-tab="general"><header class="ds-settings__head"><button type="button" class="ds-cfg-back" data-testid="settings-close" aria-label="返回工作台" title="返回工作台"><span aria-hidden="true">←</span></button><div class="ds-settings__titles"><h2>设置</h2><p>界面语言与基础偏好</p></div><span class="ds-settings__state"><span class="ds-cfg-dot is-live" aria-hidden="true"></span>仅在本机保存</span></header><div class="ds-settings__body"><div class="ds-settings__sidebar"><nav class="ds-settings__tabs" role="tablist" aria-label="配置中心"><div class="ds-settings__search"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search ds-settings__search-icon" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input class="ds-settings__search-input" type="text" placeholder="搜索设置" aria-label="搜索设置" value=""/></div><div class="ds-settings__nav-group" data-nav-group="general"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">基础</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-general" aria-selected="true" aria-controls="settings-pane" aria-current="page" data-active="true" data-nav-hue="general" class="ds-settings__tab is-active"><span class="ds-settings__tab-icon" data-nav-icon="general" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></span><span class="ds-settings__tab-text">通用</span></button></div><div class="ds-settings__nav-group" data-nav-group="modelAccount"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">模型与账号</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-models" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="models" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cpu" aria-hidden="true"><path d="M12 20v2"></path><path d="M12 2v2"></path><path d="M17 20v2"></path><path d="M17 2v2"></path><path d="M2 12h2"></path><path d="M2 17h2"></path><path d="M2 7h2"></path><path d="M20 12h2"></path><path d="M20 17h2"></path><path d="M20 7h2"></path><path d="M7 20v2"></path><path d="M7 2v2"></path><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="8" y="8" width="8" height="8" rx="1"></rect></svg></span><span class="ds-settings__tab-text">模型</span></button><button type="button" role="tab" id="settings-tab-providers" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="providers" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plug" aria-hidden="true"><path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path></svg></span><span class="ds-settings__tab-text">提供方</span></button><button type="button" role="tab" id="settings-tab-account" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="account" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-in" aria-hidden="true"><path d="m10 17 5-5-5-5"></path><path d="M15 12H3"></path><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path></svg></span><span class="ds-settings__tab-text">登录与订阅</span></button></div><div class="ds-settings__nav-group" data-nav-group="agent"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">代理</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-chat" aria-selected="false" aria-controls="settings-pane" data-nav-hue="agent" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="chat" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span><span class="ds-settings__tab-text">对话与上下文</span></button><button type="button" role="tab" id="settings-tab-memory" aria-selected="false" aria-controls="settings-pane" data-nav-hue="agent" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="memory" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-brain" aria-hidden="true"><path d="M12 18V5"></path><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"></path><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"></path><path d="M17.996 5.125a4 4 0 012.526 5.77"></path><path d="M18 18a4 4 0 002-7.465"></path><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"></path><path d="M6 18a4 4 0 01-2-7.465"></path><path d="M6.004 5.125a4 4 0 00-2.526 5.77"></path></svg></span><span class="ds-settings__tab-text">记忆</span></button></div><div class="ds-settings__nav-group" data-nav-group="capability"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">能力</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-tools" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="tools" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg></span><span class="ds-settings__tab-text">工具与密钥</span></button><button type="button" role="tab" id="settings-tab-search" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="search" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></span><span class="ds-settings__tab-text">搜索</span></button><button type="button" role="tab" id="settings-tab-extensions" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="extensions" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-puzzle" aria-hidden="true"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"></path></svg></span><span class="ds-settings__tab-text">扩展</span></button></div><div class="ds-settings__nav-group" data-nav-group="team"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">团队</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-roles" aria-selected="false" aria-controls="settings-pane" data-nav-hue="team" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="roles" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></span><span class="ds-settings__tab-text">角色</span></button></div><div class="ds-settings__nav-group" data-nav-group="about"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">关于</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-about" aria-selected="false" aria-controls="settings-pane" data-nav-hue="about" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="about" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></span><span class="ds-settings__tab-text">关于</span></button></div></nav><footer class="ds-settings__navfoot"><span class="ds-settings__navfoot-version">v0.2.10</span></footer></div><div class="ds-cfg-pane" id="settings-pane" role="tabpanel" aria-labelledby="settings-tab-general"><div class="ds-cfg-page ds-cfg-page--general ds-cfg-scroll"><section class="ds-cfg-sec" style="flex:none"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">工作台</span><h2>设置</h2></div><p class="ds-cfg-hint">只影响本机界面</p></div><div class="ds-cfg-row"><div><p class="ds-cfg-row__label">界面语言</p></div><div class="ds-cfg-choices" role="radiogroup" aria-label="界面语言"><button type="button" role="radio" aria-checked="true" class="ds-cfg-choice is-active">中文</button><button type="button" role="radio" aria-checked="false" class="ds-cfg-choice">English</button></div></div><div class="ds-cfg-row" data-settings-appearance="true"><div><p class="ds-cfg-row__label">外观</p></div><div class="ds-cfg-choices" role="radiogroup" aria-label="外观" data-theme-choices="true"><button type="button" role="radio" aria-checked="true" data-theme-choice="system" class="ds-cfg-choice is-active">跟随系统</button><button type="button" role="radio" aria-checked="false" data-theme-choice="light" class="ds-cfg-choice">浅色</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" class="ds-cfg-choice">深色</button></div></div></section><section class="ds-cfg-sec" style="flex:none" data-settings-paths="true"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">本机存储</span><h2>数据目录</h2></div></div><p class="ds-cfg-empty">正在读取目录…</p></section><section class="ds-cfg-sec" style="flex:none" data-settings-diagnostics="true"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">排障</span><h2>诊断日志</h2></div></div><div class="ds-cfg-row"><div><p class="ds-cfg-row__label">导出诊断日志</p><p class="ds-cfg-hint" data-diagnostics-local-only="true">只存本机，不上传</p></div><button type="button" class="ds-cfg-btn" data-diagnostics-export="true" aria-busy="false">导出</button></div></section><section class="ds-cfg-sec" style="flex:none" data-settings-config="true"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">配置文件</span><h2>运行时配置</h2></div></div><p class="ds-cfg-empty">正在读取配置…</p></section><div style="flex:none"><section class="ds-cfg-sec" data-engine-mode="local"><div class="ds-cfg-head"><div class="ds-cfg-head__titles"><span class="ds-cfg-eyebrow">服务</span><h2>本机或远程服务</h2></div><p class="ds-cfg-hint">远程模式不启动本机服务</p></div><div class="ds-cfg-row"><p class="ds-cfg-row__label">运行位置</p><div class="ds-cfg-choices" role="radiogroup" aria-label="运行位置"><button type="button" role="radio" aria-checked="true" class="ds-cfg-choice is-active">本地</button><button type="button" role="radio" aria-checked="false" class="ds-cfg-choice">远程</button></div></div><div class="ds-cfg-row"><div><p class="ds-cfg-row__label">当前服务</p><p class="ds-cfg-hint ds-cfg-mono">—</p></div><span class="ds-cfg-engine__state is-unknown" data-engine-connected="false" data-engine-known="false">未知</span></div></section></div></div></div></div></section></div></div></div></div>
+<div class="p4-item"><div class="p4-label">设置 · 代理 → 对话与上下文</div><div class="p4-frame"><div class="p4-titlebar"><span class="p4-brand"><i></i>Koven</span><span>设置</span><span class="p4-winctl">— □ ×</span></div><div class="p4-panel-wrap"><div class="ds-settings-scrim"><section class="ds-settings" role="dialog" aria-modal="true" aria-label="设置" data-settings-tab="chat"><header class="ds-settings__head"><button type="button" class="ds-cfg-back" data-testid="settings-close" aria-label="返回工作台" title="返回工作台"><span aria-hidden="true">←</span></button><div class="ds-settings__titles"><h2>设置</h2><p>对话、压缩与流式</p></div><span class="ds-settings__state"><span class="ds-cfg-dot is-live" aria-hidden="true"></span>仅在本机保存</span></header><div class="ds-settings__body"><div class="ds-settings__sidebar"><nav class="ds-settings__tabs" role="tablist" aria-label="配置中心"><div class="ds-settings__search"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search ds-settings__search-icon" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg><input class="ds-settings__search-input" type="text" placeholder="搜索设置" aria-label="搜索设置" value=""/></div><div class="ds-settings__nav-group" data-nav-group="general"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">基础</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-general" aria-selected="false" aria-controls="settings-pane" data-nav-hue="general" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="general" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sliders-horizontal" aria-hidden="true"><path d="M10 5H3"></path><path d="M12 19H3"></path><path d="M14 3v4"></path><path d="M16 17v4"></path><path d="M21 12h-9"></path><path d="M21 19h-5"></path><path d="M21 5h-7"></path><path d="M8 10v4"></path><path d="M8 12H3"></path></svg></span><span class="ds-settings__tab-text">通用</span></button></div><div class="ds-settings__nav-group" data-nav-group="modelAccount"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">模型与账号</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-models" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="models" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-cpu" aria-hidden="true"><path d="M12 20v2"></path><path d="M12 2v2"></path><path d="M17 20v2"></path><path d="M17 2v2"></path><path d="M2 12h2"></path><path d="M2 17h2"></path><path d="M2 7h2"></path><path d="M20 12h2"></path><path d="M20 17h2"></path><path d="M20 7h2"></path><path d="M7 20v2"></path><path d="M7 2v2"></path><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="8" y="8" width="8" height="8" rx="1"></rect></svg></span><span class="ds-settings__tab-text">模型</span></button><button type="button" role="tab" id="settings-tab-providers" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="providers" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plug" aria-hidden="true"><path d="M12 22v-5"></path><path d="M15 8V2"></path><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"></path><path d="M9 8V2"></path></svg></span><span class="ds-settings__tab-text">提供方</span></button><button type="button" role="tab" id="settings-tab-account" aria-selected="false" aria-controls="settings-pane" data-nav-hue="modelAccount" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="account" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-in" aria-hidden="true"><path d="m10 17 5-5-5-5"></path><path d="M15 12H3"></path><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path></svg></span><span class="ds-settings__tab-text">登录与订阅</span></button></div><div class="ds-settings__nav-group" data-nav-group="agent"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">代理</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-chat" aria-selected="true" aria-controls="settings-pane" aria-current="page" data-active="true" data-nav-hue="agent" class="ds-settings__tab is-active"><span class="ds-settings__tab-icon" data-nav-icon="chat" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot" aria-hidden="true"><path d="M12 8V4H8"></path><rect width="16" height="12" x="4" y="8" rx="2"></rect><path d="M2 14h2"></path><path d="M20 14h2"></path><path d="M15 13v2"></path><path d="M9 13v2"></path></svg></span><span class="ds-settings__tab-text">对话与上下文</span></button><button type="button" role="tab" id="settings-tab-memory" aria-selected="false" aria-controls="settings-pane" data-nav-hue="agent" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="memory" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-brain" aria-hidden="true"><path d="M12 18V5"></path><path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4"></path><path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294"></path><path d="M17.996 5.125a4 4 0 012.526 5.77"></path><path d="M18 18a4 4 0 002-7.465"></path><path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517"></path><path d="M6 18a4 4 0 01-2-7.465"></path><path d="M6.004 5.125a4 4 0 00-2.526 5.77"></path></svg></span><span class="ds-settings__tab-text">记忆</span></button></div><div class="ds-settings__nav-group" data-nav-group="capability"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">能力</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-tools" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="tools" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wrench" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"></path></svg></span><span class="ds-settings__tab-text">工具与密钥</span></button><button type="button" role="tab" id="settings-tab-search" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="search" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true"><path d="m21 21-4.34-4.34"></path><circle cx="11" cy="11" r="8"></circle></svg></span><span class="ds-settings__tab-text">搜索</span></button><button type="button" role="tab" id="settings-tab-extensions" aria-selected="false" aria-controls="settings-pane" data-nav-hue="capability" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="extensions" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-puzzle" aria-hidden="true"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"></path></svg></span><span class="ds-settings__tab-text">扩展</span></button></div><div class="ds-settings__nav-group" data-nav-group="team"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">团队</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-roles" aria-selected="false" aria-controls="settings-pane" data-nav-hue="team" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="roles" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg></span><span class="ds-settings__tab-text">角色</span></button></div><div class="ds-settings__nav-group" data-nav-group="about"><button type="button" class="ds-settings__nav-head" aria-expanded="true"><span class="ds-settings__nav-label">关于</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down ds-settings__nav-chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button><button type="button" role="tab" id="settings-tab-about" aria-selected="false" aria-controls="settings-pane" data-nav-hue="about" class="ds-settings__tab"><span class="ds-settings__tab-icon" data-nav-icon="about" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg></span><span class="ds-settings__tab-text">关于</span></button></div></nav><footer class="ds-settings__navfoot"><span class="ds-settings__navfoot-version">v0.2.10</span></footer></div><div class="ds-cfg-pane" id="settings-pane" role="tabpanel" aria-labelledby="settings-tab-chat"><div class="ds-cfg-page ds-cfg-chat ds-cfg-scroll" data-pane="chat"><div class="ds-cfg-chat__page"><header class="ds-cfg-chat__head"><h2 class="ds-cfg-chat__title">对话与上下文</h2><span class="ds-cfg-chat__save">保存后立即生效</span></header><section class="ds-cfg-chat__card" aria-busy="true" data-chat-loading="true" aria-label="对话与上下文"><p class="ds-cfg-empty" data-chat-loading-note="true">正在读取设置…</p><div class="ds-cfg-configrow" data-settings-row="agent.max_turns"><div class="ds-cfg-configrow__main"><div class="ds-cfg-configrow__labelwrap"><label class="ds-cfg-configrow__label" for="chat-max-turns">步数上限</label></div><div class="ds-cfg-configrow__control"><input id="chat-max-turns" class="ds-cfg-chat__num" type="number" min="1" max="1000" step="1" inputMode="numeric" disabled="" data-chat-input="agent.max_turns" value=""/><span class="ds-cfg-chat__unit" aria-hidden="true"></span></div></div></div><div class="ds-cfg-configrow" data-settings-row="streaming.enabled"><div class="ds-cfg-configrow__main"><div class="ds-cfg-configrow__labelwrap"><span class="ds-cfg-configrow__label">流式输出</span></div><div class="ds-cfg-configrow__control"><button type="button" role="switch" class="ds-cfg-chat__switch" aria-checked="false" aria-label="流式输出" disabled="" data-chat-switch="streaming.enabled"><span class="ds-cfg-chat__switch-track" aria-hidden="true"><span class="ds-cfg-chat__switch-knob"></span></span></button><span class="ds-cfg-chat__unit" data-chat-stream-state="true">关</span></div></div></div><div class="ds-cfg-configrow" data-settings-row="compression.max_context_ratio"><div class="ds-cfg-configrow__main"><div class="ds-cfg-configrow__labelwrap"><label class="ds-cfg-configrow__label" for="chat-compression-ratio">压缩阈值</label></div><div class="ds-cfg-configrow__control"><input id="chat-compression-ratio" class="ds-cfg-chat__num" type="number" min="0.1" max="0.95" step="0.05" inputMode="decimal" disabled="" data-chat-input="compression.max_context_ratio" value=""/><span class="ds-cfg-chat__unit" data-chat-percent="true">—</span></div></div></div><div class="ds-cfg-configrow" data-settings-row="compression.keep_recent_turns"><div class="ds-cfg-configrow__main"><div class="ds-cfg-configrow__labelwrap"><label class="ds-cfg-configrow__label" for="chat-keep-recent-turns">保留轮次</label></div><div class="ds-cfg-configrow__control"><input id="chat-keep-recent-turns" class="ds-cfg-chat__num" type="number" min="1" max="100" step="1" inputMode="numeric" disabled="" data-chat-input="compression.keep_recent_turns" value=""/><span class="ds-cfg-chat__unit" aria-hidden="true"></span></div></div></div></section><div class="ds-cfg-chat__adv"><button type="button" class="ds-cfg-chat__adv-toggle" aria-expanded="false" aria-controls="chat-advanced-panel" data-chat-advanced-toggle="true">高级<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button></div></div></div></div></div></section></div></div></div></div>
 </main>
 </body>
 </html>

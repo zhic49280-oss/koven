@@ -33,7 +33,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'agent',
     labelKey: 'settings.nav.group.agent',
-    tabs: ['memory'],
+    tabs: ['chat', 'memory'],
   },
   {
     id: 'capability',

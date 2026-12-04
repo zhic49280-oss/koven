@@ -44,6 +44,7 @@ const ALL_TABS: SettingsTab[] = [
   'models',
   'providers',
   'account',
+  'chat',
   'memory',
   'tools',
   'search',
@@ -77,7 +78,7 @@ describe('SettingsNav icon blocks', () => {
     }
     expect(html.match(/data-nav-hue="modelAccount"/g)?.length).toBe(3)
     expect(html.match(/data-nav-hue="capability"/g)?.length).toBe(3)
-    expect(html.match(/data-nav-hue="agent"/g)?.length).toBe(1)
+    expect(html.match(/data-nav-hue="agent"/g)?.length).toBe(2)
     expect(html.match(/data-nav-hue="team"/g)?.length).toBe(1)
     expect(html.match(/data-nav-hue="about"/g)?.length).toBe(1)
     expect(html.match(/data-nav-hue="general"/g)?.length).toBe(1)

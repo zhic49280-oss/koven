@@ -13,6 +13,7 @@
 import { useState } from 'react'
 import type { JSX } from 'react'
 import {
+  Bot,
   Brain,
   ChevronDown,
   Cpu,
@@ -42,6 +43,7 @@ const TAB_ICON: Record<SettingsTab, LucideIcon> = {
   models: Cpu,
   providers: Plug,
   account: LogIn,
+  chat: Bot,
   memory: Brain,
   tools: Wrench,
   search: Search,

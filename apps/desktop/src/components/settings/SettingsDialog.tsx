@@ -26,6 +26,7 @@ import SearchTab from './SearchTab'
 import { ToolsTab } from './ToolsTab'
 import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
+import ChatTab from './AgentChatTab'
 import MemoryTab from './MemoryTab'
 import SettingsNav from './SettingsNav'
 import './settings.css'
@@ -38,6 +39,7 @@ const TAB_SUBTITLE: Record<SettingsTab, string> = {
   search: 'settings.subtitle.search',
   account: 'settings.subtitle.account',
   roles: 'settings.subtitle.roles',
+  chat: 'settings.subtitle.chat',
   memory: 'settings.subtitle.memory',
   // 扩展页已拆成四个二级页签，副标题用独立 key 描述这四类，不再复用旧的“按需安装”。
   extensions: 'settings.subtitle.extensions.groups',
@@ -79,6 +81,8 @@ export default function SettingsDialog(): JSX.Element | null {
         return <AccountTab />
       case 'roles':
         return <RolesTab />
+      case 'chat':
+        return <ChatTab />
       case 'memory':
         return <MemoryTab />
       case 'extensions':

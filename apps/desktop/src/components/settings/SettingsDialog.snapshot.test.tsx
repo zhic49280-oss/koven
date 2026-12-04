@@ -26,7 +26,9 @@ function frame(label: string, html: string): string {
 describe('设置中心静态快照', () => {
   it('导出导航 + 通用页到 p4-06-settings-nav.html', () => {
     settingsStore.open('general')
-    const body = renderMarkup(<SettingsDialog />)
+    const general = renderMarkup(<SettingsDialog />)
+    settingsStore.open('chat')
+    const chat = renderMarkup(<SettingsDialog />)
     settingsStore.close()
 
     const html = `<!doctype html>
@@ -52,7 +54,8 @@ body { margin: 0; background: #e8edf3; }
 </head>
 <body>
 <main class="p4-gallery">
-${frame('设置 · 导航（彩色图标块 + 搜索 + 折叠）+ 通用页', body)}
+${frame('设置 · 导航（彩色图标块 + 搜索 + 折叠）+ 通用页', general)}
+${frame('设置 · 代理 → 对话与上下文', chat)}
 </main>
 </body>
 </html>
