@@ -105,6 +105,51 @@ describe('SessionList', () => {
     expect(forks).toHaveLength(2)
   })
 
+  it('有任务时显示真实 done/total 计数', () => {
+    const html = renderMarkup(
+      <SessionList
+        sessions={[session({ id: 's-count', cards: { done: 3, total: 7 } })]}
+        archivedSessions={[]}
+        activeSessionId="s-count"
+        loading={false}
+        onSelect={() => undefined}
+        onFork={() => undefined}
+        onNewSession={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="session-task-count"')
+    expect(html).toContain('3/7 任务')
+  })
+
+  it('空会话（total=0）或字段缺失时不显示计数', () => {
+    const zero = renderMarkup(
+      <SessionList
+        sessions={[session({ id: 's-zero', cards: { done: 0, total: 0 } })]}
+        archivedSessions={[]}
+        activeSessionId={null}
+        loading={false}
+        onSelect={() => undefined}
+        onFork={() => undefined}
+        onNewSession={() => undefined}
+      />
+    )
+    expect(zero).not.toContain('data-testid="session-task-count"')
+    expect(zero).not.toContain('0/0')
+
+    const unknown = renderMarkup(
+      <SessionList
+        sessions={[session({ id: 's-unknown', cards: null })]}
+        archivedSessions={[]}
+        activeSessionId={null}
+        loading={false}
+        onSelect={() => undefined}
+        onFork={() => undefined}
+        onNewSession={() => undefined}
+      />
+    )
+    expect(unknown).not.toContain('data-testid="session-task-count"')
+  })
+
   it('无会话时显示空态而不是假数据', () => {
     const html = renderMarkup(
       <SessionList

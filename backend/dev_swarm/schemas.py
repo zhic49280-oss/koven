@@ -36,6 +36,7 @@ __all__ = [
     "RunMode",
     # 模型
     "Project",
+    "SessionCardStats",
     "SwarmSession",
     "Run",
     "Wave",
@@ -182,6 +183,16 @@ class Project(BaseModel):
     updated_at: float
 
 
+class SessionCardStats(BaseModel):
+    """会话卡任务进度（B-A3）：只读聚合 ``cards``，不落表。
+
+    ``done`` = ``cards.status == 'done'`` 的条数；``total`` = 该会话全部卡片数。
+    """
+
+    done: int
+    total: int
+
+
 class SwarmSession(BaseModel):
     """``swarm_sessions``。"""
 
@@ -208,6 +219,8 @@ class SwarmSession(BaseModel):
     archived_at: float | None = None
     created_at: float
     updated_at: float
+    #: B-A3：会话卡任务进度，snapshot / 会话列表实时聚合；详情接口缺省 null = 未知。
+    cards: SessionCardStats | None = None
 
 
 class Run(BaseModel):
@@ -543,6 +556,7 @@ ATOMIC_TOOL_NAMES: tuple[str, ...] = (
 
 MODEL_NAMES: tuple[str, ...] = (
     "Project",
+    "SessionCardStats",
     "SwarmSession",
     "Run",
     "Wave",

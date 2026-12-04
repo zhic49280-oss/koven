@@ -170,6 +170,11 @@ export interface ApiErrorDetail {
   path?: string
 }
 
+export interface SessionCardStats {
+  done: number
+  total: number
+}
+
 export interface SwarmSession {
   id: string
   project_id: string
@@ -194,6 +199,8 @@ export interface SwarmSession {
   archived_at?: number | null
   created_at: number
   updated_at: number
+  /** B-A3：会话卡任务进度（snapshot / 会话列表实时聚合）；缺省 = 未知，不显示。 */
+  cards?: SessionCardStats | null
 }
 
 export interface Run {

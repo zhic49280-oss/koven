@@ -2151,6 +2151,52 @@ class SwarmDB:
             rows = self._get_conn().execute(sql, params).fetchall()
         return {str(row["card_id"]): int(row["n"]) for row in rows if str(row["card_id"] or "")}
 
+    # ---- 会话卡计数（B-A3） ---------------------------------------------
+
+    _CARD_COUNTS_SQL = (
+        "SELECT session_id, COUNT(*) AS total,"
+        " COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS done"
+        " FROM cards WHERE session_id IN ({placeholders}) GROUP BY session_id"
+    )
+
+    def card_counts(self, session_id: str) -> dict[str, int]:
+        """按会话聚合卡片进度 ``{done, total}``（单条 SQL，不逐卡查询）。
+
+        ``total`` 是该会话全部卡片数，``done`` 是 ``status = 'done'`` 的卡片数；
+        空会话返回 ``{done: 0, total: 0}``（真实零，不是缺省猜测）。
+        """
+        sid = require_session_id(session_id)
+        return self.card_counts_by_session([sid]).get(sid, {"done": 0, "total": 0})
+
+    def card_counts_by_session(self, session_ids: list[str]) -> dict[str, dict[str, int]]:
+        """批量版本：一次 ``GROUP BY session_id`` 查询覆盖传入的全部会话。
+
+        会话 ID 分片执行（SQLite 变量上限），分片数远小于会话数，避免逐会话查询的
+        N+1；未出现在结果里的会话按 ``{done: 0, total: 0}`` 补齐。
+        """
+        ids: list[str] = []
+        for raw in session_ids:
+            sid = require_session_id(raw)
+            if sid not in ids:
+                ids.append(sid)
+        if not ids:
+            return {}
+        out: dict[str, dict[str, int]] = {sid: {"done": 0, "total": 0} for sid in ids}
+        with self._lock:
+            conn = self._get_conn()
+            for start in range(0, len(ids), 900):
+                chunk = ids[start : start + 900]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    self._CARD_COUNTS_SQL.format(placeholders=placeholders), chunk
+                ).fetchall()
+                for row in rows:
+                    sid = str(row["session_id"] or "")
+                    if not sid:
+                        continue
+                    out[sid] = {"done": int(row["done"] or 0), "total": int(row["total"] or 0)}
+        return out
+
     def list_evidence(self, session_id: str, *, card_id: str = "", limit: int = 200) -> list[dict[str, Any]]:
         sid = require_session_id(session_id)
         sql = "SELECT * FROM evidence_records WHERE session_id = ?"

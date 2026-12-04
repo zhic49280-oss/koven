@@ -55,6 +55,9 @@ function SessionRow({
   const status = sessionStatus(session.status)
   const branch = sessionBranchChip(session)
   const stale = session.stale_anchor_count ?? 0
+  // B-A3：只显示后端真实聚合的进度；total 为 0（或字段缺失）时整块不渲染。
+  const cards = session.cards ?? null
+  const cardsVisible = cards !== null && cards.total > 0
   return (
     <div
       className={`ds-session-row${active ? ' is-active' : ''}`}
@@ -83,6 +86,11 @@ function SessionRow({
           <span className="ds-chip" title={t('sidebar.currentBranch')}>
             {t(branch.key, branch.vars)}
           </span>
+          {cardsVisible ? (
+            <span className="ds-chip" data-testid="session-task-count">
+              {t('sidebar.tasks', { done: cards.done, total: cards.total })}
+            </span>
+          ) : null}
           {stale > 0 ? (
             <span className="ds-stale-dot" title={t('context.changed', { count: stale })}>
               {t('context.changed', { count: stale })}

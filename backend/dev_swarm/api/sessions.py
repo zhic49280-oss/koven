@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from dev_swarm.core.lock_manager import LockError
 from dev_swarm.core.session_fork import SessionForker
 from dev_swarm.core.session_manager import SessionError, SessionManager
+from dev_swarm.schemas import SessionCardStats
 
 __all__ = ["router"]
 
@@ -77,6 +78,8 @@ class SessionOut(BaseModel):
     updated_at: float
     warnings: list[dict[str, Any]] = Field(default_factory=list)
     lock_id: str = ""
+    #: B-A3：会话卡任务进度 ``{done,total}``；列表/快照实时聚合，详情缺省 None = 未知。
+    cards: SessionCardStats | None = None
 
     @classmethod
     def from_record(cls, record: dict[str, Any]) -> "SessionOut":
@@ -108,6 +111,7 @@ class SessionOut(BaseModel):
             updated_at=float(record["updated_at"]),
             warnings=list(record.get("warnings") or []),
             lock_id=str(record.get("lock_id") or ""),
+            cards=(SessionCardStats(**record["cards"]) if record.get("cards") else None),
         )
 
 

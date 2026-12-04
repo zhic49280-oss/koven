@@ -132,6 +132,7 @@ export const enUS: Record<MessageKey, string> = {
   'sidebar.copyChatHint': 'Start a new chat from this point',
   'sidebar.copyChatAria': 'Copy chat “{title}”',
   'sidebar.sessionCount': '{count} chats',
+  'sidebar.tasks': '{done}/{total} tasks',
 
   // Session status extras
   'status.planning': 'Planning',

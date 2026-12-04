@@ -132,6 +132,7 @@ export const zhCN = {
   'sidebar.copyChatHint': '用当前进度新建一个对话',
   'sidebar.copyChatAria': '复制对话「{title}」',
   'sidebar.sessionCount': '{count} 个对话',
+  'sidebar.tasks': '{done}/{total} 任务',
 
   // 会话状态补充
   'status.planning': '规划中',

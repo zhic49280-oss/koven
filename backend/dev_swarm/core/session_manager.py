@@ -150,7 +150,16 @@ class SessionManager:
             str(project["id"]), include_archived=include_archived, limit=limit
         )
         # 旧行兼容：workspace_path 为空时按需计算并回写，而不是返回空串让前端猜。
-        return [self._ensure_workspace_path(record) for record in records]
+        records = [self._ensure_workspace_path(record) for record in records]
+        # B-A3：会话卡「3/7 任务」——一次 GROUP BY 批量聚合，不按会话逐条查。
+        counts = self._db.card_counts_by_session([str(record["id"]) for record in records])
+        return [
+            {
+                **record,
+                "cards": counts.get(str(record["id"]), {"done": 0, "total": 0}),
+            }
+            for record in records
+        ]
 
     def get_session(self, session_id: str) -> dict[str, Any]:
         session = self._db.get_session(session_id)
@@ -440,6 +449,9 @@ class SessionManager:
         - ``turns``：P2-07 的摘要化视图（seq / 角色 / ≤120 字），**不是**对话流，
           不要拿它当 messages 用。
 
+        另带 ``session.cards = {done,total}``（B-A3）：一次 ``GROUP BY`` 聚合出会话
+        任务进度，供左栏会话卡显示「3/7 任务」；空会话是真实的 ``0/0``。
+
         ``since_seq`` 只对 ``board`` 生效：``chat_turns`` 的 ``seq`` 是会话内从 1
         递增的轮次号，没有 ``board_messages`` 那种全局自增游标，因此对话历史忽略
         ``since_seq``、每次返回全量（上限 :data:`SNAPSHOT_TURN_LIMIT` 条）。
@@ -500,9 +512,11 @@ class SessionManager:
         ]
         anchors = self._anchor_overview(session_id)
         memory = self._memory_partitions(session_id)
+        # B-A3：会话卡进度（单条聚合 SQL，不遍历卡片、不按卡查询）。
+        session_payload = {**session, "cards": self._db.card_counts(session_id)}
         return {
             "project": project,
-            "session": session,
+            "session": session_payload,
             "runs": runs,
             "messages": messages,
             "board": board,
