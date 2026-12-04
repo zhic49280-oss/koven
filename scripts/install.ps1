@@ -839,7 +839,9 @@ if (-not $Desktop -and -not $Prebuilt) {
     Write-Plan '将下载源码包，用托管 Node 构建，再 koven desktop install --build'
   }
 } else {
-  $desktopArgv = @($kovenExe, 'desktop', 'install')
+  # 安装器语义 = 把这一版装上：机器上已有别的版本时 `desktop install` 会拒绝覆盖，
+  # 必须显式 --force（否则一键安装停在最后一步：已装 0.2.21，拒绝覆盖为 0.2.22）。
+  $desktopArgv = @($kovenExe, 'desktop', 'install', '--force')
   if ($HomeDir) { $desktopArgv += @('--home', $HomeDir) }
   $desktopArgv += '--no-shortcut'
   if (-not $Prebuilt) { $desktopArgv += '--build' }
