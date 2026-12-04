@@ -3,7 +3,7 @@
 只覆盖本卡新增接口，不依赖全量测试：
 
 1. GET 如实反映 ``config.yaml``（缺失为 null，默认值不冒充）；
-2. PUT 白名单键的类型校验（int/bool/str/enum）与 422 字段名；
+2. PUT 白名单键的类型校验（int/float/bool/str/enum）与 422 字段名；
 3. 非白名单 400、密钥类键 403；
 4. 写盘备份 + 原子替换失败/回读不一致时回滚。
 """
@@ -18,9 +18,15 @@ from fastapi.testclient import TestClient
 
 import dev_swarm.storage.app_config as app_config
 from dev_swarm.api.app import create_app
-from dev_swarm.api.system_config import WHITELIST
+from dev_swarm.api.system_config import WHITELIST, is_secret_key
 from dev_swarm.runtime import handshake
-from dev_swarm.storage.app_config import config_path, get_path, read_file_config
+from dev_swarm.storage.app_config import (
+    SEARCH_SOURCES,
+    AppConfig,
+    config_path,
+    get_path,
+    read_file_config,
+)
 from dev_swarm.storage.paths import AppPaths
 
 TOKEN = "c3d4" * 16
@@ -264,3 +270,228 @@ def test_get_reports_unreadable_file(client: Any, home: Path) -> None:
 
     assert response.status_code == 500, response.text
     assert response.json()["detail"]["code"] == "CONFIG_READ_FAILED"
+
+# ---------------------------------------------------------------------------
+# 白名单扩容（8 → 26）：新键与 AppConfig 点路径一致、读写回环、类型/范围/枚举
+# ---------------------------------------------------------------------------
+
+#: 本次新增的 18 个键及其合法示例值（顺序与 WHITELIST 分组一致）。
+NEW_KEYS: tuple[tuple[str, Any], ...] = (
+    ("approvals.destructive_commands", "deny"),
+    ("compression.max_context_ratio", 0.62),
+    ("compression.keep_recent_turns", 7),
+    ("streaming.enabled", False),
+    ("sessions.auto_title", False),
+    ("memory.enabled", False),
+    ("memory.user_profile_enabled", False),
+    ("memory.memory_char_limit", 12000),
+    ("memory.user_char_limit", 6000),
+    ("delegation.max_concurrent_children", 4),
+    ("delegation.max_iterations", 45),
+    ("delegation.default_readonly", False),
+    ("delegation.worktree_isolation", True),
+    ("terminal.shell", "pwsh"),
+    ("terminal.timeout_s", 300),
+    ("browser.headless", False),
+    ("browser.timeout_s", 45),
+    ("tools.computer_use", True),
+)
+
+#: 原有 8 键的类型/范围契约，本次扩容不得改动。
+LEGACY_SPECS: dict[str, tuple[str, tuple[str, ...], float | None, float | None]] = {
+    "model.provider": ("str", (), None, None),
+    "model.model": ("str", (), None, None),
+    "model.reasoning_effort": ("enum", ("low", "medium", "high"), None, None),
+    "agent.max_turns": ("int", (), 1, 1000),
+    "agent.allow_writes": ("bool", (), None, None),
+    "web.search.primary": ("enum", tuple(SEARCH_SOURCES), None, None),
+    "gateway.host": ("str", (), None, None),
+    "gateway.port": ("int", (), 1, 65535),
+}
+
+
+def _app_config_field_exists(path: str) -> bool:
+    """按点路径在 :class:`AppConfig` 的 pydantic 字段里逐层查名字（不猜、不建映射）。"""
+
+    model: Any = AppConfig
+    for segment in path.split("."):
+        fields = getattr(model, "model_fields", None)
+        if fields is None or segment not in fields:
+            return False
+        model = fields[segment].annotation
+    return True
+
+
+def test_whitelist_covers_26_keys_and_each_exists_in_app_config() -> None:
+    assert len(WHITELIST) == 26
+    assert set(k for k, _ in NEW_KEYS) | set(LEGACY_SPECS) == set(WHITELIST)
+    for key in WHITELIST:
+        assert _app_config_field_exists(key), f"AppConfig 里没有 {key}，不能进白名单"
+
+
+def test_legacy_eight_keys_keep_their_specs() -> None:
+    for key, (kind, enum, minimum, maximum) in LEGACY_SPECS.items():
+        spec = WHITELIST[key]
+        assert (spec.kind, spec.enum, spec.minimum, spec.maximum) == (kind, enum, minimum, maximum)
+
+
+@pytest.mark.parametrize(("key", "value"), NEW_KEYS)
+def test_new_key_round_trip(client: Any, home: Path, key: str, value: Any) -> None:
+    paths = _paths(home)
+    # 写之前：文件里没有这个键，GET 必须报「未设置」，不能拿默认值冒充。
+    assert _get(client)["values"][key] is None
+
+    response = _put(client, key, value)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True
+    assert body["key"] == key
+    assert body["value"] == value
+    assert get_path(read_file_config(paths), key) == value
+    assert _get(client)["values"][key] == value
+
+
+def test_new_keys_get_reports_file_values_only(client: Any, home: Path) -> None:
+    _seed_file(
+        home,
+        "approvals:\n  destructive_commands: deny\nstreaming:\n  enabled: false\n",
+    )
+
+    values = _get(client)["values"]
+
+    assert values["approvals.destructive_commands"] == "deny"
+    assert values["streaming.enabled"] is False
+    # 同段但没写进文件的键仍然未设置（哪怕 AppConfig 有默认值）。
+    assert values["sessions.auto_title"] is None
+    assert values["compression.max_context_ratio"] is None
+    assert values["memory.memory_char_limit"] is None
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("approvals.destructive_commands", "block"),
+        ("approvals.destructive_commands", "ALLOW"),
+        ("terminal.shell", "bash"),
+        ("terminal.shell", ""),
+        ("terminal.shell", 1),
+    ],
+)
+def test_new_enum_rejects_values_outside_choices(
+    client: Any, home: Path, key: str, value: Any
+) -> None:
+    original = "model:\n  provider: xiaomi\n"
+    target = _seed_file(home, original)
+
+    response = _put(client, key, value)
+
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert detail["code"] == "INVALID_CONFIG_VALUE"
+    assert detail["field"] == key
+    assert target.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("value", [0.05, 0.0999, 0.96, 1, 1.5, 0])
+def test_float_key_rejects_out_of_range(client: Any, home: Path, value: Any) -> None:
+    original = "model:\n  provider: xiaomi\n"
+    target = _seed_file(home, original)
+
+    response = _put(client, "compression.max_context_ratio", value)
+
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert detail["field"] == "compression.max_context_ratio"
+    message = detail["errors"][0]["message"]
+    assert "0.1" in message or "0.95" in message
+    assert target.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("value", [0.1, 0.95, 0.5])
+def test_float_key_accepts_inclusive_bounds(client: Any, home: Path, value: float) -> None:
+    response = _put(client, "compression.max_context_ratio", value)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["value"] == value
+    assert get_path(read_file_config(_paths(home)), "compression.max_context_ratio") == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [True, False, "0.5", None, [0.5], {"v": 0.5}],
+)
+def test_float_key_rejects_bool_string_null_and_containers(
+    client: Any, home: Path, value: Any
+) -> None:
+    response = _put(client, "compression.max_context_ratio", value)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["field"] == "compression.max_context_ratio"
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("streaming.enabled", "0"),
+        ("streaming.enabled", "1"),
+        ("memory.enabled", 0),
+        ("memory.enabled", 1),
+        ("delegation.default_readonly", "true"),
+        ("tools.computer_use", "false"),
+        ("browser.headless", "True"),
+    ],
+)
+def test_bool_keys_reject_zero_one_strings_and_numbers(
+    client: Any, home: Path, key: str, value: Any
+) -> None:
+    response = _put(client, key, value)
+
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert detail["field"] == key
+    assert "布尔" in detail["errors"][0]["message"]
+
+
+INT_RANGES: list[tuple[str, float, float]] = [
+    (key, spec.minimum, spec.maximum)
+    for key, spec in WHITELIST.items()
+    if spec.kind == "int" and spec.minimum is not None and spec.maximum is not None
+]
+
+
+@pytest.mark.parametrize(("key", "minimum", "maximum"), INT_RANGES)
+def test_int_keys_accept_bounds_and_reject_outside(
+    client: Any, home: Path, key: str, minimum: float, maximum: float
+) -> None:
+    low_bound = int(minimum)
+    high_bound = int(maximum)
+
+    below = _put(client, key, low_bound - 1)
+    assert below.status_code == 422, below.text
+    assert below.json()["detail"]["field"] == key
+
+    above = _put(client, key, high_bound + 1)
+    assert above.status_code == 422, above.text
+    assert above.json()["detail"]["field"] == key
+
+    low = _put(client, key, low_bound)
+    assert low.status_code == 200, low.text
+    assert _get(client)["values"][key] == low_bound
+
+    high = _put(client, key, high_bound)
+    assert high.status_code == 200, high.text
+    assert _get(client)["values"][key] == high_bound
+
+
+def test_float_kind_is_distinct_from_int_in_whitelist() -> None:
+    assert WHITELIST["compression.max_context_ratio"].kind == "float"
+    assert WHITELIST["compression.max_context_ratio"].minimum == 0.1
+    assert WHITELIST["compression.max_context_ratio"].maximum == 0.95
+    assert WHITELIST["compression.keep_recent_turns"].kind == "int"
+    assert WHITELIST["compression.keep_recent_turns"].minimum == 1
+    assert WHITELIST["compression.keep_recent_turns"].maximum == 100
+
+
+def test_new_keys_are_not_classified_as_secrets() -> None:
+    assert [key for key in WHITELIST if is_secret_key(key)] == []

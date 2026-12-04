@@ -8,7 +8,7 @@ HTTP 语义：
 - ``GET  /system/config``  返回 ``config_file``、``exists`` 与白名单键的**文件实际值**
   （缺失一律 ``None``，不拿默认值冒充）；
 - ``PUT  /system/config``  body ``{key, value}``，只接受白名单键；
-  先按 :class:`AppConfig` 对应字段类型校验（int/bool/str/enum），非法 **422**
+  先按 :class:`AppConfig` 对应字段类型校验（int/float/bool/str/enum），非法 **422**
   并带字段名；写入走 ``set_path`` + ``dump_config_text`` + 同目录
   ``mkstemp``/``os.replace`` 原子替换，写后回读校验，失败回滚；
 - 任何名字含 ``key/token/secret/password`` 的键一律 **403**，提示改用 ``.env``。
@@ -25,6 +25,7 @@ HTTP 语义：
 
 from __future__ import annotations
 
+import math
 import re
 import threading
 from dataclasses import dataclass
@@ -51,17 +52,21 @@ router = APIRouter(prefix="/api/v1/system", tags=["system"])
 
 #: 允许界面写入的配置键（白名单）。键必须与 :class:`AppConfig` 的点路径一一对应；
 #: 增删键时同步补测试，不要从请求里透传任意路径。
-Kind = Literal["int", "bool", "str", "enum"]
+#: ``float`` 与 ``int`` 严格分开：bool 不算数字，字符串数字也不做隐式转换。
+Kind = Literal["int", "float", "bool", "str", "enum"]
 
 
 @dataclass(frozen=True)
 class FieldSpec:
-    """单个白名单键的本地类型约束；pydantic 仍会做最终权威校验。"""
+    """单个白名单键的本地类型约束；pydantic 仍会做最终权威校验。
+
+    ``minimum``/``maximum`` 允许小数（``float`` 键），``int`` 键传整数即可。
+    """
 
     kind: Kind
     enum: tuple[str, ...] = ()
-    minimum: int | None = None
-    maximum: int | None = None
+    minimum: float | None = None
+    maximum: float | None = None
 
 
 WHITELIST: Final[dict[str, FieldSpec]] = {
@@ -73,6 +78,28 @@ WHITELIST: Final[dict[str, FieldSpec]] = {
     "web.search.primary": FieldSpec("enum", tuple(SEARCH_SOURCES)),
     "gateway.host": FieldSpec("str"),
     "gateway.port": FieldSpec("int", minimum=1, maximum=65535),
+    # --- 审批 / 压缩 / 流式（与 AppConfig 同名点路径一一对应） ---
+    "approvals.destructive_commands": FieldSpec("enum", ("allow", "ask", "deny")),
+    "compression.max_context_ratio": FieldSpec("float", minimum=0.1, maximum=0.95),
+    "compression.keep_recent_turns": FieldSpec("int", minimum=1, maximum=100),
+    "streaming.enabled": FieldSpec("bool"),
+    "sessions.auto_title": FieldSpec("bool"),
+    # --- 记忆 ---
+    "memory.enabled": FieldSpec("bool"),
+    "memory.user_profile_enabled": FieldSpec("bool"),
+    "memory.memory_char_limit": FieldSpec("int", minimum=1000, maximum=100000),
+    "memory.user_char_limit": FieldSpec("int", minimum=500, maximum=20000),
+    # --- 子任务委派 ---
+    "delegation.max_concurrent_children": FieldSpec("int", minimum=1, maximum=30),
+    "delegation.max_iterations": FieldSpec("int", minimum=1, maximum=200),
+    "delegation.default_readonly": FieldSpec("bool"),
+    "delegation.worktree_isolation": FieldSpec("bool"),
+    # --- 终端 / 浏览器 / 工具 ---
+    "terminal.shell": FieldSpec("enum", ("auto", "pwsh", "powershell", "cmd")),
+    "terminal.timeout_s": FieldSpec("int", minimum=5, maximum=3600),
+    "browser.headless": FieldSpec("bool"),
+    "browser.timeout_s": FieldSpec("int", minimum=5, maximum=600),
+    "tools.computer_use": FieldSpec("bool"),
 }
 
 #: 密钥类键的识别词（大小写/分隔符不敏感：``api_key``、``api-key``、``apiKey`` 都命中）。
@@ -141,6 +168,12 @@ def _brief(value: Any, limit: int = 80) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
+def _number_text(value: float) -> str:
+    """范围文案用紧凑数字：``1`` 不写成 ``1.0``，``0.1`` 保持一位小数。"""
+
+    return str(value) if isinstance(value, int) else f"{value:g}"
+
+
 def _validate_value(key: str, spec: FieldSpec, value: Any) -> list[dict[str, str]]:
     """按字段类型做严格校验；全部通过后再交给 AppConfig 校验权威约束。
 
@@ -156,9 +189,26 @@ def _validate_value(key: str, spec: FieldSpec, value: Any) -> list[dict[str, str
         if type(value) is not int:
             errors.append({"field": key, "message": "必须是整数（不要加引号）"})
         elif spec.minimum is not None and value < spec.minimum:
-            errors.append({"field": key, "message": f"不能小于 {spec.minimum}"})
+            errors.append({"field": key, "message": f"不能小于 {_number_text(spec.minimum)}"})
         elif spec.maximum is not None and value > spec.maximum:
-            errors.append({"field": key, "message": f"不能大于 {spec.maximum}"})
+            errors.append({"field": key, "message": f"不能大于 {_number_text(spec.maximum)}"})
+    elif spec.kind == "float":
+        # bool 是 int 子类，必须显式排除；整数值（如 1）视为合法数字，
+        # 但字符串 "0.5" 一律拒绝，避免隐式转换掩盖前端传参错误。
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            errors.append({"field": key, "message": "必须是数字（可带小数，不要加引号）"})
+        else:
+            number = float(value)
+            if not math.isfinite(number):
+                errors.append({"field": key, "message": "必须是有限数字（不能是 NaN/Infinity）"})
+            elif spec.minimum is not None and number < spec.minimum:
+                errors.append(
+                    {"field": key, "message": f"不能小于 {_number_text(spec.minimum)}"}
+                )
+            elif spec.maximum is not None and number > spec.maximum:
+                errors.append(
+                    {"field": key, "message": f"不能大于 {_number_text(spec.maximum)}"}
+                )
     elif spec.kind == "str":
         if not isinstance(value, str):
             errors.append({"field": key, "message": "必须是字符串"})

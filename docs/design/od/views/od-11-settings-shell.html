@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Koven · 设置中心 · 提供方</title>
+<style>
+:root{
+  --ds-bg-canvas:#f2f5f9;
+  --ds-surface-1:#f7f9fc;
+  --ds-surface-2:#edf1f7;
+  --ds-border:#e2e8f0;
+  --ds-border-strong:#c8d3e2;
+  --ds-text:#0f172a;
+  --ds-text-secondary:#3f4c60;
+  --ds-text-muted:#64748b;
+  --ds-accent:#0f766e;
+  --ds-accent-soft:#d6f1ec;
+  --ds-danger:#dc2626;
+  --ds-done:#0d9488;
+  --ds-info:#2563eb;
+
+  --r-sm:6px;
+  --r-md:10px;
+  --r-lg:14px;
+
+  --fs-1:11px;
+  --fs-2:12.5px;
+  --fs-3:14px;
+
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:10px;
+  --sp-4:12px;
+  --sp-5:16px;
+  --sp-6:20px;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+
+html{height:100%}
+
+body{
+  margin:0;
+  min-height:100%;
+  display:grid;
+  place-items:center;
+  overflow:auto;
+  background:var(--ds-bg-canvas);
+  color:var(--ds-text);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  font-size:var(--fs-2);
+  line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+h1,h2,p{margin:0;font-weight:400}
+button{font-family:inherit}
+:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
+
+.sr-only{
+  position:absolute;width:1px;height:1px;
+  padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0;
+}
+
+.app{
+  width:1280px;
+  height:800px;
+  flex:none;
+  display:flex;
+  overflow:hidden;
+  background:var(--ds-bg-canvas);
+}
+
+/* ---------------- 左导航 ---------------- */
+.sidebar{
+  width:200px;
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  background:var(--ds-surface-1);
+  border-right:1px solid var(--ds-border);
+}
+
+.brand{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-3);
+  padding:var(--sp-5) var(--sp-5) var(--sp-4);
+}
+.brand-mark{
+  width:20px;height:20px;flex:none;
+  display:grid;place-items:center;
+  border-radius:var(--r-sm);
+  background:var(--ds-accent);
+  color:var(--ds-surface-1);
+  font-size:var(--fs-1);
+  font-weight:600;
+  line-height:1;
+}
+.brand-name{
+  font-size:var(--fs-3);
+  font-weight:600;
+  line-height:1.35;
+  letter-spacing:0;
+}
+
+.nav{
+  display:flex;
+  flex-direction:column;
+  gap:var(--sp-5);
+  padding:0 0 var(--sp-5);
+}
+.nav-group{display:flex;flex-direction:column}
+.nav-label{
+  padding:0 var(--sp-4) var(--sp-1);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  font-weight:500;
+  line-height:1.6;
+}
+
+.nav-item{
+  position:relative;
+  width:100%;
+  height:32px;
+  padding:0 var(--sp-4) 0 var(--sp-5);
+  border:0;
+  background:transparent;
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-2);
+  font-weight:400;
+  line-height:32px;
+  text-align:left;
+  cursor:pointer;
+  transition:background-color .15s ease,color .15s ease;
+}
+.nav-item:hover{background:var(--ds-surface-2);color:var(--ds-text)}
+.nav-item[aria-current="page"]{
+  background:var(--ds-surface-2);
+  color:var(--ds-text);
+  font-weight:500;
+}
+.nav-item[aria-current="page"]::before{
+  content:"";
+  position:absolute;
+  left:0;top:0;bottom:0;
+  width:3px;
+  background:var(--ds-accent);
+}
+.nav-item:focus-visible{outline-offset:-2px}
+
+/* ---------------- 内容区 ---------------- */
+.content{
+  flex:1;
+  min-width:0;
+  display:flex;
+  padding:var(--sp-6);
+}
+
+.view{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+}
+.view[hidden]{display:none}
+
+.toolbar{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-3);
+  height:28px;
+  margin-bottom:var(--sp-6);
+}
+.page-title{
+  font-size:var(--fs-3);
+  font-weight:600;
+  line-height:1.35;
+  color:var(--ds-text);
+  white-space:nowrap;
+}
+.page-desc{
+  font-size:var(--fs-2);
+  line-height:1.7;
+  color:var(--ds-text-secondary);
+  white-space:nowrap;
+}
+.spacer{margin-left:auto}
+
+.btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:var(--sp-1);
+  height:28px;
+  padding:0 var(--sp-3);
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-1);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-2);
+  font-weight:400;
+  line-height:1;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+}
+.btn:hover{background:var(--ds-surface-2);color:var(--ds-text)}
+.btn:active{background:var(--ds-surface-2)}
+.btn svg{flex:none}
+
+.btn--primary{
+  border-color:var(--ds-accent);
+  background:var(--ds-accent);
+  color:var(--ds-surface-1);
+  font-weight:500;
+}
+.btn--primary:hover{
+  background:var(--ds-accent);
+  color:var(--ds-surface-1);
+  filter:brightness(.93);
+}
+.btn--primary:active{filter:brightness(.86)}
+
+.btn:disabled{
+  border-color:var(--ds-border);
+  background:var(--ds-surface-2);
+  color:var(--ds-text-muted);
+  cursor:default;
+}
+
+/* ---------------- 表格 ---------------- */
+.providers{
+  width:100%;
+  border-collapse:collapse;
+  table-layout:fixed;
+}
+.providers th{
+  height:32px;
+  padding:0;
+  border-bottom:1px solid var(--ds-border-strong);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  font-weight:500;
+  line-height:1.6;
+  text-align:left;
+  vertical-align:middle;
+  white-space:nowrap;
+}
+.providers td{
+  height:56px;
+  padding:0;
+  border-bottom:1px solid var(--ds-border);
+  vertical-align:middle;
+}
+.providers tbody tr{transition:background-color .15s ease}
+.providers tbody tr:hover{background:var(--ds-surface-1)}
+.col-act{text-align:right}
+
+.svc{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-2);
+  min-width:0;
+}
+.svc-badge{
+  width:18px;height:18px;flex:none;
+  display:grid;place-items:center;
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-2);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  font-weight:600;
+  line-height:1;
+  letter-spacing:0;
+}
+.svc-name{
+  min-width:0;
+  overflow:hidden;
+  color:var(--ds-text);
+  font-size:var(--fs-2);
+  font-weight:500;
+  line-height:1.5;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.svc-proto{
+  flex:none;
+  height:18px;
+  padding:0 var(--sp-1);
+  display:inline-flex;
+  align-items:center;
+  border:1px solid var(--ds-border);
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-1);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  line-height:1;
+  white-space:nowrap;
+}
+
+.caps{display:flex;align-items:center;gap:var(--sp-1)}
+.chip{
+  display:inline-flex;
+  align-items:center;
+  height:18px;
+  padding:0 var(--sp-1);
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-2);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  line-height:1;
+  white-space:nowrap;
+}
+.cap-none{
+  color:var(--ds-text-muted);
+  font-size:var(--fs-2);
+  line-height:1.7;
+}
+
+.keys{display:flex;align-items:center;gap:var(--sp-3)}
+.mask{
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-2);
+  line-height:1.5;
+  letter-spacing:.06em;
+  white-space:nowrap;
+}
+.key-none{
+  color:var(--ds-text-muted);
+  font-size:var(--fs-2);
+  line-height:1.7;
+  white-space:nowrap;
+}
+.link{
+  padding:0;
+  border:0;
+  border-radius:var(--r-sm);
+  background:none;
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  line-height:1.6;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:color .15s ease;
+}
+.link:hover{color:var(--ds-text);text-decoration:underline;text-underline-offset:2px}
+.link--danger:hover{color:var(--ds-danger)}
+
+.stat{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-2);
+  white-space:nowrap;
+}
+.dot{
+  width:6px;height:6px;flex:none;
+  border-radius:50%;
+  background:var(--ds-text-muted);
+}
+.dot--ok{background:var(--ds-done)}
+.dot--danger{background:var(--ds-danger)}
+.dot--idle{background:var(--ds-text-muted)}
+.dot--busy{
+  background:var(--ds-info);
+  animation:pulse 1s ease-in-out infinite;
+}
+.stat-word{
+  color:var(--ds-text);
+  font-size:var(--fs-2);
+  line-height:1.6;
+}
+.stat-word--danger{color:var(--ds-danger)}
+.stat-word--idle{color:var(--ds-text-secondary)}
+.stat-meta{
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  line-height:1.6;
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+}
+
+@keyframes pulse{
+  0%,100%{opacity:1}
+  50%{opacity:.3}
+}
+
+.btn--test{height:28px;padding:0 var(--sp-3)}
+.cell-act{text-align:right}
+
+/* ---------------- 状态栏 ---------------- */
+.statusbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--sp-4);
+  margin-top:auto;
+  padding-top:var(--sp-3);
+  border-top:1px solid var(--ds-border);
+  color:var(--ds-text-muted);
+  font-size:var(--fs-1);
+  line-height:1.6;
+}
+.statusbar .num{
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+}
+
+/* ---------------- 其他设置页空态 ---------------- */
+.ph{
+  display:flex;
+  flex-direction:column;
+  gap:var(--sp-1);
+  padding-top:var(--sp-1);
+}
+.ph-title{
+  font-size:var(--fs-3);
+  font-weight:600;
+  line-height:1.35;
+  color:var(--ds-text);
+}
+.ph-text{
+  font-size:var(--fs-2);
+  line-height:1.7;
+  color:var(--ds-text-muted);
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    transition-duration:.01ms !important;
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============ 左导航 ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">K</span>
+      <span class="brand-name">Koven</span>
+    </div>
+
+    <nav class="nav" aria-label="设置导航">
+      <div class="nav-group">
+        <p class="nav-label" id="g-base">基础</p>
+        <div role="group" aria-labelledby="g-base">
+          <button type="button" class="nav-item" data-view="general"><span class="nav-text">通用</span></button>
+          <button type="button" class="nav-item" data-view="models"><span class="nav-text">模型</span></button>
+          <button type="button" class="nav-item" data-view="providers" aria-current="page"><span class="nav-text">提供方</span></button>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <p class="nav-label" id="g-capability">能力</p>
+        <div role="group" aria-labelledby="g-capability">
+          <button type="button" class="nav-item" data-view="tools"><span class="nav-text">工具与密钥</span></button>
+          <button type="button" class="nav-item" data-view="search"><span class="nav-text">搜索</span></button>
+          <button type="button" class="nav-item" data-view="extensions"><span class="nav-text">扩展</span></button>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <p class="nav-label" id="g-team">团队</p>
+        <div role="group" aria-labelledby="g-team">
+          <button type="button" class="nav-item" data-view="roles"><span class="nav-text">角色</span></button>
+          <button type="button" class="nav-item" data-view="account"><span class="nav-text">账号与登录</span></button>
+        </div>
+      </div>
+
+      <div class="nav-group">
+        <p class="nav-label" id="g-about">关于</p>
+        <div role="group" aria-labelledby="g-about">
+          <button type="button" class="nav-item" data-view="about"><span class="nav-text">关于 Koven</span></button>
+        </div>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- ============ 内容区 ============ -->
+  <main class="content">
+
+    <section class="view" id="view-providers" aria-label="提供方">
+      <div class="toolbar">
+        <h1 class="page-title">提供方</h1>
+        <p class="page-desc">管理模型服务与访问密钥</p>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn--primary" id="add-btn">
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M6 2.2v7.6M2.2 6h7.6"/></svg>
+          添加供应商
+        </button>
+        <button type="button" class="btn" id="refresh-btn">
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 5.1A3.9 3.9 0 1 0 9.6 8.1"/><path d="M10 1.9v3.2H6.8"/></svg>
+          <span id="refresh-label">刷新</span>
+        </button>
+      </div>
+
+      <table class="providers" id="providers-table">
+        <caption class="sr-only">已配置的模型供应商</caption>
+        <colgroup>
+          <col style="width:316px">
+          <col style="width:176px">
+          <col style="width:248px">
+          <col style="width:210px">
+          <col style="width:90px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">服务</th>
+            <th scope="col">能力</th>
+            <th scope="col">密钥</th>
+            <th scope="col">状态</th>
+            <th scope="col" class="col-act">操作</th>
+          </tr>
+        </thead>
+        <tbody id="providers-body">
+
+          <tr data-provider="OpenAI" data-state="ok" data-latency="412">
+            <td>
+              <div class="svc">
+                <span class="svc-badge" aria-hidden="true">O</span>
+                <span class="svc-name">OpenAI</span>
+                <span class="svc-proto">OpenAI</span>
+              </div>
+            </td>
+            <td>
+              <div class="caps"><span class="chip">搜索</span><span class="chip">抓取</span></div>
+            </td>
+            <td>
+              <div class="keys">
+                <span class="mask" title="密钥已隐藏">••••••••</span>
+                <button type="button" class="link">更换</button>
+                <button type="button" class="link link--danger">清除</button>
+              </div>
+            </td>
+            <td class="cell-status">
+              <div class="stat">
+                <span class="dot dot--ok" aria-hidden="true"></span>
+                <span class="stat-word">成功</span>
+                <span class="stat-meta">· 412ms · 3 分钟前</span>
+              </div>
+            </td>
+            <td class="cell-act"><button type="button" class="btn btn--test">测试连接</button></td>
+          </tr>
+
+          <tr data-provider="Anthropic" data-state="ok" data-latency="688">
+            <td>
+              <div class="svc">
+                <span class="svc-badge" aria-hidden="true">A</span>
+                <span class="svc-name">Anthropic</span>
+                <span class="svc-proto">Anthropic</span>
+              </div>
+            </td>
+            <td>
+              <div class="caps"><span class="chip">搜索</span><span class="chip">抓取</span></div>
+            </td>
+            <td>
+              <div class="keys">
+                <span class="mask" title="密钥已隐藏">••••••••</span>
+                <button type="button" class="link">更换</button>
+                <button type="button" class="link link--danger">清除</button>
+              </div>
+            </td>
+            <td class="cell-status">
+              <div class="stat">
+                <span class="dot dot--ok" aria-hidden="true"></span>
+                <span class="stat-word">成功</span>
+                <span class="stat-meta">· 688ms · 3 分钟前</span>
+              </div>
+            </td>
+            <td class="cell-act"><button type="button" class="btn btn--test">测试连接</button></td>
+          </tr>
+
+          <tr data-provider="Google Gemini" data-state="invalid" data-latency="0">
+            <td>
+              <div class="svc">
+                <span class="svc-badge" aria-hidden="true">G</span>
+                <span class="svc-name">Google Gemini</span>
+                <span class="svc-proto">Gemini</span>
+              </div>
+            </td>
+            <td>
+              <div class="caps"><span class="chip">搜索</span><span class="chip">抓取</span></div>
+            </td>
+            <td>
+              <div class="keys">
+                <span class="mask" title="密钥已隐藏">••••••••</span>
+                <button type="button" class="link">更换</button>
+                <button type="button" class="link link--danger">清除</button>
+              </div>
+            </td>
+            <td class="cell-status">
+              <div class="stat">
+                <span class="dot dot--danger" aria-hidden="true"></span>
+                <span class="stat-word stat-word--danger">密钥无效</span>
+              </div>
+            </td>
+            <td class="cell-act"><button type="button" class="btn btn--test">测试连接</button></td>
+          </tr>
+
+          <tr data-provider="DeepSeek" data-state="ok" data-latency="356">
+            <td>
+              <div class="svc">
+                <span class="svc-badge" aria-hidden="true">D</span>
+                <span class="svc-name">DeepSeek</span>
+                <span class="svc-proto">OpenAI 兼容</span>
+              </div>
+            </td>
+            <td><span class="cap-none">—</span></td>
+            <td>
+              <div class="keys">
+                <span class="mask" title="密钥已隐藏">••••••••</span>
+                <button type="button" class="link">更换</button>
+                <button type="button" class="link link--danger">清除</button>
+              </div>
+            </td>
+            <td class="cell-status">
+              <div class="stat">
+                <span class="dot dot--ok" aria-hidden="true"></span>
+                <span class="stat-word">成功</span>
+                <span class="stat-meta">· 356ms · 3 分钟前</span>
+              </div>
+            </td>
+            <td class="cell-act"><button type="button" class="btn btn--test">测试连接</button></td>
+          </tr>
+
+          <tr data-provider="小米 MiMo" data-state="none" data-latency="0">
+            <td>
+              <div class="svc">
+                <span class="svc-badge" aria-hidden="true">M</span>
+                <span class="svc-name">小米 MiMo</span>
+                <span class="svc-proto">OpenAI 兼容</span>
+              </div>
+            </td>
+            <td><span class="cap-none">—</span></td>
+            <td>
+              <div class="keys">
+                <span class="mask" title="密钥已隐藏">••••••••</span>
+                <button type="button" class="link">更换</button>
+                <button type="button" class="link link--danger">清除</button>
+              </div>
+            </td>
+            <td class="cell-status">
+              <div class="stat">
+                <span class="dot dot--idle" aria-hidden="true"></span>
+                <span class="stat-word stat-word--idle">未测试</span>
+              </div>
+            </td>
+            <td class="cell-act"><button type="button" class="btn btn--test">测试连接</button></td>
+          </tr>
+
+          <tr data-provider="本地 Ollama" data-state="none" data-latency="0">
+            <td>
+              <div class="svc">
+                <span class="svc-badge" aria-hidden="true">L</span>
+                <span class="svc-name">本地 Ollama</span>
+                <span class="svc-proto">本地</span>
+              </div>
+            </td>
+            <td><span class="cap-none">—</span></td>
+            <td><span class="key-none">无需密钥</span></td>
+            <td class="cell-status">
+              <div class="stat">
+                <span class="dot dot--idle" aria-hidden="true"></span>
+                <span class="stat-word stat-word--idle">未测试</span>
+              </div>
+            </td>
+            <td class="cell-act"><button type="button" class="btn btn--test">测试连接</button></td>
+          </tr>
+
+        </tbody>
+      </table>
+
+      <div class="statusbar">
+        <span><span class="num" id="count-label">6</span> 个提供方</span>
+        <span id="last-check">最后检查 · 3 分钟前</span>
+      </div>
+
+      <p class="sr-only" aria-live="polite" id="live"></p>
+    </section>
+
+    <section class="view" id="view-placeholder" aria-label="其他设置页" hidden>
+      <div class="ph">
+        <h2 class="ph-title" id="ph-title">通用</h2>
+        <p class="ph-text">本稿只包含「提供方」页面。</p>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+(function () {
+  var table = document.getElementById('providers-body');
+  var live = document.getElementById('live');
+  var lastCheck = document.getElementById('last-check');
+  var refreshBtn = document.getElementById('refresh-btn');
+  var refreshLabel = document.getElementById('refresh-label');
+  var providersView = document.getElementById('view-providers');
+  var placeholderView = document.getElementById('view-placeholder');
+  var phTitle = document.getElementById('ph-title');
+
+  function render(state, ms) {
+    if (state === 'testing') {
+      return '<div class="stat"><span class="dot dot--busy" aria-hidden="true"></span>' +
+             '<span class="stat-word">检测中</span></div>';
+    }
+    if (state === 'ok') {
+      return '<div class="stat"><span class="dot dot--ok" aria-hidden="true"></span>' +
+             '<span class="stat-word">成功</span>' +
+             '<span class="stat-meta">· ' + ms + 'ms · 刚刚</span></div>';
+    }
+    if (state === 'invalid') {
+      return '<div class="stat"><span class="dot dot--danger" aria-hidden="true"></span>' +
+             '<span class="stat-word stat-word--danger">密钥无效</span></div>';
+    }
+    return '<div class="stat"><span class="dot dot--idle" aria-hidden="true"></span>' +
+           '<span class="stat-word stat-word--idle">未测试</span></div>';
+  }
+
+  function announce(text) {
+    if (!live) return;
+    live.textContent = '';
+    window.setTimeout(function () { live.textContent = text; }, 30);
+  }
+
+  function markChecked() {
+    lastCheck.textContent = '最后检查 · 刚刚';
+  }
+
+  table.addEventListener('click', function (event) {
+    var btn = event.target.closest('.btn--test');
+    if (!btn) return;
+    var row = btn.closest('tr');
+    if (row.dataset.busy === '1') return;
+
+    var cell = row.querySelector('.cell-status');
+    var before = row.dataset.state;
+    var base = Number(row.dataset.latency || 0);
+
+    row.dataset.busy = '1';
+    btn.disabled = true;
+    btn.textContent = '检测中';
+    cell.innerHTML = render('testing');
+
+    var delay = 800 + Math.random() * 400;
+
+    window.setTimeout(function () {
+      var next = before === 'invalid' ? 'invalid' : 'ok';
+      var ms = before === 'ok'
+        ? Math.max(60, Math.round(base * (0.9 + Math.random() * 0.25)))
+        : 200 + Math.round(Math.random() * 300);
+
+      row.dataset.state = next;
+      cell.innerHTML = render(next, ms);
+      btn.disabled = false;
+      btn.textContent = '测试连接';
+      delete row.dataset.busy;
+      markChecked();
+
+      announce(next === 'ok'
+        ? row.dataset.provider + '：连接成功，' + ms + ' 毫秒'
+        : row.dataset.provider + '：密钥无效');
+    }, delay);
+  });
+
+  refreshBtn.addEventListener('click', function () {
+    if (refreshBtn.disabled) return;
+    refreshBtn.disabled = true;
+    refreshLabel.textContent = '刷新中';
+    window.setTimeout(function () {
+      refreshLabel.textContent = '刷新';
+      refreshBtn.disabled = false;
+      markChecked();
+      announce('供应商状态已刷新');
+    }, 900);
+  });
+
+  var navItems = Array.prototype.slice.call(document.querySelectorAll('.nav-item'));
+  navItems.forEach(function (item) {
+    item.addEventListener('click', function () {
+      navItems.forEach(function (other) { other.removeAttribute('aria-current'); });
+      item.setAttribute('aria-current', 'page');
+
+      var isProviders = item.dataset.view === 'providers';
+      providersView.hidden = !isProviders;
+      placeholderView.hidden = isProviders;
+
+      if (!isProviders) {
+        phTitle.textContent = item.querySelector('.nav-text').textContent.trim();
+      }
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

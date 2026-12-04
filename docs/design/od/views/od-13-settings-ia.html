@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Koven · 设置中心 · 对话与上下文</title>
+<style>
+:root{
+  --ds-bg-canvas:#f2f5f9;
+  --ds-surface-1:#f7f9fc;
+  --ds-surface-2:#edf1f7;
+  --ds-border:#e2e8f0;
+  --ds-border-strong:#c8d3e2;
+  --ds-text:#0f172a;
+  --ds-text-secondary:#3f4c60;
+  --ds-text-muted:#64748b;
+  --ds-accent:#0f766e;
+  --ds-accent-soft:#d6f1ec;
+  --ds-danger:#dc2626;
+  --ds-done:#0d9488;
+  --ds-info:#2563eb;
+
+  --r-sm:6px;
+  --r-md:10px;
+  --r-lg:14px;
+
+  --fs-1:11px;
+  --fs-2:12.5px;
+  --fs-3:14px;
+
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:10px;
+  --sp-4:12px;
+  --sp-5:16px;
+  --sp-6:20px;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+
+html,body{height:100%}
+
+body{
+  margin:0;
+  display:grid;
+  place-items:center;
+  overflow:auto;
+  background:var(--ds-bg-canvas);
+  color:var(--ds-text);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  font-size:var(--fs-2);
+  line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+h1,p{margin:0;font-weight:400}
+button,input{font-family:inherit}
+:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
+
+.sr-only{
+  position:absolute;width:1px;height:1px;
+  padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0;
+}
+
+.app{
+  width:1280px;
+  height:800px;
+  flex:none;
+  display:flex;
+  overflow:hidden;
+  background:var(--ds-bg-canvas);
+}
+
+/* ---------------- 左导航 ---------------- */
+.sidebar{
+  width:200px;
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  background:var(--ds-surface-1);
+  border-right:1px solid var(--ds-border);
+  overflow:hidden;
+}
+
+.brand{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-3);
+  padding:var(--sp-5) var(--sp-5) var(--sp-5);
+}
+.brand-mark{
+  width:20px;height:20px;flex:none;
+  display:grid;place-items:center;
+  border-radius:var(--r-sm);
+  background:var(--ds-accent);
+  color:var(--ds-surface-1);
+  font-size:var(--fs-1);
+  font-weight:600;
+  line-height:1;
+}
+.brand-name{
+  font-size:var(--fs-3);
+  font-weight:600;
+  line-height:1.35;
+  letter-spacing:0;
+}
+
+.nav{
+  display:flex;
+  flex-direction:column;
+  gap:var(--sp-5);
+  padding:0 0 var(--sp-5);
+}
+.nav-group{display:flex;flex-direction:column}
+.nav-label{
+  padding:0 var(--sp-4) var(--sp-1);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-1);
+  font-weight:500;
+  line-height:1.6;
+}
+
+.nav-item{
+  position:relative;
+  width:100%;
+  height:32px;
+  padding:0 var(--sp-4) 0 var(--sp-5);
+  border:0;
+  background:transparent;
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-2);
+  font-weight:400;
+  line-height:32px;
+  text-align:left;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .15s ease,color .15s ease;
+}
+.nav-item:hover{background:var(--ds-surface-2);color:var(--ds-text)}
+.nav-item[aria-current="page"]{
+  background:var(--ds-surface-2);
+  color:var(--ds-text);
+  font-weight:500;
+}
+.nav-item[aria-current="page"]::before{
+  content:"";
+  position:absolute;
+  left:0;top:0;bottom:0;
+  width:3px;
+  background:var(--ds-accent);
+}
+.nav-item:focus-visible{outline-offset:-2px}
+
+/* ---------------- 内容区 ---------------- */
+.content{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  padding:var(--sp-6);
+  overflow:hidden;
+}
+
+.head{
+  display:flex;
+  align-items:baseline;
+  gap:var(--sp-4);
+  height:24px;
+  margin-bottom:var(--sp-5);
+}
+.page-title{
+  font-size:var(--fs-3);
+  font-weight:600;
+  line-height:1.35;
+  color:var(--ds-text);
+  white-space:nowrap;
+}
+.page-desc{
+  font-size:var(--fs-2);
+  line-height:1.6;
+  color:var(--ds-text-secondary);
+  white-space:nowrap;
+}
+.save-note{
+  margin-left:auto;
+  font-size:var(--fs-2);
+  line-height:1.6;
+  color:var(--ds-text-muted);
+  white-space:nowrap;
+}
+
+.rows{
+  border-top:1px solid var(--ds-border-strong);
+}
+
+.row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--sp-6);
+  height:56px;
+  border-bottom:1px solid var(--ds-border);
+}
+
+.row-text{min-width:0}
+.row-name{
+  display:block;
+  font-size:var(--fs-3);
+  font-weight:400;
+  line-height:1.4;
+  color:var(--ds-text);
+  white-space:nowrap;
+}
+.row-desc{
+  display:block;
+  font-size:var(--fs-2);
+  line-height:1.5;
+  color:var(--ds-text-muted);
+  white-space:nowrap;
+}
+
+.row-ctl{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-3);
+  flex:none;
+}
+
+.num{
+  width:104px;
+  height:32px;
+  padding:0 var(--sp-3);
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-1);
+  color:var(--ds-text);
+  font-size:var(--fs-2);
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+  text-align:left;
+  appearance:textfield;
+  -moz-appearance:textfield;
+  transition:border-color .15s ease;
+}
+.num::-webkit-outer-spin-button,
+.num::-webkit-inner-spin-button{
+  appearance:none;
+  -webkit-appearance:none;
+  margin:0;
+}
+.num:hover{border-color:var(--ds-text-muted)}
+.num:focus-visible{
+  border-color:var(--ds-accent);
+  outline:2px solid var(--ds-accent-soft);
+  outline-offset:1px;
+}
+
+.unit{
+  min-width:36px;
+  font-size:var(--fs-2);
+  font-variant-numeric:tabular-nums;
+  line-height:1.6;
+  color:var(--ds-text-muted);
+  text-align:right;
+}
+
+/* 开关 */
+.switch{
+  width:44px;
+  height:32px;
+  padding:0;
+  border:0;
+  border-radius:var(--r-sm);
+  background:transparent;
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+}
+.switch:focus-visible{outline-offset:-2px}
+.switch-track{
+  position:relative;
+  width:34px;
+  height:18px;
+  padding:0 2px;
+  display:flex;
+  align-items:center;
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-md);
+  background:var(--ds-surface-2);
+  transition:background-color .18s ease,border-color .18s ease;
+}
+.switch-knob{
+  width:14px;
+  height:14px;
+  border-radius:var(--r-md);
+  background:var(--ds-surface-1);
+  border:1px solid var(--ds-border-strong);
+  transform:translateX(0);
+  transition:transform .18s ease,border-color .18s ease;
+}
+.switch[aria-checked="true"] .switch-track{
+  background:var(--ds-accent);
+  border-color:var(--ds-accent);
+}
+.switch[aria-checked="true"] .switch-knob{
+  transform:translateX(16px);
+  border-color:var(--ds-accent);
+}
+
+/* ---------------- 高级（危险） ---------------- */
+.adv{
+  margin-top:auto;
+  border:1px solid var(--ds-danger);
+  border-radius:var(--r-sm);
+  overflow:hidden;
+}
+.adv-toggle{
+  display:flex;
+  align-items:center;
+  width:100%;
+  height:44px;
+  padding:0 var(--sp-5);
+  border:0;
+  background:transparent;
+  color:var(--ds-danger);
+  font-size:var(--fs-2);
+  font-weight:500;
+  line-height:1;
+  text-align:left;
+  cursor:pointer;
+  transition:background-color .15s ease;
+}
+.adv-toggle:hover{background:var(--ds-surface-1)}
+.adv-toggle:focus-visible{outline-offset:-3px}
+.adv-panel{
+  padding:var(--sp-4) var(--sp-5) var(--sp-5);
+  border-top:1px solid var(--ds-danger);
+  background:var(--ds-surface-1);
+}
+.adv-panel[hidden]{display:none}
+.adv-text{
+  font-size:var(--fs-2);
+  line-height:1.7;
+  color:var(--ds-text-secondary);
+}
+.adv-path{
+  display:block;
+  margin-top:var(--sp-1);
+  font-size:var(--fs-2);
+  line-height:1.7;
+  color:var(--ds-text-muted);
+}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">K</span>
+      <span class="brand-name">Koven</span>
+    </div>
+
+    <nav class="nav" aria-label="设置中心">
+
+      <div class="nav-group">
+        <h2 class="nav-label">通用</h2>
+        <button class="nav-item" type="button">通用</button>
+        <button class="nav-item" type="button">网关</button>
+      </div>
+
+      <div class="nav-group">
+        <h2 class="nav-label">模型与账号</h2>
+        <button class="nav-item" type="button">模型</button>
+        <button class="nav-item" type="button">提供方</button>
+        <button class="nav-item" type="button">登录与订阅</button>
+      </div>
+
+      <div class="nav-group">
+        <h2 class="nav-label">代理</h2>
+        <button class="nav-item" type="button" aria-current="page">对话与上下文</button>
+        <button class="nav-item" type="button">工具与权限</button>
+        <button class="nav-item" type="button">子代理</button>
+        <button class="nav-item" type="button">终端与浏览器</button>
+      </div>
+
+      <div class="nav-group">
+        <h2 class="nav-label">能力</h2>
+        <button class="nav-item" type="button">工具与密钥</button>
+        <button class="nav-item" type="button">搜索</button>
+        <button class="nav-item" type="button">扩展</button>
+      </div>
+
+      <div class="nav-group">
+        <h2 class="nav-label">团队</h2>
+        <button class="nav-item" type="button">角色</button>
+      </div>
+
+      <div class="nav-group">
+        <h2 class="nav-label">关于</h2>
+        <button class="nav-item" type="button">关于 Koven</button>
+      </div>
+
+    </nav>
+  </aside>
+
+  <main class="content">
+
+    <div class="head">
+      <h1 class="page-title">对话与上下文</h1>
+      <p class="page-desc">调整推理节奏与上下文记忆</p>
+      <span class="save-note">保存后立即生效</span>
+    </div>
+
+    <form class="rows" autocomplete="off" aria-label="对话与上下文设置">
+
+      <div class="row">
+        <div class="row-text">
+          <label class="row-name" for="max-steps">单次任务步数上限</label>
+          <span class="row-desc" id="max-steps-desc">单个任务内最多执行多少步</span>
+        </div>
+        <div class="row-ctl">
+          <input class="num" id="max-steps" name="max-steps" type="number"
+                 value="30" min="1" max="200" step="1" inputmode="numeric"
+                 aria-describedby="max-steps-desc">
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="row-text">
+          <span class="row-name" id="stream-name">流式输出</span>
+          <span class="row-desc" id="stream-desc">边生成边显示，减少等待</span>
+        </div>
+        <div class="row-ctl">
+          <button class="switch" id="stream" type="button" role="switch"
+                  aria-checked="true" aria-labelledby="stream-name" aria-describedby="stream-desc">
+            <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="row-text">
+          <label class="row-name" for="compact-threshold">上下文压缩阈值</label>
+          <span class="row-desc" id="compact-desc">达到比例后压缩历史消息</span>
+        </div>
+        <div class="row-ctl">
+          <input class="num" id="compact-threshold" name="compact-threshold" type="number"
+                 value="0.75" min="0.1" max="1" step="0.05" inputmode="decimal"
+                 aria-describedby="compact-desc compact-pct">
+          <span class="unit" id="compact-pct">75%</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="row-text">
+          <label class="row-name" for="keep-turns">保留最近轮次</label>
+          <span class="row-desc" id="keep-turns-desc">压缩时原样保留的对话轮数</span>
+        </div>
+        <div class="row-ctl">
+          <input class="num" id="keep-turns" name="keep-turns" type="number"
+                 value="12" min="1" max="60" step="1" inputmode="numeric"
+                 aria-describedby="keep-turns-desc">
+        </div>
+      </div>
+
+    </form>
+
+    <section class="adv">
+      <button class="adv-toggle" id="adv-toggle" type="button"
+              aria-expanded="false" aria-controls="adv-panel">高级</button>
+      <div class="adv-panel" id="adv-panel" hidden>
+        <p class="adv-text">直接改配置文件，手动编辑后需重新启动 Koven。</p>
+        <span class="adv-path">~/.koven/config.toml</span>
+      </div>
+    </section>
+
+  </main>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var threshold = document.getElementById("compact-threshold");
+  var pct = document.getElementById("compact-pct");
+
+  function clamp(el) {
+    var min = parseFloat(el.min);
+    var max = parseFloat(el.max);
+    var step = parseFloat(el.step) || 1;
+    var raw = parseFloat(el.value);
+    if (isNaN(raw)) {
+      el.value = el.defaultValue;
+      return;
+    }
+    var decimals = (String(step).split(".")[1] || "").length;
+    var value = Math.min(max, Math.max(min, raw));
+    value = Math.round(value / step) * step;
+    el.value = decimals ? value.toFixed(decimals) : String(value);
+  }
+
+  function syncPct() {
+    var raw = parseFloat(threshold.value);
+    if (isNaN(raw)) { return; }
+    pct.textContent = Math.round(raw * 100) + "%";
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".num"), function (el) {
+    el.addEventListener("change", function () {
+      clamp(el);
+      if (el === threshold) { syncPct(); }
+    });
+    el.addEventListener("blur", function () {
+      clamp(el);
+      if (el === threshold) { syncPct(); }
+    });
+  });
+
+  var sw = document.getElementById("stream");
+  sw.addEventListener("click", function () {
+    var on = sw.getAttribute("aria-checked") === "true";
+    sw.setAttribute("aria-checked", on ? "false" : "true");
+  });
+
+  var toggle = document.getElementById("adv-toggle");
+  var panel = document.getElementById("adv-panel");
+  toggle.addEventListener("click", function () {
+    var open = toggle.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", open ? "false" : "true");
+    panel.hidden = open;
+  });
+})();
+</script>
+
+</body>
+</html>
