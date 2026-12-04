@@ -45,6 +45,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence, cast
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.core.evidence_gate import EvidenceGate
 from dev_swarm.core.orchestrator import DevSwarmOrchestrator
+from dev_swarm.core.worktree import WorktreeManager
 from dev_swarm.harness import delegation as delegation_module
 from dev_swarm.harness.executor import ToolExecutor
 from dev_swarm.harness.guardrails import Guardrails
@@ -56,6 +57,7 @@ from dev_swarm.providers.types import NormalizedChunk, merge_tool_calls
 from dev_swarm.providers.vault import DpapiVault
 from dev_swarm.roles.profiles import default_profile
 from dev_swarm.runtime.agent_runtime import LocalAgentRuntime
+from dev_swarm.runtime.cli_worker import CliWorkerRunner
 from dev_swarm.runtime.controller_loop import (
     CONTROLLER_TOOLS,
     ControllerChunk,
@@ -761,6 +763,10 @@ class SwarmService:
                 db=self.db,
                 event_bus=self._bus,
                 tool_executor_factory=self._executor_factory,
+                # B-D8b：type=cli_worker 的卡片走「独立 worktree → CLI 执行 → 我们重跑 DoD」。
+                cli_worker_runner=CliWorkerRunner(
+                    self.db, worktree_manager=WorktreeManager(self.paths)
+                ),
             )
         return self._runtime
 

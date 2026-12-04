@@ -48,6 +48,7 @@ from typing import Any, Callable, Final, Mapping, Sequence
 __all__ = [
     "CLI_IDS",
     "CLI_SPECS",
+    "AGENT_MODES",
     "CliAgent",
     "CliSpec",
     "CliStatus",
@@ -83,6 +84,9 @@ class CliSpec:
     executables: tuple[str, ...]
     #: prompt-free argv；``message_file`` 模式用 ``{prompt_file}`` 占位。
     args: tuple[str, ...]
+    #: B-D8b：**卡片执行器**模式的 argv（允许该 CLI 自带工具写工作区）。
+    #: 为空表示该 CLI 没有单独的执行器入口，退回单轮 ``args``（只读问答，不能干活）。
+    worker_args: tuple[str, ...] = ()
     version_args: tuple[str, ...] = ("--version",)
     prompt_transport: str = "stdin"
     #: 登录态探测（相对 home，支持 glob）；只做存在性判断，**绝不读取内容**。
@@ -93,6 +97,11 @@ class CliSpec:
     docs: str = ""
     #: 本机实测过 stdin 单轮（不是「文档看起来能行」）。
     verified: bool = False
+    #: 本机实测过「执行器模式」（允许写工作区）。**当前全部为 False**：
+    #: B-D8b 只在本机用假 CLI 验证了编排与证据判定，没有拿真实订阅跑过写盘任务。
+    worker_verified: bool = False
+    #: 执行器 argv 的来源/限制说明（扫描结果里照实展示，不美化）。
+    worker_notes: str = ""
     #: 没有登录态也能用（opencode 的免费 zen 模型）。
     anonymous_ok: bool = False
     #: 退出码为 0 但 stdout 命中这些正则时，按失败处理（CLI 把 API 错误打到 stdout）。
@@ -106,6 +115,9 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         label="Hermes Agent",
         executables=("hermes",),
         args=("chat", "--query-file", "-", "--oneshot", "-t", "", "-Q"),
+        # 执行器模式保留默认工具集（-t "" 会关掉写文件工具）；只改单轮参数。
+        worker_args=("chat", "--query-file", "-", "--oneshot", "-Q"),
+        worker_notes="保留默认工具集以便写工作区；未在本机用真实订阅验证过写盘任务",
         prompt_transport="stdin",
         login_paths=(".hermes/auth.json", ".hermes/.env"),
         login_env=("NOUS_API_KEY", "HERMES_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"),
@@ -118,6 +130,8 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         label="OpenAI Codex CLI",
         executables=("codex",),
         args=("exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"),
+        worker_args=("exec", "--sandbox", "workspace-write", "--skip-git-repo-check", "-"),
+        worker_notes="workspace-write 只允许写工作区；未在本机真实跑过",
         login_paths=(".codex/auth.json",),
         login_env=("OPENAI_API_KEY",),
         tools_note="--sandbox read-only 只限制写盘/联网，Codex 自带工具仍存在（无法完全关闭）",
@@ -128,6 +142,8 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         label="Claude Code",
         executables=("claude",),
         args=("-p", "--tools", ""),
+        worker_args=("-p", "--permission-mode", "acceptEdits"),
+        worker_notes="acceptEdits 允许改文件；未在本机真实跑过写盘任务",
         login_paths=(".claude.json", ".claude/.credentials.json"),
         login_env=("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"),
         tools_note='--tools "" 关闭全部内置工具（help 原文：Use "" to disable all tools）',
@@ -140,6 +156,8 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         label="Qwen Code",
         executables=("qwen",),
         args=(),
+        worker_args=(),
+        worker_notes="headless 默认带工具；未在本机真实跑过写盘任务",
         login_paths=(".qwen/oauth_creds.json",),
         login_env=("DASHSCOPE_API_KEY", "QWEN_API_KEY"),
         tools_note="qwen-code 继承 gemini-cli 的 headless 行为；无 CLI 级关工具开关",
@@ -150,6 +168,8 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         label="Gemini CLI",
         executables=("gemini",),
         args=(),
+        worker_args=(),
+        worker_notes="headless 默认带工具；未在本机真实跑过写盘任务",
         login_paths=(".gemini/oauth_creds.json",),
         login_env=("GEMINI_API_KEY", "GOOGLE_API_KEY"),
         tools_note="非 TTY 即 headless；无 CLI 级关工具开关",
@@ -160,6 +180,8 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         label="opencode",
         executables=("opencode",),
         args=("run",),
+        worker_args=("run",),
+        worker_notes="默认允许改工作区；未在本机真实跑过写盘任务",
         login_paths=(
             ".local/share/opencode/auth.json",
             ".config/opencode/auth.json",
@@ -183,6 +205,15 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
             "--no-auto-commits",
             "--yes-always",
         ),
+        worker_args=(
+            "--message-file",
+            "{prompt_file}",
+            "--chat-mode",
+            "code",
+            "--no-auto-commits",
+            "--yes-always",
+        ),
+        worker_notes="chat-mode code 允许改文件；未在本机真实跑过写盘任务",
         prompt_transport="message_file",
         login_paths=(".aider.conf.yml", ".aider.model.settings.yml"),
         login_env=("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"),
@@ -446,11 +477,20 @@ def _fill_prompt_file(args: Sequence[str], prompt_file: str) -> list[str]:
 
 
 def build_argv(
-    spec: CliSpec, executable: str, *, prompt_file: str = ""
+    spec: CliSpec,
+    executable: str,
+    *,
+    prompt_file: str = "",
+    args: Sequence[str] | None = None,
 ) -> list[str]:
-    """拼 argv（**不含 prompt 本体**；``message_file`` 只放临时文件路径）。"""
+    """拼 argv（**不含 prompt 本体**；``message_file`` 只放临时文件路径）。
 
-    argv = [executable, *spec.args]
+    ``args`` 为空时用单轮 ``spec.args``；执行器模式由调用方显式传
+    ``spec.worker_args``（B-D8b）。
+    """
+
+    chosen = tuple(args) if args is not None else spec.args
+    argv = [executable, *chosen]
     if spec.prompt_transport == "message_file":
         if not prompt_file:
             raise ValueError(f"{spec.id} 需要 prompt 临时文件路径")
@@ -458,8 +498,17 @@ def build_argv(
     return argv
 
 
+#: 两种调用模式：``single`` 单轮推理（无工具）；``worker`` 卡片执行器（允许写工作区）。
+AGENT_MODES: Final[tuple[str, ...]] = ("single", "worker")
+
+
 class CliAgent:
-    """按 :class:`CliSpec` 跑一次单轮推理。**不挂任何工具 schema**。"""
+    """按 :class:`CliSpec` 跑一次 CLI 调用。
+
+    ``single`` 模式是单轮推理（无工具）；``worker`` 模式是卡片执行器
+    （B-D8b），Koven 仍然不向 CLI 传任何工具 schema，但允许 CLI 用**它自己的**
+    工具写工作区。两种模式的验收都不看 CLI 自述。
+    """
 
     #: 契约：本类只做一次问答，从不解析 / 转发工具调用。
     tools_allowed: Final[bool] = False
@@ -473,8 +522,12 @@ class CliAgent:
         launcher: Sequence[str] | None = None,
         env: Mapping[str, str] | None = None,
         which: Callable[[str], str | None] = shutil.which,
+        agent_mode: str = "single",
     ) -> None:
+        if agent_mode not in AGENT_MODES:
+            raise ValueError(f"agent_mode 必须是 {AGENT_MODES}，收到 {agent_mode!r}")
         self.spec = spec
+        self.agent_mode = agent_mode
         self._executable = executable or resolve_executable(spec, which)
         self._timeout_s = max(1.0, float(timeout_s or 120.0))
         #: 测试注入：完整 argv 前缀（Windows 上假的 ``.cmd`` 无法直接 exec python 脚本时用）。
@@ -519,14 +572,21 @@ class CliAgent:
                     handle.write(text_prompt)
                 prompt_file = handle.name
 
+            chosen_args = (
+                self.spec.worker_args
+                if self.agent_mode == "worker" and self.spec.worker_args
+                else self.spec.args
+            )
             if self._launcher:
                 argv = [*self._launcher]
                 if self.spec.prompt_transport == "message_file":
-                    argv = _fill_prompt_file([*argv, *self.spec.args], prompt_file)
+                    argv = _fill_prompt_file([*argv, *chosen_args], prompt_file)
                 else:
-                    argv.extend(self.spec.args)
+                    argv.extend(chosen_args)
             else:
-                argv = build_argv(self.spec, self._executable, prompt_file=prompt_file)
+                argv = build_argv(
+                    self.spec, self._executable, prompt_file=prompt_file, args=chosen_args
+                )
 
             env = None
             if self._env:

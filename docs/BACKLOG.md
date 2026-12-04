@@ -49,7 +49,7 @@
 | `B-D6` | 没有原生 OAuth 登录（浏览器授权 + 回环回调） | 完全依赖 CLI 复用，用户没装对应 CLI 就用不了 | 通用 loopback PKCE + 设备码引擎；只接有公开 client_id 的厂商；无文档的一律不做 |
 | `B-D7` | 订阅模型复用的合规提示缺失 | 有技术路径但没说清风险 | 导入前必须显示 `risk_note`；默认关闭；诊断包与日志不含凭据 |
 | `B-D8a` | 没有「CLI 作为单轮推理后端」（问答/摘要/评审打分） | 只有 HTTP API；没有 Key 就用不了 | `cli_agent` 单轮模式：扫描 7 种 CLI、显示版本、prompt 走 stdin、超时杀进程树；该模式下**明确无工具**，只借模型能力 |
-| `B-D8b` | 没有「CLI 作为卡片执行器」（worker 兜底） | 订阅模型无法参与真正的编码任务 | 卡片 → 独立 worktree → CLI 执行 → **我们跑 DoD + 证据门禁验收**，CLI 自述不参与判定 |
+| `B-D8b` | 没有「CLI 作为卡片执行器」（worker 兜底） | 订阅模型无法参与真正的编码任务 | 卡片 → 独立 worktree → CLI 执行 → **我们跑 DoD + 证据门禁验收**，CLI 自述不参与判定。**已交付 2026-12-04**：`type=cli_worker` + `CliWorkerRunner`（超时杀进程树、不可写/未安装显式失败）；`tests/test_cli_worker.py` 11 passed（含假 CLI 说谎路径） |
 | `B-D9` | Nous Portal 无法原生登录 | 实测 `client_id=dev-swarm-desktop` → **HTTP 400**，`hermes-cli` → 200，Portal 校验注册 | 走 `B-D8b`（把卡片交给已登录的 `hermes` CLI 执行，我们用证据门禁验收）而不是冒用 `hermes-cli` |
 | `B-D11` | `researcher` 角色档案禁止 `run_command`（`WRITE_FORBIDDEN`），而证据门禁只认命令证据 | researcher 卡**永远无法合法交卷**，E2E 只能跑 architect → backend → verifier | 给只读角色开放「只读白名单命令」（`git log`/`grep`/`cat`）或引入 `read_evidence` 类型证据（阅读即证据），不放开写 | **已修复 2026-12-03**：只读角色保留 run_command，但调用期只放行只读白名单（git status/log/diff/show、rg、grep、ls、cat/head/tail/wc/find/tree/pwd/echo），其余 `READONLY_COMMAND_DENIED`；`tests/test_tool_sandbox.py` 24 passed |
 | `B-D12` | advance / merges 在渲染层没有 UI 控件 | 用户只能靠自动推进，无法手动「启动验收 / 合入」 | 在 Wave 检查点面板加 `启动验收`、在卡详情加 `合入 main`，都走既有 REST | **已修复 2026-12-03**：团队面板新增「启动验收 / 合入 main」按钮，走既有 advance 与 merges 接口，失败原地显示错误码 |

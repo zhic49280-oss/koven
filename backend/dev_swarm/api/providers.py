@@ -21,6 +21,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from dev_swarm.providers.cli_agent import CliAgent, find_spec, scan_clis
 from dev_swarm.providers.errors import LLMError
 from dev_swarm.providers.gateway import LLMGateway
+from dev_swarm.core.db import SwarmDB
+from dev_swarm.core.worktree import WorktreeManager
+from dev_swarm.runtime.cli_worker import CliWorkerRunner
+from dev_swarm.storage.paths import AppPaths
 from dev_swarm.providers.presets import (
     PRESET_PROTOCOLS,
     PresetError,
@@ -206,6 +210,40 @@ class CliAskOut(BaseModel):
     tools: bool = False
 
 
+class CliWorkerRunIn(BaseModel):
+    """B-D8b：把一张卡片交给本机 CLI 执行；验收由 Koven 重跑 DoD 决定。"""
+
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=64)
+    card_id: str = Field(min_length=1, max_length=64)
+    cli_id: str = Field(default="", max_length=32)
+    timeout_s: float = Field(default=900.0, gt=0, le=3600)
+    #: 显式覆盖 DoD；None 时依次取 Run / 项目默认值。
+    dod_commands: list[str] | None = None
+
+
+class CliWorkerRunOut(BaseModel):
+    """报告：``ok`` 只由我们跑出的 DoD + 证据门禁决定，CLI 自述在 ``cli_text_tail``。"""
+
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    verdict: str
+    card_id: str
+    session_id: str
+    run_id: str
+    cli_id: str = ""
+    worktree: str = ""
+    branch: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+    dod_runs: list[dict[str, Any]] = Field(default_factory=list)
+    failures: list[str] = Field(default_factory=list)
+    failure_codes: list[str] = Field(default_factory=list)
+    gate: dict[str, Any] | None = None
+    cli: dict[str, Any] | None = None
+    cli_text_tail: str = ""
+    duration_ms: int = 0
+
+
 class ApiErrorDetail(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str
@@ -346,6 +384,56 @@ async def create_cli_provider(cli_id: str) -> ProviderOut:
     except ProviderStoreError as exc:
         raise _fail(exc) from exc
     return ProviderOut(**record)
+
+
+@router.post("/providers/cli/{cli_id}/worker", response_model=ProviderOut, status_code=201)
+async def create_cli_worker_provider(cli_id: str) -> ProviderOut:
+    """把一台本机 CLI 注册成**卡片执行器**供应商（``type=cli_worker``，不需要 Key）。"""
+
+    spec = find_spec(cli_id)
+    if spec is None:
+        raise _error(404, "CLI_UNKNOWN", f"未知本机 CLI：{cli_id}")
+    data: dict[str, Any] = {
+        "id": f"cli-worker-{spec.id}",
+        "name": f"{spec.label}（卡片执行器）",
+        "type": "cli_worker",
+        "cli_id": spec.id,
+        "enabled": True,
+        "timeout_s": 1800.0,
+    }
+    try:
+        record = await _with_store(lambda store: store.create(data, None))
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    return ProviderOut(**record)
+
+
+@router.post("/providers/cli-worker/run", response_model=CliWorkerRunOut)
+async def run_card_with_cli_worker(payload: CliWorkerRunIn) -> CliWorkerRunOut:
+    """卡片 → 独立 worktree → CLI 执行 → **我们重跑 DoD + 证据门禁**。
+
+    CLI 的 stdout 不参与判定；``ok=false`` 时 ``failure_codes`` 给出真实原因码。
+    """
+
+    spec = find_spec(payload.cli_id) if payload.cli_id else None
+    if payload.cli_id and spec is None:
+        raise _error(404, "CLI_UNKNOWN", f"未知本机 CLI：{payload.cli_id}")
+
+    def work() -> dict[str, Any]:
+        with SwarmDB() as database:
+            runner = CliWorkerRunner(database, worktree_manager=WorktreeManager(AppPaths()))
+            report = runner.run(
+                payload.card_id,
+                session_id=payload.session_id,
+                spec=spec,
+                cli_id=payload.cli_id,
+                timeout_s=payload.timeout_s,
+                dod_commands=payload.dod_commands,
+            )
+            return report.to_dict()
+
+    result = await asyncio.to_thread(work)
+    return CliWorkerRunOut(**result)
 
 
 def _slug(text: str) -> str:

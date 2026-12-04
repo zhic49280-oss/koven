@@ -20,7 +20,17 @@ __all__ = ["ProviderStore", "ProviderStoreError", "PROVIDER_TYPES"]
 
 #: 支持的协议族；``openai_compatible`` 覆盖 DeepSeek / 小米 / Moonshot / vLLM / Ollama。
 #: ``cli_agent`` 是本机 CLI 单轮后端（B-D8a）：无 base_url、无 API Key、无工具。
-PROVIDER_TYPES = ("openai", "anthropic", "gemini", "openai_compatible", "cli_agent")
+#: ``cli_worker`` 是本机 CLI 卡片执行器（B-D8b）：只能跑卡片，不能当对话模型。
+PROVIDER_TYPES = (
+    "openai",
+    "anthropic",
+    "gemini",
+    "openai_compatible",
+    "cli_agent",
+    "cli_worker",
+)
+#: 需要 ``cli_id`` 的本机 CLI 类型。
+_CLI_PROVIDER_TYPES = ("cli_agent", "cli_worker")
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 
 
@@ -91,14 +101,14 @@ class ProviderStore:
                 "INVALID_BASE_URL", "openai_compatible 类型必须提供 base_url"
             )
         cli_id = str(payload.get("cli_id") or "").strip().lower()
-        if kind == "cli_agent":
+        if kind in _CLI_PROVIDER_TYPES:
             if cli_id not in CLI_IDS:
                 raise ProviderStoreError(
-                    "INVALID_CLI_ID", f"cli_agent 的 cli_id 必须是 {CLI_IDS}"
+                    "INVALID_CLI_ID", f"{kind} 的 cli_id 必须是 {CLI_IDS}"
                 )
             if base_url:
                 raise ProviderStoreError(
-                    "INVALID_BASE_URL", "cli_agent 走本机进程，不应配置 base_url"
+                    "INVALID_BASE_URL", f"{kind} 走本机进程，不应配置 base_url"
                 )
         else:
             cli_id = ""
@@ -174,7 +184,7 @@ class ProviderStore:
         merged = current.as_public_dict()
         for key, value in payload.items():
             if key != "id" and value is not None:
-                # 更新 cli_agent 时前端不带 cli_id 不应把已选 CLI 清空（校验会 400）。
+                # 更新本机 CLI 类型时前端不带 cli_id 不应把已选 CLI 清空（校验会 400）。
                 if key == "cli_id" and not str(value or "").strip():
                     continue
                 merged[key] = value

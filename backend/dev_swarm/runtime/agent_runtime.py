@@ -47,6 +47,9 @@ _TERMINAL = frozenset({"succeeded", "failed", "fused", "cancelled", "timed_out"}
 #: 孤儿压缩锁的默认年龄（A-009：>10 分钟）。
 ORPHAN_COMPACTION_SECONDS = 600.0
 
+#: B-D8b：CLI 卡片执行器未显式给超时时的兜底（秒）。
+CLI_WORKER_DEFAULT_TIMEOUT_S = 900
+
 
 class WorkerBudgetError(ValueError):
     """无法为 worker 解析出合法预算（角色档案/窗口配置异常）。"""
@@ -94,6 +97,7 @@ class LocalAgentRuntime:
         on_compaction_stage: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
         handoff: Optional[Callable[[str], Any]] = None,
         orphan_compaction_seconds: float = ORPHAN_COMPACTION_SECONDS,
+        cli_worker_runner: Any = None,
     ) -> None:
         self._gateway = gateway
         self._db = db
@@ -108,6 +112,8 @@ class LocalAgentRuntime:
         self._on_compaction_stage = on_compaction_stage
         self._handoff = handoff
         self._orphan_compaction_seconds = float(orphan_compaction_seconds)
+        #: B-D8b：``type=cli_worker`` 卡片的执行器（注入 ``CliWorkerRunner``）。
+        self._cli_worker_runner = cli_worker_runner
 
         self._workers: dict[str, _WorkerHandle] = {}
         self._semaphores: dict[str, asyncio.Semaphore] = {}
@@ -141,6 +147,10 @@ class LocalAgentRuntime:
         if not self._reaped:
             # 首次真正跑 worker 前先做一次孤儿清理（不等 orchestration 主动调）。
             await self.startup()
+        provider_type = self._provider_type(spec.provider_id)
+        if provider_type == "cli_worker":
+            # B-D8b：卡片执行器不是 LLM 循环；建 worktree → 跑 CLI → 我们重跑 DoD。
+            return await self._run_cli_worker(spec)
         profile = self._resolve_profile(spec.role)
         budget = self._build_budget(spec, profile)
         worker_id = str(spec.worker_id or f"wk_{uuid.uuid4().hex[:8]}")
@@ -254,6 +264,63 @@ class LocalAgentRuntime:
         ]
 
     # ---- 内部 ---------------------------------------------------------
+
+    def _provider(self, provider_id: str) -> Any:
+        """取供应商配置；网关未实现 ``provider()`` 时返回 ``None``（不阻断旧测试）。"""
+
+        try:
+            return self._gateway.provider(provider_id)  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _provider_type(self, provider_id: str) -> str:
+        provider = self._provider(provider_id)
+        return str(getattr(provider, "type", "") or "").lower()
+
+    async def _run_cli_worker(self, spec: WorkerTaskSpec) -> WorkerResult:
+        """B-D8b：CLI 卡片执行器。判定权在 ``CliWorkerRunner``（DoD + 证据门禁）。"""
+
+        runner = self._cli_worker_runner
+        if runner is None:
+            return WorkerResult(
+                status="failed",
+                error_code="CLI_WORKER_NOT_CONFIGURED",
+                output="供应商类型为 cli_worker，但运行时未注入 CliWorkerRunner；拒绝伪造成功。",
+            )
+        provider = self._provider(spec.provider_id)
+        cli_id = str(getattr(provider, "cli_id", "") or "")
+        timeout_s = float(
+            spec.timeout_seconds
+            or getattr(provider, "timeout_s", 0)
+            or CLI_WORKER_DEFAULT_TIMEOUT_S
+        )
+        try:
+            report = await asyncio.to_thread(
+                runner.run,
+                spec.card_id,
+                session_id=spec.session_id,
+                cli_id=cli_id,
+                timeout_s=timeout_s,
+            )
+        except Exception as exc:  # noqa: BLE001 - 执行器崩溃必须收敛成显式失败
+            return WorkerResult(
+                status="failed",
+                error_code="CLI_WORKER_ERROR",
+                output=f"CLI 卡片执行器异常：{type(exc).__name__}: {exc}",
+            )
+        if bool(getattr(report, "ok", False)):
+            return WorkerResult(
+                status="succeeded",
+                turns=1,
+                output=str(getattr(report, "summary", lambda: "")()),
+            )
+        codes = tuple(getattr(report, "failure_codes", lambda: ())())
+        return WorkerResult(
+            status="failed",
+            turns=1,
+            error_code=str(codes[0]) if codes else "CLI_WORKER_FAILED",
+            output=str(getattr(report, "summary", lambda: "")())[:4000],
+        )
 
     def _resolve_profile(self, role: str) -> RoleProfile:
         if self._profile_provider is not None:

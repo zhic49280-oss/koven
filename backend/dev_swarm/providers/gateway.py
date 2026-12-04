@@ -116,6 +116,13 @@ class LLMGateway:
         return ""
 
     def _cfg(self, provider: ProviderConfig, model: str, max_tokens, temperature) -> dict[str, Any]:
+        if provider.type == "cli_worker":
+            # B-D8b：卡片执行器只能经 CliWorkerRunner 跑卡片，不参与对话流式协议。
+            raise LLMError(
+                LLMErrorCode.UNKNOWN,
+                f"供应商 {provider.id} 是 cli_worker（卡片执行器），不能作为对话/单轮推理后端；"
+                "问答请用 type=cli_agent",
+            )
         chosen = model or provider.default_model or (provider.models[0] if provider.models else "")
         if not chosen and provider.type not in CLI_AGENT_TYPES:
             raise LLMError(LLMErrorCode.MODEL_NOT_FOUND, f"供应商 {provider.id} 未配置模型")
