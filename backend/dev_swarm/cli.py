@@ -5016,6 +5016,9 @@ def _apply_local_update_source(home: Path, args: argparse.Namespace) -> None:
         version = _version_from_artifact(path)
         if version is None:
             continue
+        # 桌面壳没装时本地 zip 不算「更新源」：update 不会顺手安装它，别提示“using it”。
+        if installed is None and label == "桌面":
+            continue
         text = ".".join(map(str, version))
         if installed is not None and version <= installed:
             stale.append(f"{label} {text}")
@@ -5023,9 +5026,9 @@ def _apply_local_update_source(home: Path, args: argparse.Namespace) -> None:
         setattr(args, attr, str(path))
         adopted.append(f"{label} {text}")
     if adopted:
-        print(f"→ Local package: {', '.join(adopted)} (newer than installed)")
+        print(f"→ Local package: {', '.join(adopted)} (newer than installed, using it)")
     if stale:
-        print(f"→ Ignored stale local package: {', '.join(stale)} (not newer than installed)")
+        print(f"→ Local package ignored: {', '.join(stale)} (not newer than installed)")
 
 
 def _cmd_update(args: argparse.Namespace) -> int:
@@ -5038,19 +5041,6 @@ def _cmd_update(args: argparse.Namespace) -> int:
     home = _home(args)
     check = bool(getattr(args, "check", False))
     desktop_only = bool(getattr(args, "desktop_only", False))
-
-    if not check:
-        build_from = str(getattr(args, "build_from", "") or "").strip()
-        if build_from:
-            wheel, zip_path, desc = _build_release_from_source(Path(build_from).expanduser(), home)
-            if wheel is None and zip_path is None:
-                print(f"✗ build produced no installable artifact: {desc}")
-                return 1
-            args.cli_from = str(wheel) if wheel is not None else ""
-            args.from_source = str(zip_path) if zip_path is not None else ""
-        elif not str(getattr(args, "cli_from", "") or "").strip():
-            if not str(getattr(args, "from_source", "") or "").strip():
-                _apply_local_update_source(home, args)
 
     if check:
         print("☤ Koven update check")
@@ -5068,6 +5058,21 @@ def _cmd_update(args: argparse.Namespace) -> int:
         desktop_ctx = _installed_desktop_version(app_dir_ctx, manifest_ctx)
     print(f"→ Channel: GitHub Release (latest)")
     print(f"→ Installed: CLI {current_cli} ({where}) · Desktop {desktop_ctx}")
+
+    # 来源解析放在上下文之后：先告诉用户「现在是什么」，再说「这次用哪个包」，
+    # 否则那行 "Local 0.2.11" 会被误读成「已装版本是 0.2.11」。
+    if not check:
+        build_from = str(getattr(args, "build_from", "") or "").strip()
+        if build_from:
+            wheel, zip_path, desc = _build_release_from_source(Path(build_from).expanduser(), home)
+            if wheel is None and zip_path is None:
+                print(f"✗ build produced no installable artifact: {desc}")
+                return 1
+            args.cli_from = str(wheel) if wheel is not None else ""
+            args.from_source = str(zip_path) if zip_path is not None else ""
+        elif not str(getattr(args, "cli_from", "") or "").strip():
+            if not str(getattr(args, "from_source", "") or "").strip():
+                _apply_local_update_source(home, args)
     failures: list[str] = []
 
     # ---- CLI ----
