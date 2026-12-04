@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "koven-agent"
-version = "0.2.21"
+version = "0.2.22"
 description = "Koven 本地后端 Sidecar（FastAPI REST + WebSocket + AgentRuntime）"
 requires-python = ">=3.11,<3.14"
 license = { text = "Proprietary" }

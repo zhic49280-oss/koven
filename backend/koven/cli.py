@@ -3452,6 +3452,27 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
     if updating and not current_version:
         raise CliUsageError(f"尚未安装桌面壳（{app_dir}），请先运行 koven desktop install")
 
+    # 幂等前置检查：先只问 Release 的目标版本，已同版本就不去下那 150MB。
+    # 真机反馈（2026-12-05）：桌面已是 0.2.21，`koven update` 还是重新下载了一遍——
+    # 因为版本比较发生在「下载并解包之后」。这里把比较提前到下载之前。
+    if (
+        updating
+        and not bool(getattr(args, "force", False))
+        and not str(getattr(args, "from_source", "") or "").strip()
+        and not bool(getattr(args, "build", False))
+        and _version_is_known(current_version)
+    ):
+        requested = str(getattr(args, "version", "") or "").strip()
+        target_tag = ""
+        try:
+            target_tag, _asset = _resolve_github_desktop_release(None, requested)
+        except (CliUsageError, OSError, RuntimeError, ValueError):
+            target_tag = ""
+        if target_tag and _versions_equal(current_version, target_tag):
+            print(f"✓ Desktop {current_version} 已是最新，跳过下载与替换（--force 可强制重装）")
+            print(f"  路径: {app_dir}")
+            return 0
+
     root_existed = root.is_dir()
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=".desktop-staging-", dir=str(root)))

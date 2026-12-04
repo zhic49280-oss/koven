@@ -901,7 +901,7 @@ def test_legacy_helper_is_reaped_on_startup(
 def test_update_warns_when_path_koven_is_not_the_managed_one(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """PATH 上若是另一份 koven（e2e 沙箱 / 旧安装），update 必须明说。
+    r"""PATH 上若是另一份 koven（e2e 沙箱 / 旧安装），update 必须明说。
 
     真机事故：PATH 残留 `E:\tmp\koven-e2e-0217\bin` 排在 `<home>\bin` 之前，
     `koven update` 跑的是 0.2.17 的测试副本，装法被判 external、升级被拒。
@@ -924,3 +924,34 @@ def test_update_warns_when_path_koven_is_not_the_managed_one(
 
     monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: str(managed))
     assert cli._path_cli_mismatch(home) is None
+
+
+def test_desktop_update_skips_download_when_release_is_same_version(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """桌面已是 Release 同版本时，`koven update` 不该再下载那 150MB。
+
+    真机反馈（2026-12-05）：Desktop 0.2.21 仍触发重新下载——版本比较发生在下载之后。
+    这里把比较提前：只要 Release tag 与已装版本相同就直接跳过。
+    """
+
+    app_dir = home / "desktop" / "app"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    (app_dir / "Koven.exe").write_bytes(b"MZ stub")
+    (app_dir / "koven-version.json").write_text('{"version": "9.9.9"}', encoding="utf-8")
+
+    monkeypatch.setattr(
+        cli, "_resolve_github_desktop_release", lambda token, requested: ("v9.9.9", {"name": "x.zip"})
+    )
+
+    def _forbid_download(*_a, **_k):  # pragma: no cover - 同版本不该下载
+        raise AssertionError("同版本时不允许下载桌面包")
+
+    monkeypatch.setattr(cli, "_prepare_desktop_payload", _forbid_download)
+
+    args = cli.argparse.Namespace(force=False, from_source="", build=False, version="", json=False)
+    code = cli._install_or_update_desktop(args, home, updating=True)
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "已是最新" in out
