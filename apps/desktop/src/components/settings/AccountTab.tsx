@@ -1,7 +1,8 @@
 /**
  * 配置中心 · 账号与登录（od-10）。
  *
- * 三组卡片：订阅登录（OAuth）、API Key（官网直接获取）与本机登录态（CLI 导入）。
+ * 三组卡片，语义与 Hermes 设置页一致：订阅登录（官方 OAuth）→ 官方 CLI 登录
+ * （先在本机终端登录，再让 Koven 调用）→ API Key（官网直接粘贴）。
  * 风险说明只在页面顶部出现一次，行内只保留「官方授权 / 需确认」chip 与紧凑确认；
  * flow 枚举只以「设备码 / 本地回环」出现，不暴露原始值。
  */
@@ -56,27 +57,18 @@ export function oauthLogoId(provider: string): string {
   return OAUTH_LOGO_ID[provider] ?? provider
 }
 
-const CLI_LABEL: Record<string, string> = {
-  codex: 'Codex CLI',
-  qwen: 'Qwen Code',
-  hermes: 'Hermes Agent',
-  claude: 'Claude Code',
-  gemini: 'Gemini CLI',
-  gh: 'GitHub CLI',
-  cursor: 'Cursor',
-  windsurf: 'Windsurf',
-}
-
+/** 来源 id → 已打包的品牌图 id；没有映射的走两字缩写兜底。 */
 const CLI_LOGO_ID: Record<string, string> = {
   codex: 'openai',
   qwen: 'dashscope-qwen',
+  anthropic: 'anthropic',
   claude: 'anthropic',
   gemini: 'gemini',
-  hermes: 'hermes',
 }
 
-export function cliLabel(source: string): string {
-  return CLI_LABEL[source] ?? source
+/** 名称以接口下发的 `label` 为准；缺字段时退回来源 id，不臆造产品名。 */
+export function cliLabel(source: CliSourceRecord): string {
+  return source.label !== '' ? source.label : source.source
 }
 
 export function cliLogoId(source: string): string {
@@ -87,6 +79,7 @@ export function cliStatusLabelKey(status: string): string {
   if (status === 'ok') return 'settings.account.cli.ok'
   if (status === 'unreadable') return 'settings.account.cli.unreadable'
   if (status === 'partial') return 'settings.account.cli.partial'
+  if (status === 'unsupported') return 'settings.account.cli.unsupported'
   return 'settings.account.cli.missing'
 }
 
@@ -162,6 +155,7 @@ export function OAuthRow({
   const signed = isSignedState(current)
   const userCode = state?.user_code ?? ''
   const verificationUri = state?.verification_uri ?? ''
+  const verificationHref = state?.verification_uri_complete || verificationUri
   const meta = userCode
     ? [userCode, verificationUri].filter((part) => part !== '').join(' · ')
     : state?.browser_opened && current === 'pending'
@@ -193,7 +187,27 @@ export function OAuthRow({
       </div>
 
       <span className="ds-cfg-table__url" role="cell" title={meta}>
-        {meta}
+        {userCode !== '' ? (
+          <span className="ds-cfg-device" data-account-device>
+            <code className="ds-cfg-code" data-account-user-code>
+              {userCode}
+            </code>
+            {verificationUri !== '' ? (
+              <a
+                className="ds-cfg-link"
+                href={verificationHref}
+                target="_blank"
+                rel="noreferrer"
+                title={verificationUri}
+                data-account-verify-link
+              >
+                {verificationUri}
+              </a>
+            ) : null}
+          </span>
+        ) : (
+          meta
+        )}
       </span>
 
       <div className="ds-cfg-table__status" role="cell">
@@ -246,23 +260,29 @@ export function OAuthRow({
 export interface CliRowProps {
   source: CliSourceRecord
   busy: boolean
-  /** 默认 false：未勾选确认前导入按钮保持禁用（B-D7）。 */
+  /** 默认 false：未勾选确认前读取按钮保持禁用（B-D7）。 */
   riskAccepted: boolean
   onRiskAccepted: (accepted: boolean) => void
   onImport: (source: string) => void
+  /** 接口下发的行动作名（`读取` / `已登录`）；缺字段时按 `已登录` 语义兜底。 */
+  actionLabel?: string
+  actionLabelLoggedIn?: string
 }
 
-/** 一行本机登录态：图标 / 名称 / 可用性徽章 / 条目与到期时间 / 状态 / 导入。 */
+/** 一行官方 CLI：图标 / 名称 / 事实型登录提示 / 状态 / 读取。 */
 export function CliRow({
   source,
   busy,
   riskAccepted,
   onRiskAccepted,
   onImport,
+  actionLabel = '',
+  actionLabelLoggedIn = '',
 }: CliRowProps): JSX.Element {
   const t = useT()
   const first = source.entries[0]
-  const meta =
+  const supported = source.supported !== false
+  const entriesMeta =
     source.entries.length > 0
       ? [
           t('settings.account.entries', { count: source.entries.length }),
@@ -270,8 +290,17 @@ export function CliRow({
         ]
           .filter((part) => part !== '')
           .join(' · ')
-      : '—'
+      : ''
+  // `how_to` 是后端给的事实说明（先在终端跑哪条命令）；不支持的来源只显示原因。
+  const lead = supported
+    ? source.how_to
+    : source.unsupported_reason || t('settings.account.cli.unsupported')
+  const meta =
+    [lead, supported ? entriesMeta : ''].filter((part) => part !== '').join(' · ') || '—'
   const riskNote = source.risk_note || t('settings.account.risk.unknown')
+  const buttonLabel = source.detected
+    ? actionLabelLoggedIn || source.action_label_logged_in || t('settings.account.state.signed')
+    : actionLabel || source.action_label || t('settings.account.import')
 
   return (
     <article
@@ -281,16 +310,22 @@ export function CliRow({
       data-account-kind="cli"
       data-account-id={source.source}
       data-account-state={source.detected ? 'signed' : 'unsigned'}
+      data-account-supported={supported ? 'true' : 'false'}
     >
       <div className="ds-cfg-table__id" role="cell">
         <ProviderLogo id={cliLogoId(source.source)} size={18} />
-        <span className="ds-cfg-table__name" title={cliLabel(source.source)}>
-          {cliLabel(source.source)}
+        <span className="ds-cfg-table__name" title={cliLabel(source)}>
+          {cliLabel(source)}
         </span>
         <span className="ds-cfg-chip">{t(cliStatusLabelKey(source.status) as never)}</span>
       </div>
 
-      <span className="ds-cfg-table__url" role="cell" title={meta}>
+      <span
+        className="ds-cfg-table__url"
+        role="cell"
+        title={meta}
+        data-account-cli-hint={supported && source.how_to !== '' ? source.how_to : undefined}
+      >
         {meta}
       </span>
 
@@ -301,32 +336,36 @@ export function CliRow({
       </div>
 
       <div className="ds-cfg-table__acts" role="cell">
-        <label
-          className="ds-cfg-chip"
-          data-account-ack={source.source}
-          data-risk-accepted={riskAccepted ? 'true' : 'false'}
-          style={{ cursor: 'pointer', gap: 4 }}
-          title={riskNote}
-        >
-          <input
-            type="checkbox"
-            data-account-consent={source.source}
-            checked={riskAccepted}
-            onChange={(event) => onRiskAccepted(event.target.checked)}
-            style={{ margin: 0 }}
-          />
-          <span>{t('settings.account.risk.ackShort')}</span>
-        </label>
-        <button
-          type="button"
-          className="ds-cfg-btn"
-          data-account-import
-          disabled={source.status !== 'ok' || busy || !riskAccepted}
-          title={!riskAccepted ? t('settings.account.risk.locked') : undefined}
-          onClick={() => onImport(source.source)}
-        >
-          {t('settings.account.import')}
-        </button>
+        {supported ? (
+          <label
+            className="ds-cfg-chip"
+            data-account-ack={source.source}
+            data-risk-accepted={riskAccepted ? 'true' : 'false'}
+            style={{ cursor: 'pointer', gap: 4 }}
+            title={riskNote}
+          >
+            <input
+              type="checkbox"
+              data-account-consent={source.source}
+              checked={riskAccepted}
+              onChange={(event) => onRiskAccepted(event.target.checked)}
+              style={{ margin: 0 }}
+            />
+            <span>{t('settings.account.risk.ackShort')}</span>
+          </label>
+        ) : null}
+        {supported ? (
+          <button
+            type="button"
+            className="ds-cfg-btn"
+            data-account-import
+            disabled={source.status !== 'ok' || busy || !riskAccepted}
+            title={!riskAccepted ? t('settings.account.risk.locked') : undefined}
+            onClick={() => onImport(source.source)}
+          >
+            {buttonLabel}
+          </button>
+        ) : null}
       </div>
     </article>
   )
@@ -436,6 +475,12 @@ export function AccountTab(): JSX.Element {
   const [providers, setProviders] = useState<OAuthProviderRecord[]>([])
   const [states, setStates] = useState<Record<string, OAuthStartRecord>>({})
   const [sources, setSources] = useState<CliSourceRecord[]>([])
+  /** 组标题与行动作名都由接口下发；缺字段时退回 i18n 文案。 */
+  const [cliGroup, setCliGroup] = useState<{
+    label: string
+    actionLabel: string
+    actionLabelLoggedIn: string
+  }>({ label: '', actionLabel: '', actionLabelLoggedIn: '' })
   const [apiKeyItems, setApiKeyItems] = useState<SecretCatalogItem[]>([])
   const [secretStatus, setSecretStatus] = useState<Record<string, SecretStatusItem>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
@@ -468,6 +513,11 @@ export function AccountTab(): JSX.Element {
       const supported = list.filter((item) => item.supported)
       setProviders(supported)
       setSources(cli.sources)
+      setCliGroup({
+        label: cli.groupLabel,
+        actionLabel: cli.actionLabel,
+        actionLabelLoggedIn: cli.actionLabelLoggedIn,
+      })
       // Only OpenRouter has a real key-paste entry on this page; other model keys
       // stay in Tools so the two pages do not become duplicate key managers.
       setApiKeyItems(
@@ -580,12 +630,15 @@ export function AccountTab(): JSX.Element {
     }
   }
 
+  // 组二的行由接口给（`group === 'official_cli'`）；不在三组语义里的来源后端不会再下发。
+  const cliSources = sources
+
   return (
     <div className="ds-cfg-page ds-cfg-page--account" data-pane="account">
       <div className="ds-cfg-toolrow">
         <div className="ds-cfg-toolrow__title">
           <h2>{t('settings.account.title')}</h2>
-          <span className="ds-cfg-count">{providers.length + sources.length + apiKeyItems.length}</span>
+          <span className="ds-cfg-count">{providers.length + cliSources.length + apiKeyItems.length}</span>
           <span className="ds-cfg-hint">{t('settings.account.hint')}</span>
         </div>
       </div>
@@ -628,6 +681,40 @@ export function AccountTab(): JSX.Element {
         </div>
       </section>
 
+      <section className="ds-cfg-sec ds-cfg-sec--account" data-ds="account-group" data-group="cli">
+        <header className="ds-cfg-head">
+          <div className="ds-cfg-head__titles">
+            <h2>{cliGroup.label !== '' ? cliGroup.label : t('settings.account.group.cli')}</h2>
+            <span className="ds-cfg-count">{sources.length}</span>
+            <span className="ds-cfg-chip">{t('settings.account.risk.confirm')}</span>
+          </div>
+          <p className="ds-cfg-hint">{t('settings.account.group.cli.hint')}</p>
+        </header>
+        <div
+          className="ds-cfg-table ds-cfg-table--account"
+          role="table"
+          aria-label={cliGroup.label !== '' ? cliGroup.label : t('settings.account.group.cli')}
+        >
+          <AccountTableHead />
+          {sources.length === 0 ? (
+            <p className="ds-cfg-empty">{t('settings.account.empty')}</p>
+          ) : (
+            sources.map((item) => (
+              <CliRow
+                key={item.source}
+                source={item}
+                busy={busy === item.source}
+                riskAccepted={consent[`cli:${item.source}`] === true}
+                onRiskAccepted={(accepted) => setAccepted(`cli:${item.source}`, accepted)}
+                onImport={(source) => void onImport(source)}
+                actionLabel={cliGroup.actionLabel}
+                actionLabelLoggedIn={cliGroup.actionLabelLoggedIn}
+              />
+            ))
+          )}
+        </div>
+      </section>
+
       <section className="ds-cfg-sec ds-cfg-sec--account" data-ds="account-group" data-group="apikey">
         <header className="ds-cfg-head">
           <div className="ds-cfg-head__titles">
@@ -654,38 +741,6 @@ export function AccountTab(): JSX.Element {
                 busy={busy === `secret:${item.id}`}
                 onDraft={(id, value) => setDrafts((prev) => ({ ...prev, [id]: value }))}
                 onSave={(id) => void onSaveKey(id)}
-              />
-            ))
-          )}
-        </div>
-      </section>
-
-      <section className="ds-cfg-sec ds-cfg-sec--account" data-ds="account-group" data-group="cli">
-        <header className="ds-cfg-head">
-          <div className="ds-cfg-head__titles">
-            <h2>{t('settings.account.group.cli')}</h2>
-            <span className="ds-cfg-count">{sources.length}</span>
-            <span className="ds-cfg-chip">{t('settings.account.risk.confirm')}</span>
-          </div>
-          <p className="ds-cfg-hint">{t('settings.account.group.cli.hint')}</p>
-        </header>
-        <div
-          className="ds-cfg-table ds-cfg-table--account"
-          role="table"
-          aria-label={t('settings.account.group.cli')}
-        >
-          <AccountTableHead />
-          {sources.length === 0 ? (
-            <p className="ds-cfg-empty">{t('settings.account.empty')}</p>
-          ) : (
-            sources.map((item) => (
-              <CliRow
-                key={item.source}
-                source={item}
-                busy={busy === item.source}
-                riskAccepted={consent[`cli:${item.source}`] === true}
-                onRiskAccepted={(accepted) => setAccepted(`cli:${item.source}`, accepted)}
-                onImport={(source) => void onImport(source)}
               />
             ))
           )}

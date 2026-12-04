@@ -1663,6 +1663,23 @@
   color: var(--ds-text-secondary);
 }
 
+/* 设备码行：一次性代码 + 验证链接（Nous 等设备码流程）。 */
+.ds-cfg-device {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.ds-cfg-code {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ds-text);
+}
+
 .ds-cfg-table__acts {
   display: flex;
   align-items: center;

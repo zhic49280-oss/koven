@@ -61,10 +61,18 @@ function oauthState(overrides: Partial<OAuthStartRecord> = {}): OAuthStartRecord
 function cliSource(overrides: Partial<CliSourceRecord> = {}): CliSourceRecord {
   return {
     source: 'codex',
+    label: 'Codex CLI',
     detected: true,
     status: 'ok',
     entries: [{ name: 'access_token', kind: 'oauth', expires_at: '2026-12-20T10:00:00Z' }],
     risk_note: '复用 Codex/ChatGPT 订阅登录态可能违反 OpenAI 服务条款。',
+    how_to: '先在终端运行 codex login（已登录可跳过）',
+    group: 'official_cli',
+    group_label: '官方 CLI 登录',
+    action_label: '读取',
+    action_label_logged_in: '已登录',
+    supported: true,
+    unsupported_reason: '',
     ...overrides,
   }
 }
@@ -269,7 +277,7 @@ describe('OAuthRow', () => {
     expect(
       render(
         <OAuthRow
-          provider={oauthProvider()}
+          provider={oauthProvider({ provider: 'unknown-portal', label: 'Unknown Portal' })}
           busy={false}
           riskAccepted
           onRiskAccepted={() => undefined}
@@ -279,19 +287,104 @@ describe('OAuthRow', () => {
     ).toContain('ds-cfg-logo--mono')
     expect(oauthLogoId('minimax')).toBe('minimax-cn')
   })
-})
 
-describe('Hermes logo', () => {
-  it('is bundled and mapped for both OAuth rows and CLI sources', () => {
-    expect(providerLogoSrc('hermes')).toBeTruthy()
-    expect(oauthLogoId('hermes')).toBe('hermes')
-    expect(cliLogoId('hermes')).toBe('hermes')
+  it('renders the real Nous Portal logo instead of a monogram', () => {
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider()}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
+    expect(providerLogoSrc(oauthLogoId('nous'))).toBeTruthy()
+    expect(html).toContain('<img')
+    expect(html).not.toContain('ds-cfg-logo--mono')
   })
 
-  it('renders the real image instead of the HE monogram in the CLI group', () => {
+  it('links the device code to the verification page', () => {
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider()}
+        state={oauthState({
+          user_code: 'ABCD-1234',
+          verification_uri: 'https://portal.nousresearch.com/device',
+          verification_uri_complete: 'https://portal.nousresearch.com/device?code=ABCD-1234',
+        })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
+    expect(html).toContain('data-account-user-code')
+    expect(html).toContain('ABCD-1234')
+    expect(html).toContain('href="https://portal.nousresearch.com/device?code=ABCD-1234"')
+  })
+})
+
+describe('bundled provider logos', () => {
+  it('shows a real logo for every subscription sign-in row', () => {
+    const rows: Array<[string, string]> = [
+      ['nous', 'Nous Portal'],
+      ['xai', 'xAI Grok'],
+      ['minimax', 'MiniMax'],
+      ['openrouter', 'OpenRouter'],
+    ]
+    for (const [provider, label] of rows) {
+      const html = render(
+        <OAuthRow
+          provider={oauthProvider({
+            provider,
+            label,
+            flow: provider === 'openrouter' ? 'loopback_pkce' : 'device_code',
+          })}
+          busy={false}
+          riskAccepted
+          onRiskAccepted={() => undefined}
+          onLogin={() => undefined}
+        />
+      )
+      expect(html).toContain('<img')
+      expect(html).not.toContain('ds-cfg-logo--mono')
+    }
+  })
+
+  it('shows a real logo for every official CLI row', () => {
+    const rows: Array<[string, string]> = [
+      ['codex', 'Codex CLI'],
+      ['qwen', 'Qwen Code'],
+      ['anthropic', 'Claude Code'],
+    ]
+    for (const [source, label] of rows) {
+      const html = render(
+        <CliRow
+          source={cliSource({ source, label, status: 'missing', detected: false, entries: [] })}
+          busy={false}
+          riskAccepted
+          onRiskAccepted={() => undefined}
+          onImport={() => undefined}
+        />
+      )
+      expect(html).toContain('<img')
+      expect(html).not.toContain('ds-cfg-logo--mono')
+    }
+  })
+
+  it('ships real images for the vendors shown on the account page', () => {
+    for (const id of ['minimax-cn', 'xai', 'openrouter', 'nous', 'openai', 'anthropic']) {
+      expect(providerLogoSrc(id)).toBeTruthy()
+    }
+    expect(oauthLogoId('minimax')).toBe('minimax-cn')
+    expect(cliLogoId('codex')).toBe('openai')
+    expect(cliLogoId('anthropic')).toBe('anthropic')
+  })
+
+  it('renders the real image instead of a monogram in the CLI group', () => {
     const html = render(
       <CliRow
-        source={cliSource({ source: 'hermes' })}
+        source={cliSource()}
         busy={false}
         riskAccepted
         onRiskAccepted={() => undefined}
@@ -299,7 +392,7 @@ describe('Hermes logo', () => {
       />
     )
     expect(html).toContain('<img')
-    expect(html).toContain('Hermes Agent')
+    expect(html).toContain('Codex CLI')
     expect(html).not.toContain('ds-cfg-logo--mono')
   })
 })
@@ -339,20 +432,59 @@ describe('CliRow', () => {
     expect(buttonTag(missing, 'data-account-import')).toContain('disabled')
   })
 
-  it('keeps unknown sources readable via the monogram fallback', () => {
+  it('shows the backend how_to line instead of a hand-written command map', () => {
     const html = render(
       <CliRow
-        source={cliSource({ source: 'gh', status: 'partial' })}
+        source={cliSource({ source: 'anthropic', label: 'Claude Code', how_to: '先在终端运行 claude setup-token' })}
         busy={false}
         riskAccepted
         onRiskAccepted={() => undefined}
         onImport={() => undefined}
       />
     )
-    expect(html).toContain('GitHub CLI')
-    expect(html).toContain('部分可用')
+    expect(html).toContain('Claude Code')
+    expect(html).toContain('先在终端运行 claude setup-token')
+    expect(html).toContain('data-account-cli-hint="先在终端运行 claude setup-token"')
+  })
+
+  it('shows the reason and no action button for unsupported sources', () => {
+    const html = render(
+      <CliRow
+        source={cliSource({
+          source: 'gemini',
+          label: 'Gemini CLI',
+          detected: false,
+          status: 'unsupported',
+          entries: [],
+          supported: false,
+          unsupported_reason: '官方没有提供可复用的令牌导出路径',
+        })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />
+    )
+    expect(html).toContain('Gemini CLI')
+    expect(html).toContain('不支持')
+    expect(html).toContain('官方没有提供可复用的令牌导出路径')
+    expect(html).toContain('data-account-supported="false"')
+    expect(html).not.toContain('data-account-import')
+    expect(html).not.toContain('data-account-consent')
+  })
+
+  it('falls back to a two-letter block for a source without a bundled logo', () => {
+    const html = render(
+      <CliRow
+        source={cliSource({ source: 'mystery', label: '', status: 'missing', detected: false, entries: [] })}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />
+    )
+    expect(html).toContain('mystery')
     expect(html).toContain('ds-cfg-logo--mono')
-    expect(cliLogoId('codex')).toBe('openai')
   })
 
   it('renders English labels when the locale is en-US', () => {
@@ -474,6 +606,22 @@ describe('OpenRouter dual entry', () => {
 })
 
 describe('AccountTab layout', () => {
+  it('orders the three groups as subscription → official CLI → API key', () => {
+    const html = render(<AccountTab />)
+    const oauth = html.indexOf('data-group="oauth"')
+    const cli = html.indexOf('data-group="cli"')
+    const apikey = html.indexOf('data-group="apikey"')
+    expect(oauth).toBeGreaterThan(-1)
+    expect(cli).toBeGreaterThan(oauth)
+    expect(apikey).toBeGreaterThan(cli)
+  })
+
+  it('no longer lists Cursor or Windsurf as separate sign-in sources', () => {
+    const html = render(<AccountTab />)
+    expect(html).not.toContain('Cursor')
+    expect(html).not.toContain('Windsurf')
+  })
+
   it('prints the risk explanation once at page level, not inside rows', () => {
     const html = render(<AccountTab />)
     expect(html).toContain('data-account-risk-summary')
