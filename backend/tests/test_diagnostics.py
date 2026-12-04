@@ -195,3 +195,29 @@ def test_log_tail_is_bounded_and_keeps_only_recent_lines(
     text = bundle.read("logs/backend.log.tail.txt").decode("utf-8")
     assert "line-699" in text
     assert old_secret not in text
+
+
+def test_export_redacts_oauth_tokens_in_logs(client: Any, seeded: AppPaths) -> None:
+    """B-D7：订阅登录的 access/refresh token 进日志后，诊断包只留占位符。"""
+
+    access_token = "nous-access-token-4f3a2b1c"
+    refresh_token = "nous-refresh-token-9d8c7b6a"
+    with (seeded.logs_dir / "backend.log").open("a", encoding="utf-8") as handle:
+        handle.write(
+            "2026-12-04 INFO dev_swarm.providers.oauth "
+            f"access_token={access_token} refresh_token={refresh_token}\n"
+        )
+        handle.write(
+            '2026-12-04 INFO dev_swarm.providers.oauth '
+            f'{{"access_token": "{access_token}", "refresh_token": "{refresh_token}"}}\n'
+        )
+
+    bundle = _zip(client.get(EXPORT_URL, headers=AUTH))
+    blob = _blob(bundle)
+    text = bundle.read("logs/backend.log.tail.txt").decode("utf-8")
+
+    assert access_token.encode("utf-8") not in blob
+    assert refresh_token.encode("utf-8") not in blob
+    assert "[REDACTED]" in text
+    # 脱敏不等于整行删除：排障上下文仍在。
+    assert "dev_swarm.providers.oauth" in text

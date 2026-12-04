@@ -25,6 +25,7 @@ function oauthProvider(overrides: Partial<OAuthProviderRecord> = {}): OAuthProvi
     flow: 'device_code',
     supported: true,
     reason: '',
+    risk_note: '复用订阅账号可能违反 Nous Research 服务条款，风险由你自行承担。',
     ...overrides,
   }
 }
@@ -47,6 +48,7 @@ function cliSource(overrides: Partial<CliSourceRecord> = {}): CliSourceRecord {
     detected: true,
     status: 'ok',
     entries: [{ name: 'access_token', kind: 'oauth', expires_at: '2026-12-20T10:00:00Z' }],
+    risk_note: '复用 Codex/ChatGPT 订阅登录态可能违反 OpenAI 服务条款。',
     ...overrides,
   }
 }
@@ -64,7 +66,7 @@ function buttonTag(html: string, marker: string): string {
 describe('OAuthRow', () => {
   it('renders logo, name, translated flow badge and status', () => {
     const html = render(
-      <OAuthRow provider={oauthProvider({ provider: 'xai', label: 'xAI Grok' })} state={oauthState({ provider: 'xai', label: 'xAI Grok' })} busy={false} onLogin={() => undefined} />
+      <OAuthRow provider={oauthProvider({ provider: 'xai', label: 'xAI Grok' })} state={oauthState({ provider: 'xai', label: 'xAI Grok' })} busy={false} riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />
     )
     expect(html).toContain('<img')
     expect(html).toContain('xAI Grok')
@@ -81,12 +83,12 @@ describe('OAuthRow', () => {
           provider={oauthProvider({ flow })}
           state={oauthState({ flow })}
           busy={false}
-          onLogin={() => undefined}
+          riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined}
         />
       )
       expect(html).not.toContain(`>${flow}<`)
     }
-    expect(render(<OAuthRow provider={oauthProvider({ flow: 'loopback_pkce' })} busy={false} onLogin={() => undefined} />)).toContain('本地回环')
+    expect(render(<OAuthRow provider={oauthProvider({ flow: 'loopback_pkce' })} busy={false} riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />)).toContain('本地回环')
   })
 
   it('shows the device code and verification uri once the flow starts', () => {
@@ -95,7 +97,7 @@ describe('OAuthRow', () => {
         provider={oauthProvider()}
         state={oauthState({ user_code: 'ABCD-1234', verification_uri: 'https://portal.nousresearch.com/device' })}
         busy={false}
-        onLogin={() => undefined}
+        riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined}
       />
     )
     expect(html).toContain('ABCD-1234')
@@ -108,7 +110,7 @@ describe('OAuthRow', () => {
         provider={oauthProvider()}
         state={oauthState({ state: 'signed' })}
         busy={false}
-        onLogin={() => undefined}
+        riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined}
       />
     )
     expect(html).toContain('已登录')
@@ -117,12 +119,45 @@ describe('OAuthRow', () => {
   })
 
   it('disables the action while a login is in flight', () => {
-    const html = render(<OAuthRow provider={oauthProvider()} busy onLogin={() => undefined} />)
+    const html = render(<OAuthRow provider={oauthProvider()} busy riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />)
     expect(buttonTag(html, 'data-account-login')).toContain('disabled')
   })
 
+  it('shows risk_note and keeps login disabled until the user acknowledges it', () => {
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider()}
+        busy={false}
+        riskAccepted={false}
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
+    expect(html).toContain('复用订阅账号可能违反 Nous Research 服务条款')
+    expect(html).toContain('data-account-risk="nous"')
+    expect(html).toContain('data-risk-accepted="false"')
+    expect(html).toContain('type="checkbox"')
+    expect(html).not.toContain('checked=""')
+    expect(html).toContain('我已阅读并理解上述风险')
+    expect(buttonTag(html, 'data-account-login')).toContain('disabled')
+  })
+
+  it('unlocks login only after acknowledgement', () => {
+    const html = render(
+      <OAuthRow
+        provider={oauthProvider()}
+        busy={false}
+        riskAccepted
+        onRiskAccepted={() => undefined}
+        onLogin={() => undefined}
+      />
+    )
+    expect(html).toContain('data-risk-accepted="true"')
+    expect(buttonTag(html, 'data-account-login')).not.toContain('disabled')
+  })
+
   it('falls back to the monogram block for providers without a bundled logo', () => {
-    expect(render(<OAuthRow provider={oauthProvider()} busy={false} onLogin={() => undefined} />)).toContain(
+    expect(render(<OAuthRow provider={oauthProvider()} busy={false} riskAccepted onRiskAccepted={() => undefined} onLogin={() => undefined} />)).toContain(
       'ds-cfg-logo--mono'
     )
     expect(oauthLogoId('minimax')).toBe('minimax-cn')
@@ -131,7 +166,7 @@ describe('OAuthRow', () => {
 
 describe('CliRow', () => {
   it('renders logo, label, status badge and entry count', () => {
-    const html = render(<CliRow source={cliSource()} busy={false} onImport={() => undefined} />)
+    const html = render(<CliRow source={cliSource()} busy={false} riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined} />)
     expect(html).toContain('<img')
     expect(html).toContain('Codex CLI')
     expect(html).toContain('可用')
@@ -146,7 +181,7 @@ describe('CliRow', () => {
       <CliRow
         source={cliSource({ detected: false, status: 'missing', entries: [] })}
         busy={false}
-        onImport={() => undefined}
+        riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined}
       />
     )
     expect(missing).toContain('未安装')
@@ -156,7 +191,7 @@ describe('CliRow', () => {
 
   it('keeps unknown sources readable via the monogram fallback', () => {
     const html = render(
-      <CliRow source={cliSource({ source: 'gh', status: 'partial' })} busy={false} onImport={() => undefined} />
+      <CliRow source={cliSource({ source: 'gh', status: 'partial' })} busy={false} riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined} />
     )
     expect(html).toContain('GitHub CLI')
     expect(html).toContain('部分可用')
@@ -165,9 +200,25 @@ describe('CliRow', () => {
   })
 
   it('renders English labels when the locale is en-US', () => {
-    const html = render(<CliRow source={cliSource()} busy={false} onImport={() => undefined} />, 'en-US')
+    const html = render(<CliRow source={cliSource()} busy={false} riskAccepted onRiskAccepted={() => undefined} onImport={() => undefined} />, 'en-US')
     expect(html).toContain('Ready')
     expect(html).toContain('1 items')
+  })
+
+  it('shows the source risk_note and blocks import until acknowledged', () => {
+    const html = render(
+      <CliRow
+        source={cliSource()}
+        busy={false}
+        riskAccepted={false}
+        onRiskAccepted={() => undefined}
+        onImport={() => undefined}
+      />
+    )
+    expect(html).toContain('复用 Codex/ChatGPT 订阅登录态可能违反 OpenAI 服务条款')
+    expect(html).toContain('data-risk-accepted="false"')
+    expect(html).not.toContain('checked=""')
+    expect(buttonTag(html, 'data-account-import')).toContain('disabled')
   })
 })
 

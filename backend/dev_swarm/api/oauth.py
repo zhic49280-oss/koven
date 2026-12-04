@@ -7,7 +7,8 @@
 - ``POST /api/v1/oauth/{provider}/logout``  清 vault + 内存会话
 
 安全契约：``device_code`` / ``code_verifier`` / 任何 token 都**不出现在**响应里；
-``start`` 统一带 :class:`ProviderSpec.risk_note`（中文合规/费用提示）。
+``start`` 必须带 ``accept_risk=true``（默认 false 会被 400 拒绝），响应回显
+:class:`ProviderSpec.risk_note`（中文合规/费用提示，B-D7）。
 """
 
 from __future__ import annotations
@@ -26,11 +27,16 @@ router = APIRouter(prefix="/api/v1", tags=["oauth"])
 
 
 class OAuthStartIn(BaseModel):
-    """可选覆盖项：``client_id`` 便于用户换自己注册的 client；``redirect_uri`` 给 PKCE。"""
+    """可选覆盖项：``client_id`` 便于用户换自己注册的 client；``redirect_uri`` 给 PKCE。
+
+    ``accept_risk`` 是**必须显式勾选**的合规确认：默认 ``False``，用户未读并确认
+    ``risk_note`` 之前，后端直接拒绝启用订阅登录（B-D7）。
+    """
 
     model_config = ConfigDict(extra="forbid")
     client_id: str | None = Field(default=None, max_length=200)
     redirect_uri: str = Field(default="", max_length=2_000)
+    accept_risk: bool = False
 
 
 class OAuthStartOut(BaseModel):
@@ -99,6 +105,8 @@ class ProviderCatalogOut(BaseModel):
     flow: str
     supported: bool
     reason: str = ""
+    #: 订阅登录的条款/费用风险；界面必须在用户勾选确认前展示（B-D7）。
+    risk_note: str = ""
 
 
 class ApiErrorDetail(BaseModel):
@@ -109,6 +117,23 @@ class ApiErrorDetail(BaseModel):
 
 def fail(exc: flows.OAuthFlowError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.as_dict())
+
+
+def require_risk_consent(provider: str, accept_risk: bool) -> None:
+    """未显式确认 ``risk_note`` 时拒绝启用订阅登录（默认关闭，B-D7）。
+
+    unsupported / 未知 provider 不在这里拦：前者不发起登录，后者交给 service 返回 404。
+    """
+
+    spec = PROVIDER_SPECS.get(provider.strip().lower()) if isinstance(provider, str) else None
+    if spec is None or spec.flow == "unsupported":
+        return
+    if not accept_risk:
+        raise flows.OAuthFlowError(
+            "OAUTH_RISK_UNCONFIRMED",
+            f"{spec.label}：启用前必须阅读并确认风险提示（accept_risk=true）",
+            status_code=400,
+        )
 
 
 def start_out(payload: dict[str, Any]) -> OAuthStartOut:
@@ -166,6 +191,7 @@ async def list_oauth_providers() -> list[ProviderCatalogOut]:
             flow=spec.flow,
             supported=spec.flow != "unsupported",
             reason=spec.unsupported_reason,
+            risk_note=spec.risk_note,
         )
         for spec in PROVIDER_SPECS.values()
     ]
@@ -175,6 +201,7 @@ async def list_oauth_providers() -> list[ProviderCatalogOut]:
 async def start_oauth(provider: str, payload: OAuthStartIn | None = None) -> OAuthStartOut:
     body = payload or OAuthStartIn()
     try:
+        require_risk_consent(provider, body.accept_risk)
         result = await service.login_start(
             provider,
             client_id=body.client_id,

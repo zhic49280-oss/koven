@@ -87,11 +87,21 @@ export interface OAuthRowProps {
   provider: OAuthProviderRecord
   state?: OAuthStartRecord
   busy: boolean
+  /** 默认 false：未勾选风险确认前登录按钮保持禁用（B-D7）。 */
+  riskAccepted: boolean
+  onRiskAccepted: (accepted: boolean) => void
   onLogin: (provider: string) => void
 }
 
 /** 一行订阅登录：图标 / 名称 / 流程徽章 / 设备码或就绪提示 / 状态 / 登录。 */
-export function OAuthRow({ provider, state, busy, onLogin }: OAuthRowProps): JSX.Element {
+export function OAuthRow({
+  provider,
+  state,
+  busy,
+  riskAccepted,
+  onRiskAccepted,
+  onLogin,
+}: OAuthRowProps): JSX.Element {
   const t = useT()
   const current = state?.state ?? 'unsigned'
   const signed = current === 'signed'
@@ -102,60 +112,94 @@ export function OAuthRow({ provider, state, busy, onLogin }: OAuthRowProps): JSX
     : state?.provider_ready
       ? t('settings.account.ready')
       : '—'
+  const riskNote = provider.risk_note || t('settings.account.risk.unknown')
 
   return (
-    <article
-      className="ds-cfg-table__row"
-      role="row"
-      data-account-row
-      data-account-kind="oauth"
-      data-account-id={provider.provider}
-      data-account-state={current}
-    >
-      <div className="ds-cfg-table__id" role="cell">
-        <ProviderLogo id={oauthLogoId(provider.provider)} size={18} />
-        <span className="ds-cfg-table__name" title={provider.label}>
-          {provider.label}
+    <>
+      <article
+        className="ds-cfg-table__row"
+        role="row"
+        data-account-row
+        data-account-kind="oauth"
+        data-account-id={provider.provider}
+        data-account-state={current}
+      >
+        <div className="ds-cfg-table__id" role="cell">
+          <ProviderLogo id={oauthLogoId(provider.provider)} size={18} />
+          <span className="ds-cfg-table__name" title={provider.label}>
+            {provider.label}
+          </span>
+          <span className="ds-cfg-chip">{t(accountFlowLabelKey(provider.flow) as never)}</span>
+          {state?.provider_ready && !signed ? (
+            <span className="ds-cfg-tag">{t('settings.account.ready')}</span>
+          ) : null}
+        </div>
+
+        <span className="ds-cfg-table__url" role="cell" title={meta}>
+          {meta}
         </span>
-        <span className="ds-cfg-chip">{t(accountFlowLabelKey(provider.flow) as never)}</span>
-        {state?.provider_ready && !signed ? (
-          <span className="ds-cfg-tag">{t('settings.account.ready')}</span>
-        ) : null}
-      </div>
 
-      <span className="ds-cfg-table__url" role="cell" title={meta}>
-        {meta}
-      </span>
+        <div className="ds-cfg-table__status" role="cell">
+          <span className={`ds-cfg-status ds-cfg-status--${oauthStateTone(current)}`}>
+            {t(oauthStateLabelKey(current) as never)}
+          </span>
+        </div>
 
-      <div className="ds-cfg-table__status" role="cell">
-        <span className={`ds-cfg-status ds-cfg-status--${oauthStateTone(current)}`}>
-          {t(oauthStateLabelKey(current) as never)}
-        </span>
-      </div>
+        <div className="ds-cfg-table__acts" role="cell">
+          <button
+            type="button"
+            className={`ds-cfg-btn${signed ? '' : ' ds-cfg-btn--primary'}`}
+            data-account-login
+            disabled={busy || !riskAccepted}
+            title={riskAccepted ? undefined : t('settings.account.risk.locked')}
+            onClick={() => onLogin(provider.provider)}
+          >
+            {signed ? t('settings.account.refresh') : t('settings.account.login')}
+          </button>
+        </div>
+      </article>
 
-      <div className="ds-cfg-table__acts" role="cell">
-        <button
-          type="button"
-          className={`ds-cfg-btn${signed ? '' : ' ds-cfg-btn--primary'}`}
-          data-account-login
-          disabled={busy}
-          onClick={() => onLogin(provider.provider)}
-        >
-          {signed ? t('settings.account.refresh') : t('settings.account.login')}
-        </button>
+      <div
+        className="ds-cfg-risk"
+        role="note"
+        data-account-risk={provider.provider}
+        data-risk-accepted={riskAccepted ? 'true' : 'false'}
+      >
+        <span className="ds-cfg-risk__label">{t('settings.account.risk.title')}</span>
+        <p className="ds-cfg-risk__text" data-risk-note>
+          {riskNote}
+        </p>
+        <label className="ds-cfg-risk__ack">
+          <input
+            type="checkbox"
+            data-account-consent={provider.provider}
+            checked={riskAccepted}
+            onChange={(event) => onRiskAccepted(event.target.checked)}
+          />
+          <span>{t('settings.account.risk.ack')}</span>
+        </label>
       </div>
-    </article>
+    </>
   )
 }
 
 export interface CliRowProps {
   source: CliSourceRecord
   busy: boolean
+  /** 默认 false：未勾选风险确认前导入按钮保持禁用（B-D7）。 */
+  riskAccepted: boolean
+  onRiskAccepted: (accepted: boolean) => void
   onImport: (source: string) => void
 }
 
 /** 一行本机登录态：图标 / 名称 / 可用性徽章 / 条目与到期时间 / 状态 / 导入。 */
-export function CliRow({ source, busy, onImport }: CliRowProps): JSX.Element {
+export function CliRow({
+  source,
+  busy,
+  riskAccepted,
+  onRiskAccepted,
+  onImport,
+}: CliRowProps): JSX.Element {
   const t = useT()
   const first = source.entries[0]
   const meta =
@@ -167,46 +211,71 @@ export function CliRow({ source, busy, onImport }: CliRowProps): JSX.Element {
           .filter((part) => part !== '')
           .join(' · ')
       : '—'
+  const riskNote = source.risk_note || t('settings.account.risk.unknown')
 
   return (
-    <article
-      className="ds-cfg-table__row"
-      role="row"
-      data-account-row
-      data-account-kind="cli"
-      data-account-id={source.source}
-      data-account-state={source.detected ? 'signed' : 'unsigned'}
-    >
-      <div className="ds-cfg-table__id" role="cell">
-        <ProviderLogo id={cliLogoId(source.source)} size={18} />
-        <span className="ds-cfg-table__name" title={cliLabel(source.source)}>
-          {cliLabel(source.source)}
+    <>
+      <article
+        className="ds-cfg-table__row"
+        role="row"
+        data-account-row
+        data-account-kind="cli"
+        data-account-id={source.source}
+        data-account-state={source.detected ? 'signed' : 'unsigned'}
+      >
+        <div className="ds-cfg-table__id" role="cell">
+          <ProviderLogo id={cliLogoId(source.source)} size={18} />
+          <span className="ds-cfg-table__name" title={cliLabel(source.source)}>
+            {cliLabel(source.source)}
+          </span>
+          <span className="ds-cfg-chip">{t(cliStatusLabelKey(source.status) as never)}</span>
+        </div>
+
+        <span className="ds-cfg-table__url" role="cell" title={meta}>
+          {meta}
         </span>
-        <span className="ds-cfg-chip">{t(cliStatusLabelKey(source.status) as never)}</span>
-      </div>
 
-      <span className="ds-cfg-table__url" role="cell" title={meta}>
-        {meta}
-      </span>
+        <div className="ds-cfg-table__status" role="cell">
+          <span className={`ds-cfg-status ds-cfg-status--${source.detected ? 'ok' : 'idle'}`}>
+            {source.detected ? t('settings.account.state.signed') : t('settings.account.state.unsigned')}
+          </span>
+        </div>
 
-      <div className="ds-cfg-table__status" role="cell">
-        <span className={`ds-cfg-status ds-cfg-status--${source.detected ? 'ok' : 'idle'}`}>
-          {source.detected ? t('settings.account.state.signed') : t('settings.account.state.unsigned')}
-        </span>
-      </div>
+        <div className="ds-cfg-table__acts" role="cell">
+          <button
+            type="button"
+            className="ds-cfg-btn"
+            data-account-import
+            disabled={source.status !== 'ok' || busy || !riskAccepted}
+            title={riskAccepted ? undefined : t('settings.account.risk.locked')}
+            onClick={() => onImport(source.source)}
+          >
+            {t('settings.account.import')}
+          </button>
+        </div>
+      </article>
 
-      <div className="ds-cfg-table__acts" role="cell">
-        <button
-          type="button"
-          className="ds-cfg-btn"
-          data-account-import
-          disabled={source.status !== 'ok' || busy}
-          onClick={() => onImport(source.source)}
-        >
-          {t('settings.account.import')}
-        </button>
+      <div
+        className="ds-cfg-risk"
+        role="note"
+        data-account-risk={source.source}
+        data-risk-accepted={riskAccepted ? 'true' : 'false'}
+      >
+        <span className="ds-cfg-risk__label">{t('settings.account.risk.title')}</span>
+        <p className="ds-cfg-risk__text" data-risk-note>
+          {riskNote}
+        </p>
+        <label className="ds-cfg-risk__ack">
+          <input
+            type="checkbox"
+            data-account-consent={source.source}
+            checked={riskAccepted}
+            onChange={(event) => onRiskAccepted(event.target.checked)}
+          />
+          <span>{t('settings.account.risk.ack')}</span>
+        </label>
       </div>
-    </article>
+    </>
   )
 }
 
@@ -227,6 +296,9 @@ export function AccountTab(): JSX.Element {
   const [providers, setProviders] = useState<OAuthProviderRecord[]>([])
   const [states, setStates] = useState<Record<string, OAuthStartRecord>>({})
   const [sources, setSources] = useState<CliSourceRecord[]>([])
+  const [cliRiskNote, setCliRiskNote] = useState('')
+  // Per-entry acknowledgement; absent = false, so every entry starts disabled (B-D7).
+  const [consent, setConsent] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState('')
   const [error, setError] = useState<UiError | null>(null)
 
@@ -235,7 +307,8 @@ export function AccountTab(): JSX.Element {
       const [list, cli] = await Promise.all([fetchOauthProviders(), fetchCliSources()])
       const supported = list.filter((item) => item.supported)
       setProviders(supported)
-      setSources(cli)
+      setSources(cli.sources)
+      setCliRiskNote(cli.riskNote)
       const pairs = await Promise.all(
         supported.map(
           async (item) => [item.provider, await fetchOauthStatus(item.provider)] as const
@@ -252,10 +325,23 @@ export function AccountTab(): JSX.Element {
     void load()
   }, [load])
 
+  function setAccepted(key: string, accepted: boolean): void {
+    setConsent((prev) => ({ ...prev, [key]: accepted }))
+  }
+
   async function onLogin(provider: string): Promise<void> {
+    if (consent[`oauth:${provider}`] !== true) {
+      setError({
+        code: 'OAUTH_RISK_UNCONFIRMED',
+        message: t('settings.account.risk.locked'),
+        status: 0,
+        hint: '',
+      })
+      return
+    }
     setBusy(provider)
     try {
-      const started = await startOauth(provider)
+      const started = await startOauth(provider, true)
       setStates((prev) => ({ ...prev, [provider]: started }))
     } catch (exc) {
       setError(toUiError(exc))
@@ -265,9 +351,18 @@ export function AccountTab(): JSX.Element {
   }
 
   async function onImport(source: string): Promise<void> {
+    if (consent[`cli:${source}`] !== true) {
+      setError({
+        code: 'CONFIRM_REQUIRED',
+        message: t('settings.account.risk.locked'),
+        status: 0,
+        hint: '',
+      })
+      return
+    }
     setBusy(source)
     try {
-      await importCliSource(source)
+      await importCliSource(source, true)
       await load()
     } catch (exc) {
       setError(toUiError(exc))
@@ -296,6 +391,9 @@ export function AccountTab(): JSX.Element {
           </div>
           <p className="ds-cfg-hint">{t('settings.account.group.oauth.hint')}</p>
         </header>
+        <p className="ds-cfg-risk__lede" data-account-risk-lede>
+          {t('settings.account.risk.lede')}
+        </p>
         <div
           className="ds-cfg-table ds-cfg-table--account"
           role="table"
@@ -311,6 +409,8 @@ export function AccountTab(): JSX.Element {
                 provider={item}
                 state={states[item.provider]}
                 busy={busy === item.provider}
+                riskAccepted={consent[`oauth:${item.provider}`] === true}
+                onRiskAccepted={(accepted) => setAccepted(`oauth:${item.provider}`, accepted)}
                 onLogin={(provider) => void onLogin(provider)}
               />
             ))
@@ -326,6 +426,11 @@ export function AccountTab(): JSX.Element {
           </div>
           <p className="ds-cfg-hint">{t('settings.account.group.cli.hint')}</p>
         </header>
+        {cliRiskNote ? (
+          <p className="ds-cfg-risk__lede" data-cli-risk-note>
+            {cliRiskNote}
+          </p>
+        ) : null}
         <div
           className="ds-cfg-table ds-cfg-table--account"
           role="table"
@@ -340,6 +445,8 @@ export function AccountTab(): JSX.Element {
                 key={item.source}
                 source={item}
                 busy={busy === item.source}
+                riskAccepted={consent[`cli:${item.source}`] === true}
+                onRiskAccepted={(accepted) => setAccepted(`cli:${item.source}`, accepted)}
                 onImport={(source) => void onImport(source)}
               />
             ))

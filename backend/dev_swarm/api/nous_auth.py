@@ -19,6 +19,7 @@ from dev_swarm.api.oauth import (
     OAuthStartOut,
     OAuthStatusOut,
     fail,
+    require_risk_consent,
     start_out,
     status_out,
 )
@@ -36,6 +37,7 @@ PROVIDER = "nous"
 async def nous_login_start(payload: OAuthStartIn | None = None) -> OAuthStartOut:
     body = payload or OAuthStartIn()
     try:
+        require_risk_consent(PROVIDER, body.accept_risk)
         result = await service.login_start(PROVIDER, client_id=body.client_id)
     except flows.OAuthFlowError as exc:
         raise fail(exc) from exc

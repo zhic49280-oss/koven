@@ -58,7 +58,7 @@ async def test_start_pending_then_authorized(oauth_env: OAuthEnv, api_client: ht
         ],
     )
 
-    start = await api_client.post("/api/v1/nous/login/start")
+    start = await api_client.post("/api/v1/nous/login/start", json={"accept_risk": True})
     assert start.status_code == 200, start.text
     body = start.json()
     assert body["state"] == "pending"

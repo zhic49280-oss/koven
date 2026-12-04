@@ -1868,6 +1868,58 @@
   font-weight: 600;
 }
 
+/* ---------- 账号风险确认（B-D7） ---------- */
+
+.ds-cfg-risk__lede {
+  margin: 0 var(--sp-2) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--ds-warn, #d98600);
+  background: var(--ds-surface-1);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.ds-cfg-risk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+  font-size: var(--fs-meta);
+}
+
+.ds-cfg-risk__label {
+  flex: none;
+  font-weight: 600;
+  color: var(--ds-warn, #d98600);
+}
+
+.ds-cfg-risk__text {
+  flex: 1 1 320px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ds-text-secondary);
+  line-height: 1.5;
+}
+
+.ds-cfg-risk__ack {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  flex: 1 1 100%;
+  color: var(--ds-text-secondary);
+  cursor: pointer;
+}
+
+.ds-cfg-risk__ack input {
+  margin-top: 2px;
+  flex: none;
+}
+
 /* ---------- 搜索来源（B-D5） ---------- */
 
 .ds-cfg-search-list {

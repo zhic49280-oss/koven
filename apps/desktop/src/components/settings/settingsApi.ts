@@ -474,6 +474,14 @@ export interface CliSourceRecord {
   detected: boolean
   status: string
   entries: CliSourceEntry[]
+  /** 该来源的条款/费用风险；界面必须在导入前展示（B-D7）。 */
+  risk_note: string
+}
+
+/** `/secrets/import/cli` 的读边界：sources + 全局 risk_note，不含凭据本体。 */
+export interface CliSourcesRecord {
+  sources: CliSourceRecord[]
+  riskNote: string
 }
 
 export interface OAuthProviderRecord {
@@ -482,6 +490,8 @@ export interface OAuthProviderRecord {
   flow: string
   supported: boolean
   reason: string
+  /** 订阅登录的条款/费用风险；界面必须在勾选确认前展示（B-D7）。 */
+  risk_note: string
 }
 
 export interface OAuthStatusRecord {
@@ -534,17 +544,55 @@ export async function testSecret(id: string): Promise<{ ok: boolean; latency_ms?
   }
 }
 
-export async function fetchCliSources(signal?: AbortSignal): Promise<CliSourceRecord[]> {
-  const data = await getJson<{ sources: CliSourceRecord[] }>('/secrets/import/cli', signal)
-  return data.sources ?? []
+/** 逐字段收窄 `/secrets/import/cli`；凭据本体不在响应里，这里也不接受。 */
+export function toCliSources(payload: unknown): CliSourcesRecord {
+  if (!isRecord(payload) || !Array.isArray(payload.sources)) {
+    return { sources: [], riskNote: '' }
+  }
+  return {
+    sources: payload.sources.filter(isRecord).map((row) => ({
+      source: asString(row.source),
+      detected: asBoolean(row.detected),
+      status: asString(row.status, 'missing'),
+      entries: Array.isArray(row.entries)
+        ? row.entries.filter(isRecord).map((entry) => ({
+            name: asString(entry.name),
+            kind: asString(entry.kind),
+            expires_at: asString(entry.expires_at),
+          }))
+        : [],
+      risk_note: asString(row.risk_note),
+    })),
+    riskNote: asString(payload.risk_note),
+  }
 }
 
-export async function importCliSource(source: string): Promise<void> {
-  await postJson<unknown>('/secrets/import/cli', { source, confirm: true })
+export async function fetchCliSources(signal?: AbortSignal): Promise<CliSourcesRecord> {
+  return toCliSources(await getJson<unknown>('/secrets/import/cli', signal))
+}
+
+/** 必须显式 ``confirm``：未勾选风险确认时后端会拒绝写入（B-D7）。 */
+export async function importCliSource(source: string, confirm: boolean): Promise<void> {
+  await postJson<unknown>('/secrets/import/cli', { source, confirm })
+}
+
+/** 目录里的 risk_note 是启用前展示的唯一来源；缺字段按空串处理，不臆造。 */
+export function toOAuthProviders(payload: unknown): OAuthProviderRecord[] {
+  if (!Array.isArray(payload)) {
+    return []
+  }
+  return payload.filter(isRecord).map((row) => ({
+    provider: asString(row.provider),
+    label: asString(row.label),
+    flow: asString(row.flow, 'unsupported'),
+    supported: asBoolean(row.supported),
+    reason: asString(row.reason),
+    risk_note: asString(row.risk_note),
+  }))
 }
 
 export async function fetchOauthProviders(signal?: AbortSignal): Promise<OAuthProviderRecord[]> {
-  return getJson<OAuthProviderRecord[]>('/oauth/providers', signal)
+  return toOAuthProviders(await getJson<unknown>('/oauth/providers', signal))
 }
 
 export async function fetchOauthStatus(provider: string, signal?: AbortSignal): Promise<OAuthStatusRecord> {
@@ -555,8 +603,11 @@ export interface OAuthStartRecord extends OAuthStatusRecord {
   verification_uri?: string
 }
 
-export async function startOauth(provider: string): Promise<OAuthStartRecord> {
-  return postJson<OAuthStartRecord>(`/oauth/${encodeURIComponent(provider)}/start`, {})
+/** 显式 ``acceptRisk``：未勾选确认时后端直接 400 OAUTH_RISK_UNCONFIRMED。 */
+export async function startOauth(provider: string, acceptRisk: boolean): Promise<OAuthStartRecord> {
+  return postJson<OAuthStartRecord>(`/oauth/${encodeURIComponent(provider)}/start`, {
+    accept_risk: acceptRisk,
+  })
 }
 
 // ---- 家目录结构（数据目录展示与一键打开）----------------------------------

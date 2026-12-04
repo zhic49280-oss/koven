@@ -416,7 +416,7 @@ async def test_device_code_never_appears_in_api_responses(
         {"access_token": "nous-access-x", "refresh_token": "nous-refresh-x", "expires_in": 3600},
     )
 
-    start = await api_client.post("/api/v1/oauth/nous/start")
+    start = await api_client.post("/api/v1/oauth/nous/start", json={"accept_risk": True})
     assert start.status_code == 200
     oauth_env.clock.advance(5)
     status = await api_client.get("/api/v1/oauth/nous/status")
