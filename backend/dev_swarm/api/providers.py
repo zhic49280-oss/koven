@@ -18,6 +18,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from dev_swarm.providers.cli_agent import CliAgent, find_spec, scan_clis
 from dev_swarm.providers.errors import LLMError
 from dev_swarm.providers.gateway import LLMGateway
 from dev_swarm.providers.presets import (
@@ -50,6 +51,8 @@ class ProviderIn(BaseModel):
     #: 08 §2.1：凭据种类（api_key / oauth_device / oauth_cli_import）与自定义保险库引用。
     credential_kind: str = "api_key"
     credential_ref: str = ""
+    #: ``type="cli_agent"`` 时指向本机 CLI（B-D8a）。
+    cli_id: str = ""
     api_key: str | None = Field(default=None, repr=False)
 
 
@@ -68,6 +71,7 @@ class ProviderOut(BaseModel):
     extra_headers: dict[str, str] = Field(default_factory=dict)
     credential_kind: str = "api_key"
     credential_ref: str = ""
+    cli_id: str = ""
     has_key: bool
 
 
@@ -151,6 +155,57 @@ class ProviderModelsOut(BaseModel):
     models: list[str]
 
 
+class CliStatusOut(BaseModel):
+    """一台本机 CLI 的真实扫描结果（B-D8a）。"""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    label: str
+    installed: bool
+    path: str
+    version: str
+    logged_in: bool
+    auth_source: str
+    available: bool
+    reason: str
+    prompt_transport: str
+    verified: bool
+    docs: str
+    tools_note: str
+
+
+class CliScanOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    clis: list[CliStatusOut]
+    #: 已配置但**没有 API Key** 的供应商数量：此时可改选本机 CLI 做单轮问答。
+    api_key_missing: int = 0
+    hint: str = ""
+
+
+class CliAskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cli_id: str = Field(min_length=1, max_length=32)
+    prompt: str = Field(min_length=1, max_length=200_000)
+    timeout_s: float | None = Field(default=None, gt=0, le=1800)
+
+
+class CliAskOut(BaseModel):
+    """单轮 CLI 结果：``ok=false`` 时 ``error`` 说明原因，绝不伪造正文。"""
+
+    model_config = ConfigDict(extra="forbid")
+    ok: bool
+    cli_id: str
+    text: str = ""
+    exit_code: int = 0
+    timed_out: bool = False
+    duration_ms: int = 0
+    error: str = ""
+    message: str = ""
+    stderr_tail: str = ""
+    #: 写死 False：该模式明确无工具（不挂任何工具 schema）。
+    tools: bool = False
+
+
 class ApiErrorDetail(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str
@@ -202,6 +257,95 @@ async def list_providers() -> list[ProviderOut]:
 
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+# ---------------------------------------------------------------------------
+# B-D8a：本机 CLI 单轮推理（无工具）
+# ---------------------------------------------------------------------------
+
+
+@router.get("/providers/cli", response_model=CliScanOut)
+async def list_cli_backends() -> CliScanOut:
+    """真实扫描 7 种 CLI 的安装/版本/登录态；并提示「多少供应商缺 API Key」。
+
+    扫描只跑 ``<cli> --version``，不发起任何模型调用，也不读取登录文件内容。
+    """
+
+    statuses = await asyncio.to_thread(scan_clis)
+    records = await _with_store(lambda store: store.list())
+    missing = [
+        record
+        for record in records
+        if not record.get("has_key") and str(record.get("type") or "") != "cli_agent"
+    ]
+    if not records:
+        hint = "还没有任何模型供应商；可先选一台已登录的本机 CLI 做单轮问答（无工具）。"
+    elif missing:
+        hint = (
+            f"{len(missing)} 个供应商还没有 API Key；"
+            "可改用本机 CLI 做单轮问答（无工具、无会话）。"
+        )
+    else:
+        hint = ""
+    return CliScanOut(
+        clis=[CliStatusOut(**status.as_dict()) for status in statuses],
+        api_key_missing=len(missing),
+        hint=hint,
+    )
+
+
+@router.post("/providers/cli/ask", response_model=CliAskOut)
+async def ask_with_cli(payload: CliAskIn) -> CliAskOut:
+    """一次一问一答：prompt 走 stdin，超时杀进程树，只取 stdout。**无工具**。"""
+
+    spec = find_spec(payload.cli_id)
+    if spec is None:
+        raise _error(404, "CLI_UNKNOWN", f"未知本机 CLI：{payload.cli_id}")
+    agent = CliAgent(spec, timeout_s=payload.timeout_s or 120.0)
+    result = await asyncio.to_thread(agent.run, payload.prompt)
+    message = ""
+    if result.error == "NOT_INSTALLED":
+        message = f"未在 PATH 找到 {spec.label} 可执行文件，请先安装并登录该 CLI"
+    elif result.error == "TIMEOUT":
+        message = f"{spec.label} 超过 {payload.timeout_s or 120:.0f}s 未返回，已杀掉进程树"
+    elif result.error == "EXIT_NONZERO":
+        message = f"{spec.label} 退出码 {result.exit_code}（stderr 见 stderr_tail）"
+    elif result.error == "EMPTY_OUTPUT":
+        message = f"{spec.label} 退出码 0 但 stdout 为空"
+    return CliAskOut(
+        ok=result.ok,
+        cli_id=spec.id,
+        text=result.text,
+        exit_code=result.exit_code,
+        timed_out=result.timed_out,
+        duration_ms=result.duration_ms,
+        error=result.error,
+        message=message,
+        stderr_tail=result.stderr_tail,
+        tools=False,
+    )
+
+
+@router.post("/providers/cli/{cli_id}", response_model=ProviderOut, status_code=201)
+async def create_cli_provider(cli_id: str) -> ProviderOut:
+    """把一台本机 CLI 注册成可选供应商（``type=cli_agent``，不需要 Key）。"""
+
+    spec = find_spec(cli_id)
+    if spec is None:
+        raise _error(404, "CLI_UNKNOWN", f"未知本机 CLI：{cli_id}")
+    data: dict[str, Any] = {
+        "id": f"cli-{spec.id}",
+        "name": f"{spec.label}（本机 CLI）",
+        "type": "cli_agent",
+        "cli_id": spec.id,
+        "enabled": True,
+        "timeout_s": 180.0,
+    }
+    try:
+        record = await _with_store(lambda store: store.create(data, None))
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    return ProviderOut(**record)
 
 
 def _slug(text: str) -> str:

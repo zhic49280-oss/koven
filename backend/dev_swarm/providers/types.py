@@ -197,6 +197,8 @@ class ProviderConfig:
     credential_kind: str = "api_key"
     #: 保险库引用；留空表示默认 ``cred:provider:<id>``（旧配置同样适用）。
     credential_ref: str = ""
+    #: ``type="cli_agent"`` 时指向本机 CLI（hermes/codex/...）；其它类型恒为空。
+    cli_id: str = ""
 
     @property
     def vault_ref(self) -> str:
@@ -237,6 +239,7 @@ class ProviderConfig:
             extra_headers=headers,
             credential_kind=normalize_credential_kind(raw.get("credential_kind")),
             credential_ref=str(raw.get("credential_ref") or "").strip(),
+            cli_id=str(raw.get("cli_id") or "").strip().lower(),
         )
 
     def as_public_dict(self) -> dict[str, Any]:
@@ -255,4 +258,5 @@ class ProviderConfig:
             "extra_headers": dict(self.extra_headers),
             "credential_kind": self.credential_kind,
             "credential_ref": self.credential_ref,
+            "cli_id": self.cli_id,
         }

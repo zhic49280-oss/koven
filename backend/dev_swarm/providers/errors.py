@@ -49,10 +49,14 @@ class LLMErrorCode(str, Enum):
     NETWORK_TIMEOUT = "NETWORK_TIMEOUT"
     UPSTREAM_5XX = "UPSTREAM_5XX"
     MALFORMED_STREAM = "MALFORMED_STREAM"
+    #: 本机 CLI 单轮后端（B-D8a）：超时已杀进程树，重试只会再等一个超时。
+    CLI_TIMEOUT = "CLI_TIMEOUT"
+    #: 本机 CLI 单轮后端明确无工具；收到 tools schema 必须拒绝而不是静默丢弃。
+    TOOLS_UNSUPPORTED = "TOOLS_UNSUPPORTED"
     UNKNOWN = "UNKNOWN"
 
 
-#: 只有这三类允许退避重试；鉴权/模型不存在/超窗重试都是浪费。
+#: 只有这三类允许退避重试；鉴权/模型不存在/超窗/CLI 单轮超时重试都是浪费。
 RETRYABLE_CODES: Final[frozenset[LLMErrorCode]] = frozenset(
     {
         LLMErrorCode.RATE_LIMITED,

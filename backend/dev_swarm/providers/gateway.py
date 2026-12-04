@@ -23,6 +23,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, S
 import httpx
 
 from .adapters.anthropic_adapter import AnthropicAdapter
+from .adapters.cli_adapter import CLI_AGENT_TYPES, CliAgentAdapter
 from .adapters.gemini_adapter import GeminiAdapter
 from .adapters.openai_compat import OpenAICompatAdapter
 from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
@@ -116,7 +117,7 @@ class LLMGateway:
 
     def _cfg(self, provider: ProviderConfig, model: str, max_tokens, temperature) -> dict[str, Any]:
         chosen = model or provider.default_model or (provider.models[0] if provider.models else "")
-        if not chosen:
+        if not chosen and provider.type not in CLI_AGENT_TYPES:
             raise LLMError(LLMErrorCode.MODEL_NOT_FOUND, f"供应商 {provider.id} 未配置模型")
         return {
             "provider": provider.id,
@@ -124,6 +125,7 @@ class LLMGateway:
             "api_key": self._api_key(provider),
             "base_url": provider.base_url,
             "model": chosen,
+            "cli_id": provider.cli_id,
             "timeout_s": provider.timeout_s,
             "extra_headers": dict(provider.extra_headers),
             "input_rate": provider.input_rate,
@@ -156,6 +158,9 @@ class LLMGateway:
 
     def _adapter(self, cfg: Mapping[str, Any]) -> Any:
         kind = str(cfg.get("type") or "openai").lower()
+        if kind in CLI_AGENT_TYPES:
+            # 本机 CLI 单轮后端（B-D8a）：无工具，tools 非空会在适配器里被拒。
+            return CliAgentAdapter(cfg)
         if kind in ("openai", "openai_compat", "openai_compatible", "deepseek", "azure_openai"):
             return OpenAICompatAdapter(self._http())
         if kind == "anthropic":

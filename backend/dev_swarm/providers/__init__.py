@@ -6,6 +6,15 @@
 
 from __future__ import annotations
 
+from .cli_agent import (
+    CLI_IDS,
+    CLI_SPECS,
+    CliAgent,
+    CliSpec,
+    CliStatus,
+    CliTurnResult,
+    scan_clis,
+)
 from .vault import (
     CRYPTPROTECT_UI_FORBIDDEN,
     SECRETS_FILENAME,
@@ -34,4 +43,12 @@ __all__ = [
     "InvalidCredentialRef",
     "CRYPTPROTECT_UI_FORBIDDEN",
     "SECRETS_FILENAME",
+    #: B-D8a：本机 CLI 单轮推理后端（无工具）
+    "CLI_IDS",
+    "CLI_SPECS",
+    "CliAgent",
+    "CliSpec",
+    "CliStatus",
+    "CliTurnResult",
+    "scan_clis",
 ]
