@@ -126,15 +126,25 @@ $script:UvCacheDir = ''
 
 
 function Write-Step([int]$Number, [string]$Text) {
-  Write-Host ''
-  Write-Host ("=== {0}. {1} ===" -f $Number, $Text) -ForegroundColor Cyan
+  Write-Host ("→ {0}" -f $Text) -ForegroundColor Cyan
 }
 
-function Write-Ok([string]$Text) { Write-Host ("[OK] {0}" -f $Text) -ForegroundColor Green }
-function Write-Warn([string]$Text) { Write-Host ("[警告] {0}" -f $Text) -ForegroundColor Yellow }
-function Write-Err([string]$Text) { Write-Host ("[失败] {0}" -f $Text) -ForegroundColor Red }
+function Write-Ok([string]$Text) { Write-Host ("  ✓ {0}" -f $Text) -ForegroundColor Green }
+function Write-Warn([string]$Text) { Write-Host ("  ! {0}" -f $Text) -ForegroundColor Yellow }
+function Write-Err([string]$Text) { Write-Host ("  ✗ {0}" -f $Text) -ForegroundColor Red }
 function Write-Plan([string]$Text) { Write-Host ("  [DryRun] {0}" -f $Text) -ForegroundColor DarkCyan }
 function Write-Cmd([string]$Text) { Write-Host ("    $ " + $Text) -ForegroundColor Gray }
+
+#: 只返回退出码：成功时把子进程输出吞掉（uv 的 54 个包、pip 的构建日志没人看），
+#: 失败时原样回放，便于定位。对齐 `hermes update` 的一句话阶段输出。
+function Invoke-NativeQuiet([string[]]$Argv, [switch]$PassThruOnFailure) {
+  $result = Invoke-NativeCapture $Argv
+  if ($result.Code -ne 0 -and $PassThruOnFailure) {
+    $text = ([string]$result.Output).Trim()
+    if ($text) { Write-Host $text -ForegroundColor DarkGray }
+  }
+  return $result
+}
 
 #: 把 argv 拼成**可直接复制**的命令（含空格/元字符的参数加引号）。
 function Format-Command([string[]]$Argv) {
@@ -770,8 +780,8 @@ if ($sourcePending) {
   } elseif ($DryRun) {
     Write-Plan ('将执行：' + (Format-Command $installArgv))
   } else {
-    Write-Host ('==> ' + (Format-Command $installArgv)) -ForegroundColor Gray
-    $code = Invoke-NativeStream $installArgv
+    $result = Invoke-NativeQuiet $installArgv -PassThruOnFailure
+    $code = $result.Code
     if ($code -ne 0) {
       $manual = @(
         (Format-Command $installArgv),
@@ -782,7 +792,7 @@ if ($sourcePending) {
       )
       Fail-Step 'CLI 安装' ("uv tool install 退出码 {0}" -f $code) $manual
     }
-    Write-Ok 'CLI 安装完成'
+    Write-Ok ("koven-agent {0}" -f $targetVersion)
     # koven.exe 已落到 <home>\bin：把它写进 HKCU 用户 PATH（幂等，不写系统 PATH）。
     Ensure-UserPath $script:BinDir
   }
@@ -831,11 +841,12 @@ if ($SkipSetup) {
   if ($DryRun) {
     Write-Plan ('将执行：' + (Format-Command $setupArgv))
   } else {
-    Write-Host ('==> ' + (Format-Command $setupArgv)) -ForegroundColor Gray
-    $code = Invoke-NativeStream $setupArgv
+    $setupResult = Invoke-NativeQuiet $setupArgv -PassThruOnFailure
+    $code = $setupResult.Code
     if ($code -ne 0) {
-      Fail-Step 'koven setup' ("退出码 {0}（家目录 / 浏览器 / 桌面壳任一步失败）" -f $code) $manualSetup
+      Fail-Step 'koven setup' ("exit {0}" -f $code) $manualSetup
     }
+    Write-Ok '家目录 / 密钥 / 浏览器运行时就绪'
   }
 }
 
@@ -888,9 +899,9 @@ $versionText = ([string]$versionCheck.Output).Trim()
 Write-Ok ("koven --version：{0}" -f $versionText)
 
 Write-Host ''
-Write-Host '安装完成。下一步：' -ForegroundColor Green
-Write-Host '  koven doctor' -ForegroundColor Gray
-Write-Host '  koven serve' -ForegroundColor Gray
+Write-Host ("✓ Koven {0} 已安装" -f ($versionText -replace '^koven\s+', '')) -ForegroundColor Green
+Write-Host '  koven doctor   # 自检' -ForegroundColor Gray
+Write-Host '  koven serve    # 启动引擎' -ForegroundColor Gray
 if ($Verbose) {
   Write-Host ''
   Write-Host ('工具链（都在 {0} 里）：' -f $script:RuntimeRoot) -ForegroundColor Gray
@@ -900,7 +911,7 @@ if ($Verbose) {
   Write-Host ('  koven 命令: {0}' -f $script:BinDir) -ForegroundColor Gray
 }
 Write-Host ''
-Write-Host '升级：koven update' -ForegroundColor Gray
+Write-Host '  升级：koven update' -ForegroundColor Gray
 if (-not (Get-Command 'koven' -ErrorAction SilentlyContinue)) {
   Write-Host ('提示：当前终端还没有 koven，重开终端即可（{0} 已写进用户 PATH）。' -f $script:BinDir) -ForegroundColor Yellow
 }
