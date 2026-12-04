@@ -311,6 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
             help="本地来源：win-unpacked 目录或 zip；省略则匿名从 GitHub Release 下载（失败再降级 gh / GITHUB_TOKEN）",
         )
         item.add_argument("--version", default="", help="来源版本（默认从产物/Release tag 读取）")
+        item.add_argument(
+            "--build",
+            action="store_true",
+            help="用本机托管 Node 从源码构建桌面壳（不下载预构建 zip）",
+        )
         item.add_argument("--force", action="store_true", help="覆盖同版本/不同版本，不做幂等跳过")
         item.add_argument("--no-shortcut", action="store_true", help="不创建桌面快捷方式")
         item.add_argument("--json", action="store_true", help="以 JSON 输出")
@@ -3066,6 +3071,107 @@ def _download_desktop_archive(requested: str, work: Path) -> tuple[Path, str, st
     ) from None
 
 
+#: 桌面壳本机构建：源码包下载地址（公开仓库 tag 归档）。
+SOURCE_ARCHIVE_URL = "https://github.com/{slug}/archive/refs/tags/v{version}.tar.gz"
+
+
+def _ensure_managed_node(home: Path) -> tuple[Optional[Path], str]:
+    """确保 <home>/runtime/node 有可用 Node，返回 (目录, 版本)。已装就复用，不联网。"""
+
+    status = node_runtime.node_status(home)
+    if status.get("available"):
+        path = Path(str(status.get("path") or ""))
+        return (path.parent if path.suffix.lower() == ".exe" else path), str(status.get("version") or "")
+    args = argparse.Namespace(home=str(home), force=False, json=False, version="")
+    if _cmd_setup_node(args) != 0:
+        return None, "安装 Node 运行时失败"
+    status = node_runtime.node_status(home)
+    if not status.get("available"):
+        return None, "装完 Node 仍然不可用"
+    path = Path(str(status.get("path") or ""))
+    return (path.parent if path.suffix.lower() == ".exe" else path), str(status.get("version") or "")
+
+
+def _download_source_tree(home: Path, version: str) -> tuple[Optional[Path], str]:
+    """下载并解压 v<version> 源码包到 <home>/cache/src，返回源码根目录。"""
+
+    import tarfile
+    import urllib.request
+
+    slug = f"{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
+    cache = Path(home) / "cache" / "src"
+    target = cache / f"koven-{version}"
+    if (target / "apps" / "desktop").is_dir():
+        return target, ""
+    cache.mkdir(parents=True, exist_ok=True)
+    url = SOURCE_ARCHIVE_URL.format(slug=slug, version=version)
+    archive = cache / f"koven-{version}.tar.gz"
+    try:
+        print(f"  下载源码: {url}")
+        urllib.request.urlretrieve(url, archive)
+        with tarfile.open(archive, "r:gz") as bundle:
+            bundle.extractall(cache)
+    except (OSError, tarfile.TarError) as exc:
+        return None, f"下载/解压源码包失败：{exc}"
+    # GitHub 归档的根目录名可能是 koven-0.2.11（正好等于 target），也可能带别的前缀；
+    # 一律按「含 apps/desktop 的那层」认，别按名字猜。
+    roots = [p for p in cache.iterdir() if p.is_dir() and (p / "apps" / "desktop").is_dir()]
+    roots.sort(key=lambda p: p.name)
+    if not roots:
+        return None, "源码包里没有 apps/desktop（不是 Koven 源码包？）"
+    root = roots[0]
+    if root != target:
+        try:
+            if target.exists():
+                shutil.rmtree(target)
+            root.rename(target)
+        except OSError as exc:
+            return None, f"整理源码目录失败：{exc}"
+    archive.unlink(missing_ok=True)
+    return target, ""
+
+
+def _build_desktop_from_source(home: Path, requested: str) -> tuple[Optional[Path], str, str]:
+    """用托管 Node 在本地构建桌面壳，返回 (win-unpacked, version, 失败原因)。"""
+
+    version = str(requested or "").strip().lstrip("v")
+    if not version:
+        try:
+            tag, _asset = _latest_cli_wheel_asset()
+        except CliUsageError as exc:
+            return None, "", f"没拿到最新版本号：{exc}"
+        version = str(tag or "").lstrip("v")
+    if not version:
+        return None, "", "版本号为空，无法定位源码包"
+
+    source, reason = _download_source_tree(home, version)
+    if source is None:
+        return None, version, reason
+    node_dir, node_note = _ensure_managed_node(home)
+    if node_dir is None:
+        return None, version, node_note
+    script = source / "scripts" / "build_installer.py"
+    if not script.is_file():
+        return None, version, f"源码包缺少 {script}"
+
+    env = dict(os.environ)
+    env["PATH"] = f"{node_dir}{os.pathsep}{env.get('PATH', '')}"
+    env.update(managed_uv_env(home))
+    print(f"  构建: 源码 {source} / Node {node_note or '已装'}")
+    sys.stdout.flush()
+    code = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=str(source),
+        env=env,
+    ).returncode
+    if code != 0:
+        return None, version, f"构建失败（exit {code}）"
+    unpacked = source / ".tmp" / "release" / "win-unpacked"
+    if not (unpacked / "Koven.exe").is_file():
+        return None, version, f"构建产物里没有 Koven.exe（{unpacked}）"
+    return unpacked, version, ""
+
+
 def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path, str, str, str, str]:
     """把来源整理成 ``work/payload``（完整 win-unpacked 树）。
 
@@ -3077,6 +3183,14 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
     payload = work / "payload"
     raw_source = str(getattr(args, "from_source", "") or "").strip()
     explicit = str(getattr(args, "version", "") or "").strip()
+
+    if bool(getattr(args, "build", False)) and not raw_source:
+        home = _home(args)
+        unpacked, version, reason = _build_desktop_from_source(home, explicit)
+        if unpacked is None:
+            raise CliUsageError(f"本机构建桌面壳失败：{reason}")
+        shutil.copytree(unpacked, payload)
+        return payload, version, "dir", f"build:{version}", "build"
 
     if raw_source:
         source = Path(raw_source).expanduser()
@@ -4722,22 +4836,26 @@ def _cmd_update(args: argparse.Namespace) -> int:
             print(line)
     else:
         print("桌面壳")
-        try:
-            # 复用 desktop update：校验→暂存→原子换版→写 desktop.json，失败保留旧版。
-            desktop_code = _install_or_update_desktop(args, home, updating=True)
-        except CliUsageError as exc:
-            print(f"  未更新: {exc}")
-            desktop_code = 2
-            failures.append(f"桌面壳（{exc}）")
-        except KeyboardInterrupt:
-            raise
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f"  更新失败: {type(exc).__name__}: {exc}")
-            desktop_code = 1
-            failures.append(f"桌面壳（{type(exc).__name__}: {exc}）")
+        if not _desktop_app_dir(home).is_dir():
+            # 只装 CLI 的机器：桌面一段跳过，不算失败。
+            print("  尚未安装桌面壳（只装 CLI；要装桌面运行 koven desktop install）")
         else:
-            if desktop_code != 0:
-                failures.append(f"桌面壳（未完成，exit {desktop_code}）")
+            try:
+                # 复用 desktop update：校验→暂存→原子换版→写 desktop.json，失败保留旧版。
+                desktop_code = _install_or_update_desktop(args, home, updating=True)
+            except CliUsageError as exc:
+                print(f"  未更新: {exc}")
+                desktop_code = 2
+                failures.append(f"桌面壳（{exc}）")
+            except KeyboardInterrupt:
+                raise
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"  更新失败: {type(exc).__name__}: {exc}")
+                desktop_code = 1
+                failures.append(f"桌面壳（{type(exc).__name__}: {exc}）")
+            else:
+                if desktop_code != 0:
+                    failures.append(f"桌面壳（未完成，exit {desktop_code}）")
 
     # 第 3 段：数据与配置（永远只读，失败也照常打印）。
     for line in _format_data_update_section(home):

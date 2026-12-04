@@ -300,6 +300,8 @@ def test_update_missing_pipx_binary_still_continues(
 
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("pipx", "pipx（测试）"))
     monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: None)
+    # 仓库已公开，默认会取到 Release wheel；本用例只测「pipx 缺失」这条分支，显式关掉下载。
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: None)
 
     def _no_spawn(*_args: object, **_kwargs: object) -> None:  # pragma: no cover - 不该被调用
         raise AssertionError("找不到 pipx 就不该起子进程")
@@ -323,7 +325,7 @@ def test_update_missing_pipx_binary_still_continues(
 def test_update_without_desktop_degrades_but_prints_all_sections(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """未装桌面壳：exit 2，但三段输出完整，并给出 install 命令。"""
+    """未装桌面壳：按「只装 CLI」处理——exit 0，三段输出完整，并给出 install 命令。"""
 
     monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("source", "源码（测试）"))
     source = _make_unpacked(tmp_path / "win-unpacked", "9.0.0")
@@ -331,11 +333,11 @@ def test_update_without_desktop_degrades_but_prints_all_sections(
     code = cli.main(["update", "--from", str(source), "--no-shortcut"])
 
     out = capsys.readouterr().out
-    assert code == 2
+    assert code == 0
     assert "尚未安装" in out and "desktop install" in out
     assert "数据与配置" in out
     assert str(home / "config.yaml.bak") in out
-    assert "汇总" in out and "失败: 桌面壳" in out
+    assert "汇总" in out and "全部完成" in out
     assert not (home / "desktop" / "app").exists()
 
 

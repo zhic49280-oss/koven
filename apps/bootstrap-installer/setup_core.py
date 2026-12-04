@@ -766,90 +766,24 @@ def stage_desktop(ctx: SetupContext) -> None:
         )
         return
 
-    repo = ctx.options.repo_root
-    if repo is None:
-        raise StageFailed(
-            "本地构建需要源码树，但没有找到（缺 apps/desktop/package.json + backend/pyproject.toml）",
-            commands=[
-                "koven-setup.exe --prebuilt   # 用 Release 的预构建包",
-                "koven-setup.exe --repo D:\\path\\to\\koven   # 指定源码树",
-            ],
-        )
-    desktop = repo / "apps" / "desktop"
-    if not (desktop / "package.json").is_file():
-        raise StageFailed(
-            f"源码树不完整：{desktop / 'package.json'} 不存在",
-            commands=["git clone https://github.com/zhic49280-oss/koven.git"],
-        )
-
-    npm = ctx.which("npm")
-    node = ctx.which("node")
-    ctx.log(f"本地构建：{desktop}（node={node or '未找到'}，npm={npm or '未找到'}）")
-    if npm is None or node is None:
-        if ctx.dry_run:
-            # dry-run 只做计划：缺 Node 也照常打印后续命令，让用户先看全貌。
-            ctx.log("[dry-run] 警告：没找到 Node.js，真跑时会在这一步停住")
-            ctx.command(["npm", "ci", "--no-audit", "--no-fund"], cwd=desktop, label="npm ci（缺 Node）")
-            return
-        raise StageFailed(
-            "本地构建需要 Node.js（含 npm），当前没找到",
-            commands=[
-                "winget install -e --id OpenJS.NodeJS.LTS",
-                "node --version",
-                "npm --version",
-                "koven-setup.exe --prebuilt   # 不想装 Node 就用预构建包",
-            ],
-        )
-
-    ctx.command(["npm", "ci", "--no-audit", "--no-fund"], cwd=desktop, label="npm ci")
-    ctx.command(["npm", "run", "build"], cwd=desktop, label="electron-vite build")
-
-    builder_cli = desktop / "node_modules" / "electron-builder" / "out" / "cli" / "cli.js"
-    config = desktop / "electron-builder.yml"
-    if not builder_cli.is_file() and not ctx.dry_run:
-        raise StageFailed(
-            f"缺 electron-builder：{builder_cli}（npm ci 没装全？）",
-            commands=[
-                f'cd "{desktop}" && npm ci --no-audit --no-fund',
-                f'cd "{desktop}" && npm exec -- electron-builder --win --config electron-builder.yml --publish never',
-            ],
-        )
-    if not builder_cli.is_file():
-        ctx.log("[dry-run] 提示：node_modules 还没装，真跑时 npm ci 会补上 electron-builder")
-    # 直接用 node 跑 cli.js：绕开 npm.CMD 的 cmd.exe 引号坑（与 build_installer.py 同因）。
-    ctx.command(
-        [node, str(builder_cli), "--win", "--config", str(config), "--publish", "never"],
-        cwd=desktop,
-        label="electron-builder（target: dir）",
-    )
-
-    unpacked = repo / ".tmp" / "release" / "win-unpacked"
-    if not ctx.dry_run and not (unpacked / DESKTOP_EXE_NAME).is_file():
-        raise StageFailed(
-            f"electron-builder 没产出目录包：{unpacked / DESKTOP_EXE_NAME} 不存在",
-            commands=[
-                f'cd "{desktop}" && npm run build',
-                f'cd "{desktop}" && npm exec -- electron-builder --win --config electron-builder.yml --publish never',
-            ],
-        )
-    ctx.command(
-        [
-            ctx.koven,
-            "desktop",
-            "install",
-            "--from",
-            str(unpacked),
-            "--home",
-            str(ctx.home),
-            "--no-shortcut",
-        ],
-        label="koven desktop install（本地构建）",
-    )
+    # 本机构建：不再要求用户有源码树或 Node。
+    # CLI 的 --build 会自己下载源码包、准备 <home>/runtime/node，再构建安装。
+    ctx.log("桌面壳：本机构建（下载源码包 + 托管 Node，不依赖系统 Node）")
+    argv = [
+        ctx.koven,
+        "desktop",
+        "install",
+        "--build",
+        "--home",
+        str(ctx.home),
+        "--no-shortcut",
+    ]
+    if ctx.dry_run:
+        ctx.log("[dry-run] $ " + " ".join(argv))
+        return
+    ctx.command(argv, label="koven desktop install（本机构建）")
 
 
-# ---------------------------------------------------------------------------
-# 阶段 6：桌面快捷方式
-# ---------------------------------------------------------------------------
 def stage_shortcut(ctx: SetupContext) -> None:
     ctx.log("创建桌面快捷方式（koven desktop shortcut --create）")
     ctx.command(

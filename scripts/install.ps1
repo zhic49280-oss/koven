@@ -83,7 +83,8 @@ param(
   [string]$Source = 'auto',
   [string]$Python = '3.12',
   [switch]$SkipSetup,
-  [switch]$NoDesktop,
+  [switch]$Desktop,
+  [switch]$Prebuilt,
   [switch]$Force,
   [switch]$DryRun
 )
@@ -786,9 +787,10 @@ if (-not $kovenExe) {
 if ($SkipSetup) {
   Write-Warn '已指定 -SkipSetup：跳过 koven setup'
 } else {
-  $setupArgv = @($kovenExe, 'setup')
+  # 默认只装 CLI：setup 只负责家目录 / 运行时（uv、Python、Node、浏览器），
+  # 桌面壳是下一步的可选项，不让 setup 顺手装上。
+  $setupArgv = @($kovenExe, 'setup', '--no-desktop')
   if ($HomeDir) { $setupArgv += @('--home', $HomeDir) }
-  if ($NoDesktop) { $setupArgv += '--no-desktop' }
   $manualSetup = @()
   $manualSetup += (Format-Command $setupArgv)
   $manualSetup += (Format-Command (@($kovenExe, 'setup-browser')))
@@ -804,8 +806,37 @@ if ($SkipSetup) {
   }
 }
 
-# === 5. 验收 ===
-Write-Step 5 '验收'
+# === 5. 桌面壳（可选）===
+# 默认不装。`-Desktop` = 本机构建后安装（下载源码包 + 用托管 Node 构建，不走预构建 zip）；
+# `-Prebuilt` = 改用 Release 的预构建 zip（快，但要求有人发过包）。
+# 两条路都不要求用户预先装 Python / Node / npm。
+Write-Step 5 '桌面壳'
+if (-not $Desktop -and -not $Prebuilt) {
+  Write-Ok '跳过（默认只装 CLI；要装桌面加 -Desktop）'
+} elseif ($DryRun) {
+  if ($Prebuilt) {
+    Write-Plan '将下载 koven-desktop-*-win-x64-unpacked.zip，再 koven desktop install --from <zip>'
+  } else {
+    Write-Plan '将下载源码包，用托管 Node 构建，再 koven desktop install --build'
+  }
+} else {
+  $desktopArgv = @($kovenExe, 'desktop', 'install')
+  if ($HomeDir) { $desktopArgv += @('--home', $HomeDir) }
+  $desktopArgv += '--no-shortcut'
+  if (-not $Prebuilt) { $desktopArgv += '--build' }
+  Write-Host ('==> ' + (Format-Command $desktopArgv)) -ForegroundColor Gray
+  $code = Invoke-NativeStream $desktopArgv
+  if ($code -ne 0) {
+    Fail-Step '桌面壳' ("退出码 {0}" -f $code) @(
+      (Format-Command $desktopArgv),
+      (Format-Command @($kovenExe, 'desktop', 'install', '--from', '<zip>', '--no-shortcut'))
+    )
+  }
+  Write-Ok '桌面壳已安装'
+}
+
+# === 6. 验收 ===
+Write-Step 6 '验收'
 if ($DryRun) {
   Write-Plan '将执行：koven --version'
   Write-Host ''
