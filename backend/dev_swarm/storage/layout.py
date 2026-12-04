@@ -39,7 +39,8 @@ LAYOUT_DIRS: Final[tuple[str, ...]] = (
     "sessions",
 )
 
-AGENTS_TEMPLATE: Final = """\
+#: 旧模板快照：只用于识别「用户没改过」的旧文件并替换成新版本。
+_LEGACY_AGENTS_TEMPLATE: Final = """\
 # AGENTS.md
 
 > 全局行为规则：每个会话都会注入 system prompt。直接改这个文件，下个会话生效。
@@ -55,6 +56,28 @@ AGENTS_TEMPLATE: Final = """\
 - 后端代码在 `backend/dev_swarm/`，测试在 `backend/tests/`（pytest）。
 - 密钥只放 `%LOCALAPPDATA%\\Koven\\.env`，绝不写进代码、日志或 `config.yaml`。
 - 不擅自 `git push` / 改主分支。
+"""
+
+#: 给用户装的默认规矩只写「怎么用」：不出现仓库结构、内部文件名、开发期决策。
+AGENTS_TEMPLATE: Final = """\
+# AGENTS.md
+
+> 这是给你的 AI 团队的默认规矩，每次会话都会读；改完下一个会话生效。
+
+## 怎么说话
+
+- 用中文，先说结论，再说依据。
+- 不确定就去查，不要凭印象编。
+
+## 怎么干活
+
+- 动手前说清要改什么、为什么。
+- 做完给真实结果：贴命令和输出；没跑的就直说没跑。
+- 删除数据、改系统设置、对外发布这类操作，先问过我。
+
+## 安全
+
+- 密钥只放在本目录的 `.env`，不要写进代码、日志或对话。
 """
 
 MEMORY_TEMPLATE: Final = """\
@@ -77,7 +100,7 @@ USER_TEMPLATE: Final = """\
 ## 偏好
 """
 
-CONFIG_YAML_TEMPLATE: Final = """\
+_LEGACY_CONFIG_YAML_TEMPLATE: Final = """\
 # Koven 用户配置（唯一配置源；密钥请放 .env，不要写这里）
 # 改完重启引擎生效；`koven config get/set` 也读写这个文件。
 _config_version: 1
@@ -146,6 +169,75 @@ plugins:
   enabled: []
 """
 
+CONFIG_YAML_TEMPLATE: Final = """\
+# Koven 配置：只影响本机，改完重启生效（也可以 `koven config set <键> <值>`）。
+# 密钥不要写在这里，放到同目录的 .env。
+_config_version: 1
+
+model:
+  provider: xiaomi                # 用哪个供应商（设置 → 提供方里改）
+  model: mimo-v2.6-flash          # 默认模型
+  reasoning_effort: medium        # 思考强度：low / medium / high
+
+agent:
+  max_turns: 30                   # 一次任务最多来回多少步
+  allow_writes: true              # 允许 AI 直接改文件
+
+memory:
+  enabled: true                   # 跨会话记住你说过的事
+  user_profile_enabled: true      # 记住你的偏好
+  memory_char_limit: 8000
+  user_char_limit: 4000
+
+delegation:
+  max_concurrent_children: 6      # 同时最多派几个子任务
+  max_iterations: 30
+  default_readonly: true          # 子任务默认只读
+  worktree_isolation: false       # 子任务是否各自开分支（关 = 直接改工作区）
+
+terminal:
+  shell: auto                     # auto / pwsh / powershell / cmd
+  timeout_s: 120                  # 单条命令最长运行秒数
+
+browser:
+  engine: playwright
+  headless: true
+  timeout_s: 30
+
+web:
+  search:
+    primary: firecrawl            # 搜索优先用哪个
+    order: [firecrawl, tavily, brave, exa, builtin, browser]
+  extract:
+    char_limit: 15000
+    save_full_text: true
+
+tools:
+  computer_use: false             # 允许 AI 操作鼠标键盘（默认关闭）
+  disabled: []
+
+compression:
+  max_context_ratio: 0.75         # 上下文用到多少开始压缩
+  keep_recent_turns: 12
+
+streaming:
+  enabled: true
+
+approvals:
+  destructive_commands: ask       # allow | ask | deny
+
+sessions:
+  auto_title: true
+  export_jsonl: true
+
+gateway:
+  host: 127.0.0.1
+  port: 8765
+
+plugins:
+  enabled: []
+"""
+
 #: 相对路径 → 模板内容；只在这些文件不存在时写入。
 SEED_FILES: Final[dict[str, str]] = {
     "AGENTS.md": AGENTS_TEMPLATE,
@@ -184,11 +276,42 @@ def seed_files() -> dict[str, str]:
     return dict(SEED_FILES)
 
 
+def refresh_legacy_defaults(paths: AppPaths | str | os.PathLike[str] | None = None) -> list[str]:
+    """把「用户没改过」的旧默认文件换成新模板；用户动过一个字的都不碰。
+
+    判定是逐字节等于旧模板快照（忽略首尾空白）。旧的 ``AGENTS.md`` / ``config.yaml``
+    里写着仓库结构和开发期决策，对用户没有意义；升级时自动换成面向用户的版本。
+    """
+
+    resolved = paths if isinstance(paths, AppPaths) else AppPaths(paths)
+    pairs = {
+        "AGENTS.md": (_LEGACY_AGENTS_TEMPLATE, AGENTS_TEMPLATE),
+        "config.yaml": (_LEGACY_CONFIG_YAML_TEMPLATE, CONFIG_YAML_TEMPLATE),
+    }
+    refreshed: list[str] = []
+    for relative, (legacy, current) in pairs.items():
+        target = resolved.resolve_inside(resolved.root / relative)
+        try:
+            if not target.is_file():
+                continue
+            existing = target.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if existing.strip() != legacy.strip():
+            continue
+        try:
+            target.write_text(current, encoding="utf-8", newline="\n")
+        except OSError:
+            continue
+        refreshed.append(relative)
+    return refreshed
+
+
 def ensure_layout(paths: AppPaths | str | os.PathLike[str] | None = None) -> list[str]:
     """幂等创建家目录结构并补齐缺失文件，返回本次新建的相对路径列表。
 
     返回值带 ``/`` 后缀表示目录，例如 ``["memories/", "AGENTS.md"]``；
-    第二次调用返回空列表（幂等）。
+    第二次调用返回空列表（幂等）。已存在的旧默认文件会被升级成面向用户的版本。
     """
 
     resolved = paths if isinstance(paths, AppPaths) else AppPaths(paths)
@@ -204,5 +327,7 @@ def ensure_layout(paths: AppPaths | str | os.PathLike[str] | None = None) -> lis
         target = resolved.resolve_inside(resolved.root / relative)
         if _write_if_missing(target, text):
             created.append(relative)
+
+    refresh_legacy_defaults(resolved)
 
     return created

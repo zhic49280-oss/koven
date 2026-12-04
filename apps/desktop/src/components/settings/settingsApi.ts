@@ -395,6 +395,31 @@ export async function updateProvider(provider: ProviderRecord, enabled: boolean)
   return toProviders([payload])[0] ?? { ...provider, enabled }
 }
 
+export async function saveProviderKey(provider: ProviderRecord, apiKey: string): Promise<ProviderRecord> {
+  const payload = await apiRequest<unknown>({
+    method: 'PUT',
+    path: `/providers/${encodeURIComponent(provider.id)}`,
+    body: {
+      name: provider.name,
+      type: provider.type,
+      base_url: provider.base_url,
+      default_model: provider.default_model,
+      models: provider.models,
+      enabled: provider.enabled,
+      timeout_s: provider.timeout_s,
+      api_key: apiKey.trim(),
+    },
+  })
+  return toProviders([payload])[0] ?? provider
+}
+
+export async function deleteProvider(providerId: string): Promise<void> {
+  await apiRequest<unknown>({
+    method: 'DELETE',
+    path: `/providers/${encodeURIComponent(providerId)}`,
+  })
+}
+
 export async function fetchRoles(signal?: AbortSignal): Promise<RoleProfileRecord[]> {
   return toRoles(await getJson<unknown>('/roles', signal))
 }

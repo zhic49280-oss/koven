@@ -1339,7 +1339,7 @@
   display: grid;
   grid-template-columns:
     minmax(150px, 1.1fr) minmax(0, 1.7fr) 44px minmax(104px, 0.9fr)
-    minmax(90px, 0.7fr) 228px;
+    minmax(90px, 0.7fr) 300px;
   align-items: center;
   gap: var(--sp-2);
 }
@@ -1989,4 +1989,39 @@
 
 .ds-cfg-dot.is-ok {
   background: var(--st-live);
+}
+
+/* 供应商行：密钥内联表单 + 删除按钮（od-04 补救） */
+.ds-cfg-table__key {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ds-cfg-keyform {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 4px 0 6px;
+}
+
+.ds-cfg-keyform .ds-cfg-input {
+  flex: 1 1 260px;
+}
+
+.ds-cfg-btn--sm {
+  padding: 1px 6px;
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-cfg-btn--danger {
+  color: var(--ds-danger);
+  border-color: var(--ds-danger);
+}
+
+.ds-cfg-btn--danger:hover {
+  background: var(--ds-danger-soft);
 }

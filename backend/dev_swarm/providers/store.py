@@ -7,6 +7,7 @@ API Key 只进 :class:`SecretVault`（``cred:provider:<id>``）。REST 层永远
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Mapping
 
@@ -80,9 +81,13 @@ class ProviderStore:
 
     def has_key(self, provider_id: str) -> bool:
         try:
-            return self.vault.has(self._ref_for(provider_id))
+            if self.vault.has(self._ref_for(provider_id)):
+                return True
         except Exception:
-            return False
+            pass
+        # 保险库没有时看环境变量（`.env` 迁移过来的厂商密钥同样算「已配置」）。
+        env_name = f"{provider_id.upper().replace('-', '_')}_API_KEY"
+        return bool(os.environ.get(env_name, "").strip())
 
     @staticmethod
     def _validate(payload: Mapping[str, Any], *, existing: str = "") -> dict[str, Any]:

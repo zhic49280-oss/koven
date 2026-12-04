@@ -9,6 +9,8 @@ import {
   fetchImportSources,
   fetchProviderPresets,
   fetchProviders,
+  deleteProvider,
+  saveProviderKey,
   testProvider,
   updateProvider,
 } from './settingsApi'
@@ -57,6 +59,10 @@ export interface ProviderCardProps {
   onTest: () => void
   onToggle: (next: boolean) => void
   onSetDefault?: () => void
+  onSaveKey?: (provider: ProviderRecord, apiKey: string) => void
+  onDelete?: (provider: ProviderRecord) => void
+  keyBusy?: boolean
+  deleting?: boolean
 }
 
 /** 一行 Provider：名称/协议 · Base URL · 模型数 · 密钥掩码 · 状态点 · 操作。 */
@@ -68,8 +74,15 @@ export function ProviderCard({
   onTest,
   onToggle,
   onSetDefault,
+  onSaveKey,
+  onDelete,
+  keyBusy = false,
+  deleting = false,
 }: ProviderCardProps): JSX.Element {
   const t = useT()
+  const [keyOpen, setKeyOpen] = useState(false)
+  const [keyDraft, setKeyDraft] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const badge = providerTestBadge(test)
   const statusKey = testing ? 'settings.provider.testing' : badge.statusKey
   return (
@@ -98,6 +111,19 @@ export function ProviderCard({
         ) : (
           <span className="ds-cfg-field__v is-muted">{t('settings.provider.keyMissing')}</span>
         )}
+        {onSaveKey === undefined ? null : (
+          <button
+            type="button"
+            className="ds-cfg-btn ds-cfg-btn--sm"
+            data-provider-key-edit={provider.id}
+            disabled={keyBusy}
+            onClick={() => setKeyOpen((open) => !open)}
+          >
+            {provider.has_key
+              ? t('settings.provider.changeKey')
+              : t('settings.provider.setKey')}
+          </button>
+        )}
       </div>
       <div className="ds-cfg-table__status" role="cell">
         <span className={`ds-cfg-status ds-cfg-status--${testing ? 'idle' : badge.tone}`}>
@@ -118,6 +144,23 @@ export function ProviderCard({
         >
           {t('settings.provider.setDefault')}
         </button>
+        {onDelete === undefined ? null : (
+          <button
+            type="button"
+            className="ds-cfg-btn ds-cfg-btn--danger"
+            data-provider-delete={provider.id}
+            disabled={deleting}
+            onClick={() => {
+              if (confirmDelete) {
+                onDelete(provider)
+                return
+              }
+              setConfirmDelete(true)
+            }}
+          >
+            {confirmDelete ? t('settings.provider.confirmDelete') : t('settings.provider.delete')}
+          </button>
+        )}
         <Switch
           checked={provider.enabled}
           disabled={toggling}
@@ -125,6 +168,43 @@ export function ProviderCard({
           onChange={onToggle}
         />
       </div>
+      {keyOpen && onSaveKey !== undefined ? (
+        <div className="ds-cfg-keyform" data-provider-key-form={provider.id}>
+          <input
+            className="ds-cfg-input ds-cfg-input--mono"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={keyDraft}
+            placeholder={t('settings.provider.keyPlaceholder')}
+            data-provider-key-input={provider.id}
+            onChange={(event) => setKeyDraft(event.target.value)}
+          />
+          <button
+            type="button"
+            className="ds-cfg-btn ds-cfg-btn--primary"
+            disabled={keyBusy || keyDraft.trim().length === 0}
+            data-provider-key-save={provider.id}
+            onClick={() => {
+              onSaveKey(provider, keyDraft.trim())
+              setKeyDraft('')
+              setKeyOpen(false)
+            }}
+          >
+            {t('settings.provider.saveKey')}
+          </button>
+          <button
+            type="button"
+            className="ds-cfg-btn"
+            onClick={() => {
+              setKeyDraft('')
+              setKeyOpen(false)
+            }}
+          >
+            {t('common.cancel')}
+          </button>
+        </div>
+      ) : null}
     </article>
   )
 }
@@ -137,6 +217,10 @@ export interface ProviderTableProps {
   onTest: (provider: ProviderRecord) => void
   onToggle: (provider: ProviderRecord, next: boolean) => void
   onSetDefault?: (provider: ProviderRecord) => void
+  onSaveKey?: (provider: ProviderRecord, apiKey: string) => void
+  onDelete?: (provider: ProviderRecord) => void
+  keyBusyId?: string | null
+  deletingId?: string | null
 }
 
 export function ProviderTable({
@@ -147,6 +231,10 @@ export function ProviderTable({
   onTest,
   onToggle,
   onSetDefault,
+  onSaveKey,
+  onDelete,
+  keyBusyId = null,
+  deletingId = null,
 }: ProviderTableProps): JSX.Element {
   const t = useT()
   return (
@@ -170,6 +258,10 @@ export function ProviderTable({
           onTest={() => onTest(provider)}
           onToggle={(next) => onToggle(provider, next)}
           onSetDefault={onSetDefault === undefined ? undefined : () => onSetDefault(provider)}
+          onSaveKey={onSaveKey}
+          onDelete={onDelete}
+          keyBusy={keyBusyId === provider.id}
+          deleting={deletingId === provider.id}
         />
       ))}
     </div>
@@ -736,6 +828,8 @@ export default function ModelsTab(): JSX.Element {
   const [tests, setTests] = useState<Record<string, ProviderTestResult | null>>({})
   const [testingId, setTestingId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [keyBusyId, setKeyBusyId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError] = useState<UiError | null>(null)
   const [sources, setSources] = useState<ImportSource[]>([])
   const [importError, setImportError] = useState<UiError | null>(null)
@@ -832,6 +926,43 @@ export default function ModelsTab(): JSX.Element {
     }
   }
 
+  const handleSaveKey = async (provider: ProviderRecord, apiKey: string): Promise<void> => {
+    if (!apiKey) {
+      return
+    }
+    setKeyBusyId(provider.id)
+    setError(null)
+    try {
+      const updated = await saveProviderKey(provider, apiKey)
+      setProviders((current) =>
+        current === null ? current : current.map((item) => (item.id === updated.id ? updated : item))
+      )
+      setTests((current) => ({ ...current, [updated.id]: null }))
+    } catch (caught) {
+      setError(toUiError(caught))
+    } finally {
+      setKeyBusyId(null)
+    }
+  }
+
+  const handleDelete = async (provider: ProviderRecord): Promise<void> => {
+    setDeletingId(provider.id)
+    setError(null)
+    try {
+      await deleteProvider(provider.id)
+      setProviders((current) => (current === null ? current : current.filter((item) => item.id !== provider.id)))
+      setTests((current) => {
+        const next = { ...current }
+        delete next[provider.id]
+        return next
+      })
+    } catch (caught) {
+      setError(toUiError(caught))
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   const handleSavePreset = async (
     preset: ProviderPresetRecord,
     draft: PresetDraft,
@@ -918,6 +1049,10 @@ export default function ModelsTab(): JSX.Element {
           onTest={(provider) => void handleTest(provider)}
           onToggle={(provider, next) => void handleToggle(provider, next)}
           onSetDefault={() => undefined}
+          onSaveKey={(provider, apiKey) => void handleSaveKey(provider, apiKey)}
+          onDelete={(provider) => void handleDelete(provider)}
+          keyBusyId={keyBusyId}
+          deletingId={deletingId}
         />
       </section>
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import os
 import random
 import time
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, runtime_checkable
@@ -110,10 +111,14 @@ class LLMGateway:
     def _api_key(self, provider: ProviderConfig) -> str:
         if self._vault is not None:
             try:
-                return self._vault.get(provider.vault_ref)
+                key = self._vault.get(provider.vault_ref)
+                if key:
+                    return key
             except Exception:
-                return ""
-        return ""
+                pass
+        # 保险库没有就退回环境变量（`<ID>_API_KEY`）：`koven setup` 会把项目 `.env`
+        # 里已有的厂商密钥带过来，用户不必在设置里重填一遍。
+        return os.environ.get(f"{provider.id.upper().replace('-', '_')}_API_KEY", "").strip()
 
     def _cfg(self, provider: ProviderConfig, model: str, max_tokens, temperature) -> dict[str, Any]:
         if provider.type == "cli_worker":
