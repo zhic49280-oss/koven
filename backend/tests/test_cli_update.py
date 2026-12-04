@@ -108,11 +108,17 @@ def test_check_reports_three_sections_without_touching_disk(
         "C:/Users/demo/.local/pipx/venvs/dev-swarm-backend/Scripts/python.exe",
     )
 
-    def _no_spawn(*_args: object, **_kwargs: object) -> None:  # pragma: no cover - 不该被调用
-        raise AssertionError("update --check 不得起子进程（更不得自动执行安装）")
+    import subprocess as _sp
 
-    monkeypatch.setattr(cli.subprocess, "run", _no_spawn)
-    monkeypatch.setattr(cli.subprocess, "Popen", _no_spawn)
+    def _read_only_spawn(argv: object, *_args: object, **_kwargs: object) -> object:
+        # --check 允许只读地查 Release（gh release view），但绝不能执行安装。
+        text = " ".join(str(part) for part in (argv or []))
+        if "release" in text and "view" in text:
+            return _sp.CompletedProcess(argv, 1, stdout="", stderr="gh 不可用（测试）")
+        raise AssertionError(f"update --check 不得起子进程或执行安装：{text}")
+
+    monkeypatch.setattr(cli.subprocess, "run", _read_only_spawn)
+    monkeypatch.setattr(cli.subprocess, "Popen", _read_only_spawn)
 
     code = cli.main(["update", "--check"])
 
@@ -668,3 +674,56 @@ def test_current_cli_version_prefers_newer_of_metadata_and_code(
 
     monkeypatch.setattr(cli, "_installed_cli_version", lambda: "")
     assert cli._current_cli_version() == "0.2.10"
+
+
+def test_update_cli_from_local_wheel_uses_that_wheel(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--cli-from`` 指向本地 wheel：不查 Release，直接按该文件安装。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    calls = _install_fake_popen(monkeypatch, code=0)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "0.2.10")
+    monkeypatch.setattr(cli, "__version__", "0.2.10")
+    wheel = tmp_path / "dev_swarm_backend-0.2.11-py3-none-any.whl"
+    wheel.write_bytes(b"")
+
+    def _boom(_work: Path) -> None:  # pragma: no cover - 本地来源不该联网
+        raise AssertionError("--cli-from 不应再去下载 Release")
+
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", _boom)
+
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "0.2.10", marker="new")
+    installed = _make_unpacked(tmp_path / "old" / "win-unpacked", "0.2.10", marker="old")
+    assert cli.main(["desktop", "install", "--from", str(installed), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    code = cli.main(
+        ["update", "--cli-from", str(wheel), "--from", str(new), "--no-shortcut"]
+    )
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "本地 wheel" in out
+    joined = [" ".join(argv) for argv in calls]
+    assert any("--from" in item and "0.2.11" in item for item in joined), calls
+
+
+def test_update_cli_from_missing_wheel_fails_loudly(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``--cli-from`` 指向不存在的文件：明确失败，不回退去下载 Release。"""
+
+    monkeypatch.setattr(cli, "_install_managed_uv", lambda _home: "")
+    monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: "C:/fake/bin/uv.exe")
+
+    def _boom(_work: Path) -> None:  # pragma: no cover - 不该联网
+        raise AssertionError("传入无效 --cli-from 时不应回退下载")
+
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", _boom)
+    status, reason = cli._run_cli_upgrade_flow(
+        "uv", home, wheel_path=tmp_path / "nope.whl"
+    )
+    assert status == "failed"
+    assert "需要存在的 .whl" in reason

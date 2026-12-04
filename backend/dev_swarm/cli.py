@@ -345,6 +345,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--desktop-only", action="store_true", help="跳过 CLI 升级，只处理桌面壳"
     )
     update.add_argument(
+        "--cli-from",
+        dest="cli_from",
+        default="",
+        help="CLI 来源：本地 wheel（省略则从 GitHub Release 取最新版）",
+    )
+    update.add_argument(
         "--from",
         dest="from_source",
         default="",
@@ -3650,6 +3656,33 @@ def _installed_cli_version() -> str:
         return ""
 
 
+def _release_tag_via_http(timeout: float = 5.0) -> tuple[str, str]:
+    """``--check`` 专用：只用 HTTP 读 latest Release，返回 ``(version, tag)``。
+
+    不调 ``gh``、不起子进程——``update --check`` 的约定是「零副作用」，
+    一旦借道 gh 就会在测试/受限环境里被当成违规调用。失败抛 ``CliUsageError``。
+    """
+
+    base = f"https://api.github.com/repos/{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
+    try:
+        release = _github_json(None, f"{base}/releases/latest", timeout=timeout)
+    except TypeError:  # 兼容没有 timeout 参数的旧签名
+        release = _github_json(None, f"{base}/releases/latest")
+    if not isinstance(release, dict):
+        raise CliUsageError("GitHub latest release 响应格式异常")
+    tag = str(release.get("tag_name") or "").strip()
+    if not tag:
+        raise CliUsageError("GitHub latest release 没有 tag")
+    version = tag.lstrip("v")
+    for asset in release.get("assets") or []:
+        name = str((asset or {}).get("name") or "")
+        parsed = _wheel_version_from_filename(name)
+        if parsed:
+            version = parsed
+            break
+    return version, tag
+
+
 def _latest_cli_wheel_asset() -> tuple[str, dict[str, Any]]:
     """取 latest Release 里的 CLI wheel（``(tag, asset)``）。
 
@@ -4276,7 +4309,9 @@ _WINDOWS_LOCK_PATTERN = re.compile(
 )
 
 
-def _run_cli_upgrade_flow(kind: str, home: Path) -> tuple[str, str]:
+def _run_cli_upgrade_flow(
+    kind: str, home: Path, *, wheel_path: Optional[Path] = None
+) -> tuple[str, str]:
     """CLI 自升级主流程，返回 ``(status, 失败原因)``。
 
     ``status`` 取值：``done``（就地升级成功）/ ``up-to-date``（同版本跳过）/
@@ -4309,7 +4344,13 @@ def _run_cli_upgrade_flow(kind: str, home: Path) -> tuple[str, str]:
     except OSError as exc:
         print(f"  警告: 升级缓存目录不可用（{exc}），本次不下载最新 wheel")
     else:
-        wheel = _download_latest_cli_wheel(work)
+        if wheel_path is not None:
+            wheel = Path(wheel_path).expanduser()
+            if wheel.suffix.lower() != ".whl" or not wheel.is_file():
+                return "failed", f"--cli-from 需要存在的 .whl 文件：{wheel_path}"
+            print(f"  来源: {wheel.name}（本地 wheel）")
+        else:
+            wheel = _download_latest_cli_wheel(work)
 
     if wheel is None:
         # 取不到 Release：保持旧的 ``pipx/uv upgrade`` 行为（仍可能只是没有新版本）。
@@ -4488,11 +4529,30 @@ def _cmd_update(args: argparse.Namespace) -> int:
         hint = _cli_upgrade_hint(kind)
         if check:
             print(f"  建议升级: {hint}")
+            current = _current_cli_version()
+            try:
+                _tag, asset = _latest_cli_wheel_asset()
+                latest = _wheel_version_from_filename(str(asset.get("name") or ""))
+                if not latest:
+                    latest, _tag2 = _release_tag_via_http()
+            except (CliUsageError, OSError, ValueError) as exc:
+                print(f"  Release: 未取到最新版本（{exc}）")
+            else:
+                order = _compare_versions(latest, current)
+                if order is None:
+                    print(f"  Release: {latest or '未知'}（无法与当前版本比较）")
+                elif order > 0:
+                    print(f"  Release: {latest}（可升级：{current} → {latest}）")
+                else:
+                    print(f"  Release: {latest}（不高于当前 {current}，无需升级）")
             print("  说明: 检查模式只打印建议，不自动执行 pip/pipx/uv。")
         elif _cli_upgrade_argv(kind) is None:
             print(f"  未自动升级（{kind} 安装）。请手动执行: {hint}")
         else:
-            status, reason = _run_cli_upgrade_flow(kind, home)
+            cli_from = str(getattr(args, "cli_from", "") or "").strip()
+            status, reason = _run_cli_upgrade_flow(
+                kind, home, wheel_path=Path(cli_from) if cli_from else None
+            )
             if status == "done":
                 for line in _cli_upgrade_result_lines(__version__):
                     print(line)
