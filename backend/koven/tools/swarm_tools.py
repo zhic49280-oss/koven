@@ -179,7 +179,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="koven_init_run",
         description=(
-            "建一个 Dev Swarm Run（可选同时落卡）。mode 只能取 audit/collab/goal/batch；"
+            "建一个 Koven Run（可选同时落卡）。mode 只能取 audit/collab/goal/batch；"
             "返回 run_id、当前 wave 与卡片 id。"
         ),
         parameters={

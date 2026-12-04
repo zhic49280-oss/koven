@@ -1159,7 +1159,7 @@ def test_parity_slash_command_triggers_kickoff_and_pre_llm_call_sustains_orchest
 
     injected = env.orch.pre_llm_call(session_id=env.session, user_message="继续")
     assert injected is not None and run["id"] in injected["context"]
-    assert "Dev Swarm Architect Active" in injected["context"]
+    assert "Koven Architect Active" in injected["context"]
 
     card = env.db.create_card(session_id=env.session, run_id=run["id"], role="researcher", title="Recon", goal="Scan", wave=0)
     env.orch.register_child_session(session_id="ses_worker_recon_1", run_id=run["id"], card_id=card["id"], role="researcher")

@@ -1,4 +1,4 @@
-"""Dev Swarm Desktop Sidecar 进程入口（P1-01）。
+"""Koven Desktop Sidecar 进程入口（P1-01）。
 
 两种模式（按显式程度排序）：
 

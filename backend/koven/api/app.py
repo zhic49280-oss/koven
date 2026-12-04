@@ -51,7 +51,7 @@ APP_VERSION = __version__
 def create_app() -> FastAPI:
     """构造 Sidecar 应用实例（工厂函数，便于测试与后续路由挂载）。"""
     app = FastAPI(
-        title="Dev Swarm Desktop Sidecar",
+        title="Koven Desktop Sidecar",
         version=APP_VERSION,
         docs_url=None,
         redoc_url=None,

@@ -341,7 +341,7 @@ class KovenOrchestrator:
 
         run = self.init_run(
             {
-                "title": title or (goal[:60] or "Dev Swarm Run"),
+                "title": title or (goal[:60] or "Koven Run"),
                 "goal": goal,
                 "mode": mode.value,
                 "controller_session_key": session_key or session_id,
@@ -373,7 +373,7 @@ class KovenOrchestrator:
             else "koven_lock_contract(run_id=..., contract_md=..., cards=[...])（单卡模式：一次一张）"
         )
         kickoff = (
-            f"已启动 Dev Swarm（mode={run['run']['mode']}, run_id={run['run']['id']}）。\n"
+            f"已启动 Koven（mode={run['run']['mode']}, run_id={run['run']['id']}）。\n"
             f"下一步：{next_step}。"
         )
         if policy.requires_verifier:
@@ -473,7 +473,7 @@ class KovenOrchestrator:
 
         run = self.db.create_run(
             session_id=session_id,
-            title=str(data.get("title") or goal[:60] or "Dev Swarm Run"),
+            title=str(data.get("title") or goal[:60] or "Koven Run"),
             goal=goal,
             mode=mode,
             repo_path=str(data.get("repo_path") or extract_repo_path(goal, self.repo_root)),
@@ -1698,7 +1698,7 @@ class KovenOrchestrator:
         cards = self.db.list_cards(str(run["session_id"]), run_id=str(run["id"]), limit=10_000)
         counts = compute_counts(cards)
         context = (
-            f"## Dev Swarm Architect Active\n"
+            f"## Koven Architect Active\n"
             f"- run_id: {run['id']}（mode={run.get('mode')}, phase={run.get('phase')}）\n"
             f"- cards: total={counts['total']} done={counts['done']} blocked={counts['blocked']} "
             f"review={counts['review']}\n"

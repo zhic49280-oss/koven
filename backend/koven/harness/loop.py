@@ -187,8 +187,8 @@ def _role_spec(role: str) -> Any:
 def _role_header(policy: RunPolicy) -> str:
     spec = _role_spec(policy.role)
     if spec is None:
-        return f"你是 Dev Swarm 的「{policy.role}」角色。"
-    lines = [f"你是 Dev Swarm 的「{policy.role}」角色（{spec.title}）。"]
+        return f"你是 Koven 的「{policy.role}」角色。"
+    lines = [f"你是 Koven 的「{policy.role}」角色（{spec.title}）。"]
     if spec.description:
         lines.append(str(spec.description))
     if spec.boundaries:

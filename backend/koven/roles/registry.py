@@ -142,7 +142,7 @@ BUILT_IN_ROLES: dict[str, RoleSpec] = {
 AUXILIARY_TASK_SPECS: tuple[dict[str, object], ...] = tuple(
     {
         "key": role.aux_task_key,
-        "display_name": f"Dev Swarm · {role.title}",
+        "display_name": f"Koven · {role.title}",
         "description": role.description,
         "defaults": {"provider": "auto", "model": "", "timeout": 180},
     }

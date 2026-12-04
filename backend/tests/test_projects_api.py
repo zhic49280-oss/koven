@@ -104,7 +104,7 @@ def _init_repo(
         _git(
             path,
             "-c",
-            "user.name=Dev Swarm Test",
+            "user.name=Koven Test",
             "-c",
             "user.email=test@koven.local",
             "commit",

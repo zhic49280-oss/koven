@@ -204,7 +204,7 @@ them to review the plan and choose an execution method before implementation.
 - **REQUIRED SUB-SKILL:** Use superpowers:executing-plans
 
 
-## Dev Swarm Wave & Contract Rules
+## Koven Wave & Contract Rules
 
 - Wave 0 locks API schemas, data types, and explicit per-card file ownership before coding starts.
 - Commit Wave 0 contract files before launching Wave 1 worktrees so every isolated worktree inherits the contract.
