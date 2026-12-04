@@ -120,7 +120,7 @@ Skip any step = lying, not verifying
 - ANY communication suggesting completion/correctness
 
 
-## Dev Swarm Contract & Adversarial Audit Checklist
+## Koven Contract & Adversarial Audit Checklist
 
 1. Verify implementation matches the locked Wave 0 contract verbatim (paths, field names, status codes, error payloads).
 2. Verify the developer modified ONLY files inside their card's ownership list.

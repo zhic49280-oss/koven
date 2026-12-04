@@ -303,7 +303,7 @@ class ProposalEngine:
                 f"detail={json.dumps(detail, ensure_ascii=False)[:700]}"
             )
         system = (
-            "你是 Dev Swarm 的团队规则维护者。只允许修改规则文本，严禁修改任何源代码。\n"
+            "你是 Koven 的团队规则维护者。只允许修改规则文本，严禁修改任何源代码。\n"
             "允许的 target_path 只有：skills/**/*.md、role_profiles.json、AGENTS.md、"
             "project:default_dod_commands。\n"
             "role_profiles.json 的 Diff 只能修改 profiles.<role>.custom_instructions 字段，"

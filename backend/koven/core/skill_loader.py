@@ -153,7 +153,7 @@ def build_worker_context(
 
     rejection_note = str(card_dict.get("last_rejection_reason") or "").strip()
     header_lines = [
-        f"## Dev Swarm Assignment — [{spec.badge}] {spec.title} ({spec.id})",
+        f"## Koven Assignment — [{spec.badge}] {spec.title} ({spec.id})",
             f"- **Card ID**: {card_dict.get('id', 'N/A')}",
             f"- **Title**: {card_dict.get('title', 'N/A')}",
             f"- **Wave**: {card_dict.get('wave', 1)} | **Stage**: {stage} | **Attempt**: {card_dict.get('attempt', 1)}",

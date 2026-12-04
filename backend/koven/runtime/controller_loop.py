@@ -372,7 +372,7 @@ class ControllerLoop:
     def _system_context(self, session_id: str, user_text: str) -> str:
         injected = self.orchestrator.pre_llm_call(session_id=session_id, user_message=user_text) or {}
         base = (
-            "你是 Dev Swarm 的架构师（#1 档案）。职责：需求对齐、拆解卡片、锁定契约、"
+            "你是 Koven 的架构师（#1 档案）。职责：需求对齐、拆解卡片、锁定契约、"
             "派发 wave、按证据验收。禁止直接改代码或跑终端命令；所有执行都派给子成员。"
             "最终回复前必须确保引用的 ev-* 与文件路径都来自本会话真实证据。"
             "用户给出的 DoD 命令必须逐字复制进 contract，禁止改写、简化或替换解释器；也不要自行安装依赖。"

@@ -330,7 +330,7 @@ def _validate_directory(root_path: str) -> None:
         raise ProjectError(
             "PERMISSION_DENIED",
             f"没有权限访问：{root_path}",
-            "请用有权限的账户运行 Dev Swarm Desktop，或在文件夹属性→安全中授予当前用户读取权限。",
+            "请用有权限的账户运行 Koven Desktop，或在文件夹属性→安全中授予当前用户读取权限。",
             path=root_path,
         ) from exc
     except OSError as exc:
@@ -423,7 +423,7 @@ def _ensure_directory(root_path: str) -> None:
         raise ProjectError(
             "PERMISSION_DENIED",
             f"没有权限创建默认工作区：{root_path}",
-            "请用有权限的账户运行 Dev Swarm Desktop，或在数据目录属性→安全中授予当前用户写入权限。",
+            "请用有权限的账户运行 Koven Desktop，或在数据目录属性→安全中授予当前用户写入权限。",
             path=root_path,
         ) from exc
     except OSError as exc:
@@ -717,7 +717,7 @@ class ProjectManager:
                 root_path,
                 [
                     "-c",
-                    "user.name=Dev Swarm",
+                    "user.name=Koven",
                     "-c",
                     "user.email=koven@localhost",
                     "commit",

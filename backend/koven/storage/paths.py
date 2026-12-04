@@ -102,7 +102,7 @@ def _validate_component(value: object, label: str) -> str:
 
 
 class AppPaths:
-    """Dev Swarm Desktop 的本地数据根与固定子目录。
+    """Koven Desktop 的本地数据根与固定子目录。
 
     构造时即创建全部 ``MANAGED_DIRS``（幂等）。``root`` 显式给出时优先于环境变量，
     便于单测直接指向临时目录。

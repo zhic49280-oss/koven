@@ -18,5 +18,5 @@
    - `claude-design`: Author `BadTechBandit` — **MIT License** (adapted concisely for non-interactive subagent prototype execution)
    - `dogfood`: Author `Teknium / Hermes Agent` — **MIT License**
 
-4. **Dev Swarm Original Skills (`repo-recon`)**
+4. **Koven Original Skills (`repo-recon`)**
    - Purpose-built read-only codebase topology and migration readiness checklist for `koven`.

@@ -907,7 +907,7 @@ class MCPClient:
                 {
                     "jsonrpc": "2.0",
                     "id": message["id"],
-                    "error": {"code": -32601, "message": "Method not supported by Dev Swarm"},
+                    "error": {"code": -32601, "message": "Method not supported by Koven"},
                 }
             )
             return
