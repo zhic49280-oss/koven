@@ -54,6 +54,9 @@ TOOL_ACTIVITY: dict[str, str] = {
     "run_command": "running_cmd",
     "devswarm_pin_memory": "thinking",
     "devswarm_submit_card_result": "thinking",
+    # ``devswarm_delegate``（chat 模式的子代理委派）在此**唯一登记**；任何工具模块
+    # 都不得在导入期用 ``setdefault``/赋值往本表补名（导入顺序会决定前端动画）。
+    "devswarm_delegate": "thinking",
     "devswarm_init_run": "thinking",
     "devswarm_lock_contract": "thinking",
     "devswarm_dispatch_wave": "thinking",

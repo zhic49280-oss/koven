@@ -39,7 +39,6 @@ from dev_swarm.core.mode_policy import policy_for
 from dev_swarm.runtime.interfaces import ToolExecutionResult
 from dev_swarm.schemas import BoardMessageKind, CardStatus, RunMode
 from dev_swarm.tools.base import (
-    TOOL_ACTIVITY,
     ToolContext,
     ToolError,
     ToolSpec,
@@ -89,10 +88,6 @@ ALLOWED_CARD_TRANSITIONS: dict[str, frozenset[str]] = {
 JSON_OUTPUT_LIMIT = 1900
 #: 卡片摘要上限（``cards.summary`` 列能放 4000）。
 _CARD_SUMMARY_LIMIT = 4_000
-
-# ``devswarm_delegate`` 的精灵动画类型在 tools/base.py 的 TOOL_ACTIVITY 里统一登记；
-# 这里在 SPECS 构造前补一条（base.py 是公共契约文件，本批不就地改动）。
-TOOL_ACTIVITY.setdefault("devswarm_delegate", "thinking")
 
 SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(

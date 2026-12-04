@@ -349,7 +349,6 @@ export function ConfigFilesView({
       <SectionHead
         eyebrow={t('settings.configFile.eyebrow')}
         title={t('settings.configFile.title')}
-        hint={t('settings.configFile.hint')}
         actions={
           <>
             <button
@@ -550,7 +549,6 @@ export function ConfigFilesCard(): JSX.Element {
         <SectionHead
           eyebrow={t('settings.configFile.eyebrow')}
           title={t('settings.configFile.title')}
-          hint={t('settings.configFile.hint')}
         />
         <ErrorBanner error={loadError} />
         {loadError !== null ? (

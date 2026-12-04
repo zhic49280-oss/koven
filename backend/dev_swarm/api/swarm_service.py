@@ -52,6 +52,7 @@ from dev_swarm.harness.executor import ToolExecutor
 from dev_swarm.harness.guardrails import Guardrails
 from dev_swarm.harness.loop import run_turn as run_harness_turn
 from dev_swarm.harness.types import RunPolicy, ToolCall, ToolOutcome, Turn
+from dev_swarm.providers.errors import LLMError, LLMErrorCode
 from dev_swarm.providers.gateway import LLMGateway
 from dev_swarm.providers.store import ProviderStore
 from dev_swarm.providers.types import NormalizedChunk, merge_tool_calls
@@ -93,6 +94,9 @@ MAX_CONTROLLER_ROUNDS = 6
 
 #: chat 模式回填模型的历史轮数（最近 20 轮 user/architect turn）。
 CHAT_HISTORY_TURNS = 20
+#: 上下文超窗兜底：丢最旧轮次后保留的最近轮数（一轮 = 一条 ``user`` 起头）。
+#: 与 worker 的完整压缩不同，chat 没有摘要预算，只做最保守的「丢最旧」。
+CHAT_OVERFLOW_KEEP_TURNS = 6
 #: chat 模式单轮最多「模型 ↔ 工具」轮次（harness.loop 的 max_turns）。
 CHAT_MAX_TURNS = 8
 #: chat 工具单次超时：委派子代理可能跑几分钟，不能沿用 120s 默认值。
@@ -354,6 +358,60 @@ class GatewayBrain:
             )
 
 
+class ChatContextOverflowError(RuntimeError):
+    """chat 超窗兜底失败：丢最旧轮次后重试一次仍然超窗。
+
+    错误码与 worker / 网关一致（:class:`LLMErrorCode.CONTEXT_WINDOW_EXCEEDED`），
+    但**不继承** ``LLMError``：harness 的 ``run_turn`` 只把异常收口成
+    ``BRAIN_ERROR``，这里需要一句用户能读懂的话（由 ``_run_chat_turn`` 写回
+    对话流），而不是把厂商原始 400 报文直接抛给前端。
+    """
+
+    code = "CONTEXT_WINDOW_EXCEEDED"
+
+
+#: 重试仍超窗时的用户可读文案（含「上下文过长」语义，不吞错误）。
+CHAT_OVERFLOW_MESSAGE = (
+    "上下文过长：本轮内容超出模型上下文窗口，已丢弃最旧的对话轮次并重试一次，仍然超窗。"
+    "请缩短问题、清理会话历史，或换用上下文窗口更大的模型后重试。"
+)
+
+
+def trim_messages_for_overflow(
+    messages: Sequence[Mapping[str, Any]],
+    keep_turns: int = CHAT_OVERFLOW_KEEP_TURNS,
+) -> list[dict[str, Any]]:
+    """丢掉最旧的对话轮次，保留 system 段 + 最近 ``keep_turns`` 轮。
+
+    worker 超窗走完整压缩管线（摘要 + 折叠）；chat 没有压缩预算，只做最保守
+    的「丢最旧」：**一轮 = 一条 ``user`` 消息起头，直到下一条 ``user`` 之前**。
+    按 user 边界切可以避免把 ``assistant tool_calls`` 与随后的 ``role=tool``
+    结果拆开（拆开会被 provider 直接 400）。
+
+    有两条保险：多于一轮时至少丢最旧一轮（否则重试就是原样重发同一份超长
+    请求），但最多保留 ``keep_turns`` 轮；system 消息（含 harness 拼的
+    AGENTS.md）永远保留——chat 的角色约束不能因为超窗被静默裁掉。
+    """
+
+    limit = max(1, int(keep_turns))
+    items = [dict(message) for message in messages]
+    head_end = 0
+    while head_end < len(items) and str(items[head_end].get("role") or "") == "system":
+        head_end += 1
+    head = items[:head_end]
+    body = items[head_end:]
+    starts = [
+        index
+        for index, message in enumerate(body)
+        if str(message.get("role") or "") == "user"
+    ]
+    if not starts:
+        # 没有可对齐的 user 轮次（异常历史）：只留最后一条，至少不是原样重发。
+        return [*head, *body[-1:]]
+    keep = min(limit, max(1, len(starts) - 1))
+    return [*head, *body[starts[-keep]:]]
+
+
 class ChatBrain:
     """``harness.loop.BrainStream`` 的生产适配器（普通聊天）。
 
@@ -371,6 +429,7 @@ class ChatBrain:
         model: str = "",
         max_tokens: int | None = None,
         session_id: str = "",
+        overflow_keep_turns: int = CHAT_OVERFLOW_KEEP_TURNS,
     ) -> None:
         self.gateway = gateway
         self.provider_id = str(provider_id or "")
@@ -378,6 +437,39 @@ class ChatBrain:
         self.max_tokens = max_tokens
         self.session_id = str(session_id or "")
         self.calls = 0
+        #: 超窗丢轮兜底保留的最近轮数（默认 :data:`CHAT_OVERFLOW_KEEP_TURNS`）。
+        self.overflow_keep_turns = max(1, int(overflow_keep_turns))
+        #: 本次调用是否真的丢过轮次（审计用，不参与控制流）。
+        self.overflow_trimmed = False
+        #: 兜底失败时的用户可读文案；``_run_chat_turn`` 据此写回对话流。
+        self.overflow_error = ""
+
+    def _trim_for_overflow(
+        self, messages: Sequence[Mapping[str, Any]], error: LLMError
+    ) -> Sequence[Mapping[str, Any]]:
+        """网关超窗回调：丢最旧轮次后返回新历史，由网关重发**一次**。
+
+        与 worker 的 ``_compact_for_overflow`` 同一接缝（同一错误码、同一
+        「网关只压缩一次」上限），区别只是 chat 不做摘要，直接丢最旧轮次。
+        """
+
+        trimmed = trim_messages_for_overflow(messages, self.overflow_keep_turns)
+        dropped = len(messages) - len(trimmed)
+        self.overflow_trimmed = self.overflow_trimmed or dropped > 0
+        if dropped > 0:
+            _LOGGER.warning(
+                "chat 上下文超窗（%s）：丢弃最旧 %d 条消息，保留最近 %d 轮后重试一次",
+                error.code.value,
+                dropped,
+                self.overflow_keep_turns,
+            )
+        else:
+            _LOGGER.warning(
+                "chat 上下文超窗（%s）：历史已不足 %d 轮，无可丢弃轮次，重试仍可能失败",
+                error.code.value,
+                self.overflow_keep_turns,
+            )
+        return trimmed
 
     async def stream(
         self,
@@ -385,17 +477,26 @@ class ChatBrain:
         tools: list[dict[str, Any]],
     ) -> AsyncIterator[NormalizedChunk]:
         self.calls += 1
-        async for chunk in self.gateway.stream_chat(
-            messages,
-            list(tools) or None,
-            provider_id=self.provider_id,
-            model=self.model,
-            purpose="chat",
-            session_id=self.session_id,
-            max_tokens=self.max_tokens,
-            temperature=None,
-        ):
-            yield chunk
+        self.overflow_error = ""
+        try:
+            async for chunk in self.gateway.stream_chat(
+                messages,
+                list(tools) or None,
+                provider_id=self.provider_id,
+                model=self.model,
+                purpose="chat",
+                session_id=self.session_id,
+                max_tokens=self.max_tokens,
+                temperature=None,
+                on_context_overflow=self._trim_for_overflow,
+            ):
+                yield chunk
+        except LLMError as exc:
+            # 网关的压缩配额（默认 1 次）已经用完仍超窗：转成可读错误，不吞。
+            if exc.code is LLMErrorCode.CONTEXT_WINDOW_EXCEEDED:
+                self.overflow_error = CHAT_OVERFLOW_MESSAGE
+                raise ChatContextOverflowError(CHAT_OVERFLOW_MESSAGE) from exc
+            raise
 
 
 class _HarnessEvents:
@@ -1182,6 +1283,11 @@ class SwarmService:
         #: 多轮工具往返时 ``text`` 只是最后一轮文本；写回对话流用 ``joined_text``，
         #: 否则用户只能看到最后一句，中间的工具结论会丢。
         final_text = str(getattr(turn, "joined_text", "") or turn.text or "").strip()
+        # 超窗兜底失败必须给用户可读原因（含「上下文过长」），不落成空答复，
+        # 也不能因为之前轮次有部分正文就把失败原因吞掉。
+        overflow_error = str(getattr(brain, "overflow_error", "") or "").strip()
+        if overflow_error:
+            final_text = f"{final_text}\n\n{overflow_error}".strip() if final_text else overflow_error
         if not final_text:
             final_text = f"[{turn.stop_reason or 'error'}] 本轮没有生成正文。"
         blocked = str(turn.stop_reason or "") in {"error", "max_turns", "guardrail"}

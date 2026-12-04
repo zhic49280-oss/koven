@@ -236,6 +236,10 @@ describe('配置卡片 · 渲染', () => {
     expect(html).not.toContain('written via structure rewrite')
     expect(html).not.toContain('data-config-file')
     expect(html).not.toContain('C:/Users/me/.koven/config.yaml')
+    expect(html).not.toContain('显示 config.yaml 里的真实值')
+    expect(html).not.toContain('代码默认值')
+    expect(html).not.toContain('重排')
+    expect(html).not.toContain('注释')
   })
 
   it('后端多给的未知可写键仍然渲染（不静默丢失）', () => {

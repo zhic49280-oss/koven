@@ -71,7 +71,6 @@ export function AppearanceSection({
     <div className="ds-cfg-row" data-settings-appearance>
       <div>
         <p className="ds-cfg-row__label">{t('settings.appearance')}</p>
-        <p className="ds-cfg-hint">{t('settings.appearanceHint')}</p>
       </div>
       <div
         className="ds-cfg-choices"
@@ -142,11 +141,7 @@ function SystemPathsSection(): JSX.Element {
 
   return (
     <section className="ds-cfg-sec" style={CARD_FLEX} data-settings-paths>
-      <SectionHead
-        eyebrow={t('settings.paths.eyebrow')}
-        title={t('settings.paths.title')}
-        hint={t('settings.paths.hint')}
-      />
+      <SectionHead eyebrow={t('settings.paths.eyebrow')} title={t('settings.paths.title')} />
       <ErrorBanner error={loadError} />
       <ErrorBanner error={openError} />
       {loadError !== null ? (
@@ -230,7 +225,6 @@ function DiagnosticsSection(): JSX.Element {
       <SectionHead
         eyebrow={t('settings.diagnostics.eyebrow')}
         title={t('settings.diagnostics.title')}
-        hint={t('settings.diagnostics.hint')}
       />
       <ErrorBanner error={error} />
       {savedPath !== '' ? (
@@ -241,7 +235,9 @@ function DiagnosticsSection(): JSX.Element {
       <div className="ds-cfg-row">
         <div>
           <p className="ds-cfg-row__label">{t('settings.diagnostics.action')}</p>
-          <p className="ds-cfg-hint">{t('settings.diagnostics.actionHint')}</p>
+          <p className="ds-cfg-hint" data-diagnostics-local-only>
+            {t('settings.diagnostics.localOnly')}
+          </p>
         </div>
         <button
           type="button"
@@ -272,7 +268,6 @@ export function GeneralTab(): JSX.Element {
         <div className="ds-cfg-row">
           <div>
             <p className="ds-cfg-row__label">{t('settings.language')}</p>
-            <p className="ds-cfg-hint">{t('settings.languageHint')}</p>
           </div>
           <div className="ds-cfg-choices" role="radiogroup" aria-label={t('settings.language')}>
             {SUPPORTED_LOCALES.map((item: Locale) => (

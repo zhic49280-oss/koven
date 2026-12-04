@@ -48,6 +48,192 @@ export function groupOfTool(name: string): ToolGroup {
   return GROUP_BY_TOOL[canonicalToolName(name)] ?? 'other'
 }
 
+/** 参数可能被后端包在这些字段里；找不到时退回顶层字段。 */
+const PARAM_WRAPPERS = ['args', 'input', 'params', 'parameters', 'arguments'] as const
+
+/** 逐条明细里「结果首行」的候选字段，按可信度排序。 */
+const RESULT_KEYS = [
+  'result',
+  'output',
+  'stdout',
+  'stderr',
+  'content',
+  'message',
+  'error',
+  'summary',
+  'text',
+  'response',
+] as const
+
+/** 这些字段是工具调用的元数据 / 结果，不能当成参数再展示一遍。 */
+const NON_PARAM_KEYS: ReadonlySet<string> = new Set([
+  'kind',
+  'name',
+  'tool_name',
+  'tool',
+  'id',
+  'call_id',
+  'tool_call_id',
+  'status',
+  'state',
+  'duration_ms',
+  'durationMs',
+  'started_at',
+  'finished_at',
+  'startedAt',
+  'finishedAt',
+  'created_at',
+  'updated_at',
+  'meta',
+  'data',
+  'results',
+  'ok',
+  'success',
+  ...RESULT_KEYS,
+])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function clip(text: string, maxLength: number): string {
+  return text.length > maxLength ? `${text.slice(0, Math.max(1, maxLength - 1))}…` : text
+}
+
+/** 单值压成一行；对象用 JSON，数组逐项拼接；空值返回空串（调用方据此省略整段）。 */
+function compactValue(value: unknown): string {
+  if (typeof value === 'string') {
+    return value.replace(/\s+/g, ' ').trim()
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : ''
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'true' : 'false'
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => compactValue(item))
+      .filter((item) => item.length > 0)
+      .join(', ')
+  }
+  if (isRecord(value)) {
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return ''
+    }
+  }
+  return ''
+}
+
+/**
+ * 参数摘要：`path=a.py · cmd=pytest -q`。
+ * 只取真实存在的字段（最多 3 个），没有参数就是空串，绝不补占位。
+ */
+export function toolParamsSummary(payload: Record<string, unknown>, maxLength = 96): string {
+  let source: Record<string, unknown> = payload
+  for (const wrapper of PARAM_WRAPPERS) {
+    const nested = payload[wrapper]
+    if (isRecord(nested)) {
+      source = nested
+      break
+    }
+  }
+
+  const pairs: string[] = []
+  for (const [key, value] of Object.entries(source)) {
+    if (NON_PARAM_KEYS.has(key)) {
+      continue
+    }
+    const text = compactValue(value)
+    if (text.length === 0) {
+      continue
+    }
+    pairs.push(`${key}=${text}`)
+    if (pairs.length >= 3) {
+      break
+    }
+  }
+  return clip(pairs.join(' · '), maxLength)
+}
+
+/** 从任意结果结构里找第一段可读文本；找不到返回空串。 */
+function firstReadableText(value: unknown, depth = 0): string {
+  if (depth > 3 || value === null || value === undefined) {
+    return ''
+  }
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : ''
+  }
+  if (typeof value === 'boolean') {
+    return String(value)
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const text = firstReadableText(item, depth + 1)
+      if (text.trim().length > 0) {
+        return text
+      }
+    }
+    return ''
+  }
+  if (isRecord(value)) {
+    for (const key of ['text', 'content', 'output', 'stdout', 'message', 'error', 'summary', 'result', 'data']) {
+      if (key in value) {
+        const text = firstReadableText(value[key], depth + 1)
+        if (text.trim().length > 0) {
+          return text
+        }
+      }
+    }
+    for (const item of Object.values(value)) {
+      const text = firstReadableText(item, depth + 1)
+      if (text.trim().length > 0) {
+        return text
+      }
+    }
+  }
+  return ''
+}
+
+/**
+ * 结果首行：优先 `result/output/stdout/error...`，取第一段非空文本的第一行。
+ * 没有结果字段时返回空串（明细行不渲染结果段，不造假）。
+ */
+export function toolResultFirstLine(payload: Record<string, unknown>, maxLength = 140): string {
+  for (const key of RESULT_KEYS) {
+    if (!(key in payload)) {
+      continue
+    }
+    const text = firstReadableText(payload[key])
+    const line = text
+      .split(/\r?\n/)
+      .map((item) => item.replace(/\s+/g, ' ').trim())
+      .find((item) => item.length > 0)
+    if (line !== undefined) {
+      return clip(line, maxLength)
+    }
+  }
+  return ''
+}
+
+/** 单次调用的耗时（毫秒）：优先 `duration_ms`，否则用成对起止时间；没有就 null。 */
+export function toolDurationMs(payload: Record<string, unknown>): number | null {
+  const explicit = singleDuration(payload)
+  if (explicit !== null) {
+    return explicit
+  }
+  const span = spanOf(payload)
+  if (span !== null && span.end >= span.start) {
+    return span.end - span.start
+  }
+  return null
+}
+
 /**
  * 「会改动工作区」的工具：写 / 改 / 删文件，以及跑命令（命令也可能写文件）。
  * 只有这几类才属于「停止后文件已保留」需要提醒的写操作；读、查、联网不算。

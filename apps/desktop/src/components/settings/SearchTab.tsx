@@ -181,7 +181,6 @@ export function SearchView({
           <div className="ds-cfg-row" data-search-empty>
             <div>
               <p className="ds-cfg-row__label">{t('settings.search.empty')}</p>
-              <p className="ds-cfg-hint">{t('settings.search.emptyHint')}</p>
             </div>
             <button
               type="button"

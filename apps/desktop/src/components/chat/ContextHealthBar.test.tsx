@@ -116,20 +116,28 @@ describe('deriveContextHealth', () => {
 })
 
 describe('ContextHealthBar', () => {
-  it('顶栏只渲染会话标题与详情按钮，五个操作默认收起', () => {
+  it('工具条只渲染会话标题与一个上下文健康点，五个控件默认收起', () => {
     const html = renderBar(SESSION, anchors({ fresh: 6, stale: 2, total: 8 }))
     expect(html).toContain('data-testid="context-health-bar"')
     expect(html).toContain('修复登录')
     expect(html).toContain('data-testid="context-details-toggle"')
-    expect(html).toContain('详情')
+    expect(html).toContain('ds-health-dot')
+    expect(html).toContain('is-stale')
     expect(html).toContain('aria-expanded="false"')
+    expect(html).toContain('aria-haspopup="dialog"')
+    // 详情按钮的可见文字已移除，只剩一个点。
+    expect(html).not.toContain('>详情<')
 
     expect(html).not.toContain('data-testid="context-health-popover"')
     expect(html).not.toContain('data-testid="health-pill"')
     expect(html).not.toContain('data-testid="reground"')
     expect(html).not.toContain('data-testid="fork-session-head"')
     expect(html).not.toContain('分支 · swarm/s1')
-    expect(html).not.toContain('版本 8f3a1c2d')
+    expect(html).not.toContain('版本')
+    expect(html).not.toContain('最近读取文件')
+    expect(html).not.toContain('重新读取')
+    expect(html).not.toContain('从这里新建对话')
+    expect(html).not.toContain('条消息')
   })
 
   it('标题为空白时回落到现有的新对话文案', () => {
@@ -140,16 +148,22 @@ describe('ContextHealthBar', () => {
 })
 
 describe('ContextHealthDetails', () => {
-  it('详情层保留分支、版本、健康度与 reground/Fork 测试钩子', () => {
+  it('详情层收齐版本、最近读取文件、重读、Fork 与消息数', () => {
     const html = renderDetails(SESSION, anchors({ fresh: 6, stale: 2, total: 8 }))
+    expect(html).toContain('data-testid="context-health-details"')
     expect(html).toContain('2 个文件有改动，需要重读')
     expect(html).toContain('分支 · swarm/s1')
     expect(html).toContain('版本 8f3a1c2d')
+    expect(html).toContain('data-testid="version-chip"')
+    expect(html).toContain('最近读取文件')
     expect(html).toContain('data-testid="health-pill"')
     expect(html).toContain('is-stale')
     expect(html).toContain('data-testid="reground"')
+    expect(html).toContain('重新读取')
     expect(html).toContain('data-testid="fork-session-head"')
     expect(html).toContain('从这里新建对话')
+    expect(html).toContain('data-testid="message-count"')
+    expect(html).toContain('4 条消息')
   })
 
   it('锚点缺失时显示无锚点并标记 is-missing', () => {

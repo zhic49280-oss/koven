@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1280" />
+<title>Koven · 工具与密钥 / 两级模型选择器</title>
+<style>
+  :root{
+    /* design tokens — 仅此一组，不新增颜色 */
+    --ds-bg-canvas:#f2f5f9;
+    --ds-surface-1:#f7f9fc;
+    --ds-surface-2:#edf1f7;
+    --ds-border:#e2e8f0;
+    --ds-text:#0f172a;
+    --ds-text-secondary:#3f4c60;
+    --ds-text-muted:#64748b;
+    --ds-accent:#0f766e;
+    --ds-accent-soft:#d6f1ec;
+    --ds-danger:#dc2626;
+    --ds-done:#0d9488;
+
+    --r-6:6px; --r-10:10px; --r-14:14px;
+    --s-4:4px; --s-8:8px; --s-10:10px; --s-12:12px; --s-16:16px; --s-20:20px;
+    --f-11:11px; --f-125:12.5px; --f-14:14px;
+
+    --sans:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;
+    --mono:ui-monospace,"SFMono-Regular","JetBrains Mono",Consolas,"Liberation Mono",monospace;
+  }
+
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    width:1280px;height:800px;overflow:hidden;
+    background:var(--ds-bg-canvas);
+    color:var(--ds-text);
+    font-family:var(--sans);
+    font-size:var(--f-125);
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  h1,h2,p{margin:0;font-weight:400}
+  button{font-family:inherit}
+  :focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
+
+  .stage{
+    width:1280px;height:800px;
+    padding:var(--s-20);
+    display:flex;flex-direction:column;gap:var(--s-20);
+  }
+
+  /* ---------- 区块头 ---------- */
+  .block-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-16);margin-bottom:var(--s-12)}
+  .head-l{display:flex;align-items:center;gap:var(--s-10);min-width:0}
+  .kicker{
+    width:20px;height:20px;flex:0 0 20px;
+    display:flex;align-items:center;justify-content:center;
+    border-radius:var(--r-6);
+    background:var(--ds-accent-soft);color:var(--ds-accent);
+    font-size:var(--f-11);font-weight:600;line-height:1;
+  }
+  .head-l h1{font-size:var(--f-14);font-weight:600;line-height:1.4;color:var(--ds-text)}
+  .head-l p{font-size:var(--f-125);line-height:1.7;color:var(--ds-text-muted);white-space:nowrap}
+  .head-l .sep{width:1px;height:12px;background:var(--ds-border);flex:0 0 1px}
+
+  /* ---------- 按钮 ---------- */
+  .btn{
+    height:30px;padding:0 var(--s-12);
+    display:inline-flex;align-items:center;justify-content:center;gap:var(--s-4);
+    border:1px solid var(--ds-border);border-radius:var(--r-6);
+    background:var(--ds-surface-1);color:var(--ds-text-secondary);
+    font-size:var(--f-125);font-weight:500;line-height:1;
+    cursor:pointer;white-space:nowrap;
+    transition:background .16s ease-out,border-color .16s ease-out,color .16s ease-out;
+  }
+  .btn:hover{background:var(--ds-surface-2);border-color:var(--ds-text-muted);color:var(--ds-text)}
+  .btn:active{background:var(--ds-surface-2);border-color:var(--ds-accent)}
+  .btn[disabled]{cursor:default;color:var(--ds-text-secondary);background:var(--ds-surface-2)}
+  .btn-save{height:28px;min-width:92px}
+  .btn .spin{display:none}
+  .btn[disabled] .spin{display:block}
+
+  .spin{
+    width:10px;height:10px;flex:0 0 10px;border-radius:50%;
+    border:1.5px solid var(--ds-accent-soft);
+    border-top-color:var(--ds-accent);
+    animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){
+    .spin{animation-duration:2.4s}
+    .sel .chev{transition:none}
+  }
+
+  /* ---------- A. 表格 ---------- */
+  .table{
+    border:1px solid var(--ds-border);border-radius:var(--r-10);
+    background:var(--ds-surface-1);overflow:hidden;
+  }
+  .thead,.trow{
+    display:grid;
+    grid-template-columns:1.6fr .9fr 1.6fr 1fr .5fr;
+    gap:var(--s-12);align-items:center;
+    padding:0 var(--s-16);
+  }
+  .thead{
+    height:36px;
+    background:var(--ds-surface-2);
+    border-bottom:1px solid var(--ds-border);
+    font-size:var(--f-11);color:var(--ds-text-muted);letter-spacing:.04em;
+  }
+  .trow{
+    height:56px;
+    transition:background .14s ease-out;
+  }
+  .trow + .trow{border-top:1px solid var(--ds-border)}
+  .trow:hover{background:var(--ds-surface-2)}
+
+  .svc{display:flex;align-items:center;gap:var(--s-8);min-width:0}
+  .glyph{
+    width:18px;height:18px;flex:0 0 18px;
+    display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--ds-border);border-radius:var(--r-6);
+    background:var(--ds-surface-1);
+    color:var(--ds-text-secondary);
+    font-size:var(--f-11);font-weight:600;line-height:1;
+  }
+  .svc-name{font-weight:600;color:var(--ds-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .proto{
+    height:18px;padding:0 var(--s-8);flex:0 0 auto;
+    display:inline-flex;align-items:center;
+    border:1px solid var(--ds-border);border-radius:var(--r-6);
+    font-size:var(--f-11);line-height:1;color:var(--ds-text-muted);
+    letter-spacing:.02em;white-space:nowrap;
+  }
+
+  .caps{display:flex;align-items:center;gap:var(--s-4);flex-wrap:nowrap;min-width:0}
+  .chip{
+    height:20px;padding:0 var(--s-8);
+    display:inline-flex;align-items:center;
+    border-radius:var(--r-6);background:var(--ds-surface-2);
+    font-size:var(--f-11);line-height:1;color:var(--ds-text-secondary);
+    white-space:nowrap;
+  }
+
+  .key{
+    width:100%;height:28px;padding:0 var(--s-8);
+    border:1px solid var(--ds-border);border-radius:var(--r-6);
+    background:var(--ds-surface-1);
+    color:var(--ds-text-secondary);
+    font-family:var(--mono);font-size:var(--f-125);line-height:1.4;
+    letter-spacing:0;
+  }
+  .key::placeholder{color:var(--ds-text-muted);font-family:var(--sans);letter-spacing:0}
+  .key:hover{border-color:var(--ds-text-muted)}
+  .key:focus{outline:none;border-color:var(--ds-accent)}
+  .keynote{font-size:var(--f-11);color:var(--ds-text-muted);letter-spacing:.02em}
+
+  .status{display:flex;align-items:center;gap:var(--s-8);min-width:0;white-space:nowrap}
+  .dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%}
+  .dot.ok{background:var(--ds-done)}
+  .dot.err{background:var(--ds-danger)}
+  .dot.idle{background:var(--ds-border)}
+  .st.ok{color:var(--ds-done)}
+  .st.err{color:var(--ds-danger)}
+  .st.idle{color:var(--ds-text-muted)}
+  .lat{font-size:var(--f-11);color:var(--ds-text-muted);letter-spacing:.02em}
+  .dash{font-size:var(--f-125);color:var(--ds-text-muted)}
+
+  /* ---------- B. 模型选择器 ---------- */
+  .block-b{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .states{
+    flex:1 1 auto;min-height:0;
+    display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s-16);
+  }
+  .state{min-width:0;padding-left:var(--s-16);border-left:1px solid var(--ds-border)}
+  .state:first-child{padding-left:0;border-left:0}
+  .st-label{
+    font-size:var(--f-11);line-height:1.4;color:var(--ds-text-muted);
+    letter-spacing:.04em;margin-bottom:var(--s-8);
+  }
+
+  .ctl{display:grid;grid-template-columns:112px minmax(0,1fr) 96px;gap:var(--s-8);align-items:center}
+
+  .sel{
+    height:32px;padding:0 var(--s-8);min-width:0;
+    display:flex;align-items:center;justify-content:space-between;gap:var(--s-4);
+    border:1px solid var(--ds-border);border-radius:var(--r-6);
+    background:var(--ds-surface-1);
+    font-size:var(--f-125);color:var(--ds-text);
+    text-align:left;cursor:pointer;
+    transition:background .16s ease-out,border-color .16s ease-out;
+  }
+  .sel:hover{background:var(--ds-surface-2)}
+  .sel .val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .sel .val.empty{color:var(--ds-text-muted)}
+  .sel .chev{flex:0 0 10px;color:var(--ds-text-muted);transition:transform .18s ease-out}
+  .sel[aria-expanded="true"]{border-color:var(--ds-accent);background:var(--ds-surface-1)}
+  .sel[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  .sel.is-static{cursor:default;color:var(--ds-text-secondary)}
+  .sel.is-static:hover{background:var(--ds-surface-1)}
+  .sel .val.mono{font-family:var(--mono);letter-spacing:0}
+
+  .ms{position:relative;min-width:0}
+  .list{
+    position:absolute;top:calc(100% + var(--s-4));left:0;
+    width:232px;max-width:calc(100% + 120px);
+    padding:var(--s-4);
+    border:1px solid var(--ds-border);border-radius:var(--r-10);
+    background:var(--ds-surface-1);
+    display:none;z-index:5;
+  }
+  .ms.open .list{display:block}
+  .opt{
+    width:100%;height:28px;padding:0 var(--s-8);
+    display:flex;align-items:center;justify-content:space-between;gap:var(--s-8);
+    border:0;border-radius:var(--r-6);background:transparent;
+    color:var(--ds-text-secondary);
+    font-size:var(--f-125);line-height:1.4;text-align:left;cursor:pointer;
+  }
+  .opt .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .opt.id{font-family:var(--mono);letter-spacing:0}
+  .opt:hover{background:var(--ds-surface-2);color:var(--ds-text)}
+  .opt[aria-selected="true"]{background:var(--ds-accent-soft);color:var(--ds-accent);font-weight:500}
+  .opt .chk{flex:0 0 auto;font-size:var(--f-11);line-height:1;color:var(--ds-accent);visibility:hidden}
+  .opt[aria-selected="true"] .chk{visibility:visible}
+  .opt.action{color:var(--ds-accent)}
+  .opt.action:hover{background:var(--ds-accent-soft);color:var(--ds-accent)}
+
+  .seg{
+    display:grid;grid-template-columns:repeat(3,1fr);
+    height:32px;border:1px solid var(--ds-border);border-radius:var(--r-6);
+    background:var(--ds-surface-1);overflow:hidden;
+  }
+  .seg button{
+    height:100%;padding:0;border:0;background:transparent;
+    font-size:var(--f-125);line-height:1;color:var(--ds-text-muted);cursor:pointer;
+    transition:background .16s ease-out,color .16s ease-out;
+  }
+  .seg button + button{border-left:1px solid var(--ds-border)}
+  .seg button:hover{color:var(--ds-text);background:var(--ds-surface-2)}
+  .seg button[aria-pressed="true"]{background:var(--ds-accent-soft);color:var(--ds-accent);font-weight:600}
+  .seg button[aria-pressed="true"]:hover{background:var(--ds-accent-soft);color:var(--ds-accent)}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- ================= A. 工具与密钥 ================= -->
+  <section class="block-a">
+    <div class="block-head">
+      <div class="head-l">
+        <span class="kicker" aria-hidden="true">A</span>
+        <h1>工具与密钥</h1>
+        <span class="sep" aria-hidden="true"></span>
+        <p>密钥只存本地，保存后立即验证一次连通性。</p>
+      </div>
+      <button class="btn" id="recheck" type="button"><span class="spin" aria-hidden="true"></span><span class="btn-lbl">全部重新检查</span></button>
+    </div>
+
+    <div class="table" role="table" aria-label="工具与密钥">
+      <div class="thead" role="row">
+        <div role="columnheader">服务</div>
+        <div role="columnheader">能力</div>
+        <div role="columnheader">密钥</div>
+        <div role="columnheader">状态</div>
+        <div role="columnheader">操作</div>
+      </div>
+
+      <!-- 1 -->
+      <div class="trow" role="row" data-row="firecrawl">
+        <div class="svc" role="cell">
+          <span class="glyph" aria-hidden="true">F</span>
+          <span class="svc-name">Firecrawl</span>
+          <span class="proto">REST</span>
+        </div>
+        <div class="caps" role="cell"><span class="chip">搜索</span><span class="chip">抓取</span></div>
+        <div role="cell"><input class="key" type="text" value="fc-••••••••••••a71c" spellcheck="false" aria-label="Firecrawl 密钥" onfocus="this.select()" /></div>
+        <div class="status" role="cell" aria-live="polite">
+          <span class="dot ok"></span><span class="st ok">可用</span><span class="lat">· 412ms</span>
+        </div>
+        <div role="cell"><button class="btn btn-save" type="button"><span class="spin" aria-hidden="true"></span><span class="btn-lbl">保存</span></button></div>
+      </div>
+
+      <!-- 2 -->
+      <div class="trow" role="row" data-row="brave">
+        <div class="svc" role="cell">
+          <span class="glyph" aria-hidden="true">B</span>
+          <span class="svc-name">Brave</span>
+          <span class="proto">REST</span>
+        </div>
+        <div class="caps" role="cell"><span class="chip">搜索</span></div>
+        <div role="cell"><input class="key" type="text" value="••••••••••••••e2b6" spellcheck="false" aria-label="Brave 密钥" onfocus="this.select()" /></div>
+        <div class="status" role="cell" aria-live="polite">
+          <span class="dot err"></span><span class="st err">密钥无效</span>
+        </div>
+        <div role="cell"><button class="btn btn-save" type="button"><span class="spin" aria-hidden="true"></span><span class="btn-lbl">保存</span></button></div>
+      </div>
+
+      <!-- 3 -->
+      <div class="trow" role="row" data-row="hermes">
+        <div class="svc" role="cell">
+          <span class="glyph" aria-hidden="true">H</span>
+          <span class="svc-name">Hermes 订阅</span>
+          <span class="proto">订阅</span>
+        </div>
+        <div class="caps" role="cell"><span class="dash">—</span></div>
+        <div role="cell"><span class="keynote">无需密钥</span></div>
+        <div class="status" role="cell" aria-live="polite">
+          <span class="dot ok"></span><span class="st ok">订阅可用</span>
+        </div>
+        <div role="cell"><span class="dash">—</span></div>
+      </div>
+
+      <!-- 4 -->
+      <div class="trow" role="row" data-row="tavily">
+        <div class="svc" role="cell">
+          <span class="glyph" aria-hidden="true">T</span>
+          <span class="svc-name">Tavily</span>
+          <span class="proto">REST</span>
+        </div>
+        <div class="caps" role="cell"><span class="chip">搜索</span><span class="chip">抓取</span></div>
+        <div role="cell"><input class="key" type="text" value="" placeholder="输入密钥" spellcheck="false" aria-label="Tavily 密钥" /></div>
+        <div class="status" role="cell" aria-live="polite">
+          <span class="dot idle"></span><span class="st idle">未配置</span>
+        </div>
+        <div role="cell"><button class="btn btn-save" type="button"><span class="spin" aria-hidden="true"></span><span class="btn-lbl">保存</span></button></div>
+      </div>
+
+      <!-- 5 -->
+      <div class="trow" role="row" data-row="serper">
+        <div class="svc" role="cell">
+          <span class="glyph" aria-hidden="true">S</span>
+          <span class="svc-name">Serper</span>
+          <span class="proto">REST</span>
+        </div>
+        <div class="caps" role="cell"><span class="chip">搜索</span></div>
+        <div role="cell"><input class="key" type="text" value="••••••••••••••9c2e" spellcheck="false" aria-label="Serper 密钥" onfocus="this.select()" /></div>
+        <div class="status" role="cell" aria-live="polite">
+          <span class="dot err"></span><span class="st err">网络失败</span>
+        </div>
+        <div role="cell"><button class="btn btn-save" type="button"><span class="spin" aria-hidden="true"></span><span class="btn-lbl">保存</span></button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= B. 两级模型选择器 ================= -->
+  <section class="block-b">
+    <div class="block-head">
+      <div class="head-l">
+        <span class="kicker" aria-hidden="true">B</span>
+        <h1>两级模型选择器</h1>
+        <span class="sep" aria-hidden="true"></span>
+        <p>提供方 → 模型 → 思考层级，三种状态并列。</p>
+      </div>
+    </div>
+
+    <div class="states">
+
+      <!-- 状态 1 -->
+      <div class="state">
+        <p class="st-label">状态 1 · 已展开 7 个模型</p>
+        <div class="ctl">
+          <div class="sel is-static" aria-label="提供方">
+            <span class="val">小米 MiMo</span>
+            <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.7 5 6.7l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <div class="ms open" data-ms>
+            <button class="sel" type="button" aria-haspopup="listbox" aria-expanded="true" aria-label="模型">
+              <span class="val mono">mimo-v2.6-pro</span>
+              <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.7 5 6.7l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="list" role="listbox" aria-label="MiMo 模型">
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.5-asr"><span class="lbl">mimo-v2.5-asr</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.5"><span class="lbl">mimo-v2.5</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.5-flash"><span class="lbl">mimo-v2.5-flash</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.6"><span class="lbl">mimo-v2.6</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.6-flash"><span class="lbl">mimo-v2.6-flash</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="true" data-value="mimo-v2.6-pro"><span class="lbl">mimo-v2.6-pro</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.6-pro-ultraspeed"><span class="lbl">mimo-v2.6-pro-ultraspeed</span><span class="chk">✓</span></button>
+            </div>
+          </div>
+
+          <div class="seg" role="group" aria-label="思考层级">
+            <button type="button" aria-pressed="false">低</button>
+            <button type="button" aria-pressed="true">中</button>
+            <button type="button" aria-pressed="false">高</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 状态 2 -->
+      <div class="state">
+        <p class="st-label">状态 2 · 首项为跟随主模型</p>
+        <div class="ctl">
+          <div class="sel is-static" aria-label="提供方">
+            <span class="val">小米 MiMo</span>
+            <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.7 5 6.7l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <div class="ms open" data-ms>
+            <button class="sel" type="button" aria-haspopup="listbox" aria-expanded="true" aria-label="模型">
+              <span class="val">跟随主模型</span>
+              <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.7 5 6.7l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="list" role="listbox" aria-label="MiMo 模型">
+              <button class="opt" type="button" role="option" aria-selected="true" data-value="inherit"><span class="lbl">跟随主模型</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.6-pro"><span class="lbl">mimo-v2.6-pro</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.6"><span class="lbl">mimo-v2.6</span><span class="chk">✓</span></button>
+              <button class="opt id" type="button" role="option" aria-selected="false" data-value="mimo-v2.5-flash"><span class="lbl">mimo-v2.5-flash</span><span class="chk">✓</span></button>
+            </div>
+          </div>
+
+          <div class="seg" role="group" aria-label="思考层级">
+            <button type="button" aria-pressed="false">低</button>
+            <button type="button" aria-pressed="true">中</button>
+            <button type="button" aria-pressed="false">高</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 状态 3 -->
+      <div class="state">
+        <p class="st-label">状态 3 · 空态</p>
+        <div class="ctl">
+          <div class="sel is-static" aria-label="提供方">
+            <span class="val">小米 MiMo</span>
+            <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.7 5 6.7l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+
+          <div class="ms open" data-ms>
+            <button class="sel" type="button" aria-haspopup="listbox" aria-expanded="true" aria-label="模型">
+              <span class="val empty">选择模型</span>
+              <svg class="chev" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 3.7 5 6.7l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <div class="list" role="listbox" aria-label="MiMo 模型">
+              <button class="opt action" type="button" role="option" aria-selected="false" data-action="read"><span class="lbl">去提供方页读取模型</span></button>
+            </div>
+          </div>
+
+          <div class="seg" role="group" aria-label="思考层级">
+            <button type="button" aria-pressed="false">低</button>
+            <button type="button" aria-pressed="true">中</button>
+            <button type="button" aria-pressed="false">高</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var $ = function(s,r){ return (r||document).querySelector(s); };
+  var $$ = function(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+
+  /* ---------- 模型下拉：开合 / 选择 ---------- */
+  function closeAll(except){
+    $$('[data-ms]').forEach(function(ms){
+      if(ms === except) return;
+      ms.classList.remove('open');
+      var t = $('.sel', ms);
+      if(t) t.setAttribute('aria-expanded','false');
+    });
+  }
+
+  $$('[data-ms]').forEach(function(ms){
+    var trig = $('.sel', ms);
+    trig.addEventListener('click', function(e){
+      e.stopPropagation();
+      var isOpen = ms.classList.contains('open');
+      closeAll(ms);
+      ms.classList.toggle('open', !isOpen);
+      trig.setAttribute('aria-expanded', String(!isOpen));
+    });
+
+    $$('.opt', ms).forEach(function(opt){
+      opt.addEventListener('click', function(e){
+        e.stopPropagation();
+        if(opt.dataset.action !== 'read'){
+          $$('.opt', ms).forEach(function(o){ o.setAttribute('aria-selected','false'); });
+          opt.setAttribute('aria-selected','true');
+          var val = $('.val', trig);
+          var lbl = $('.lbl', opt);
+          val.textContent = lbl ? lbl.textContent : opt.textContent;
+          val.classList.remove('empty');
+          val.classList.toggle('mono', opt.classList.contains('id'));
+          trig.title = val.textContent;
+        }
+        ms.classList.remove('open');
+        trig.setAttribute('aria-expanded','false');
+        trig.focus();
+      });
+    });
+  });
+
+  document.addEventListener('click', function(){ closeAll(null); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeAll(null); });
+
+  /* ---------- 思考层级 ---------- */
+  $$('.seg').forEach(function(seg){
+    $$('button', seg).forEach(function(b){
+      b.addEventListener('click', function(){
+        $$('button', seg).forEach(function(x){ x.setAttribute('aria-pressed','false'); });
+        b.setAttribute('aria-pressed','true');
+      });
+    });
+  });
+
+  /* ---------- 状态渲染 ---------- */
+  function setStatus(row, kind, text, ms){
+    var cell = $('.status', row);
+    if(!cell) return;
+    cell.innerHTML = '';
+    var dot = document.createElement('span');
+    dot.className = 'dot ' + kind;
+    var st = document.createElement('span');
+    st.className = 'st ' + kind;
+    st.textContent = text;
+    cell.appendChild(dot);
+    cell.appendChild(st);
+    if(ms){
+      var lat = document.createElement('span');
+      lat.className = 'lat';
+      lat.textContent = '· ' + ms + 'ms';
+      cell.appendChild(lat);
+    }
+  }
+
+  function outcome(row){
+    var name = row.dataset.row;
+    if(name === 'firecrawl') return { kind:'ok', text:'可用', ms: 300 + Math.floor(Math.random()*220) };
+    if(name === 'brave')     return { kind:'err', text:'密钥无效' };
+    if(name === 'serper')    return { kind:'err', text:'网络失败' };
+    if(name === 'tavily'){
+      var input = $('.key', row);
+      return (input && input.value.trim())
+        ? { kind:'ok', text:'可用', ms: 250 + Math.floor(Math.random()*180) }
+        : { kind:'idle', text:'未配置' };
+    }
+    return null;
+  }
+
+  function verifyRow(row, delay){
+    var btn = $('.btn-save', row);
+    if(!btn || btn.disabled) return;
+    btn.disabled = true;
+    var lbl = $('.btn-lbl', btn);
+    lbl.textContent = '验证中…';
+    setTimeout(function(){
+      var r = outcome(row);
+      if(r) setStatus(row, r.kind, r.text, r.ms);
+      lbl.textContent = '保存';
+      btn.disabled = false;
+    }, delay || (1100 + Math.floor(Math.random()*300)));
+  }
+
+  $$('.btn-save').forEach(function(btn){
+    btn.addEventListener('click', function(){ verifyRow(btn.closest('.trow')); });
+  });
+
+  /* ---------- 全部重新检查 ---------- */
+  var recheck = $('#recheck');
+  recheck.addEventListener('click', function(){
+    if(recheck.disabled) return;
+    recheck.disabled = true;
+    var lbl = $('.btn-lbl', recheck);
+    lbl.textContent = '检查中…';
+    var rows = $$('.trow').filter(function(r){ return !!$('.btn-save', r); });
+    var last = 0;
+    rows.forEach(function(row, i){
+      var at = i * 140;
+      last = at + 1200;
+      setTimeout(function(){ verifyRow(row); }, at);
+    });
+    setTimeout(function(){
+      lbl.textContent = '全部重新检查';
+      recheck.disabled = false;
+    }, last + 700);
+  });
+})();
+</script>
+</body>
+</html>

@@ -341,12 +341,35 @@ describe('ModelConfigView', () => {
     expect(html).toContain('HTTP 422')
   })
 
-  it('保存成功后显示已保存，并列出配置文件与写入局限', () => {
+  it('保存成功后只显示已保存与文件位置，不铺开机制说明', () => {
     const html = renderView(serverConfig(), { notice: '已保存' })
     expect(html).toContain('data-model-notice')
     expect(html).toContain('已保存')
     expect(html).toContain('data-model-file')
-    expect(html).toContain('rewrites the file and drops comments')
+    expect(html).not.toContain('rewrites the file and drops comments')
+    expect(html).not.toContain('ds-cfg-limits')
+  })
+
+  it('文案红线：只留一句顶部说明，行内不再有解释句', () => {
+    const html = renderView(serverConfig())
+    const hints = html.match(/<p class="ds-cfg-hint">([^<]*)<\/p>/g) ?? []
+    expect(hints).toHaveLength(1)
+    const head = (hints[0] ?? '').replace(/<[^>]+>/g, '')
+    expect(head.length).toBeLessThanOrEqual(18)
+    expect(head).toContain('本机')
+    for (const forbidden of [
+      '重排',
+      '注释',
+      '环境变量',
+      '接口',
+      'GET',
+      'PUT',
+      '可以直接选择候选',
+      '思考越深',
+      '保存后写入本机配置文件',
+    ]) {
+      expect(html).not.toContain(forbidden)
+    }
   })
 
   it('英文界面不混中文', () => {

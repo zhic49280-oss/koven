@@ -18,8 +18,10 @@ describe('设置 → 通用 → 诊断日志', () => {
     expect(html).toContain('data-settings-diagnostics')
     expect(html).toContain('data-diagnostics-export')
     expect(html).toContain('导出诊断日志')
-    expect(html).toContain('不会上传')
-    expect(html).toContain('.env')
+    expect(html).toContain('只存本机，不上传')
+    // 文案里不出现 .env / API_KEY 这类实现细节；隐私承诺用一句人话表达。
+    expect(html).not.toContain('.env')
+    expect(html).not.toContain('API_KEY')
   })
 
   it('英文界面同样有入口，不漏翻', () => {
@@ -30,7 +32,7 @@ describe('设置 → 通用 → 诊断日志', () => {
     )
 
     expect(html).toContain('Export diagnostics')
-    expect(html).toContain('never uploaded')
+    expect(html).toContain('Saved locally, never uploaded')
   })
 })
 

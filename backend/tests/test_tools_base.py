@@ -10,6 +10,14 @@
 
 from __future__ import annotations
 
+import importlib
+import inspect
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from dev_swarm.runtime.interfaces import ToolExecutionResult
@@ -84,3 +92,75 @@ def test_activity_kind_cannot_be_invented() -> None:
 def test_duplicate_tool_names_are_rejected_at_assembly() -> None:
     with pytest.raises(ValueError):
         ComposedExecutor([_Echo(), _Echo()])
+
+
+# ---------------------------------------------------------------------------
+# TOOL_ACTIVITY 是唯一登记处：登记不依赖导入顺序，且覆盖全部工具注册表
+# ---------------------------------------------------------------------------
+
+_BACKEND = Path(__file__).resolve().parents[1]
+_REGISTRY_MODULES = ("builtin_tools", "swarm_tools", "web_tools")
+
+
+def _run_fresh_import(code: str) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(_BACKEND) + os.pathsep + env.get("PYTHONPATH", "")
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(_BACKEND),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+@pytest.mark.parametrize(
+    "prelude",
+    (
+        # 只导 base：``devswarm_delegate`` 必须是字面表内容，而不是等工具模块
+        # 在导入期 ``setdefault`` 补进去（否则导入顺序会决定前端动画）。
+        "",
+        "import dev_swarm.tools.swarm_tools",
+        "from dev_swarm.tools import builtin_tools, swarm_tools, web_tools",
+        "import dev_swarm.tools",
+    ),
+    ids=("base_only", "swarm_first", "all_modules", "package"),
+)
+def test_devswarm_delegate_registered_regardless_of_import_order(prelude: str) -> None:
+    code = "\n".join(
+        part
+        for part in (
+            prelude,
+            "from dev_swarm.tools.base import TOOL_ACTIVITY",
+            "assert TOOL_ACTIVITY['devswarm_delegate'] == 'thinking', TOOL_ACTIVITY",
+            "print('ok')",
+        )
+        if part
+    )
+
+    proc = _run_fresh_import(code)
+
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "ok"
+
+
+def test_every_tool_spec_is_registered_in_activity_table() -> None:
+    for module_name in _REGISTRY_MODULES:
+        module = importlib.import_module(f"dev_swarm.tools.{module_name}")
+        specs = tuple(module.SPECS)
+        assert specs, module_name
+        for spec in specs:
+            assert spec.name in TOOL_ACTIVITY, f"{module_name}.{spec.name} 未在 TOOL_ACTIVITY 登记"
+            assert TOOL_ACTIVITY[spec.name] == spec.activity_kind
+            assert spec.activity_kind
+
+
+def test_tool_modules_never_write_activity_table_at_import() -> None:
+    """工具模块不得在导入期改写 ``TOOL_ACTIVITY``（唯一登记处是 base.py）。"""
+
+    pattern = re.compile(r"TOOL_ACTIVITY\s*(?:\.setdefault|\.update|\[[^\]]*\]\s*=)")
+    for module_name in _REGISTRY_MODULES:
+        module = importlib.import_module(f"dev_swarm.tools.{module_name}")
+        match = pattern.search(inspect.getsource(module))
+        assert match is None, f"{module_name} 在导入期改写 TOOL_ACTIVITY：{match.group(0)}"

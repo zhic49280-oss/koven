@@ -7,7 +7,7 @@
  */
 
 import { Fragment, useEffect, useRef, useState } from 'react'
-import type { JSX, ReactNode } from 'react'
+import type { CSSProperties, JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import type { ChatTurn, ChatTurnSegments, CardRejection } from '@/types/swarm'
@@ -19,7 +19,13 @@ import { isKnownRole, knownRoleKey, roleKey } from './roles'
 import MessageAttachments from './MessageAttachments'
 import { messageAttachmentItems } from './attachmentItems'
 import { fetchAttachmentObjectUrl } from './chatApi'
-import { formatDuration, summarizeToolRun } from './toolSummary'
+import {
+  formatDuration,
+  summarizeToolRun,
+  toolDurationMs,
+  toolParamsSummary,
+  toolResultFirstLine,
+} from './toolSummary'
 import type { ToolGroup } from './toolSummary'
 import type { WaveCardData } from './waves'
 
@@ -360,11 +366,95 @@ function ExtractResultList({ rows }: { rows: ExtractResultRow[] }): JSX.Element 
   )
 }
 
+/** 工具明细单行：名称 / 参数摘要 / 结果首行 / 耗时，顺序固定；缺失字段整段省略。 */
+const TOOL_NAME_STYLE: CSSProperties = {
+  flex: 'none',
+  maxWidth: '30%',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+}
+
+const TOOL_PARAMS_STYLE: CSSProperties = {
+  flex: '0 1 auto',
+  minWidth: 0,
+  maxWidth: '34%',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  color: 'var(--ds-text-muted)',
+}
+
+const TOOL_RESULT_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  color: 'var(--ds-text-secondary)',
+}
+
+const TOOL_DURATION_STYLE: CSSProperties = {
+  flex: 'none',
+  color: 'var(--ds-text-muted)',
+  fontVariantNumeric: 'tabular-nums',
+}
+
+function ToolCallRow({ tool }: { tool: ToolCallView }): JSX.Element {
+  const t = useT()
+  const params = toolParamsSummary(tool.payload)
+  const result = toolResultFirstLine(tool.payload)
+  const durationMs = toolDurationMs(tool.payload)
+  const duration = durationMs === null ? '' : formatDuration(durationMs)
+  const extractRows =
+    WEB_EXTRACT_TOOLS.has(canonicalToolName(tool.name)) && isRecord(tool.payload)
+      ? extractResults(tool.payload)
+      : []
+
+  return (
+    <details
+      className="ds-tool-card"
+      data-testid="tool-call-row"
+      data-tool={canonicalToolName(tool.name)}
+    >
+      <summary className="ds-tool-summary">
+        <span className="ds-tool-name" style={TOOL_NAME_STYLE} title={tool.name}>
+          {toolNameLabel(tool.name, t)}
+        </span>
+        {params.length > 0 ? (
+          <span data-testid="tool-params" title={params} style={TOOL_PARAMS_STYLE}>
+            {params}
+          </span>
+        ) : null}
+        {result.length > 0 ? (
+          <span data-testid="tool-result" title={result} style={TOOL_RESULT_STYLE}>
+            {result}
+          </span>
+        ) : null}
+        {duration.length > 0 ? (
+          <span data-testid="tool-duration" style={TOOL_DURATION_STYLE}>
+            {duration}
+          </span>
+        ) : null}
+        <span className={`ds-tool-status is-${tool.status}`}>{toolStatusLabel(tool.status, t)}</span>
+      </summary>
+      {extractRows.length > 0 ? (
+        <ExtractResultList rows={extractRows} />
+      ) : (
+        <pre className="ds-tool-json" data-testid="tool-raw">
+          {JSON.stringify(tool.payload, null, 2)}
+        </pre>
+      )}
+    </details>
+  )
+}
+
 /**
  * 同一轮连续工具调用折叠成一组（UI_SPEC §5.1）：默认收起，只占一行；
- * 点开才逐条展开明细。计数与时长都来自真实 `tool_calls_json`。
+ * 点开才逐条展开明细。计数、顺序与耗时都来自真实 `tool_calls_json`。
+ * 没有调用时显式显示「暂无工具调用」，不渲染假的条目。
  */
-function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element {
+export function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element {
   const t = useT()
   // 展开状态是纯本地 UI 状态：不进全局 store，轮询刷新消息列表时也不会丢。
   const [expanded, setExpanded] = useState(false)
@@ -402,22 +492,14 @@ function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element {
           ›
         </span>
       </summary>
-      <div className="ds-tool-rows">
-        {tools.map((tool) => (
-          <details key={tool.key} className="ds-tool-card">
-            <summary className="ds-tool-summary">
-              <span className="ds-tool-name">{toolNameLabel(tool.name, t)}</span>
-              <span className={`ds-tool-status is-${tool.status}`}>{toolStatusLabel(tool.status, t)}</span>
-            </summary>
-            {WEB_EXTRACT_TOOLS.has(canonicalToolName(tool.name)) &&
-            isRecord(tool.payload) &&
-            extractResults(tool.payload).length > 0 ? (
-              <ExtractResultList rows={extractResults(tool.payload)} />
-            ) : (
-              <pre className="ds-tool-json">{JSON.stringify(tool.payload, null, 2)}</pre>
-            )}
-          </details>
-        ))}
+      <div className="ds-tool-rows" data-testid="tool-detail-list">
+        {tools.length === 0 ? (
+          <div className="ds-muted" data-testid="tool-empty">
+            {t('chat.toolGroup.empty')}
+          </div>
+        ) : (
+          tools.map((tool) => <ToolCallRow key={tool.key} tool={tool} />)
+        )}
       </div>
     </details>
   )
@@ -511,6 +593,16 @@ function CompactionDivider({ group }: { group: CompactionGroup }): JSX.Element {
   )
 }
 
+/** 每条消息的操作收进 hover 菜单：默认只有一个省略号，点开才是 Fork。 */
+const MSG_MENU_TOGGLE_STYLE: CSSProperties = {
+  cursor: 'pointer',
+  listStyle: 'none',
+  color: 'var(--ds-text-muted)',
+  fontSize: 'var(--fs-body)',
+  lineHeight: 1,
+  padding: '0 var(--sp-1)',
+}
+
 function MessageRow({
   turn,
   onForkTurn,
@@ -569,16 +661,26 @@ function MessageRow({
 
         {onForkTurn !== undefined ? (
           <div className="ds-msg-actions">
-            <button
-              type="button"
-              className="ds-btn-quiet ds-btn-sm"
-              onClick={() => {
-                onForkTurn(turn.id)
-              }}
-              data-testid="fork-from-turn"
-            >
-              {t('chat.newChatFromTurn')}
-            </button>
+            <details className="ds-msg-menu" data-testid="message-actions-menu">
+              <summary
+                className="ds-msg-menu-toggle"
+                aria-label={t('chat.messageActions')}
+                title={t('chat.messageActionsHint')}
+                style={MSG_MENU_TOGGLE_STYLE}
+              >
+                ⋯
+              </summary>
+              <button
+                type="button"
+                className="ds-btn-quiet ds-btn-sm"
+                onClick={() => {
+                  onForkTurn(turn.id)
+                }}
+                data-testid="fork-from-turn"
+              >
+                {t('chat.newChatFromTurn')}
+              </button>
+            </details>
           </div>
         ) : null}
       </div>

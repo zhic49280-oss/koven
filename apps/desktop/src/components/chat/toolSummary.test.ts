@@ -3,7 +3,15 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { canonicalToolName, formatDuration, groupOfTool, summarizeToolRun } from './toolSummary'
+import {
+  canonicalToolName,
+  formatDuration,
+  groupOfTool,
+  summarizeToolRun,
+  toolDurationMs,
+  toolParamsSummary,
+  toolResultFirstLine,
+} from './toolSummary'
 import { ACTIVITY_KIND_BY_TOOL } from '@/types/swarm'
 import type { ToolCallView } from './TranscriptFeed'
 
@@ -77,6 +85,43 @@ describe('formatDuration', () => {
     expect(formatDuration(138_000)).toBe('2m18s')
     expect(formatDuration(-1)).toBe('')
     expect(formatDuration(Number.NaN)).toBe('')
+  })
+})
+
+describe('工具明细行：参数 / 结果首行 / 单次耗时', () => {
+  it('参数优先取 args/input 等包裹，跳过结果与元数据', () => {
+    expect(toolParamsSummary({ name: 'read_file', args: { path: 'a.py' } })).toBe('path=a.py')
+    expect(toolParamsSummary({ id: 'c1', input: { query: 'login bug', limit: 5 } })).toBe(
+      'query=login bug · limit=5'
+    )
+    expect(toolParamsSummary({ path: 'core/db.py', result: 'ok' })).toBe('path=core/db.py')
+    expect(toolParamsSummary({ name: 'list_dir', status: 'done' })).toBe('')
+    expect(toolParamsSummary({})).toBe('')
+  })
+
+  it('参数摘要在展开前折叠成一行，最多 3 个字段', () => {
+    const params = toolParamsSummary({
+      args: { path: 'a.py', mode: 'utf8', recursive: true, extra: 'ignored' },
+    })
+    expect(params).toBe('path=a.py · mode=utf8 · recursive=true')
+  })
+
+  it('结果首行取 output/result/error 的第一段非空文本', () => {
+    expect(toolResultFirstLine({ output: 'first line\nsecond line' })).toBe('first line')
+    expect(toolResultFirstLine({ result: { text: '3 passed' } })).toBe('3 passed')
+    expect(toolResultFirstLine({ result: [{ text: '' }, { content: 'done' }] })).toBe('done')
+    expect(toolResultFirstLine({ error: 'permission denied' })).toBe('permission denied')
+    expect(toolResultFirstLine({ args: { path: 'a.py' } })).toBe('')
+    expect(toolResultFirstLine({ output: '   \n\n' })).toBe('')
+  })
+
+  it('单次耗时优先 duration_ms，其次成对起止时间，缺失返回 null', () => {
+    expect(toolDurationMs({ duration_ms: 120 })).toBe(120)
+    expect(
+      toolDurationMs({ started_at: 1_700_000_000, finished_at: 1_700_000_000.03 })
+    ).toBe(30)
+    expect(toolDurationMs({ args: { path: 'a.py' } })).toBeNull()
+    expect(toolDurationMs({ duration_ms: -1 })).toBeNull()
   })
 })
 

@@ -239,7 +239,6 @@ export function ModelConfigView({
               <div className="ds-cfg-row" data-model-empty-providers>
                 <div>
                   <p className="ds-cfg-row__label">{t('settings.model.emptyProviders')}</p>
-                  <p className="ds-cfg-hint">{t('settings.model.emptyProvidersHint')}</p>
                 </div>
                 <button
                   type="button"
@@ -257,7 +256,6 @@ export function ModelConfigView({
                 <p className="ds-cfg-row__label">
                   {t('settings.model.provider')} / {t('settings.model.model')}
                 </p>
-                <p className="ds-cfg-hint">{t('settings.model.modelHint')}</p>
               </div>
               <SharedModelPicker
                 providers={providers}
@@ -273,7 +271,6 @@ export function ModelConfigView({
             <div className="ds-cfg-row" data-model-field={MODEL_REASONING_KEY}>
               <div>
                 <p className="ds-cfg-row__label">{t('settings.model.reasoning')}</p>
-                <p className="ds-cfg-hint">{t('settings.model.reasoningHint')}</p>
               </div>
               <select
                 className="ds-cfg-select"
@@ -305,7 +302,6 @@ export function ModelConfigView({
                     {notice}
                   </p>
                 ) : null}
-                <p className="ds-cfg-hint">{t('settings.model.footHint')}</p>
               </div>
               <button
                 type="button"
@@ -340,16 +336,10 @@ export function ModelConfigView({
           <SectionHead
             eyebrow={t('settings.model.fileEyebrow')}
             title={t('settings.model.fileTitle')}
-            hint={t('settings.model.fileHint')}
           />
           <code className="ds-cfg-table__url" title={config.config_file}>
             {config.config_file || '—'}
           </code>
-          <ul className="ds-cfg-limits">
-            {config.limits.map((limit) => (
-              <li key={limit}>{limit}</li>
-            ))}
-          </ul>
         </section>
       ) : null}
     </div>

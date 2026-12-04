@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
 import type { ChatTurnSegment, SegmentedChatTurn } from '@/types/swarm'
-import TranscriptFeed, { summarizeToolCalls } from './TranscriptFeed'
+import TranscriptFeed, { summarizeToolCalls, ToolCallGroup } from './TranscriptFeed'
 import { renderMarkdown } from './markdown'
 import type { WaveCardData } from './waves'
 
@@ -105,6 +105,81 @@ describe('TranscriptFeed', () => {
     expect(html).toContain('调用了 4 次工具')
     // 明细仍在（原文 JSON 展开后可见）
     expect(html).toContain('&quot;pytest -q&quot;')
+  })
+
+  it('展开后逐条显示工具名、参数摘要、结果首行与耗时，顺序与事件一致', () => {
+    const raw = [
+      {
+        name: 'read_file',
+        status: 'completed',
+        args: { path: 'a.py' },
+        output: 'first line\nsecond line',
+        duration_ms: 120,
+      },
+      {
+        name: 'run_command',
+        status: 'completed',
+        args: { cmd: 'pytest -q' },
+        result: { text: '3 passed' },
+        duration_ms: 240,
+      },
+      {
+        name: 'write_file',
+        status: 'error',
+        args: { path: 'b.py' },
+        error: 'permission denied',
+        started_at: 1_700_000_000,
+        finished_at: 1_700_000_000.03,
+      },
+    ]
+    const html = renderMarkup(<TranscriptFeed messages={[turn({ tool_calls_json: raw })]} waves={[]} />)
+
+    const summaryTag = /<details[^>]*data-testid="tool-summary"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(summaryTag).toContain('data-expanded="false"')
+    expect(summaryTag).not.toContain('open')
+    expect(html).toContain('data-testid="tool-detail-list"')
+    expect(html.match(/data-testid="tool-call-row"/g)?.length).toBe(3)
+    // 名称 / 参数 / 结果首行 / 耗时都有真实来源。
+    expect(html).toContain('path=a.py')
+    expect(html).toContain('first line')
+    expect(html).toContain('120ms')
+    expect(html).toContain('cmd=pytest -q')
+    expect(html).toContain('3 passed')
+    expect(html).toContain('240ms')
+    expect(html).toContain('path=b.py')
+    expect(html).toContain('permission denied')
+    expect(html).toContain('30ms')
+
+    // 顺序与 tool_calls_json 一致：a.py → pytest -q → b.py。
+    const first = html.indexOf('path=a.py')
+    const second = html.indexOf('cmd=pytest -q')
+    const third = html.indexOf('path=b.py')
+    expect(first).toBeGreaterThanOrEqual(0)
+    expect(first).toBeLessThan(second)
+    expect(second).toBeLessThan(third)
+  })
+
+  it('没有真实工具调用时显示「暂无工具调用」，不造假条目', () => {
+    const html = renderMarkup(<ToolCallGroup tools={[]} />)
+    expect(html).toContain('data-testid="tool-detail-list"')
+    expect(html).toContain('data-testid="tool-empty"')
+    expect(html).toContain('暂无工具调用')
+    expect(html).not.toContain('data-testid="tool-call-row"')
+  })
+
+  it('每条消息的 Fork 收进默认折叠的 hover 菜单，不再平铺', () => {
+    const html = renderMarkup(
+      <TranscriptFeed messages={[turn({ content: '你好' })]} waves={[]} onForkTurn={() => undefined} />
+    )
+    expect(html).toContain('data-testid="message-actions-menu"')
+    const menuTag = /<details[^>]*data-testid="message-actions-menu"[^>]*>/.exec(html)?.[0] ?? ''
+    expect(menuTag).toContain('ds-msg-menu')
+    expect(menuTag).not.toContain('open')
+    expect(html.indexOf('data-testid="message-actions-menu"')).toBeLessThan(
+      html.indexOf('data-testid="fork-from-turn"')
+    )
+    expect(html).toContain('ds-msg-actions')
+    expect(html).toContain('从这里新建对话')
   })
 
   it('Wave 结算卡带 from_wave Fork 入口', () => {

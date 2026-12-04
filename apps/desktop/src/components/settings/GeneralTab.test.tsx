@@ -315,3 +315,22 @@ describe('GeneralTab · 关于', () => {
     }
   })
 })
+
+describe('GeneralTab · 文案红线', () => {
+  it('顶部只留一句说明（≤18 字），行内不再有解释句', () => {
+    const html = render(<GeneralTab />)
+    expect(html).toContain('>只影响本机界面<')
+    expect('只影响本机界面'.length).toBeLessThanOrEqual(18)
+    for (const forbidden of [
+      '不影响团队的工作方式',
+      '切换立即生效并记住',
+      '这些偏好只影响这台电脑',
+      '打包系统信息',
+      '选择你自己的路径',
+      '显示 config.yaml 里的真实值',
+      '接口',
+    ]) {
+      expect(html).not.toContain(forbidden)
+    }
+  })
+})

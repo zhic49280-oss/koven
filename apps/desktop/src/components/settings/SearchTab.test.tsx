@@ -242,6 +242,25 @@ describe('SearchView', () => {
     expect(fail).toContain('尚未配置')
   })
 
+  it('文案红线：行内不写解释句，顶部说明不超过 18 字', () => {
+    const html = renderView()
+    const first = html.match(/<p class="ds-cfg-hint">([^<]*)<\/p>/)
+    expect(first).not.toBeNull()
+    const head = first === null ? '' : first[1]
+    expect(head).toBe('未配置密钥的来源不可设为主用')
+    expect(head.length).toBeLessThanOrEqual(18)
+    for (const forbidden of [
+      '选择优先使用的搜索来源',
+      '先到「工具与密钥」页填写',
+      '接口',
+      '字段',
+      'GET',
+      'PUT',
+    ]) {
+      expect(html).not.toContain(forbidden)
+    }
+  })
+
   it('英文界面不混中文', () => {
     const html = renderView({}, 'en-US')
     expect(html).toContain('Search sources')
