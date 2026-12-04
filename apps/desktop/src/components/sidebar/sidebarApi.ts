@@ -49,6 +49,36 @@ export function buildCreateSessionBody(input: CreateSessionInput): SessionCreate
   return body
 }
 
+export interface ProjectSessionsOptions {
+  includeArchived?: boolean
+  limit?: number
+  signal?: AbortSignal
+}
+
+/**
+ * `GET /projects/{id}/sessions`：左栏会话列表的唯一来源。
+ *
+ * 为什么按项目取而不是先拿全量再过滤：后端按 `project_id` 精确过滤并把条数限制在
+ * 单项目内，切项目时旧项目的会话不可能残留在列表里（P3）。未选中项目时调用方
+ * 不得发起请求。
+ */
+export function listSessions(
+  projectId: string,
+  options: ProjectSessionsOptions = {},
+  get: GetJson = getJson
+): Promise<SwarmSession[]> {
+  const params = new URLSearchParams()
+  if (options.includeArchived !== undefined) {
+    params.set('include_archived', options.includeArchived ? 'true' : 'false')
+  }
+  if (options.limit !== undefined) {
+    params.set('limit', String(options.limit))
+  }
+  const query = params.toString()
+  const path = `/projects/${encodeURIComponent(projectId)}/sessions${query.length > 0 ? `?${query}` : ''}`
+  return get<SwarmSession[]>(path, options.signal)
+}
+
 /** `POST /projects/{id}/sessions`：真创建 Worktree/只读会话。 */
 export async function createSwarmSession(
   projectId: string,

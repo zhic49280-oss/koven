@@ -14,6 +14,7 @@ import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import { fetchProviders } from './chatApi'
 import type { ProviderSummary } from './chatApi'
+import type { SlashModelOption } from './slash'
 import SharedModelPicker from '../settings/ModelPicker'
 import type { ModelPickerValue } from '../settings/ModelPicker'
 
@@ -27,6 +28,13 @@ export interface ModelSelection {
 export interface ModelPickerProps {
   /** Fired after the user changes provider or model; not part of the send signature. */
   onChange?: (selection: ModelSelection) => void
+  /**
+   * Controlled selection from the Composer (`/model` writes here). `null`/undefined
+   * keeps the picker's own state so the first enabled default model wins.
+   */
+  selection?: ModelPickerValue | null
+  /** Reports every selectable model once providers are loaded (`/model` completion). */
+  onModels?: (options: SlashModelOption[]) => void
   /** Test injection point: give providers directly and skip the request. */
   initialProviders?: readonly ProviderSummary[]
   /** Test injection point: start in the failed state (production sets it from a real error). */
@@ -71,8 +79,31 @@ function readyState(providers: readonly ProviderSummary[]): PickerState {
     : { status: 'ready', providers: usable, value: initialValue(first) }
 }
 
+/**
+ * Flatten usable providers into `/model` candidates（供应商内去重，保留声明顺序）。
+ * 与下拉里能选到的模型一致，不多造一个不在列表里的名字。
+ */
+export function modelOptionsOf(providers: readonly ProviderSummary[]): SlashModelOption[] {
+  const options: SlashModelOption[] = []
+  for (const provider of providers) {
+    const seen = new Set<string>()
+    const providerName = provider.name.trim().length > 0 ? provider.name : provider.id
+    for (const raw of [provider.default_model, ...provider.models]) {
+      const model = raw.trim()
+      if (model.length === 0 || seen.has(model)) {
+        continue
+      }
+      seen.add(model)
+      options.push({ providerId: provider.id, providerName, model })
+    }
+  }
+  return options
+}
+
 export default function ModelPicker({
   onChange,
+  selection = null,
+  onModels,
   initialProviders,
   initialError,
   load = fetchProviders,
@@ -112,12 +143,25 @@ export default function ModelPicker({
     }
   }, [initialError, initialProviders, load])
 
+  // Report the selectable models once providers are ready, so `/model <name>` can
+  // resolve a name to a real (provider, model) pair.
+  useEffect(() => {
+    if (state.status !== 'ready' || onModels === undefined) {
+      return
+    }
+    onModels(modelOptionsOf(state.providers))
+  }, [state, onModels])
+
   const handleChange = (next: ModelPickerValue): void => {
     if (state.status !== 'ready') {
       return
     }
     const provider = state.providers.find((item) => item.id === next.providerId)
-    setState({ ...state, value: next })
+    if (selection === null) {
+      // Uncontrolled: the picker keeps its own value. A controlled selection is owned
+      // by the parent, so writing local state too would create two sources of truth.
+      setState({ ...state, value: next })
+    }
     onChange?.({
       providerId: next.providerId,
       providerName:
@@ -125,6 +169,9 @@ export default function ModelPicker({
       model: next.model,
     })
   }
+
+  const current: ModelPickerValue | null =
+    selection ?? (state.status === 'ready' ? state.value : null)
 
   const title =
     state.status === 'error'
@@ -145,10 +192,10 @@ export default function ModelPicker({
   return (
     <span data-testid="composer-model-picker" data-state={state.status}>
       <span className="ds-composer-label">{t('composer.model.label')}</span>
-      {state.status === 'ready' ? (
+      {state.status === 'ready' && current !== null ? (
         <SharedModelPicker
           providers={state.providers}
-          value={state.value}
+          value={current}
           onChange={handleChange}
           providerClassName="ds-mode-pill"
           modelClassName="ds-mode-pill"

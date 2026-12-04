@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { renderMarkup } from '@/test/render'
-import ModelPicker, { usableProviders } from './ModelPicker'
+import ModelPicker, { modelOptionsOf, usableProviders } from './ModelPicker'
 import { fetchProviders, parseProviders } from './chatApi'
 import type { ProviderSummary } from './chatApi'
 
@@ -110,5 +110,26 @@ describe('ModelPicker 渲染', () => {
     expect(html).toContain('disabled=""')
     expect(html).toContain('没有可用模型')
     expect(html).toContain('title="当前没有启用的供应商或模型，请先在设置里添加"')
+  })
+})
+
+describe('/model 候选项与受控选择', () => {
+  it('modelOptionsOf 只列启用供应商的真实模型，供应商内去重', () => {
+    expect(modelOptionsOf(usableProviders(PROVIDERS))).toEqual([
+      { providerId: 'p1', providerName: 'Alpha', model: 'gpt-4' },
+      { providerId: 'p1', providerName: 'Alpha', model: 'gpt-4o' },
+      { providerId: 'p2', providerName: 'Beta', model: 'claude-3' },
+    ])
+  })
+
+  it('selection 受控时下拉显示指定模型（/model 写入的效果）', () => {
+    const html = renderMarkup(
+      <ModelPicker
+        initialProviders={PROVIDERS}
+        selection={{ providerId: 'p2', model: 'claude-3' }}
+      />
+    )
+    expect(html).toContain('<option value="claude-3" selected=""')
+    expect(html).toMatch(/<select[^>]*data-testid="composer-model-provider"[^>]*>[\s\S]*value="p2"/)
   })
 })

@@ -322,27 +322,10 @@ export function listProjects(signal?: AbortSignal): Promise<Project[]> {
   return getJson<Project[]>('/projects', signal)
 }
 
-export interface ListSessionsOptions {
-  includeArchived?: boolean
-  limit?: number
-  signal?: AbortSignal
-}
-
-export function listSessions(
-  projectId: string,
-  options: ListSessionsOptions = {}
-): Promise<SwarmSession[]> {
-  const params = new URLSearchParams()
-  if (options.includeArchived !== undefined) {
-    params.set('include_archived', options.includeArchived ? 'true' : 'false')
-  }
-  if (options.limit !== undefined) {
-    params.set('limit', String(options.limit))
-  }
-  const query = params.toString()
-  const path = `/projects/${encodeURIComponent(projectId)}/sessions${query.length > 0 ? `?${query}` : ''}`
-  return getJson<SwarmSession[]>(path, options.signal)
-}
+/*
+ * 会话列表不在这里：唯一入口是 `components/sidebar/sidebarApi.ts` 的
+ * `listSessions(projectId)`（按项目取数，P3）。同一个端点不保留第二份实现。
+ */
 
 /** `GET /sessions/{id}` 单会话详情（左侧列表点选后补全 activeSession 用）。 */
 export function getSession(sessionId: string, signal?: AbortSignal): Promise<SwarmSession> {

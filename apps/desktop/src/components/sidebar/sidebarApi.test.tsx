@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { SwarmSession } from '@/types/swarm'
+import { WorkspaceStore } from '@/stores/workspaceStore'
 import {
   addProject,
   buildCreateSessionBody,
@@ -13,6 +14,7 @@ import {
   createSwarmSession,
   forkSwarmSession,
   initProjectGit,
+  listSessions,
 } from './sidebarApi'
 import type { InitGitResult } from './sidebarApi'
 import type { Project } from '@/types/swarm'
@@ -179,5 +181,58 @@ describe('工作模式的 agent_mode 下发', () => {
     }
     await createSwarmSession('p1', input, post)
     expect(calls[0].body).toEqual({ title: '新对话', base_branch: '', agent_mode: 'collab' })
+  })
+})
+
+describe('listSessions（P3：会话按项目取数）', () => {
+  it('走项目级端点，include_archived 显式下发', async () => {
+    const calls: Array<{ path: string; signal?: AbortSignal }> = []
+    const get = <T,>(path: string, signal?: AbortSignal): Promise<T> => {
+      calls.push({ path, signal })
+      return Promise.resolve([SESSION] as T)
+    }
+
+    const rows = await listSessions('p1', { includeArchived: true }, get)
+
+    expect(rows).toEqual([SESSION])
+    expect(calls).toEqual([{ path: '/projects/p1/sessions?include_archived=true', signal: undefined }])
+  })
+
+  it('项目 id 做 URL 编码，limit 透传', async () => {
+    const calls: string[] = []
+    const get = <T,>(path: string): Promise<T> => {
+      calls.push(path)
+      return Promise.resolve([] as T)
+    }
+    await listSessions('a/b', { includeArchived: false, limit: 20 }, get)
+    expect(calls).toEqual(['/projects/a%2Fb/sessions?include_archived=false&limit=20'])
+  })
+
+  it('两个项目各 1 个会话：切项目后列表只剩当前项目的 1 条', async () => {
+    const byProject: Record<string, SwarmSession[]> = {
+      p1: [{ ...SESSION, id: 'sess-a', project_id: 'p1' }],
+      p2: [{ ...SESSION, id: 'sess-b', project_id: 'p2' }],
+    }
+    const get = <T,>(path: string): Promise<T> => {
+      const projectId = decodeURIComponent(/\/projects\/([^/]+)\/sessions/.exec(path)?.[1] ?? '')
+      return Promise.resolve((byProject[projectId] ?? []) as T)
+    }
+    const store = new WorkspaceStore()
+    store.setProjects([
+      { ...GIT_PROJECT, id: 'p1' },
+      { ...GIT_PROJECT, id: 'p2', name: 'other' },
+    ])
+
+    const open = async (projectId: string): Promise<void> => {
+      store.setActiveProject(projectId)
+      store.setSessions(await listSessions(projectId, { includeArchived: true }, get))
+    }
+
+    await open('p1')
+    expect(store.getState().sessions.map((item) => item.id)).toEqual(['sess-a'])
+    await open('p2')
+    expect(store.getState().sessions.map((item) => item.id)).toEqual(['sess-b'])
+    await open('p1')
+    expect(store.getState().sessions.map((item) => item.id)).toEqual(['sess-a'])
   })
 })

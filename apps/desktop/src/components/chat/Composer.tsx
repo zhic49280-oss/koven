@@ -12,10 +12,19 @@ import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import ModelPicker from './ModelPicker'
 import type { ModelSelection } from './ModelPicker'
+import type { ModelPickerValue } from '../settings/ModelPicker'
 import type { AttachmentRef } from './chatApi'
 import { buildTurnBody, fetchProjectFiles, sendTurn, uploadAttachment } from './chatApi'
 import { filterProjectFiles, findMentionToken, insertMention } from './mentions'
 import type { MentionToken } from './mentions'
+import {
+  filterSlashCommands,
+  moveSlashIndex,
+  parseSlashCommand,
+  resolveModelOption,
+  slashQuery,
+} from './slash'
+import type { SlashCommandInput, SlashCommandSpec, SlashModelOption } from './slash'
 import {
   appendTextEntry,
   createLocalFileRef,
@@ -37,6 +46,14 @@ interface Draft {
 export interface ComposerProps {
   projectId: string | null
   sessionId: string | null
+  /**
+   * 草稿正文：由上层按会话保存（P4）。Composer 不再自己持有正文状态，否则
+   * 所有会话会共用同一个输入框内容。
+   */
+  value: string
+  onChange: (next: string) => void
+  /** `/new`：开一条新对话；项目由上层决定（没有项目时上层给提示）。 */
+  onNewChat?: () => void
   /** 当前 run 是否在跑：为真时只显示「停止」；Enter 仍可向当前轮发引导。 */
   runActive?: boolean
   onSent: () => void
@@ -162,6 +179,9 @@ function describe(error: unknown): string {
 export default function Composer({
   projectId,
   sessionId,
+  value,
+  onChange,
+  onNewChat,
   runActive = false,
   onSent,
   onError,
@@ -175,9 +195,13 @@ export default function Composer({
   files,
 }: ComposerProps): JSX.Element {
   const t = useT()
-  const [text, setText] = useState('')
+  // 正文不受控在本组件：value/onChange 由上层按会话维护（P4）。
   // 思考等级是输入区偏好，默认 medium 与后端角色配置默认值一致。
   const [reasoning, setReasoning] = useState<ReasoningLevel>('medium')
+  // `/model` 需要知道可选模型：由底部 ModelPicker 加载完成后回填。
+  const [modelOptions, setModelOptions] = useState<SlashModelOption[]>([])
+  // 受控的模型选择：`null` 表示仍用 ModelPicker 自己的默认（首个启用的默认模型）。
+  const [modelSelection, setModelSelection] = useState<ModelPickerValue | null>(null)
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [uploading, setUploading] = useState(0)
   const [sending, setSending] = useState(false)
@@ -188,6 +212,10 @@ export default function Composer({
   const [mentionFiles, setMentionFiles] = useState<string[]>([])
   const [mentionIndex, setMentionIndex] = useState(0)
   const [mentionLoading, setMentionLoading] = useState(false)
+  // `/` 命令补全：输入以 `/` 开头且还没写参数时展开（P5）。
+  const slashToken = slashQuery(value)
+  const slashItems = slashToken === null ? [] : filterSlashCommands(slashToken)
+  const [slashIndex, setSlashIndex] = useState(0)
   const imageInput = useRef<HTMLInputElement | null>(null)
   const anyFileInput = useRef<HTMLInputElement | null>(null)
   const menuRoot = useRef<HTMLSpanElement | null>(null)
@@ -268,7 +296,7 @@ export default function Composer({
   }, [mention, projectId, files])
 
   const canSend =
-    sessionId !== null && !sending && uploading === 0 && (text.trim().length > 0 || drafts.length > 0)
+    sessionId !== null && !sending && uploading === 0 && (value.trim().length > 0 || drafts.length > 0)
 
   /**
    * 图片走既有上传链路；非图片只生成引用。
@@ -368,7 +396,7 @@ export default function Composer({
 
   /** 文件夹路径 / URL 作为文本附件插入，不产生上传请求。 */
   const insertTextEntry = (entry: string): void => {
-    setText((current) => appendTextEntry(current, entry))
+    onChange(appendTextEntry(value, entry))
     textarea.current?.focus()
   }
 
@@ -379,10 +407,11 @@ export default function Composer({
 
   /** 输入变化时重新定位 @token；token 消失就立刻收起补全列表。 */
   const handleTextChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
-    const value = event.target.value
-    setText(value)
-    const caret = event.target.selectionStart ?? value.length
-    const token = findMentionToken(value, caret)
+    const next = event.target.value
+    onChange(next)
+    setSlashIndex(0)
+    const caret = event.target.selectionStart ?? next.length
+    const token = findMentionToken(next, caret)
     if (token === null) {
       closeMention()
       return
@@ -396,8 +425,8 @@ export default function Composer({
     if (mention === null) {
       return
     }
-    const next = insertMention(text, mention, path)
-    setText(next.text)
+    const next = insertMention(value, mention, path)
+    onChange(next.text)
     closeMention()
     const element = textarea.current
     if (element !== null) {
@@ -455,27 +484,97 @@ export default function Composer({
     if (urlValue === null) {
       return
     }
-    const value = urlValue.trim()
-    if (value.length === 0) {
+    const link = urlValue.trim()
+    if (link.length === 0) {
       return
     }
-    insertTextEntry(value)
+    insertTextEntry(link)
     setUrlValue(null)
     setMenuOpen(false)
   }
 
+  /** 清空待发附件：撤销本地的 objectURL，避免内存泄漏。 */
+  const clearAttachmentDrafts = (): void => {
+    for (const draft of drafts) {
+      revokePreviewUrl(draft.previewUrl)
+    }
+    setDrafts([])
+  }
+
+  /**
+   * `/` 命令只在本地执行，绝不进入发送链路（P5）。
+   * 命令参数不合法时给一条提示，不吞掉用户输入（草稿保留，方便改名字再试）。
+   */
+  const runSlashCommand = (command: SlashCommandInput): void => {
+    if (command.id === 'new') {
+      onChange('')
+      closeMention()
+      if (onNewChat === undefined) {
+        onError(t('composer.slash.newNeedsFolder'))
+        return
+      }
+      onNewChat()
+      return
+    }
+    if (command.id === 'clear') {
+      onChange('')
+      closeMention()
+      clearAttachmentDrafts()
+      return
+    }
+    const resolved = resolveModelOption(modelOptions, command.arg)
+    if (!resolved.ok) {
+      if (resolved.reason === 'missing') {
+        onError(t('composer.slash.modelMissing'))
+      } else if (resolved.reason === 'ambiguous') {
+        onError(t('composer.slash.modelAmbiguous'))
+      } else {
+        onError(t('composer.slash.modelUnknown'))
+      }
+      return
+    }
+    setModelSelection({ providerId: resolved.option.providerId, model: resolved.option.model })
+    onModelChange?.({
+      providerId: resolved.option.providerId,
+      providerName: resolved.option.providerName,
+      model: resolved.option.model,
+    })
+    onChange('')
+  }
+
+  /** 点补全菜单：无参数命令直接执行；`/model` 先把命令写进输入框等参数。 */
+  const pickSlash = (command: SlashCommandSpec): void => {
+    if (command.needsArg) {
+      onChange(`/${command.name} `)
+      textarea.current?.focus()
+      return
+    }
+    runSlashCommand({ id: command.id, arg: '' })
+  }
+
   const submit = (): void => {
+    // 补全菜单还开着时，Enter / 点发送 = 确认当前高亮的命令，绝不把 `/` 当消息发出。
+    if (slashItems.length > 0) {
+      pickSlash(slashItems[Math.min(slashIndex, slashItems.length - 1)] ?? slashItems[0])
+      return
+    }
+    // 命令在发送前拦截：认识的三条命令只在本地执行，不发到引擎。
+    const command = parseSlashCommand(value)
+    if (command !== null) {
+      runSlashCommand(command)
+      return
+    }
     if (!canSend || sessionId === null) {
       return
     }
     // 运行中唯一可见按钮是「停止」，发送按钮不渲染；键盘 Enter 仍复用
     // 下面的 steer 分支向当前这轮补充引导，不新开一轮。
-    const payload = text.trim()
+    const payload = value.trim()
     const body = buildTurnBody(payload, drafts.map((draft) => draft.ref))
     const pendingDrafts = drafts
     setSending(true)
     // 先把输入区的状态清掉并上屏，再发请求：慢的时候用户也能看到自己发出去了。
-    setText('')
+    onChange('')
     setDrafts([])
     closeMention()
     for (const draft of pendingDrafts) {
@@ -494,7 +593,7 @@ export default function Composer({
         onSent()
       } catch (error) {
         // 发失败绝不吞掉用户输入：文字放回输入框，并如实报错。
-        setText((current) => (current.length > 0 ? current : payload))
+        onChange(value.length > 0 ? value : payload)
         onError(describe(error))
       } finally {
         setSending(false)
@@ -503,6 +602,25 @@ export default function Composer({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // `/` 命令菜单优先：方向键移动、Enter/Tab 确认、Esc 收起。
+    if (slashItems.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const delta = event.key === 'ArrowDown' ? 1 : -1
+        setSlashIndex((current: number) => moveSlashIndex(current, delta, slashItems.length))
+        return
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault()
+        pickSlash(slashItems[Math.min(slashIndex, slashItems.length - 1)] ?? slashItems[0])
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onChange('')
+        return
+      }
+    }
     // @file 列表优先吃掉方向键 / Enter / Tab / Esc；否则 Enter 仍然是发送。
     if (mention !== null) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -692,7 +810,7 @@ export default function Composer({
           <textarea
             ref={textarea}
             className="ds-input-area"
-            value={text}
+            value={value}
             placeholder={
               sessionId === null ? t('composer.placeholderNoChat') : t('composer.placeholder')
             }
@@ -720,6 +838,35 @@ export default function Composer({
               loading={mentionLoading}
               onPick={pickMention}
             />
+          ) : null}
+
+          {slashItems.length > 0 ? (
+            <div
+              className="ds-mention-menu"
+              role="listbox"
+              aria-label={t('composer.slash.label')}
+              data-testid="slash-menu"
+            >
+              {slashItems.map((command, index) => (
+                <button
+                  key={command.id}
+                  type="button"
+                  role="option"
+                  aria-selected={index === slashIndex}
+                  className={`ds-mention-option${index === slashIndex ? ' is-active' : ''}`}
+                  data-testid={`slash-option-${command.id}`}
+                  onMouseDown={(event) => {
+                    // Keep the textarea focused so the menu does not close on blur.
+                    event.preventDefault()
+                  }}
+                  onClick={() => {
+                    pickSlash(command)
+                  }}
+                >
+                  {`/${command.name} · ${t(command.summaryKey)}`}
+                </button>
+              ))}
+            </div>
           ) : null}
 
           {drafts.length > 0 ? (
@@ -788,7 +935,11 @@ export default function Composer({
       </div>
 
       <div className="ds-composer-modes" data-testid="composer-footer">
-        <ModelPicker onChange={onModelChange} />
+        <ModelPicker
+          onChange={onModelChange}
+          selection={modelSelection}
+          onModels={setModelOptions}
+        />
         <span className="ds-composer-spacer" />
         <span className="ds-composer-label">{t('composer.reasoning.label')}</span>
         {REASONING_LEVELS.map((item) => (

@@ -1254,4 +1254,13 @@ export const enUS: Record<MessageKey, string> = {
   'sidebar.empty.projectSessions': 'This project has no chats yet.',
   'sidebar.empty.noSessions': 'No chats yet.',
   'sidebar.newChatNeedsFolder': 'Add a folder first',
+  // Slash commands in the composer (minimal set: /new, /model, /clear).
+  'composer.slash.label': 'Commands',
+  'composer.slash.new': 'Start a new chat.',
+  'composer.slash.model': 'Switch the model.',
+  'composer.slash.clear': 'Clear the input box.',
+  'composer.slash.modelMissing': 'Usage: /model name.',
+  'composer.slash.modelUnknown': 'No such model.',
+  'composer.slash.modelAmbiguous': 'Several models match. Type the full name.',
+  'composer.slash.newNeedsFolder': 'Add a folder first.',
 }
