@@ -91,6 +91,8 @@ def _install_fake_popen(
     # 升级前的「取 Release 最新 wheel」会走 subprocess.run（内部用 Popen），
     # 与替身冲突；升级命令本身的断言不需要真实下载，统一 stub 成「取不到」。
     monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: None)
+    # 迁移自管 uv 会联网/复制：单测一律 stub 成失败（不改变断言的行为）。
+    monkeypatch.setattr(cli, "_install_managed_uv", lambda _home: "")
     monkeypatch.setattr(cli.subprocess, "Popen", _FakeProcess)
     return calls
 
@@ -178,7 +180,7 @@ def test_update_executes_pipx_upgrade_and_updates_desktop(
     out = capsys.readouterr().out
     assert code == 0
     assert calls == [[f"C:/fake/bin/pipx.exe", "upgrade", cli.CLI_DIST_NAME]]
-    assert f"执行: pipx upgrade {cli.CLI_DIST_NAME}" in out
+    assert f"执行: C:/fake/bin/pipx.exe upgrade {cli.CLI_DIST_NAME}" in out
     assert "| upgraded dev-swarm-backend 1.0.0 -> 2.0.0" in out
     assert f"已升级: {cli.__version__} → 2.0.0" in out
     assert "重启后生效" in out
@@ -211,7 +213,7 @@ def test_update_executes_uv_tool_upgrade(
     out = capsys.readouterr().out
     assert code == 0
     assert calls == [[f"C:/fake/bin/uv.exe", "tool", "upgrade", cli.CLI_DIST_NAME]]
-    assert f"执行: uv tool upgrade {cli.CLI_DIST_NAME}" in out
+    assert f"执行: C:/fake/bin/uv.exe tool upgrade {cli.CLI_DIST_NAME}" in out
     assert "没有可升级的新版本" in out
     assert _manifest(home)["version"] == "2.0.0"
 
@@ -474,6 +476,14 @@ def test_managed_env_queues_helper_after_parent_pid_exit(
     text = helper.read_text(encoding="utf-8", errors="replace")
     assert "--force" in text
     assert str(wheel) in text
+    # 升级命令必须带上自管 uv 的四条目录变量（分离进程不保证继承调用者环境）。
+    for expected in (
+        home / "runtime" / "python",
+        home / "runtime" / "uv-tools",
+        home / "bin",
+        home / "cache" / "uv",
+    ):
+        assert str(expected) in text, f"{expected} 没写进 helper 脚本：{text[:800]}"
     assert str(os.getpid()) in text  # 等待当前（父）进程 PID
     assert str(cli._cli_upgrade_log_path(home)) in text
     if os.name == "nt":
@@ -542,3 +552,66 @@ def test_queue_failure_reports_reason_and_leaves_env_untouched(
     assert ok is False
     assert "PATH 里找不到 uv" in reason
     assert not _helper_path(target_home).exists()
+
+
+def test_update_prefers_managed_uv_over_path(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """自管 uv 在 <home>/runtime/uv：升级命令必须用它，而不是 PATH 上那份。"""
+
+    local = home / "runtime" / "uv" / ("uv.exe" if os.name == "nt" else "uv")
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"fake uv")
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    calls = _install_fake_popen(monkeypatch, code=0, lines=["Updated dev-swarm-backend"])
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
+    monkeypatch.setattr(cli, "_install_managed_uv", lambda _home: "")
+
+    ok, reason = cli._run_cli_upgrade("uv", home=home)
+
+    assert ok is True, reason
+    assert calls and calls[0][0] == str(local), calls
+
+
+def test_update_migrates_uv_into_home_when_missing(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """升级时 <home> 里没有 uv：先迁移（失败只降级），不阻断 CLI 段。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    _install_fake_popen(monkeypatch, code=0, lines=["Updated dev-swarm-backend"])
+    migrated: list[Path] = []
+
+    def _migrate(target: Path) -> str:
+        migrated.append(target)
+        return str(target / "runtime" / "uv" / "uv.exe")
+
+    monkeypatch.setattr(cli, "_install_managed_uv", _migrate)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
+
+    ok, reason = cli._run_cli_upgrade("uv", home=home)
+
+    assert ok is True, reason
+    assert migrated == [home]
+
+
+def test_update_check_never_migrates(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--check`` 零副作用：即使 <home> 没有 uv，也不能触发迁移/下载。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+
+    def _forbidden(_home: Path) -> str:  # pragma: no cover - 不该被调用
+        raise AssertionError("--check 不得迁移 uv")
+
+    monkeypatch.setattr(cli, "_install_managed_uv", _forbidden)
+
+    code = cli.main(["update", "--check"])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "uv tool upgrade" in out
+    assert not (home / "runtime").exists()

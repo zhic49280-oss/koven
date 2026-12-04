@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -103,6 +104,17 @@ def make_ctx(
     log = setup_core.SetupLogger(options.log_path)
     recorder = Recorder(fail_when)
 
+    def runner(argv, cwd, env):  # noqa: ANN001 - 与 Runner 签名一致
+        code = recorder.runner(argv, cwd, env)
+        # 真 uv 会把 CPython 落到 <home>/runtime/python；假 runner 补上这一步，
+        # 让 stage_python 能按「只扫家目录」的规则找到解释器。
+        if code == 0 and "python" in argv and "install" in argv and "--no-bin" in argv:
+            root = options.home / "runtime" / "python" / "cpython-3.12.13-test"
+            target = root / ("python.exe" if os.name == "nt" else "bin/python3.12")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"fake python")
+        return code
+
     def fetcher(spec: str, dest_dir: Path) -> Path:
         dest_dir.mkdir(parents=True, exist_ok=True)
         if "whl" in spec:
@@ -115,14 +127,136 @@ def make_ctx(
     ctx = setup_core.SetupContext(
         options=options,
         log=log,
-        runner=recorder.runner,
+        runner=runner,
         capturer=recorder.capturer,
         downloader=lambda url, dest: dest,
         fetcher=fetcher,
         which=_which,
         prebuilt=prebuilt,
     )
+    if not dry_run:
+        # 自管 uv 已在 <home>\runtime\uv：非 dry-run 用例不联网、不下载。
+        uv_dir = options.home / "runtime" / "uv"
+        uv_dir.mkdir(parents=True, exist_ok=True)
+        (uv_dir / setup_core.uv_exe_name()).write_bytes(b"fake uv")
+    # 单测绝不写真实 HKCU PATH（幂等逻辑另有专门用例）。
+    ctx.user_path = lambda _directory: None  # type: ignore[assignment]
     return ctx, recorder, log
+
+
+def test_child_env_points_all_uv_dirs_into_home(tmp_path: Path, fake_repo: Path) -> None:
+    """uv 四条路径必须在 <home> 下，且不继承用户级 UV_TOOL_DIR。"""
+
+    ctx, _recorder, log = make_ctx(tmp_path, fake_repo=fake_repo, prebuilt=True)
+    env = ctx.child_env()
+    home = ctx.home
+    assert env["UV_PYTHON_INSTALL_DIR"] == str(home / "runtime" / "python")
+    assert env["UV_TOOL_DIR"] == str(home / "runtime" / "uv-tools")
+    assert env["UV_TOOL_BIN_DIR"] == str(home / "bin")
+    assert env["UV_CACHE_DIR"] == str(home / "cache" / "uv")
+    log.close()
+
+
+def test_stage_uv_downloads_official_zip_into_home(tmp_path: Path) -> None:
+    """<home> 里没有 uv → 下载官方 zip 解到 runtime/uv（不调 winget）。"""
+
+    import zipfile
+
+    options = setup_core.Options(
+        home=tmp_path / "home",
+        log_path=tmp_path / "logs" / "uv.log",
+        prebuilt=True,
+        repo_root=None,
+    )
+    log = setup_core.SetupLogger(options.log_path)
+    recorder = Recorder()
+    downloads: list[tuple[str, Path]] = []
+
+    def downloader(url: str, dest: Path) -> Path:
+        downloads.append((url, dest))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(dest, "w") as bundle:
+            bundle.writestr("uv.exe", b"MZ fake uv")
+        return dest
+
+    ctx = setup_core.SetupContext(
+        options=options,
+        log=log,
+        runner=recorder.runner,
+        capturer=recorder.capturer,
+        downloader=downloader,
+        fetcher=lambda spec, dest: dest,
+        which=lambda name: None,
+    )
+    setup_core.stage_uv(ctx)
+    log.close()
+
+    assert downloads and downloads[0][0] == setup_core.release.uv_standalone_url()
+    target = options.home / "runtime" / "uv" / setup_core.uv_exe_name()
+    assert target.is_file()
+    assert ctx.uv == str(target)
+    # 只用自管 uv 校验版本，绝不调用 winget / astral 安装脚本。
+    assert recorder.calls == [[str(target), "--version"]]
+    assert "winget" not in recorder.argv_text()
+
+
+def test_stage_uv_adopts_legacy_tools_dir(tmp_path: Path) -> None:
+    """旧引导器装在 <home>/tools/uv：搬进 runtime/uv，不重新下载。"""
+
+    home = tmp_path / "home"
+    legacy = home / "tools" / "uv"
+    legacy.mkdir(parents=True)
+    (legacy / setup_core.uv_exe_name()).write_bytes(b"legacy uv")
+
+    options = setup_core.Options(home=home, log_path=tmp_path / "logs" / "uv.log", prebuilt=True)
+    log = setup_core.SetupLogger(options.log_path)
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("迁移旧版 uv 时不该联网下载")
+
+    ctx = setup_core.SetupContext(
+        options=options,
+        log=log,
+        runner=Recorder().runner,
+        capturer=Recorder().capturer,
+        downloader=forbidden,
+        fetcher=lambda spec, dest: dest,
+        which=lambda name: None,
+    )
+    setup_core.stage_uv(ctx)
+    log.close()
+
+    target = home / "runtime" / "uv" / setup_core.uv_exe_name()
+    assert target.is_file()
+    assert not legacy.exists()
+    assert ctx.uv == str(target)
+
+
+def test_ensure_user_path_is_idempotent(tmp_path: Path, monkeypatch) -> None:
+    """已在用户 PATH 里的目录不重复写（幂等；这里不碰真实注册表）。"""
+
+    if os.name != "nt":
+        pytest.skip("HKCU 用户 PATH 只在 Windows 上有")
+    target = tmp_path / "bin"
+    monkeypatch.setattr(setup_core, "_user_path_entries", lambda: [str(target)])
+    lines: list[str] = []
+    changed = setup_core.ensure_user_path(target, log=lines.append)
+    assert changed is False
+    assert any("幂等" in line for line in lines)
+
+
+def test_koven_release_uv_url_per_platform() -> None:
+    """uv 独立包地址按平台选：Windows zip / Linux・macOS tar.gz。"""
+
+    assert koven_release.uv_standalone_url("win32", "AMD64").endswith(
+        "uv-x86_64-pc-windows-msvc.zip"
+    )
+    assert koven_release.uv_standalone_url("linux", "aarch64").endswith(
+        "uv-aarch64-unknown-linux-gnu.tar.gz"
+    )
+    assert koven_release.uv_standalone_url("darwin", "arm64").endswith(
+        "uv-aarch64-apple-darwin.tar.gz"
+    )
 
 
 def test_stage_order_local_build(tmp_path: Path, fake_repo: Path) -> None:
@@ -144,7 +278,7 @@ def test_stage_order_local_build(tmp_path: Path, fake_repo: Path) -> None:
         "shortcut",
     ]
     text = recorder.argv_text()
-    assert "python install 3.12" in text
+    assert "python install --no-bin 3.12" in text
     assert "tool install --force" in text
     assert " setup --home" in text and "--no-desktop" in text
     assert "npm ci --no-audit --no-fund" in text

@@ -5,11 +5,15 @@
 # 机器上只有 Python 3.14 也能装，因为解释器由 uv 自己下载、自己保管。
 #
 # 步骤（任何一步失败都打印可复制命令并以 1 退出）：
-#   1) 就绪 uv：PATH 上的 uv 能跑就直接用；没有就跑 astral 官方安装脚本
-#      （curl -LsSf https://astral.sh/uv/install.sh | sh，装到 ~/.local/bin）。
-#   2) 拿托管解释器：uv python install 3.12（uv 下载 CPython，不碰系统 Python），
-#      再 uv python find 3.12 取真实解释器路径。
+#   1) 就绪 uv：只认 <home>/runtime/uv/uv；不存在就下载官方独立版 tar.gz
+#      （uv-<arch>-unknown-linux-gnu / apple-darwin）解到该目录。**不跑 astral
+#      安装脚本、不写 ~/.local/bin**（那算借用用户环境）。
+#   2) 拿托管解释器：uv python install --no-bin 3.12（uv 下载 CPython，落在
+#      <home>/runtime/python），再在该目录里扫描真实解释器路径（不用 uv python
+#      find：它会搜到用户级旧解释器）。
 #   3) 装 CLI：uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend
+#      所有 uv 命令都带 uv 全套变量：UV_PYTHON_INSTALL_DIR / UV_TOOL_DIR /
+#      UV_TOOL_BIN_DIR / UV_CACHE_DIR 全部指向 <home>（koven 落到 <home>/bin）。
 #      优先 GitHub Release 的 dev_swarm_backend-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
 #      拿不到时（或 --source git）退回 git+ssh 子目录源码。
 #   4) 初始化：koven setup（--home / --no-desktop 透传）。
@@ -114,13 +118,21 @@ case "$SOURCE" in
     *) arg_error "--source 只接受 auto / release / git，收到：${SOURCE}" ;;
 esac
 
-# 解释器也放进 Koven 自己的家目录（与 Node/浏览器一致），不跟本机其它 uv 工具共用。
-# 必须放在参数解析之后：--home 会改变落点。
-if [ -z "${UV_PYTHON_INSTALL_DIR:-}" ]; then
-    _runtime_root="${HOME_DIR:-${DEV_SWARM_HOME:-$HOME/.koven}}"
-    UV_PYTHON_INSTALL_DIR="$_runtime_root/runtime/python"
-    export UV_PYTHON_INSTALL_DIR
-fi
+# 工具链全部收进数据根（与 Node/浏览器同一套语义）：uv 本体、托管解释器、
+# uv tool venv、koven 命令目录、缓存，一个都不借用户环境（~/.local/bin、
+# ~/.local/share/uv）。必须放在参数解析之后：--home 会改变落点。
+RUNTIME_ROOT="${HOME_DIR:-${DEV_SWARM_HOME:-$HOME/.koven}}"
+UV_DIR="$RUNTIME_ROOT/runtime/uv"
+UV_EXE_PATH="$UV_DIR/uv"
+PYTHON_DIR="$RUNTIME_ROOT/runtime/python"
+TOOL_DIR="$RUNTIME_ROOT/runtime/uv-tools"
+BIN_DIR="$RUNTIME_ROOT/bin"
+UV_CACHE_DIR_PATH="$RUNTIME_ROOT/cache/uv"
+#: 每条 uv 命令都必须带着这一套；少一个就会写回用户级目录。
+export UV_PYTHON_INSTALL_DIR="$PYTHON_DIR"
+export UV_TOOL_DIR="$TOOL_DIR"
+export UV_TOOL_BIN_DIR="$BIN_DIR"
+export UV_CACHE_DIR="$UV_CACHE_DIR_PATH"
 
 WHEEL_FULL=""
 TARGET_VERSION=""
@@ -173,14 +185,10 @@ if [ -n "$VERSION" ]; then
     esac
 fi
 
-#: 找 uv：PATH 优先，其次官方安装器落点。
+#: 自管 uv：只看 <home>/runtime/uv，不读 PATH / ~/.local/bin。
 find_uv() {
-    if command -v uv >/dev/null 2>&1; then
-        command -v uv
-        return 0
-    fi
-    if [ -x "${HOME}/.local/bin/uv" ]; then
-        printf '%s\n' "${HOME}/.local/bin/uv"
+    if [ -x "$UV_EXE_PATH" ]; then
+        printf '%s\n' "$UV_EXE_PATH"
         return 0
     fi
     return 1
@@ -191,31 +199,70 @@ uv_usable() {
     [ -n "$1" ] && "$1" --version >/dev/null 2>&1
 }
 
-#: 装官方 uv（astral 安装脚本）：装到 ~/.local/bin，当前 shell 立即加 PATH。
-install_uv() {
-    if ! command -v curl >/dev/null 2>&1; then
-        return 1
-    fi
-    log '==> curl -LsSf https://astral.sh/uv/install.sh | sh' >&2
-    if ! curl -LsSf https://astral.sh/uv/install.sh | sh; then
-        return 1
-    fi
-    export PATH="${HOME}/.local/bin:${PATH}"
-    uv_usable "$(find_uv || true)"
+#: 当前平台的 uv 官方独立包地址（Linux / macOS 都是 tar.gz）。
+uv_standalone_url() {
+    local os arch
+    os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    arch="$(uname -m | tr '[:upper:]' '[:lower:]')"
+    case "$arch" in
+        arm64|aarch64) arch='aarch64' ;;
+        *) arch='x86_64' ;;
+    esac
+    case "$os" in
+        darwin*) printf 'https://github.com/astral-sh/uv/releases/latest/download/uv-%s-apple-darwin.tar.gz' "$arch" ;;
+        *) printf 'https://github.com/astral-sh/uv/releases/latest/download/uv-%s-unknown-linux-gnu.tar.gz' "$arch" ;;
+    esac
 }
 
-#: uv 托管解释器路径：先 --managed-python，再退回普通 find。
+#: 把 uv 官方独立版下载并解到 <home>/runtime/uv；不跑 astral 安装脚本。
+install_uv() {
+    if ! command -v curl >/dev/null 2>&1; then
+        warn '没有 curl：请自行下载 uv 后放到 '"$UV_DIR"
+        return 1
+    fi
+    local url cache archive staging binary
+    url="$(uv_standalone_url)"
+    cache="$RUNTIME_ROOT/cache"
+    archive="$cache/$(basename "$url")"
+    staging="$cache/.uv-staging-$$"
+    mkdir -p "$UV_DIR" "$cache" "$staging" || return 1
+    log "==> $url" >&2
+    if ! curl -fsSL -o "$archive" "$url"; then
+        warn "下载 uv 失败：$url"
+        rm -rf "$staging"
+        return 1
+    fi
+    if ! tar -xzf "$archive" -C "$staging"; then
+        warn "解压 uv 失败：$archive"
+        rm -f "$archive"
+        rm -rf "$staging"
+        return 1
+    fi
+    binary="$(find "$staging" -type f -name uv -perm -u+x | head -n 1 || true)"
+    if [ -z "$binary" ]; then
+        warn "解压后找不到 uv 可执行文件（$staging）"
+        rm -f "$archive"
+        rm -rf "$staging"
+        return 1
+    fi
+    cp "$binary" "$UV_EXE_PATH" && chmod 0755 "$UV_EXE_PATH"
+    rm -f "$archive"
+    rm -rf "$staging"
+    uv_usable "$UV_EXE_PATH"
+}
+
+#: 在 <home>/runtime/python 里找 uv 托管的解释器。
+#: **不用 `uv python find`**：它会搜到用户级 ~/.local/share/uv/python 里的旧解释器，
+#: 结果就是「以为装在家目录、实际仍在用用户环境」。
 resolve_managed_python() {
-    local uv_exe="$1" spec="$2" out=""
-    if out="$("$uv_exe" python find --no-project --managed-python "$spec" 2>/dev/null)"; then
-        printf '%s\n' "$out"
-        return 0
+    local cand
+    [ -d "$PYTHON_DIR" ] || return 1
+    cand="$(find "$PYTHON_DIR" -maxdepth 4 -type f -name 'python3*' -path '*/bin/*' 2>/dev/null | sort | head -n 1)"
+    if [ -z "$cand" ]; then
+        cand="$(find "$PYTHON_DIR" -maxdepth 3 -type f -name 'python.exe' 2>/dev/null | sort | head -n 1)"
     fi
-    if out="$("$uv_exe" python find --no-project "$spec" 2>/dev/null)"; then
-        printf '%s\n' "$out"
-        return 0
-    fi
-    return 1
+    [ -n "$cand" ] || return 1
+    printf '%s\n' "$cand"
 }
 
 #: uv tool list 里的已装版本（首行形如 `dev-swarm-backend v0.2.4`）。
@@ -297,7 +344,7 @@ download_release_wheel() {
 
 
 # === 1. uv ===
-step '1. 就绪 uv（官方安装器）'
+step '1. 就绪 uv（下载到 <home>/runtime/uv；不调用全局安装器）'
 UV_EXE="$(find_uv || true)"
 UV_USABLE=0
 if uv_usable "$UV_EXE"; then
@@ -305,30 +352,33 @@ if uv_usable "$UV_EXE"; then
     ok "uv：$("$UV_EXE" --version)（${UV_EXE}）"
 else
     if [ -n "$UV_EXE" ]; then
-        warn "找到了 ${UV_EXE}，但跑不起来；按未安装处理"
+        warn "${UV_EXE} 跑不起来；按未安装处理，重新下载"
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
-        log '==> uv 未安装：实跑时先装 uv' >&2
-        plan 'curl -LsSf https://astral.sh/uv/install.sh | sh'
-        UV_EXE="uv"
+        log '==> uv 未安装：实跑时下载官方独立版' >&2
+        plan "下载 $(uv_standalone_url)"
+        plan "解压 uv 到 ${UV_DIR}/uv"
+        UV_EXE="$UV_EXE_PATH"
     else
-        log '==> uv 未安装，开始安装' >&2
+        log '==> uv 未安装，下载到 <home>' >&2
         if ! install_uv; then
-            fail_step 'uv 安装' 'curl 不可用或官方安装脚本失败' \
-                'curl -LsSf https://astral.sh/uv/install.sh | sh' \
-                "export PATH=\"${HOME}/.local/bin:\${PATH}\"" \
-                '# 装完重开终端后重跑本脚本'
+            fail_step 'uv 安装' "下载 uv 官方独立包失败（$(uv_standalone_url)）" \
+                "curl -fsSL -o uv.tar.gz \"$(uv_standalone_url)\"" \
+                "mkdir -p \"$UV_DIR\" && tar -xzf uv.tar.gz -C \"$UV_DIR\" --strip-components=1" \
+                "# 解压出的 uv 放到 ${UV_EXE_PATH} 后重跑本脚本"
         fi
-        UV_EXE="$(find_uv || true)"
+        UV_EXE="$UV_EXE_PATH"
         if ! uv_usable "$UV_EXE"; then
-            fail_step 'uv 安装' '装完仍然调不到 uv（PATH 未刷新）' \
-                'curl -LsSf https://astral.sh/uv/install.sh | sh' \
-                "export PATH=\"${HOME}/.local/bin:\${PATH}\""
+            fail_step 'uv 安装' "装完 ${UV_EXE} 仍然跑不起来" \
+                "\"$UV_EXE\" --version"
         fi
         UV_USABLE=1
         ok "uv 已就绪：${UV_EXE}"
     fi
 fi
+#: koven 命令目录排在 PATH 最前：本次安装里裸 `koven` 命中我们装的那份。
+export PATH="$BIN_DIR:$PATH"
+
 
 # === 2. uv 托管的 Python ===
 step '2. 拿 uv 托管的 Python（不依赖系统 Python）'
@@ -360,7 +410,7 @@ else
             if [ "$PY_INSTALL_CODE" -ne 0 ]; then
                 fail_step 'Python 安装' "uv python install 退出码 ${PY_INSTALL_CODE}" \
                     "$UV_EXE python install --no-bin $PYTHON_SPEC" \
-                    "$UV_EXE python find $PYTHON_SPEC" \
+                    "find \"$PYTHON_DIR\" -name 'python3*' -type f" \
                     '# 网络受限时检查代理（HTTPS_PROXY）'
             fi
             MANAGED="$(resolve_managed_python "$UV_EXE" "$PYTHON_SPEC" || true)"
@@ -369,9 +419,9 @@ else
             if [ "$DRY_RUN" -eq 1 ]; then
                 MANAGED="<uv 托管的 ${PYTHON_SPEC} 解释器>"
             else
-                fail_step 'Python 安装' "装完仍找不到 Python ${PYTHON_SPEC} 的解释器路径" \
+                fail_step 'Python 安装' "装完 ${PYTHON_DIR} 里仍没有解释器" \
                     "$UV_EXE python install --no-bin $PYTHON_SPEC" \
-                    "$UV_EXE python find $PYTHON_SPEC"
+                    "find \"$PYTHON_DIR\" -name 'python3*' -type f"
             fi
         elif [ "$DRY_RUN" -eq 0 ]; then
             ok "Python：uv 托管 ${PYTHON_SPEC}（${MANAGED}）"
@@ -493,7 +543,10 @@ fi
 # === 4. koven setup ===
 step '4. 初始化（koven setup）'
 KOVEN_EXE=""
-if [ "$UV_USABLE" -eq 1 ] || [ "$DRY_RUN" -eq 0 ]; then
+if [ -x "$BIN_DIR/koven" ]; then
+    KOVEN_EXE="$BIN_DIR/koven"
+fi
+if [ -z "$KOVEN_EXE" ] && { [ "$UV_USABLE" -eq 1 ] || [ "$DRY_RUN" -eq 0 ]; }; then
     KOVEN_EXE="$(command -v koven || true)"
 fi
 if [ -z "$KOVEN_EXE" ] && [ "$UV_USABLE" -eq 1 ]; then
@@ -506,8 +559,8 @@ if [ -z "$KOVEN_EXE" ]; then
     if [ "$DRY_RUN" -eq 1 ]; then
         KOVEN_EXE='koven'
     else
-        UV_BIN_HINT="$("$UV_EXE" tool dir --bin 2>/dev/null || printf '%s' "${HOME}/.local/bin")"
-        fail_step '查找 koven' 'uv tool install 装完了但找不到 koven（bin 目录不在 PATH 上）' \
+        UV_BIN_HINT="$("$UV_EXE" tool dir --bin 2>/dev/null || printf '%s' "$BIN_DIR")"
+        fail_step '查找 koven' "uv tool install 装完了但 ${BIN_DIR} 里没有 koven" \
             'uv tool dir --bin' \
             "uv tool install --python \"<uv 托管的 ${PYTHON_SPEC} 解释器>\" --from \"${GIT_SOURCE}\" ${DIST_NAME}" \
             'koven --version' \
@@ -552,7 +605,14 @@ ok "koven --version：${VERSION_TEXT}"
 
 log ''
 log '安装完成。下一步：'
-log '  koven doctor                  # 逐项自检（看 [FAIL] 行，不看退出码）'
+log "  $KOVEN_EXE doctor   # 会打印四条工具链路径（uv / Python / tool venv / koven）"
 log '  koven serve                   # 起本机引擎'
-log '提示：CLI 由 uv 托管（uv tool），升级用重跑本脚本。'
+log ''
+log "工具链（都在 $RUNTIME_ROOT 里）："
+log "  uv:         $UV_EXE_PATH"
+log "  Python:     $PYTHON_DIR"
+log "  tool venv:  $TOOL_DIR"
+log "  koven 命令: $BIN_DIR"
+log ''
+log "提示：把 $BIN_DIR 加进 shell 的 PATH（如 ~/.bashrc / ~/.zshrc）；升级用 koven update 或重跑本脚本。"
 exit 0

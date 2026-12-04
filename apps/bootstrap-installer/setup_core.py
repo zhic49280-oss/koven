@@ -21,6 +21,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -39,6 +40,45 @@ WHEEL_PATTERN = "dev_swarm_backend-*.whl"
 #: 桌面预构建包的命名由 scripts/build_installer.py 决定，这里只认它。
 DESKTOP_ZIP_PATTERNS = ("koven-desktop-*-win-x64-unpacked.zip", "koven-desktop-*.zip")
 DESKTOP_EXE_NAME = "Koven.exe"
+
+#: 自管工具链落点（全部在数据根内，与 Node/浏览器同一套语义）：
+#: ``runtime/uv``（uv 本体）、``runtime/python``（托管解释器）、
+#: ``runtime/uv-tools``（uv tool venv）、``bin``（koven.exe）。
+UV_RUNTIME_REL = Path("runtime") / "uv"
+UV_PYTHON_REL = Path("runtime") / "python"
+UV_TOOL_REL = Path("runtime") / "uv-tools"
+UV_BIN_REL = Path("bin")
+UV_CACHE_REL = Path("cache") / "uv"
+#: 旧版引导器把 uv 解在 ``<home>/tools/uv``；迁移时搬过来，不重新下载。
+LEGACY_UV_REL = Path("tools") / "uv"
+
+
+def managed_uv_paths(home: Path) -> dict[str, Path]:
+    """自管工具链的五个落点（路径语义与 backend ``storage.toolchain`` 一致）。"""
+
+    return {
+        "uv": home / UV_RUNTIME_REL,
+        "python": home / UV_PYTHON_REL,
+        "tools": home / UV_TOOL_REL,
+        "bin": home / UV_BIN_REL,
+        "cache": home / UV_CACHE_REL,
+    }
+
+
+def managed_uv_env(home: Path) -> dict[str, str]:
+    """uv 全套环境变量：``uv`` 的每一次调用都必须带上这一份。"""
+
+    paths = managed_uv_paths(home)
+    return {
+        "UV_PYTHON_INSTALL_DIR": str(paths["python"]),
+        "UV_TOOL_DIR": str(paths["tools"]),
+        "UV_TOOL_BIN_DIR": str(paths["bin"]),
+        "UV_CACHE_DIR": str(paths["cache"]),
+    }
+
+
+def uv_exe_name() -> str:
+    return "uv.exe" if os.name == "nt" else "uv"
 
 #: Windows 上避免每起一个子进程就闪一下黑窗口。
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -281,6 +321,8 @@ class SetupContext:
     which: Callable[[str], str | None]
     uv: str = ""
     koven: str = "koven"
+    #: stage_python 解析出的 <home> 托管解释器绝对路径（stage_cli 的 --python）。
+    python: str = ""
     path_dirs: list[Path] = field(default_factory=list)
     failure: Failure | None = None
     #: 本地构建模式（False = 用 Release 预构建包）。由 ``resolve_prebuilt`` 决定。
@@ -301,19 +343,27 @@ class SetupContext:
         if path not in self.path_dirs:
             self.path_dirs.append(path)
 
+    def user_path(self, directory: Path) -> None:
+        """把目录幂等写进用户 PATH（Windows HKCU；测试可替换成空实现）。"""
+
+        if self.dry_run:
+            self.log(f"[dry-run] 用户 PATH += {directory}")
+            return
+        ensure_user_path(Path(directory), log=self.log)
+
     def child_env(self) -> dict[str, str]:
         """子进程环境：干净、我们装的 uv/koven 前置，缓存落在数据根。"""
+
         env = os.environ.copy()
         for key in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP"):
             env.pop(key, None)
         env["PYTHONUTF8"] = "1"
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-        env.setdefault("UV_CACHE_DIR", str(self.home / "cache" / "uv"))
+        # uv 全套变量**强制**指向数据根：继承来的 UV_TOOL_DIR / UV_PYTHON_INSTALL_DIR
+        # 会把 uv tool 装回用户级目录，正是这次要消灭的污染。
+        env.update(managed_uv_env(self.home))
         env.setdefault("PIP_CACHE_DIR", str(self.home / "cache" / "pip"))
-        # 解释器也放进 Koven 自己的家目录，与 Node/浏览器一致：
-        # 不跟本机其它 uv 工具共用一份，卸载时删 <home> 即可干净。
-        env["UV_PYTHON_INSTALL_DIR"] = str(self.home / "runtime" / "python")
         if self.path_dirs:
             existing = env.get("PATH", "")
             prefix = [str(item) for item in self.path_dirs]
@@ -362,78 +412,265 @@ class SetupContext:
 # ---------------------------------------------------------------------------
 # 阶段 1：uv
 # ---------------------------------------------------------------------------
-def stage_uv(ctx: SetupContext) -> None:
-    ctx.log("检查 uv（Python 运行时管理器；不写系统 PATH / 注册表）")
-    found = ctx.which("uv")
-    if found:
-        ctx.uv = found
-        if ctx.dry_run:
-            ctx.log(f"uv 已就绪：{found}（dry-run 不探测版本）")
-            return
-        code, output = ctx.capture([found, "--version"])
-        version = output.strip().splitlines()[0] if output.strip() else "版本未知"
-        if code != 0:
-            raise StageFailed(
-                f"uv 存在但跑不起来：{version}",
-                commands=["uv --version", "winget install -e --id astral-sh.uv"],
-            )
-        ctx.log(f"uv 已就绪：{version}（{found}）")
-        return
+def _uv_binary_in(root: Path) -> Path | None:
+    """在目录里找 uv 可执行文件（zip 根布局 / tar.gz 的 ``bin/`` 布局都认）。"""
 
-    target_dir = ctx.home / "tools" / "uv"
-    ctx.log(f"未找到 uv：下载官方独立版到 {target_dir}")
-    if ctx.dry_run:
-        ctx.log(f"[dry-run] 解压到 {target_dir}")
-        ctx.uv = "<uv>"
-        return
-    archive = ctx.download_url(release.UV_STANDALONE_URL, ctx.home / "cache" / "uv.zip")
-    try:
-        target_dir.mkdir(parents=True, exist_ok=True)
+    for name in (uv_exe_name(), "uv"):
+        direct = root / name
+        if direct.is_file():
+            return direct
+        for candidate in sorted(root.rglob(name)):
+            try:
+                if candidate.is_file():
+                    return candidate
+            except OSError:  # pragma: no cover
+                continue
+    return None
+
+
+def _extract_uv_archive(archive: Path, dest: Path) -> None:
+    """解压 uv 官方包（Windows zip / 其它 tar.gz）。拒绝越界路径。"""
+
+    dest.mkdir(parents=True, exist_ok=True)
+    if archive.suffix.lower() == ".zip":
         with zipfile.ZipFile(archive) as bundle:
-            bundle.extractall(target_dir)
-    except (zipfile.BadZipFile, OSError) as exc:
+            for member in bundle.infolist():
+                name = member.filename.replace("\\", "/")
+                parts = [part for part in name.split("/") if part not in ("", ".")]
+                if not parts or name.startswith("/") or ".." in parts:
+                    continue
+                target = dest.joinpath(*parts)
+                if member.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with bundle.open(member) as source, open(target, "wb") as sink:
+                    shutil.copyfileobj(source, sink)
+        return
+    with tarfile.open(archive, "r:*") as bundle:
+        for member in bundle.getmembers():
+            name = member.name.replace("\\", "/")
+            parts = [part for part in name.split("/") if part not in ("", ".")]
+            if not parts or name.startswith("/") or ".." in parts or not member.isfile():
+                continue
+            source = bundle.extractfile(member)
+            if source is None:  # pragma: no cover - isfile() 已排除
+                continue
+            target = dest.joinpath(*parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source, open(target, "wb") as sink:
+                shutil.copyfileobj(source, sink)
+            if member.mode & 0o111:
+                try:
+                    os.chmod(target, 0o755)
+                except OSError:  # pragma: no cover
+                    pass
+
+
+def _install_managed_uv(ctx: SetupContext) -> str:
+    """把 uv 装进 ``<home>/runtime/uv``，返回可执行文件路径；失败抛 ``StageFailed``。
+
+    顺序：旧版 ``<home>/tools/uv`` 搬过来（迁移，不联网）→ 下载官方独立包。
+    **不调 winget / astral 安装脚本**：那些都会写到用户级目录，正是要消灭的借用。
+    """
+
+    paths = managed_uv_paths(ctx.home)
+    target_dir = paths["uv"]
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    legacy = ctx.home / LEGACY_UV_REL
+    if legacy.is_dir():
+        binary = _uv_binary_in(legacy)
+        if binary is not None:
+            ctx.log(f"迁移旧版 uv：{binary} → {target_dir}")
+            try:
+                shutil.copytree(legacy, target_dir, dirs_exist_ok=True)
+            except OSError as exc:  # pragma: no cover - 权限异常就退回下载
+                ctx.log(f"迁移旧版 uv 失败（{exc}），改为下载")
+            else:
+                adopted = _uv_binary_in(target_dir)
+                if adopted is not None:
+                    shutil.rmtree(legacy, ignore_errors=True)
+                    return str(adopted)
+
+    url = release.uv_standalone_url()
+    archive = ctx.download_url(url, ctx.home / "cache" / Path(url).name)
+    staging = ctx.home / "cache" / ".uv-unpacked"
+    try:
+        _extract_uv_archive(archive, staging)
+    except (zipfile.BadZipFile, tarfile.TarError, OSError) as exc:
         raise StageFailed(
             f"uv 压缩包解压失败：{exc}",
             commands=[
-                f'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '
-                f'{release.UV_STANDALONE_URL} -OutFile uv.zip"',
+                f'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm {url} -OutFile uv.zip"',
             ],
         ) from exc
     finally:
         archive.unlink(missing_ok=True)
 
-    candidates = sorted(target_dir.rglob("uv.exe")) or sorted(target_dir.rglob("uv"))
-    if not candidates:
+    binary = _uv_binary_in(staging)
+    if binary is None:
         raise StageFailed(
-            f"解压后找不到 uv 可执行文件（目录 {target_dir}）",
-            commands=["winget install -e --id astral-sh.uv"],
+            f"解压后找不到 uv 可执行文件（目录 {staging}）",
+            commands=[f'irm {url} -OutFile uv.zip', "Expand-Archive uv.zip -DestinationPath ."],
         )
-    ctx.uv = str(candidates[0])
-    ctx.add_path(candidates[0].parent)
-    ctx.command([ctx.uv, "--version"], label="uv --version")
+    target = target_dir / uv_exe_name()
+    try:
+        shutil.copy2(binary, target)
+        if binary.suffix == "":
+            os.chmod(target, 0o755)
+    except OSError as exc:
+        raise StageFailed(f"无法写入 {target}：{exc}") from exc
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return str(target)
+
+
+def stage_uv(ctx: SetupContext) -> None:
+    ctx.log(
+        "检查 uv（Python 运行时管理器；装进 <home>/runtime/uv，不写系统 PATH / 注册表）"
+    )
+    paths = managed_uv_paths(ctx.home)
+    target = paths["uv"] / uv_exe_name()
+
+    if target.is_file():
+        ctx.uv = str(target)
+        if ctx.dry_run:
+            ctx.log(f"uv 已就绪：{target}（dry-run 不探测版本）")
+        else:
+            code, output = ctx.capture([ctx.uv, "--version"])
+            version = output.strip().splitlines()[0] if output.strip() else "版本未知"
+            if code != 0:
+                # 文件在但跑不起来（半截下载/被删了一半）：重装一次，不猜。
+                ctx.log(f"{target} 跑不起来（{version}），重装 uv")
+                ctx.uv = _install_managed_uv(ctx)
+                ctx.command([ctx.uv, "--version"], label="uv --version")
+            else:
+                ctx.log(f"uv 已就绪：{version}（{ctx.uv}）")
+    elif ctx.dry_run:
+        ctx.log(f"未安装 uv：实跑时下载 {release.uv_standalone_url()} → 解压到 {paths['uv']}")
+        ctx.log(f"[dry-run] 目标文件：{target}")
+        ctx.uv = str(target)
+    else:
+        ctx.log(f"未安装 uv：下载官方独立版到 {paths['uv']}")
+        ctx.uv = _install_managed_uv(ctx)
+        ctx.command([ctx.uv, "--version"], label="uv --version")
+
+    ctx.add_path(paths["uv"])
+    ctx.add_path(paths["bin"])
 
 
 # ---------------------------------------------------------------------------
 # 阶段 2：Python 3.12
 # ---------------------------------------------------------------------------
+def _managed_python_exe(home: Path) -> Path | None:
+    """在 ``<home>/runtime/python`` 里找 uv 托管的解释器（布局随平台不同）。
+
+    **不用 ``uv python find``**：它会把用户级 ``%APPDATA%\\uv\\python`` /
+    ``~/.local/share/uv/python`` 里的旧解释器也算进来，等于又借了用户环境。
+    """
+
+    root = managed_uv_paths(home)["python"]
+    if not root.is_dir():
+        return None
+    for pattern in ("*/bin/python3*", "*/python.exe", "*/install/bin/python3*"):
+        for candidate in sorted(root.glob(pattern)):
+            try:
+                if candidate.is_file():
+                    return candidate
+            except OSError:  # pragma: no cover
+                continue
+    return None
+
+
 def stage_python(ctx: SetupContext) -> None:
-    ctx.log(f"安装 Python {PYTHON_VERSION}（uv 管理的独立解释器）")
-    ctx.command([ctx.uv, "python", "install", PYTHON_VERSION], label=f"uv python install {PYTHON_VERSION}")
-    code, output = ctx.capture([ctx.uv, "python", "find", PYTHON_VERSION])
-    if code == 0 and output.strip():
-        ctx.log(f"Python 就绪：{output.strip().splitlines()[0]}")
-    elif not ctx.dry_run:
-        # ``find`` 在 uv 0.9 之前可能不存在；找到就别硬失败，后续 ``--python`` 会验证。
-        ctx.log("未能用 uv python find 确认路径（旧版 uv？），继续；下一步会用 --python 校验")
+    ctx.log(f"安装 Python {PYTHON_VERSION}（uv 管理的独立解释器，落在 <home>/runtime/python）")
+    managed = _managed_python_exe(ctx.home)
+    if managed is not None:
+        ctx.log(f"Python 已就绪：{managed}")
+        ctx.python = str(managed)
+        return
+    # ``--no-bin``：不往任何 bin 目录放 python shim（那会写用户 ``~/.local/bin``）；
+    # 解释器本体由 UV_PYTHON_INSTALL_DIR 决定，就在 <home> 里。
+    ctx.command(
+        [ctx.uv, "python", "install", "--no-bin", PYTHON_VERSION],
+        label=f"uv python install {PYTHON_VERSION}",
+    )
+    managed = _managed_python_exe(ctx.home)
+    if managed is None:
+        if ctx.dry_run:
+            ctx.log(f"[dry-run] 目标解释器：{managed_uv_paths(ctx.home)['python']}")
+            return
+        raise StageFailed(
+            f"装完 {managed_uv_paths(ctx.home)['python']} 里仍没有解释器",
+            commands=[
+                f'uv python install --no-bin {PYTHON_VERSION}',
+                f'ls "{managed_uv_paths(ctx.home)["python"]}"',
+            ],
+        )
+    ctx.python = str(managed)
+    ctx.log(f"Python 就绪：{managed}")
 
 
 # ---------------------------------------------------------------------------
 # 阶段 3：CLI wheel
 # ---------------------------------------------------------------------------
+def _user_path_entries() -> list[str]:
+    """HKCU 用户 PATH（只读；非 Windows / 读不到时返回空列表）。"""
+
+    if os.name != "nt":
+        return []
+    try:
+        import winreg  # noqa: PLC0415 - 只有 Windows 有
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            value, _kind = winreg.QueryValueEx(key, "Path")
+        return [item for item in str(value).split(";") if item.strip()]
+    except (ImportError, OSError):
+        return []
+
+
+def ensure_user_path(directory: Path, *, log: Callable[[str], None]) -> bool:
+    """把 ``directory`` 幂等写进 HKCU 用户 PATH（**绝不写系统 PATH**）。
+
+    返回是否新增。已有条目（大小写/尾部分隔符无关）不重复追加；写不进去只记日志，
+    由调用方决定是否当成失败（安装本身已成功，PATH 只是便利）。
+    """
+
+    if os.name != "nt":
+        log(f"非 Windows：请把 {directory} 加进 shell 的 PATH（如 ~/.bashrc / ~/.zshrc）")
+        return False
+    target = str(directory)
+    entries = _user_path_entries()
+    normalized = {item.rstrip("\\/").lower() for item in entries}
+    if target.rstrip("\\/").lower() in normalized:
+        log(f"用户 PATH 已包含 {target}（幂等，不重复写）")
+        return False
+    try:
+        import winreg  # noqa: PLC0415
+
+        updated = ";".join([*entries, target]) if entries else target
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE
+        ) as key:
+            winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, updated)
+    except (ImportError, OSError) as exc:
+        log(f"警告：写 HKCU 用户 PATH 失败（{exc}）；可手动把 {target} 加进用户 PATH")
+        return False
+    log(f"已把 {target} 加进 HKCU 用户 PATH（新开终端生效；未改系统 PATH）")
+    return True
+
+
 def stage_cli(ctx: SetupContext) -> None:
-    ctx.log("安装 Koven CLI（Release 的 wheel，uv tool 装进独立 venv）")
+    ctx.log("安装 Koven CLI（Release 的 wheel，uv tool 装进 <home>/runtime/uv-tools）")
+    paths = managed_uv_paths(ctx.home)
+    # 必须传**绝对解释器路径**：`--python 3.12` 会让 uv 自己去找，可能命中用户级
+    # %APPDATA%\uv\python 里的旧解释器（实测），venv 就不在 <home> 里了。
+    python_arg = ctx.python or PYTHON_VERSION
     if ctx.dry_run:
-        ctx.log(f"[dry-run] $ uv tool install --force <wheel> --python {PYTHON_VERSION}")
+        ctx.log(f"[dry-run] $ uv tool install --force <wheel> --python {python_arg}")
+        ctx.log(f"[dry-run] koven 落到 {paths['bin']}（UV_TOOL_BIN_DIR）")
+        ctx.log(f"[dry-run] 把 {paths['bin']} 加进 HKCU 用户 PATH（幂等，不写系统 PATH）")
         ctx.koven = "koven"
         return
     wheel = ctx.fetch_asset([WHEEL_PATTERN], ctx.home / "cache" / "wheel")
@@ -447,28 +684,27 @@ def stage_cli(ctx: SetupContext) -> None:
         )
     ctx.log(f"CLI wheel：{wheel.name}（{wheel.stat().st_size} bytes）")
     ctx.command(
-        [ctx.uv, "tool", "install", "--force", str(wheel), "--python", PYTHON_VERSION],
+        [ctx.uv, "tool", "install", "--force", str(wheel), "--python", python_arg],
         label="uv tool install",
     )
 
-    # uv tool 的 bin 目录：新版有 `uv tool dir --bin`，老版退回 PATH 探测。
+    # uv tool 的 bin 目录：新版有 `uv tool dir --bin`，老版退回 UV_TOOL_BIN_DIR。
     code, output = ctx.capture([ctx.uv, "tool", "dir", "--bin"])
     bin_dir = (output.strip().splitlines()[0].strip() if code == 0 and output.strip() else "")
-    if bin_dir:
-        ctx.add_path(bin_dir)
+    if not bin_dir:
+        bin_dir = str(paths["bin"])
+    ctx.add_path(bin_dir)
     koven = ""
-    for candidate in (
-        Path(bin_dir) / "koven.exe" if bin_dir else None,
-        Path(bin_dir) / "koven" if bin_dir else None,
-    ):
-        if candidate is not None and candidate.is_file():
+    for name in ("koven.exe", "koven"):
+        candidate = Path(bin_dir) / name
+        if candidate.is_file():
             koven = str(candidate)
             break
     if not koven:
         koven = ctx.which("koven") or ""
     if not koven:
         raise StageFailed(
-            "装完 wheel 但在 PATH / uv tool bin 里找不到 koven",
+            f"装完 wheel 但在 {bin_dir} / PATH 里找不到 koven",
             commands=[
                 "uv tool list",
                 "uv tool dir --bin",
@@ -479,6 +715,7 @@ def stage_cli(ctx: SetupContext) -> None:
     ctx.add_path(Path(koven).parent)
     ctx.log(f"koven 命令：{koven}")
     ctx.command([ctx.koven, "--version"], label="koven --version")
+    ctx.user_path(Path(bin_dir))
 
 
 # ---------------------------------------------------------------------------

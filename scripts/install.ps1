@@ -8,16 +8,19 @@
 
   只做五步，任何一步失败都打印「可复制的手动命令」并以 1 退出：
 
-    1) 就绪 uv：PATH 上的 uv 能跑就直接用；没有就装官方 uv
-       （Windows：先 `winget install -e --id astral-sh.uv`，失败再
-       `irm https://astral.sh/uv/install.ps1 | iex`）。
-    2) 拿托管解释器：`uv python install 3.12`（uv 下载 CPython，落在 uv 自己的
-       目录，不碰系统 Python），再 `uv python find 3.12` 取真实解释器路径。
+    1) 就绪 uv：只认 <home>\runtime\uv\uv.exe；不存在就下载官方独立版 zip
+       （uv-x86_64-pc-windows-msvc.zip）解到该目录。**不调 winget、不跑 astral
+       安装脚本、不写 %USERPROFILE%\.local\bin**（那些都算借用用户环境）。
+    2) 拿托管解释器：`uv python install --no-bin 3.12`（uv 下载 CPython，落在
+       <home>\runtime\python），再 `uv python find` 取真实解释器路径。
     3) 装 CLI（发行版名 dev-swarm-backend，console script 叫 koven）：
          uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend
+       所有 uv 命令都带全套变量：UV_PYTHON_INSTALL_DIR / UV_TOOL_DIR /
+       UV_TOOL_BIN_DIR / UV_CACHE_DIR 全部指向 <home>。
        优先 GitHub Release 的 dev_swarm_backend-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
        拿不到时（或 -Source git）退回 git+ssh 子目录源码。
        幂等：已装同版本跳过；旧版加 --force 原地换新；-Force 强制重装。
+       装完把 <home>\bin 写进 **HKCU 用户 PATH**（幂等，不改系统 PATH）。
     4) 初始化：`koven setup`（建家目录 / 迁密钥 / 装浏览器 / 装桌面壳）；
        -Home 透传成 --home，-NoDesktop 透传成 --no-desktop。
     5) 验收：`koven --version`。
@@ -100,9 +103,22 @@ $RepoSlug = 'zhic49280-oss/koven'
 $GitSource = 'git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend'
 $DistName = 'dev-swarm-backend'
 $WheelPattern = 'dev_swarm_backend-*.whl'
+#: uv 官方独立版（单个 exe 的 zip）：我们**自己下载到 <home>\runtime\uv**，
+#: 不走 winget、也不跑 astral 安装脚本（那两个都会写用户级目录）。
+$UvStandaloneUrl = 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip'
 #: 默认下载地址就是 GitHub Release 资产 URL（私有仓库带 GITHUB_TOKEN / 本机 gh 认证）：
 #: https://github.com/<owner>/<repo>/releases/download/<tag>/dev_swarm_backend-<版本>-py3-none-any.whl
 $ReleaseDownloadBase = "https://github.com/$RepoSlug/releases/download"
+
+#: 工具链落点：与 backend `storage.toolchain.managed_uv_paths` 一一对应，
+#: 全部在数据根内（卸载时删家目录即可干净）。
+$script:RuntimeRoot = ''
+$script:UvDir = ''
+$script:PythonDir = ''
+$script:ToolDir = ''
+$script:BinDir = ''
+$script:UvCacheDir = ''
+
 
 function Write-Step([int]$Number, [string]$Text) {
   Write-Host ''
@@ -181,19 +197,12 @@ function Invoke-NativeCapture([string[]]$Argv) {
   return [pscustomobject]@{ Output = $output; Code = $code }
 }
 
-#: 找 uv：PATH 优先，其次官方安装器的落点（刚装完当前进程 PATH 还是旧的）。
-function Get-UvExe {
-  $onPath = Get-Command 'uv' -ErrorAction SilentlyContinue
-  if ($null -ne $onPath) {
-    if ($onPath.Source) { return $onPath.Source }
-    if ($onPath.Path) { return $onPath.Path }
-    return 'uv'
-  }
-  $candidates = @()
-  if ($env:USERPROFILE) { $candidates += (Join-Path $env:USERPROFILE '.local\bin\uv.exe') }
-  if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uv.exe') }
-  if ($env:CARGO_HOME) { $candidates += (Join-Path $env:CARGO_HOME 'bin\uv.exe') }
-  foreach ($candidate in $candidates) {
+#: 自管 uv：只看 <home>\runtime\uv，**不读 PATH / winget / 用户级 .local\bin**。
+#: 也认 uv.cmd / uv.bat（自定义 shim 场景），但绝不会跑到用户环境里找 uv。
+function Get-HomeUvExe {
+  if (-not $script:UvDir) { return '' }
+  foreach ($name in @('uv.exe', 'uv.cmd', 'uv.bat')) {
+    $candidate = Join-Path $script:UvDir $name
     if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
   }
   return ''
@@ -206,43 +215,79 @@ function Test-UvUsable([string]$UvExe) {
   return ($probe.Code -eq 0)
 }
 
-#: 装官方 uv：winget 优先，失败再走 astral 的安装脚本。返回是否装成。
-function Install-Uv {
-  $winget = Get-Command 'winget' -ErrorAction SilentlyContinue
-  if ($null -ne $winget) {
-    $wingetArgv = @(
-      'winget', 'install', '-e', '--id', 'astral-sh.uv',
-      '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'
-    )
-    Write-Host ('==> ' + (Format-Command $wingetArgv)) -ForegroundColor Gray
-    $code = Invoke-NativeStream $wingetArgv
-    if ($code -eq 0) {
-      if ($env:LOCALAPPDATA) {
-        $links = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
-        if (Test-Path -LiteralPath $links) { $env:PATH = $env:PATH + ';' + $links }
+#: 把 uv 官方独立版下载到 <home>\runtime\uv。返回 uv 路径；失败返回空串。
+function Install-ManagedUv {
+  $targetDir = $script:UvDir
+  $cacheDir = Join-Path $script:RuntimeRoot 'cache'
+  try {
+    New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+  } catch {
+    Write-Warn ("创建目录失败：{0}" -f $_.Exception.Message)
+    return ''
+  }
+  $archive = Join-Path $cacheDir 'uv.zip'
+  $staging = Join-Path $cacheDir ('.uv-staging-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  Write-Host ('==> ' + $UvStandaloneUrl) -ForegroundColor Gray
+  try {
+    Invoke-WebRequest -Uri $UvStandaloneUrl -OutFile $archive -UseBasicParsing -TimeoutSec 600
+    Expand-Archive -LiteralPath $archive -DestinationPath $staging -Force
+  } catch {
+    Write-Warn ("下载/解压 uv 失败：{0}" -f $_.Exception.Message)
+    return ''
+  } finally {
+    Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+  }
+  $binary = Get-ChildItem -LiteralPath $staging -Recurse -Filter 'uv.exe' -File -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  if (-not $binary) {
+    Write-Warn ("解压后找不到 uv.exe（目录 {0}）" -f $staging)
+    Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+    return ''
+  }
+  $target = Join-Path $targetDir 'uv.exe'
+  try {
+    Copy-Item -LiteralPath $binary.FullName -Destination $target -Force
+  } catch {
+    Write-Warn ("写入 {0} 失败：{1}" -f $target, $_.Exception.Message)
+    return ''
+  } finally {
+    Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
+  }
+  return $target
+}
+
+#: 幂等把 koven 命令目录写进 **HKCU 用户 PATH**（系统 PATH 一个字都不动）。
+function Ensure-UserPath([string]$Directory) {
+  if (-not $Directory) { return }
+  #: CI / 单测用：不允许改真实用户 PATH（正常安装不设这个变量）。
+  if ($env:KOVEN_SKIP_USER_PATH -eq '1') {
+    Write-Warn ("已跳过写用户 PATH（KOVEN_SKIP_USER_PATH=1）：{0}" -f $Directory)
+    return
+  }
+  $current = ''
+  try { $current = [string][Environment]::GetEnvironmentVariable('Path', 'User') } catch { $current = '' }
+  $entries = @()
+  if ($current) { $entries = @($current -split ';' | Where-Object { $_.Trim() }) }
+  $normalized = $Directory.TrimEnd('\', '/')
+  foreach ($entry in $entries) {
+    if ($entry.TrimEnd('\', '/') -ieq $normalized) {
+      Write-Ok ("用户 PATH 已包含 {0}（幂等，不重复写）" -f $Directory)
+      if (-not (($env:PATH -split ';') -contains $Directory)) {
+        $env:PATH = $Directory + ';' + $env:PATH
       }
-      $installed = Get-UvExe
-      if (Test-UvUsable $installed) { return $true }
-      Write-Warn 'winget 报告成功，但当前进程仍调不到 uv（可能 PATH 未刷新），改用官方脚本'
-    } else {
-      Write-Warn ("winget 装 uv 失败（退出码 {0}），改用官方安装脚本" -f $code)
+      return
     }
   }
-
-  #: 官方安装脚本：装到 %USERPROFILE%\.local\bin，并改写当前进程 PATH。
-  Write-Host '==> irm https://astral.sh/uv/install.ps1 | iex' -ForegroundColor Gray
+  $updated = (@($entries) + $Directory) -join ';'
   try {
-    $installer = Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1' -TimeoutSec 120
-    Invoke-Expression $installer
+    [Environment]::SetEnvironmentVariable('Path', $updated, 'User')
   } catch {
-    Write-Warn ("官方安装脚本执行失败：{0}" -f $_.Exception.Message)
-    return $false
+    Write-Warn ("写 HKCU 用户 PATH 失败：{0}；可手动把 {1} 加进用户 PATH" -f $_.Exception.Message, $Directory)
+    return
   }
-  if ($env:USERPROFILE) {
-    $localBin = Join-Path $env:USERPROFILE '.local\bin'
-    if (Test-Path -LiteralPath $localBin) { $env:PATH = $env:PATH + ';' + $localBin }
-  }
-  return (Test-UvUsable (Get-UvExe))
+  $env:PATH = $Directory + ';' + $env:PATH
+  Write-Ok ("已把 {0} 加进 HKCU 用户 PATH（新终端生效；未改系统 PATH）" -f $Directory)
 }
 
 #: 探测显式解释器：返回 { ExePath, Version } 或 $null。
@@ -271,21 +316,19 @@ function Test-PythonSupported([string]$PythonVersion) {
   return (($major -eq 3) -and ($minor -ge 11) -and ($minor -le 13))
 }
 
-#: 取 uv 托管解释器路径：先 `uv python find --managed-python`，再退回普通 `uv python find`。
-function Resolve-ManagedPython([string]$UvExe, [string]$Spec) {
-  $first = Invoke-NativeCapture @($UvExe, 'python', 'find', '--no-project', '--managed-python', $Spec)
-  $second = $null
-  if ($first.Code -ne 0) {
-    $second = Invoke-NativeCapture @($UvExe, 'python', 'find', '--no-project', $Spec)
+#: 在 <home>\runtime\python 里找 uv 托管的解释器。
+#: **不用 `uv python find`**：它会搜到用户级 %APPDATA%\uv\python 里的旧解释器，
+#: 结果就是「以为装在家目录、实际仍在用用户环境」。
+function Get-ManagedPythonExe {
+  if (-not $script:PythonDir -or -not (Test-Path -LiteralPath $script:PythonDir)) { return '' }
+  # 排除 Lib\venv 里的模板 stub 与 Scripts 下的包装器：它们不是可用的解释器（uv 会拒收）。
+  $candidates = @(Get-ChildItem -LiteralPath $script:PythonDir -Recurse -Filter 'python.exe' -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notmatch '\\Lib\\venv\\' -and $_.FullName -notmatch '\\Scripts\\' } |
+    Sort-Object { ($_.FullName -split '\\').Count }, FullName)
+  foreach ($candidate in $candidates) {
+    if ($candidate.FullName -match '\\cpython-|\\pypy-') { return $candidate.FullName }
   }
-  $chosen = $first
-  if ($first.Code -ne 0) { $chosen = $second }
-  if ($null -eq $chosen) { return '' }
-  if ($chosen.Code -ne 0) { return '' }
-  foreach ($line in ($chosen.Output -split "`r?`n")) {
-    $text = $line.Trim()
-    if ($text -match '^[A-Za-z]:[\\/].*\.exe$' -or $text -match '^/.*python[0-9.]*$') { return $text }
-  }
+  if ($candidates.Count -gt 0) { return $candidates[0].FullName }
   return ''
 }
 
@@ -402,14 +445,15 @@ function Resolve-ReleaseWheel([string]$DestDir) {
   return $null
 }
 
-#: 装完后的 koven：PATH 优先，其次 `uv tool dir --bin`（新装的 bin 目录常常还没进 PATH）。
+#: 装完后的 koven：先看 <home>\bin（UV_TOOL_BIN_DIR），再 PATH，最后 `uv tool dir --bin`。
 function Resolve-KovenExe([string]$UvExe) {
+  $binDirs = @()
+  if ($script:BinDir) { $binDirs += $script:BinDir }
   $onPath = Get-Command 'koven' -ErrorAction SilentlyContinue
   if ($null -ne $onPath) {
-    if ($onPath.Path) { return $onPath.Path }
-    if ($onPath.Source) { return $onPath.Source }
+    if ($onPath.Path) { $binDirs += (Split-Path -Parent $onPath.Path) }
+    elseif ($onPath.Source) { $binDirs += (Split-Path -Parent $onPath.Source) }
   }
-  $binDirs = @()
   if ($UvExe) {
     $dirResult = Invoke-NativeCapture @($UvExe, 'tool', 'dir', '--bin')
     if ($dirResult.Code -eq 0) {
@@ -417,7 +461,6 @@ function Resolve-KovenExe([string]$UvExe) {
       if ($bin) { $binDirs += $bin.Trim() }
     }
   }
-  if ($env:USERPROFILE) { $binDirs += (Join-Path $env:USERPROFILE '.local\bin') }
   foreach ($dir in $binDirs) {
     foreach ($name in @('koven.exe', 'koven.cmd', 'koven.bat')) {
       $candidate = Join-Path $dir $name
@@ -427,8 +470,9 @@ function Resolve-KovenExe([string]$UvExe) {
   return ''
 }
 
-#: uv 装出来的 koven 所在目录（新终端找不到 koven 时提示加 PATH）。
+#: koven 命令所在目录（新终端找不到 koven 时提示加 PATH）。
 function Get-UvBinHint([string]$UvExe) {
+  if ($script:BinDir) { return $script:BinDir }
   if ($env:UV_TOOL_BIN_DIR) { return $env:UV_TOOL_BIN_DIR }
   if ($UvExe) {
     $dirResult = Invoke-NativeCapture @($UvExe, 'tool', 'dir', '--bin')
@@ -437,8 +481,7 @@ function Get-UvBinHint([string]$UvExe) {
       if ($bin) { return $bin.Trim() }
     }
   }
-  if ($env:USERPROFILE) { return (Join-Path $env:USERPROFILE '.local\bin') }
-  return '%USERPROFILE%\.local\bin'
+  return (Join-Path $script:RuntimeRoot 'bin')
 }
 
 # ---------------------------------------------------------------------------
@@ -487,40 +530,58 @@ if ($Python) {
   }
 }
 
-Write-Host 'Koven 一键安装（uv 自带 Python 3.12 + uv tool install + koven setup）' -ForegroundColor White
+Write-Host 'Koven 一键安装（自管 uv + Python 3.12 + uv tool install + koven setup）' -ForegroundColor White
 if ($DryRun) { Write-Host '模式：DryRun（只探测与打印计划，不修改系统）' -ForegroundColor Yellow }
 if ($Version) { Write-Host ("目标版本：{0}" -f (Get-ReleaseTag $Version)) }
 
+#: 数据根：-Home 优先，其次 DEV_SWARM_HOME，最后 %LOCALAPPDATA%\Koven。
+#: 工具链四个落点都从它派生（与 backend `storage.toolchain.managed_uv_paths` 一致）。
+$script:RuntimeRoot = if ($HomeDir) { $HomeDir } elseif ($env:DEV_SWARM_HOME) { $env:DEV_SWARM_HOME } else { Join-Path $env:LOCALAPPDATA 'Koven' }
+$script:UvDir = Join-Path $script:RuntimeRoot 'runtime\uv'
+$script:PythonDir = Join-Path $script:RuntimeRoot 'runtime\python'
+$script:ToolDir = Join-Path $script:RuntimeRoot 'runtime\uv-tools'
+$script:BinDir = Join-Path $script:RuntimeRoot 'bin'
+$script:UvCacheDir = Join-Path $script:RuntimeRoot 'cache\uv'
+
+#: uv 全套环境变量：**每条 uv 命令都必须带着**。少一个（尤其 UV_TOOL_DIR /
+#: UV_PYTHON_INSTALL_DIR）uv 就会写回 %APPDATA%\uv 或用户级 .local，等于又借了用户环境。
+$env:UV_PYTHON_INSTALL_DIR = $script:PythonDir
+$env:UV_TOOL_DIR = $script:ToolDir
+$env:UV_TOOL_BIN_DIR = $script:BinDir
+$env:UV_CACHE_DIR = $script:UvCacheDir
+
+Write-Host '工具链落点（全部在数据根内，不碰用户环境）：' -ForegroundColor Gray
+Write-Host ("  uv:         {0}" -f $script:UvDir) -ForegroundColor Gray
+Write-Host ("  Python:     {0}" -f $script:PythonDir) -ForegroundColor Gray
+Write-Host ("  tool venv:  {0}" -f $script:ToolDir) -ForegroundColor Gray
+Write-Host ("  koven 命令: {0}" -f $script:BinDir) -ForegroundColor Gray
+
 # === 1. uv ===
-Write-Step 1 '就绪 uv（官方安装器，只有 winget / irm 两条路）'
-$uvExe = Get-UvExe
+Write-Step 1 '就绪 uv（下载到 <home>\runtime\uv；不调用 winget / 全局安装器）'
+$uvExe = Get-HomeUvExe
 $uvUsable = Test-UvUsable $uvExe
 if ($uvUsable) {
   $uvVersionProbe = Invoke-NativeCapture @($uvExe, '--version')
   Write-Ok ("uv：{0}（{1}）" -f ([string]$uvVersionProbe.Output).Trim(), $uvExe)
 } else {
   if ($uvExe) {
-    Write-Warn ("找到了 {0}，但跑不起来；按未安装处理" -f $uvExe)
+    Write-Warn ("{0} 跑不起来；按未安装处理，重新下载" -f $uvExe)
   }
   $manualUv = @(
-    'winget install -e --id astral-sh.uv',
-    'irm https://astral.sh/uv/install.ps1 | iex',
-    '# 装完重开 PowerShell（或把 %USERPROFILE%\.local\bin 加进 PATH）后重跑本脚本'
+    ('Invoke-WebRequest -Uri "{0}" -OutFile uv.zip -UseBasicParsing' -f $UvStandaloneUrl),
+    ('Expand-Archive uv.zip -DestinationPath "{0}" -Force' -f $script:UvDir),
+    ('# 上面两步把 uv.exe 放到 {0} 后重跑本脚本' -f $script:UvDir)
   )
   if ($DryRun) {
-    Write-Host '==> uv 未安装：实跑时先装 uv' -ForegroundColor Gray
-    Write-Plan 'winget install -e --id astral-sh.uv'
-    Write-Plan '（winget 不可用 / 失败时）irm https://astral.sh/uv/install.ps1 | iex'
-    $uvExe = 'uv'
+    Write-Host '==> uv 未安装：实跑时下载官方独立版' -ForegroundColor Gray
+    Write-Plan ('下载 ' + $UvStandaloneUrl)
+    Write-Plan ('解压 uv.exe 到 ' + $script:UvDir)
+    $uvExe = Join-Path $script:UvDir 'uv.exe'
   } else {
-    Write-Host '==> uv 未安装，开始安装' -ForegroundColor Gray
-    $ok = Install-Uv
-    if (-not $ok) {
-      Fail-Step 'uv 安装' 'winget 与官方安装脚本都没能装出可用的 uv' $manualUv
-    }
-    $uvExe = Get-UvExe
-    if (-not (Test-UvUsable $uvExe)) {
-      Fail-Step 'uv 安装' '装完仍然调不到 uv（PATH 未刷新）' $manualUv
+    Write-Host '==> uv 未安装，下载到 <home>' -ForegroundColor Gray
+    $uvExe = Install-ManagedUv
+    if (-not $uvExe -or -not (Test-UvUsable $uvExe)) {
+      Fail-Step 'uv 安装' ('下载 {0} 失败或 uv.exe 跑不起来' -f $UvStandaloneUrl) $manualUv
     }
     $uvUsable = $true
     Write-Ok ("uv 已就绪：{0}" -f $uvExe)
@@ -529,13 +590,10 @@ if ($uvUsable) {
 
 # === 2. uv 托管的 Python ===
 Write-Step 2 '拿 uv 托管的 Python（不依赖系统 Python）'
-# 解释器也放进 Koven 自己的家目录（与 Node/浏览器一致）：不跟本机其它 uv 工具
-# 共用一份，卸载时删家目录即可干净。显式设了环境变量则尊重用户选择。
-if (-not $env:UV_PYTHON_INSTALL_DIR) {
-  $runtimeRoot = if ($HomeDir) { $HomeDir } else { Join-Path $env:LOCALAPPDATA 'Koven' }
-  $env:UV_PYTHON_INSTALL_DIR = Join-Path $runtimeRoot 'runtime\python'
-  Write-Ok ("Python 安装目录：{0}" -f $env:UV_PYTHON_INSTALL_DIR)
-}
+
+# 解释器已由上面的 UV_PYTHON_INSTALL_DIR 指向 <home>\runtime\python：uv 自己下载
+# CPython 并保管在数据根内，不碰系统 Python，也不写用户 .local。
+Write-Ok ("Python 安装目录：{0}（UV_PYTHON_INSTALL_DIR）" -f $script:PythonDir)
 if ($pythonExe) {
   $probe = Get-PythonProbe $pythonExe
   if ($null -eq $probe) {
@@ -551,40 +609,32 @@ if ($pythonExe) {
   }
   Write-Ok ("Python：{0}（{1}，显式指定）" -f $probe.Version, $pythonExe)
 } else {
-  $managed = ''
-  if ($uvUsable -or (-not $DryRun)) {
-    # 已经装过就直接用（uv python install 幂等，这里只是省一次网络探测）。
-    $managed = Resolve-ManagedPython $uvExe $pythonSpec
-  }
+  # 只认 <home>\runtime\python 里的解释器；找不到就现场下载（幂等）。
+  $managed = Get-ManagedPythonExe
   if ($managed) {
     Write-Ok ("Python：uv 托管 {0}（{1}）" -f $pythonSpec, $managed)
   } else {
     if ($DryRun) {
-      Write-Host ("==> DryRun：未安装 Python {0}，实跑时由 uv 下载" -f $pythonSpec) -ForegroundColor Gray
+      Write-Host ("==> DryRun：未安装 Python {0}，实跑时由 uv 下载到 {1}" -f $pythonSpec, $script:PythonDir) -ForegroundColor Gray
       Write-Plan (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec))
-      $managed = Resolve-ManagedPython $uvExe $pythonSpec
+      $managed = Join-Path $script:PythonDir ("cpython-{0}-windows-x86_64-none\python.exe" -f $pythonSpec)
     } else {
-      Write-Host ("==> uv python install --no-bin {0}（uv 自己下载 CPython，不碰系统 Python）" -f $pythonSpec) -ForegroundColor Gray
+      Write-Host ("==> uv python install --no-bin {0}（uv 自己下载 CPython 到 {1}）" -f $pythonSpec, $script:PythonDir) -ForegroundColor Gray
       $code = Invoke-NativeStream @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)
       if ($code -ne 0) {
         Fail-Step 'Python 安装' ("uv python install 退出码 {0}" -f $code) @(
           (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
-          (Format-Command @($uvExe, 'python', 'find', $pythonSpec)),
+          ('# 装完确认目录：{0}' -f $script:PythonDir),
           '# 网络受限时检查代理 / 镜像（UV_PYTHON_INSTALL_MIRROR）'
         )
       }
-      $managed = Resolve-ManagedPython $uvExe $pythonSpec
-    }
-    if (-not $managed) {
-      if ($DryRun) {
-        $managed = "<uv 托管的 $pythonSpec 解释器>"
-      } else {
-        Fail-Step 'Python 安装' ("装完仍找不到 Python {0} 的解释器路径" -f $pythonSpec) @(
+      $managed = Get-ManagedPythonExe
+      if (-not $managed) {
+        Fail-Step 'Python 安装' ("装完 {0} 里仍没有 python.exe" -f $script:PythonDir) @(
           (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
-          (Format-Command @($uvExe, 'python', 'find', $pythonSpec))
+          ('Get-ChildItem -Recurse "{0}" -Filter python.exe' -f $script:PythonDir)
         )
       }
-    } elseif (-not $DryRun) {
       Write-Ok ("Python：uv 托管 {0}（{1}）" -f $pythonSpec, $managed)
     }
   }
@@ -699,6 +749,8 @@ if ($sourcePending) {
       Fail-Step 'CLI 安装' ("uv tool install 退出码 {0}" -f $code) $manual
     }
     Write-Ok 'CLI 安装完成'
+    # koven.exe 已落到 <home>\bin：把它写进 HKCU 用户 PATH（幂等，不写系统 PATH）。
+    Ensure-UserPath $script:BinDir
   }
 } else {
   Write-Plan '未选择来源：本次不执行（用 -WheelPath / -Source 指定）'
@@ -773,13 +825,20 @@ Write-Ok ("koven --version：{0}" -f $versionText)
 
 Write-Host ''
 Write-Host '安装完成。下一步：' -ForegroundColor Green
-Write-Host '  koven doctor                  # 逐项自检（看 [FAIL] 行，不看退出码）' -ForegroundColor Gray
+Write-Host ('  ' + (Format-Command @($kovenExe, 'doctor'))) -ForegroundColor Gray
+Write-Host '  # doctor 会打印四条工具链路径（uv / Python / tool venv / koven 命令），全在数据根下' -ForegroundColor Gray
 Write-Host '  koven serve                   # 起本机引擎' -ForegroundColor Gray
+Write-Host ''
+Write-Host ('工具链（都在 {0} 里）：' -f $script:RuntimeRoot) -ForegroundColor Gray
+Write-Host ('  uv:         {0}' -f (Join-Path $script:UvDir 'uv.exe')) -ForegroundColor Gray
+Write-Host ('  Python:     {0}' -f $script:PythonDir) -ForegroundColor Gray
+Write-Host ('  tool venv:  {0}' -f $script:ToolDir) -ForegroundColor Gray
+Write-Host ('  koven 命令: {0}' -f $script:BinDir) -ForegroundColor Gray
+Write-Host ''
 if (Get-Command 'koven' -ErrorAction SilentlyContinue) {
-  Write-Host ''
-  Write-Host '提示：CLI 由 uv 托管（uv tool），升级用重跑本脚本。' -ForegroundColor Yellow
+  Write-Host '提示：CLI 由自管 uv 托管（uv tool），升级用 koven update 或重跑本脚本。' -ForegroundColor Yellow
 } else {
-  Write-Host ''
-  Write-Host ('提示：当前终端 PATH 还没有 koven。把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH，重开终端即可。') -ForegroundColor Yellow
+  Write-Host ('提示：当前终端 PATH 还没有 koven。' + $script:BinDir + ' 已写进 HKCU 用户 PATH，重开终端即可。') -ForegroundColor Yellow
 }
 exit 0
+

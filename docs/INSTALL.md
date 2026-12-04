@@ -35,12 +35,15 @@ bash scripts/install.sh
 脚本按固定顺序执行，任何一步失败都会打印**可复制的手动命令**并以非 0 退出
 （参数错 exit 2，安装失败 exit 1）：
 
-1. 就绪 uv：PATH 上有能跑的 `uv` 就直接用；没有就 Windows 先
-   `winget install -e --id astral-sh.uv`，失败再 `irm https://astral.sh/uv/install.ps1 | iex`；
-   Linux / macOS 用 `curl -LsSf https://astral.sh/uv/install.sh | sh`；
-2. `uv python install 3.12`（uv 自己下载 CPython，**不碰系统 Python**），
-   再 `uv python find 3.12` 取解释器路径；
-3. 装 CLI：`uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend`，
+1. 就绪 uv：只认 `<home>\runtime\uv\uv.exe`；不存在就下载官方独立版 zip
+   （`uv-x86_64-pc-windows-msvc.zip`）解到该目录。**不调用 winget / astral 安装脚本**
+   （那些都会写到用户级 `%USERPROFILE%\.local\bin`）；Linux / macOS 同样下官方 tar.gz；
+2. `uv python install --no-bin 3.12`（uv 自己下载 CPython 到 `<home>\runtime\python`，
+   **不碰系统 Python**），再在该目录里扫描解释器路径（不用 `uv python find`：它会搜到
+   用户级旧解释器）；
+3. 装 CLI：`uv tool install --python <解释器绝对路径> --from <wheel 或 git 地址> dev-swarm-backend`，
+   所有 uv 命令都带 `UV_PYTHON_INSTALL_DIR` / `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` /
+   `UV_CACHE_DIR` 全套变量，全部指向 `<home>`；
    wheel 优先 GitHub Release（`gh` → `GITHUB_TOKEN` → 匿名），拿不到退回
    `git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend`；
 4. 已装同版本跳过，旧版加 `--force` 原地升级（幂等，重复跑安全）；
@@ -50,8 +53,9 @@ bash scripts/install.sh
 > 仓库是私有的：Release 资产需要本机 `gh auth login` 或 `GITHUB_TOKEN`（有仓库读权限），
 > 都没有时脚本自动走 git+ssh（要求 SSH key 可用）。还没 clone 就先
 > `gh repo clone zhic49280-oss/koven`，再进仓库执行上面的命令。
-> 装完的 `koven` 落在 uv 的 bin 目录（Windows `%USERPROFILE%\.local\bin`，
-> Linux / macOS `~/.local/bin`）；新终端找不到时把它加进 PATH。
+> `koven` 命令落在 `<home>\bin\koven.exe`（Linux / macOS `<home>/bin/koven`），
+> 安装器会把这个目录**幂等写进 HKCU 用户 PATH**（不写系统 PATH）；新终端即可直接 `koven`。
+> 工具链四条路径（uv / Python / tool venv / koven 命令）用 `koven doctor` 即可核验。
 
 ---
 
@@ -95,15 +99,24 @@ bash scripts/install.sh
 手动装时顺序相同，别 pipx 和 uv tool 各装一份：
 
 ```bash
-# 1) uv（已有可跳过）
-curl -LsSf https://astral.sh/uv/install.sh | sh     # Linux / macOS
-# Windows：winget install -e --id astral-sh.uv
+# 1) uv：下载官方独立版到 <home>/runtime/uv（不跑 astral 安装脚本、不写 ~/.local/bin）
+KOVEN_HOME="${DEV_SWARM_HOME:-$HOME/.koven}"
+mkdir -p "$KOVEN_HOME/runtime/uv" && cd "$KOVEN_HOME/runtime/uv"
+curl -fsSL -o uv.tar.gz https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf uv.tar.gz --strip-components=1 && rm uv.tar.gz
 
-# 2) uv 托管的 CPython（不依赖系统 Python）
-uv python install 3.12
+# 2) 全套 uv 变量：解释器 / venv / 命令目录 / 缓存全在 <home>（每条 uv 命令都要带）
+export UV_PYTHON_INSTALL_DIR="$KOVEN_HOME/runtime/python"
+export UV_TOOL_DIR="$KOVEN_HOME/runtime/uv-tools"
+export UV_TOOL_BIN_DIR="$KOVEN_HOME/bin"
+export UV_CACHE_DIR="$KOVEN_HOME/cache/uv"
 
-# 3) 装 CLI：--python 用 uv python find 的真实路径
-uv tool install --python "$(uv python find 3.12)" \
+# 3) uv 托管的 CPython（不依赖系统 Python），然后在该目录里找解释器
+"$KOVEN_HOME/runtime/uv/uv" python install --no-bin 3.12
+PY="$KOVEN_HOME/runtime/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3"
+
+# 4) 装 CLI
+"$KOVEN_HOME/runtime/uv/uv" tool install --python "$PY" \
   --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" \
   dev-swarm-backend
 ```
@@ -111,13 +124,13 @@ uv tool install --python "$(uv python find 3.12)" \
 离线 / 内网时把 `--from` 换成本地 wheel：
 
 ```bash
-uv tool install --python "$(uv python find 3.12)" \
+"$KOVEN_HOME/runtime/uv/uv" tool install --python "$PY" \
   --from ./dev_swarm_backend-0.2.4-py3-none-any.whl dev-swarm-backend
 ```
 
 两条路装出的是同一个 console script `koven`（`[project.scripts] koven = "dev_swarm.cli:main"`），
-落在 uv 的 bin 目录（Windows `%USERPROFILE%\.local\bin`，Linux / macOS `~/.local/bin`）。
-升级用同一命令加 `--force` 重装。
+落在 `<home>/bin`（`UV_TOOL_BIN_DIR`）——Windows 是 `<home>\bin\koven.exe`，安装器会把它
+幂等写进 HKCU 用户 PATH。升级用 `koven update` 或同一命令加 `--force` 重装。
 
 仓库是私有的：URL 里的 `git+ssh://` 换成 `git+https://` 也能装，但需要能通过 HTTPS 认证。
 
@@ -208,10 +221,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -NoDeskt
 手动装（脚本内部也是这几条）：
 
 ```powershell
-winget install -e --id astral-sh.uv      # 失败则：irm https://astral.sh/uv/install.ps1 | iex
-uv python install 3.12
-uv tool install --python (uv python find 3.12) --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" dev-swarm-backend
-koven --version
+# 一键脚本会把 uv / Python / venv / koven 全装进 <home>；手动等价：
+$home = "$env:LOCALAPPDATA\Koven"
+New-Item -ItemType Directory -Force "$home\runtime\uv" | Out-Null
+Invoke-WebRequest "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip" -OutFile "$home\cache\uv.zip" -UseBasicParsing
+Expand-Archive "$home\cache\uv.zip" -DestinationPath "$home\runtime\uv" -Force
+$env:UV_PYTHON_INSTALL_DIR = "$home\runtime\python"
+$env:UV_TOOL_DIR = "$home\runtime\uv-tools"
+$env:UV_TOOL_BIN_DIR = "$home\bin"
+$env:UV_CACHE_DIR = "$home\cache\uv"
+& "$home\runtime\uv\uv.exe" python install --no-bin 3.12
+$py = (Get-ChildItem "$home\runtime\python" -Recurse -Filter python.exe | Select-Object -First 1).FullName
+& "$home\runtime\uv\uv.exe" tool install --python $py --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" dev-swarm-backend
+& "$home\bin\koven.exe" --version
 ```
 
 服务器不能直连 GitHub 时，把同版本的 wheel 拷过去离线装（wheel 在发版产物
@@ -332,11 +354,10 @@ ssh -N -L 8765:127.0.0.1:8765 <用户>@<服务器地址>
 
 ```bash
 bash scripts/install.sh --no-desktop
-# 手动等价：curl -LsSf https://astral.sh/uv/install.sh | sh
-#           uv python install 3.12
-#           uv tool install --python "$(uv python find 3.12)" --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" dev-swarm-backend
+# 手动等价：uv 下到 ~/.koven/runtime/uv，四条 UV_* 变量都指向 ~/.koven，
+#           koven 落 ~/.koven/bin（见 §1.2 手动路线）
 mkdir -p ~/.koven && openssl rand -hex 32 > ~/.koven/token && chmod 600 ~/.koven/token
-~/.local/bin/koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
+~/.koven/bin/koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
 ```
 
 常驻用 systemd（`/etc/systemd/system/koven.service`，`User=` 换成你的账号）：
@@ -348,7 +369,7 @@ After=network-online.target
 
 [Service]
 User=koven
-ExecStart=/home/koven/.local/bin/koven serve --host 127.0.0.1 --port 8765 --token-file /home/koven/.koven/token
+ExecStart=/home/koven/.koven/bin/koven serve --host 127.0.0.1 --port 8765 --token-file /home/koven/.koven/token
 Restart=on-failure
 RestartSec=5
 
@@ -688,11 +709,12 @@ Windows cmd：`set "PLAYWRIGHT_BROWSERS_PATH=%LOCALAPPDATA%\Koven\runtime\browse
 
 先看 `%LOCALAPPDATA%\Koven\CLI-INSTALL.txt`，里面是失败原因 + 可复制命令。手动装：
 
+```powershell
+# Windows：用安装器自管 uv（下载到 <home>\runtime\uv），失败原因看安装器输出
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -SkipSetup
+```
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uv python install 3.12
-uv tool install --python "$(uv python find 3.12)" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" dev-swarm-backend
-koven doctor
+# Linux / macOS：scripts/install.sh --skip-setup（uv 下到 <home>/runtime/uv）
 ```
 
 然后重启 App。也可以设 `KOVEN_CLI` 指向已有的 `koven.exe` 让它直接用。

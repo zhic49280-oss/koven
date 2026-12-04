@@ -133,8 +133,30 @@ def test_doctor_json_shape(home: Path, capsys: pytest.CaptureFixture[str]) -> No
         "git",
         "端口",
         "浏览器运行时",
+        "uv 运行时",
+        "Python 运行时",
+        "uv 工具环境",
+        "koven 命令目录",
     ]
     assert all(row["status"] in {"OK", "FAIL"} for row in payload["checks"])
+
+
+def test_doctor_prints_managed_toolchain_paths(
+    home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """doctor 必须打印四条自管路径：uv / Python / uv tool venv / koven 命令。"""
+
+    code = cli.main(["doctor"])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    for path in (
+        home / "runtime" / "uv",
+        home / "runtime" / "python",
+        home / "runtime" / "uv-tools",
+        home / "bin",
+    ):
+        assert str(path) in out, f"doctor 没打印 {path}：{out}"
 
 
 def test_config_set_get_roundtrip(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

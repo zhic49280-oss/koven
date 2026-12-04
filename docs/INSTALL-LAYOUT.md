@@ -1,17 +1,19 @@
-# Koven 安装后文件都在哪（Python / Node / 浏览器 / 桌面壳）
+# Koven 安装后文件都在哪（uv / Python / CLI / Node / 浏览器 / 桌面壳）
 
-> 一句话：**运行时不放在「安装目录」里**，而是分成两个根——
-> ① CLI 的 Python 由 uv 托管（`%APPDATA%\uv\python\`）；
-> ② 引擎自带的运行时与数据在 Koven 家目录（`%LOCALAPPDATA%\Koven\`）。
-> 桌面端只是家目录里的一个子目录，不存在单独的「安装目录」。
+> 一句话：**运行时与工具链全部收在 Koven 家目录里**（`%LOCALAPPDATA%\Koven` 或
+> `DEV_SWARM_HOME`）：uv 本体、它下载的 Python、CLI 的 venv、`koven` 命令、Node、
+> Chromium、桌面壳都在 `<home>` 下。用户机器上只需要网络，**不预装任何东西**，
+> 也不写系统 PATH、不碰 `%APPDATA%\uv`、`~/.local/bin`。
 
 ## 1. 路径总表（Windows）
 
 | 东西 | 路径 | 说明 |
 |---|---|---|
-| `koven` 命令（shim） | `%USERPROFILE%\.local\bin\koven.exe` | uv tool 生成的入口，PATH 里就是它 |
-| **CLI 的 venv**（装了 fastapi 等依赖） | `%APPDATA%\uv\tools\dev-swarm-backend\` | 依赖只在这里，不污染系统 Python |
-| **CLI 用的 Python 3.12** | `%APPDATA%\uv\python\cpython-3.12.13-windows-x86_64-none\python.exe` | `uv python install` 下载的独立解释器，**不是**系统 Python |
+| **uv 本体** | `%LOCALAPPDATA%\Koven\runtime\uv\uv.exe` | 安装器下载官方独立版 zip 后解到这里 |
+| **CLI 用的 Python 3.12** | `%LOCALAPPDATA%\Koven\runtime\python\cpython-3.12.*\python.exe` | `uv python install --no-bin`，`UV_PYTHON_INSTALL_DIR` |
+| **CLI 的 venv**（装了 fastapi 等依赖） | `%LOCALAPPDATA%\Koven\runtime\uv-tools\dev-swarm-backend\` | `UV_TOOL_DIR`，不污染系统 Python |
+| `koven` 命令 | `%LOCALAPPDATA%\Koven\bin\koven.exe` | `UV_TOOL_BIN_DIR`；安装器把它幂等写进 **HKCU 用户 PATH** |
+| uv 缓存 | `%LOCALAPPDATA%\Koven\cache\uv\` | `UV_CACHE_DIR` |
 | **自带 Node** | `%LOCALAPPDATA%\Koven\runtime\node\node.exe` | 版本记录在同目录 `node.json`（含 sha256） |
 | **自带 Chromium**（浏览器档） | `%LOCALAPPDATA%\Koven\runtime\browser\` | 清单 `browser.json` |
 | **桌面壳** | `%LOCALAPPDATA%\Koven\desktop\app\Koven.exe` | 由 `koven desktop install` 解包，记录 `desktop.json` |
@@ -20,59 +22,67 @@
 | 配置 | `%LOCALAPPDATA%\Koven\{config.yaml,.env,config\}` | `.env` 只放本地密钥 |
 | 日志 | `%LOCALAPPDATA%\Koven\logs\` | `setup-*.log`、`cli-upgrade.log`、引擎日志 |
 
-Linux / macOS 对应关系：
+Linux / macOS 对应关系（`<home>` = `${DEV_SWARM_HOME:-~/.koven}`）：
 
 | 东西 | 路径 |
 |---|---|
-| shim | `~/.local/bin/koven` |
-| CLI venv | `${UV_TOOL_DIR:-~/.local/share/uv/tools}/dev-swarm-backend` |
-| Python | `${UV_PYTHON_INSTALL_DIR:-~/.local/share/uv/python}/cpython-3.12.*/bin/python3` |
+| uv | `<home>/runtime/uv/uv` |
+| Python | `<home>/runtime/python/cpython-3.12.*/bin/python3` |
+| CLI venv | `<home>/runtime/uv-tools/dev-swarm-backend` |
+| shim | `<home>/bin/koven` |
 | 家目录 | `${DEV_SWARM_HOME:-~/.koven}`（Node 在 `<home>/runtime/node/bin/node`） |
 
-## 2. 为什么 Python 不在 Koven 家目录里
+## 2. 为什么全部收进家目录
 
-Python 解释器是 **uv 的托管资产**：同一个版本可以被多个工具复用，也由 uv 自己升级/清理。
-Koven 只声明「我需要 3.12」，由 uv 把它下载到自己的目录，再基于它建 venv。
+前提是「用户机器上除了网络什么都不预装」，做法与 Hermes 一致：运行时全在自己的家目录。
+uv 本体也由安装器下载（官方独立版 zip / tar.gz），不跑 winget、也不跑 astral 的安装
+脚本——那两条都会写到用户级目录。
 
-如果你希望「连 Python 也放进 Koven 家目录」，可以在安装前设：
+所有 uv 命令（安装器、`koven update`、`koven setup` 里的 playwright 安装）都带同一套
+环境变量，缺一个就会写回用户目录：
 
-```powershell
-$env:UV_PYTHON_INSTALL_DIR = "$env:LOCALAPPDATA\Koven\runtime\python"
-```
+| 变量 | 指向 |
+|---|---|
+| `UV_PYTHON_INSTALL_DIR` | `<home>\runtime\python` |
+| `UV_TOOL_DIR` | `<home>\runtime\uv-tools` |
+| `UV_TOOL_BIN_DIR` | `<home>\bin` |
+| `UV_CACHE_DIR` | `<home>\cache\uv` |
 
-之后 `install.ps1` / `koven-setup.exe` 下载的解释器就落在 `%LOCALAPPDATA%\Koven\runtime\python\`。
-（默认不改，是为了跟本机其它 uv 工具共用同一份解释器，省一份几百 MB。）
+注意：解释器路径是**从 `<home>\runtime\python` 目录扫描**出来的，**不能用
+`uv python find`**——它会搜到用户级 `%APPDATA%\uv\python` 里的旧解释器，结果就是
+「以为装在家目录、实际仍在用用户环境」。`uv tool install` 必须收到解释器**绝对路径**。
 
 ## 3. 怎么验证「用的是我们自带的那份」
 
 ```powershell
 koven --version                      # CLI 版本
-koven doctor                         # 数据目录 / 配置 / rg / git 逐项检查
+koven doctor                         # 打印四条工具链路径：uv / Python / tool venv / koven 命令
 koven desktop status                 # 桌面壳版本 + 构建时间 + 路径
 ```
 
 ```powershell
-# CLI 跑的到底是哪个 Python（应指向 %APPDATA%\uv\python\cpython-3.12...）
-(Get-Content "$env:APPDATA\uv\tools\dev-swarm-backend\pyvenv.cfg") -match 'home'
+# CLI 跑的到底是哪个 Python（应指向 %LOCALAPPDATA%\Koven\runtime\python\...）
+Get-Content "$env:LOCALAPPDATA\Koven\runtime\uv-tools\dev-swarm-backend\pyvenv.cfg" | Select-String home
 
 # Node 是不是我们那份（应输出 v26.x）
 & "$env:LOCALAPPDATA\Koven\runtime\node\node.exe" --version
 ```
 
 引擎内部一律走 `storage/toolchain.py::child_env()`：把 `<home>\runtime\node` 排在系统 PATH
-之前；`resolve_node()` 只认托管/随包的那份，**不会回退到系统 Node**。
+之前，并强制写入上面四个 `UV_*` 变量；`resolve_node()` 只认托管/随包的那份，
+**不会回退到系统 Node**。
 
 ## 4. 卸载要删哪些
 
 | 想删的东西 | 删哪 |
 |---|---|
-| CLI + 它的 venv | `uv tool uninstall dev-swarm-backend` |
+| 全部（含数据！） | 删 `%LOCALAPPDATA%\Koven\`（uv、Python、venv、koven 都在里面） |
+| 只删 CLI | `<home>\runtime\uv\uv.exe tool uninstall dev-swarm-backend`，再删 `<home>\bin` 与 `<home>\runtime\uv-tools` |
 | 桌面壳 | 删 `%LOCALAPPDATA%\Koven\desktop\` + 桌面快捷方式 |
-| 全部（含数据！） | 删 `%LOCALAPPDATA%\Koven\` |
-| uv 托管的 Python | `uv python uninstall 3.12`（本机其它工具也用它，确认后再删） |
+| 用户 PATH 条目 | 删掉 HKCU Path 里的 `<home>\bin`（系统 PATH 从未被改过） |
 
 ## 5. 与 Hermes 的对照（避免混淆）
 
-- Hermes 把整个源码 checkout + venv + 构建产物都放在 `%LOCALAPPDATA%\hermes`，所以看起来「什么都在一个目录」。
-- Koven 的 CLI 是 pip 包（wheel），交给 uv 管理；只有引擎运行时与数据放在 `%LOCALAPPDATA%\Koven`。
-  桌面端是其中 `desktop\app` 一个子目录。
+- Hermes 把源码 checkout + venv + 构建产物都放在 `%LOCALAPPDATA%\hermes`。
+- Koven 现在同样把 uv / Python / venv / 命令都放在 `%LOCALAPPDATA%\Koven\runtime` 与
+  `%LOCALAPPDATA%\Koven\bin`；桌面端是其中 `desktop\app` 一个子目录。

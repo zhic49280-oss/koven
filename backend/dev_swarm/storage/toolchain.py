@@ -19,6 +19,7 @@ Node 有两份来源，顺序固定：``<home>/runtime/node``（``koven setup-no
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -31,10 +32,25 @@ __all__ = [
     "resolve_node",
     "child_env",
     "is_frozen",
+    "managed_uv_paths",
+    "managed_uv_env",
+    "uv_exe",
+    "uv_exe_name",
 ]
 
 #: 应用自带的运行时放在安装目录 `resources/runtime/{python,node}`。
 _RUNTIME_SUBDIR = Path("runtime")
+
+#: 自管 uv 的四个落点（全部在数据根内，一个都不借用户环境）：
+#: - ``runtime/uv``：uv 本体（Windows ``uv.exe``，POSIX ``uv``）；
+#: - ``runtime/python``：uv 托管解释器（``UV_PYTHON_INSTALL_DIR``）；
+#: - ``runtime/uv-tools``：uv tool 建的 venv（``UV_TOOL_DIR``）；
+#: - ``bin``：``koven.exe`` 等 console script（``UV_TOOL_BIN_DIR``）。
+UV_RUNTIME_REL = Path("runtime") / "uv"
+UV_PYTHON_REL = Path("runtime") / "python"
+UV_TOOL_REL = Path("runtime") / "uv-tools"
+UV_BIN_REL = Path("bin")
+UV_CACHE_REL = Path("cache") / "uv"
 
 
 def is_frozen() -> bool:
@@ -67,6 +83,64 @@ def runtime_dirs() -> dict[str, Path]:
 
 def _exe(name: str) -> str:
     return f"{name}.exe" if os.name == "nt" else name
+
+
+def managed_uv_paths(home: Path | None = None) -> dict[str, Path]:
+    """自管 uv 的全部落点（``uv`` / ``python`` / ``tools`` / ``bin`` / ``cache``）。
+
+    **一个都不借用户环境**：不读 ``~/.local/bin``、不读 ``%APPDATA%\\uv\\tools``，
+    卸载时删数据根即可干净（与 Node / 浏览器同一套语义）。
+    """
+    root = Path(home).expanduser() if home is not None else default_home()
+    return {
+        "uv": root / UV_RUNTIME_REL,
+        "python": root / UV_PYTHON_REL,
+        "tools": root / UV_TOOL_REL,
+        "bin": root / UV_BIN_REL,
+        "cache": root / UV_CACHE_REL,
+    }
+
+
+def uv_exe_name() -> str:
+    """uv 二进制文件名（Windows 带 ``.exe``）。"""
+    return _exe("uv")
+
+
+def uv_exe(home: Path | None = None) -> Path | None:
+    """``<home>/runtime/uv`` 下的 uv 二进制；没装返回 None（**不看 PATH**）。"""
+    directory = managed_uv_paths(home)["uv"]
+    for name in (uv_exe_name(), "uv"):
+        candidate = directory / name
+        try:
+            if candidate.is_file():
+                return candidate
+        except OSError:  # pragma: no cover - 权限异常按未安装处理
+            continue
+    return None
+
+
+def managed_uv_env(home: Path | None = None) -> dict[str, str]:
+    """uv 全套环境变量：解释器 / tool venv / 命令目录 / 缓存全部指向数据根。
+
+    所有 ``uv`` 调用都必须带上这一份——少一个变量就会写回用户级
+    ``%APPDATA%\\uv`` 或 ``~/.local/share/uv``，等于又借了用户环境。
+    """
+    paths = managed_uv_paths(home)
+    return {
+        "UV_PYTHON_INSTALL_DIR": str(paths["python"]),
+        "UV_TOOL_DIR": str(paths["tools"]),
+        "UV_TOOL_BIN_DIR": str(paths["bin"]),
+        "UV_CACHE_DIR": str(paths["cache"]),
+    }
+
+
+def resolve_uv(home: Path | None = None) -> str:
+    """uv 可执行文件：``<home>/runtime/uv`` 优先，其次才退 PATH（空串=都没有）。"""
+    local = uv_exe(home)
+    if local is not None:
+        return str(local)
+    found = shutil.which("uv")
+    return found or ""
 
 
 def resolve_python() -> str:
@@ -144,6 +218,11 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     prefix.extend(str(directory) for directory in node_bin_dirs())
     if "node" in dirs:
         prefix.append(str(dirs["node"]))
+    # 自管 uv（``<home>/runtime/uv``）也排在继承 PATH 之前：裸 `uv` 必须命中我们
+    # 下载的那一份，而不是用户 `.local/bin` 里的另一份。
+    uv_paths = managed_uv_paths()
+    if uv_exe() is not None:
+        prefix.append(str(uv_paths["uv"]))
     if prefix:
         existing = env.get("PATH", "")
         env["PATH"] = os.pathsep.join(prefix + ([existing] if existing else []))
@@ -163,6 +242,9 @@ def child_env(extra: dict[str, str] | None = None) -> dict[str, str]:
         env["NODE_PATH"] = str(node_cache / "node_modules")
     env.setdefault("UV_CACHE_DIR", str(cache_root / "cache" / "uv"))
     env.setdefault("PIP_CACHE_DIR", str(cache_root / "cache" / "pip"))
+    # uv 全套变量**强制**指向数据根（不 setdefault）：继承来的 UV_TOOL_DIR 会让
+    # `uv tool install` 写回用户级 tools 目录，正是这次要消灭的污染。
+    env.update(managed_uv_env(cache_root))
 
     if extra:
         env.update({str(k): str(v) for k, v in extra.items()})

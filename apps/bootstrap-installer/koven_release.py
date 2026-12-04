@@ -30,6 +30,26 @@ UV_STANDALONE_URL = (
     "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
 )
 
+
+def uv_standalone_url(platform: str | None = None, machine: str | None = None) -> str:
+    """当前平台的 uv 官方独立包地址（Windows zip / Linux・macOS tar.gz）。
+
+    ``platform`` / ``machine`` 可注入，方便单测覆盖三分支而不依赖真机。
+    """
+
+    import platform as _platform
+    import sys as _sys
+
+    name = (platform or _sys.platform).lower()
+    arch_text = (machine or _platform.machine()).lower()
+    arch = "aarch64" if arch_text in ("arm64", "aarch64") else "x86_64"
+    base = "https://github.com/astral-sh/uv/releases/latest/download"
+    if name.startswith("win"):
+        return f"{base}/uv-{arch}-pc-windows-msvc.zip"
+    if name == "darwin":
+        return f"{base}/uv-{arch}-apple-darwin.tar.gz"
+    return f"{base}/uv-{arch}-unknown-linux-gnu.tar.gz"
+
 USER_AGENT = "koven-setup/1.0"
 DEFAULT_TIMEOUT = 60
 DOWNLOAD_TIMEOUT = 900

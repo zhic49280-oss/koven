@@ -89,7 +89,7 @@ import zipfile
 from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 from dev_swarm import __version__
 from dev_swarm.core.batch_runner import BatchRunner
@@ -99,7 +99,12 @@ from dev_swarm.core.orchestrator import DevSwarmOrchestrator
 from dev_swarm.schemas import RunMode
 from dev_swarm.storage import node_runtime
 from dev_swarm.storage.paths import AppPaths, default_home
-from dev_swarm.storage.toolchain import child_env
+from dev_swarm.storage.toolchain import (
+    child_env,
+    managed_uv_env,
+    managed_uv_paths,
+    uv_exe,
+)
 
 __all__ = ["build_parser", "main"]
 
@@ -849,6 +854,83 @@ def _check_port(home: Path) -> tuple[bool, str]:
     return True, f"127.0.0.1:{port} 可用"
 
 
+def _check_uv_runtime(home: Path) -> tuple[bool, str]:
+    """uv 本体：``<home>/runtime/uv/uv.exe``，能跑才算装好（不猜 PATH 上的 uv）。"""
+
+    paths = managed_uv_paths(home)
+    exe = uv_exe(home)
+    if exe is None:
+        return False, f"{paths['uv']}（未安装；重跑安装器或 `koven update` 会下载到该目录）"
+    try:
+        completed = subprocess.run(
+            [str(exe), "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            env=child_env(),
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"{exe} 无法执行：{exc}"
+    text = (completed.stdout or completed.stderr or "").strip().splitlines()
+    version = text[0] if text else "版本未知"
+    if completed.returncode != 0:
+        return False, f"{exe} 返回 {completed.returncode}：{version}"
+    return True, f"{exe}（{version}）"
+
+
+def _managed_python_exe(home: Path) -> Path | None:
+    """在 ``<home>/runtime/python`` 里找 uv 托管的解释器（布局随平台不同）。"""
+
+    root = managed_uv_paths(home)["python"]
+    if not root.is_dir():
+        return None
+    for pattern in ("*/bin/python3*", "*/python.exe", "*/install/bin/python3*"):
+        for candidate in sorted(root.glob(pattern)):
+            try:
+                if candidate.is_file():
+                    return candidate
+            except OSError:  # pragma: no cover
+                continue
+    return None
+
+
+def _check_python_runtime(home: Path) -> tuple[bool, str]:
+    """uv 托管解释器目录：打印绝对路径，方便用户核验「Python 不在系统里」。"""
+
+    root = managed_uv_paths(home)["python"]
+    exe = _managed_python_exe(home)
+    if exe is None:
+        return False, f"{root}（没找到托管解释器；重跑安装器会 `uv python install`）"
+    return True, f"{exe}（目录 {root}）"
+
+
+def _check_uv_tool_env(home: Path) -> tuple[bool, str]:
+    """uv tool 的 venv 目录：CLI 依赖装在这里，不在用户 ``%APPDATA%\\uv\\tools``。"""
+
+    root = managed_uv_paths(home)["tools"]
+    package = root / CLI_DIST_NAME
+    if package.is_dir():
+        return True, f"{package}"
+    return False, f"{root}（{CLI_DIST_NAME} 未安装；重跑安装器）"
+
+
+def _check_koven_bin(home: Path) -> tuple[bool, str]:
+    """``koven`` 命令落点：``<home>/bin``（安装器会把它加进 HKCU 用户 PATH）。"""
+
+    root = managed_uv_paths(home)["bin"]
+    for name in ("koven.exe", "koven", "koven.cmd"):
+        candidate = root / name
+        try:
+            if candidate.is_file():
+                return True, f"{candidate}"
+        except OSError:  # pragma: no cover
+            continue
+    return False, f"{root}（没有 koven 命令；重跑安装器）"
+
+
 def _doctor_checks(home: Path) -> list[dict[str, Any]]:
     checks: list[dict[str, Any]] = []
     _run_check(checks, "数据目录可写", lambda: _check_data_dir(home))
@@ -860,6 +942,11 @@ def _doctor_checks(home: Path) -> list[dict[str, Any]]:
     _run_check(checks, "git", _check_git)
     _run_check(checks, "端口", lambda: _check_port(home))
     _run_check(checks, "浏览器运行时", lambda: _check_browser_runtime(home))
+    # 自管工具链四条路径：安装是否「全在 <home> 下」用这四行核验。
+    _run_check(checks, "uv 运行时", lambda: _check_uv_runtime(home))
+    _run_check(checks, "Python 运行时", lambda: _check_python_runtime(home))
+    _run_check(checks, "uv 工具环境", lambda: _check_uv_tool_env(home))
+    _run_check(checks, "koven 命令目录", lambda: _check_koven_bin(home))
     return checks
 
 
@@ -1183,8 +1270,7 @@ def _cmd_setup_browser(args: argparse.Namespace) -> int:
         print(f"创建浏览器目录失败：{browser_dir}（{exc}）", file=sys.stderr)
         return 1
 
-    env = dict(os.environ)
-    env["PLAYWRIGHT_BROWSERS_PATH"] = str(browser_dir)
+    env = child_env({"PLAYWRIGHT_BROWSERS_PATH": str(browser_dir)})
     print(f"浏览器目录：{browser_dir}（PLAYWRIGHT_BROWSERS_PATH）")
 
     version = _playwright_version(python, env)
@@ -1799,6 +1885,14 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     else:
         print("家目录：已是最新（幂等，不覆盖用户改动）")
     print(f"家目录：{home}")
+    # 工具链四条路径（uv 本体 / 托管解释器 / uv tool 环境 / koven 命令目录）全部
+    # 落在 home 下；装完即可核对，不靠猜（`koven doctor` 会逐条再验一次）。
+    uv_paths = managed_uv_paths(home)
+    print("工具链（全部收在 home 下）：")
+    print(f"  uv:         {uv_paths['uv']}")
+    print(f"  Python:     {uv_paths['python']}（UV_PYTHON_INSTALL_DIR）")
+    print(f"  tool venv:  {uv_paths['tools']}（UV_TOOL_DIR）")
+    print(f"  koven 命令: {uv_paths['bin']}（UV_TOOL_BIN_DIR）")
 
     # ``.env`` 只报键名，绝不打印值。
     injected = list(boot.env.get("injected") or [])
@@ -3339,6 +3433,15 @@ def _cmd_desktop(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _managed_uv_tool_root(environ: Optional[Mapping[str, str]] = None) -> Path:
+    """自管 uv tool 环境根：``<home>/runtime/uv-tools``（不读用户 %APPDATA%）。"""
+
+    env = os.environ if environ is None else environ
+    raw = str(env.get("DEV_SWARM_HOME", "") or "").strip()
+    home = Path(raw).expanduser() if raw else default_home()
+    return home / "runtime" / "uv-tools"
+
+
 def _detect_cli_install(
     executable: Optional[str] = None, environ: Optional[dict[str, str]] = None
 ) -> tuple[str, str]:
@@ -3372,6 +3475,10 @@ def _detect_cli_install(
         return "pipx", f"pipx（解释器：{resolved}）"
     # uv tool：默认 ``~/.local/share/uv/tools/<pkg>``（Windows 在 %APPDATA%\\uv\\tools）。
     if ("uv" in lowered and "tools" in lowered) or _under(env.get("UV_TOOL_DIR", "")):
+        return "uv", f"uv tool（解释器：{resolved}）"
+    # 我们自己的 uv tool 环境：``<home>/runtime/uv-tools/<pkg>``（目录名带连字符，
+    # 不会被上面的 ``uv`` + ``tools`` 两段特征命中，所以单独认一次）。
+    if _under(str(_managed_uv_tool_root(env))):
         return "uv", f"uv tool（解释器：{resolved}）"
     # 源码树里直接跑（仓库 venv / python -m dev_swarm.cli）：升级靠 git pull + 重装。
     module_root = Path(__file__).resolve().parent
@@ -3516,11 +3623,12 @@ def _same_cli_version(left: str, right: str) -> bool:
     return left_norm == right_norm
 
 
-def _managed_env_roots(kind: str, environ: Optional[dict[str, str]] = None) -> list[Path]:
+def _managed_env_roots(kind: str, environ: Optional[Mapping[str, str]] = None) -> list[Path]:
     """受管工具环境的根目录（uv tool / pipx venvs），用于判断「当前进程是否跑在里面」。
 
     同时认环境变量覆盖（``UV_TOOL_DIR`` / ``PIPX_HOME``）与平台默认位置；
     ``_detect_cli_install`` 只按路径特征分类，这里进一步确认是不是**被管理的**环境。
+    自管 uv 的 ``<home>/runtime/uv-tools`` 也在这里（不是用户级默认位置）。
     """
 
     env = os.environ if environ is None else environ
@@ -3529,6 +3637,7 @@ def _managed_env_roots(kind: str, environ: Optional[dict[str, str]] = None) -> l
         raw = str(env.get("UV_TOOL_DIR", "") or "").strip()
         if raw:
             roots.append(Path(raw).expanduser())
+        roots.append(_managed_uv_tool_root(env))
         appdata = str(env.get("APPDATA", "") or "").strip() or str(Path.home() / "AppData" / "Roaming")
         roots.append(Path(appdata) / "uv" / "tools")
         xdg = str(env.get("XDG_DATA_HOME", "") or "").strip() or str(Path.home() / ".local" / "share")
@@ -3599,22 +3708,30 @@ def _sh_quote(text: object) -> str:
 
 
 def _windows_cli_upgrade_script(
-    argv: Sequence[str], *, log: Path, parent_pid: int, wait_seconds: int
+    argv: Sequence[str],
+    *,
+    log: Path,
+    parent_pid: int,
+    wait_seconds: int,
+    env_vars: Optional[Mapping[str, str]] = None,
 ) -> str:
     """Windows helper：``tasklist`` 轮询父 PID → ``start /b`` 里跑强制安装。
 
     纯 ASCII 内容（cmd 按 OEM 代码页解析，中文注释/路径会被读坏），日志里的时间戳
     与命令都写进 ``<home>/logs/cli-upgrade.log``，失败时真实原因就在那份日志里。
+    ``env_vars``（uv 的四个目录）必须写进脚本：分离进程不保证继承到调用者的环境。
     """
 
     command = " ".join(_cmd_quote(part) for part in argv)
     queued_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    env_lines = [f'set "{key}={value}"' for key, value in (env_vars or {}).items()]
     lines = [
         "@echo off",
         "rem Koven CLI self-upgrade helper. Generated by `koven update`; safe to delete.",
         "rem Waits for the parent koven process to exit, then reinstalls the CLI wheel",
         "rem into the managed uv tool / pipx environment. Output goes to the log file.",
         "setlocal",
+        *env_lines,
         f'set "KOVEN_PARENT_PID={int(parent_pid)}"',
         f'set "KOVEN_LOG={log}"',
         f'set "KOVEN_DIST={CLI_DIST_NAME}"',
@@ -3657,16 +3774,23 @@ def _windows_cli_upgrade_script(
 
 
 def _posix_cli_upgrade_script(
-    argv: Sequence[str], *, log: Path, parent_pid: int, wait_seconds: int
+    argv: Sequence[str],
+    *,
+    log: Path,
+    parent_pid: int,
+    wait_seconds: int,
+    env_vars: Optional[Mapping[str, str]] = None,
 ) -> str:
     """POSIX helper：``kill -0`` 轮询父 PID，由 ``setsid`` 拉起的 sh 执行强制安装。"""
 
     command = " ".join(_sh_quote(part) for part in argv)
+    env_lines = [f"export {key}={_sh_quote(value)}" for key, value in (env_vars or {}).items()]
     return "\n".join(
         [
             "#!/bin/sh",
             "# Koven CLI 自升级 helper（由 `koven update` 生成，可安全删除）。",
             "# 等父进程真正退出后再安装：运行中的 uv tool / pipx 环境被 --force 覆盖会半残。",
+            *env_lines,
             f"KOVEN_PARENT_PID={int(parent_pid)}",
             f"KOVEN_LOG={_sh_quote(log)}",
             f"KOVEN_DIST={_sh_quote(CLI_DIST_NAME)}",
@@ -3692,13 +3816,25 @@ def _posix_cli_upgrade_script(
 
 
 def _cli_upgrade_helper_script(
-    argv: Sequence[str], *, log: Path, parent_pid: int, wait_seconds: int = CLI_UPGRADE_WAIT_TIMEOUT
+    argv: Sequence[str],
+    *,
+    log: Path,
+    parent_pid: int,
+    wait_seconds: int = CLI_UPGRADE_WAIT_TIMEOUT,
+    env_vars: Optional[Mapping[str, str]] = None,
 ) -> str:
     if os.name == "nt":
         return _windows_cli_upgrade_script(
-            argv, log=log, parent_pid=parent_pid, wait_seconds=wait_seconds
+            argv,
+            log=log,
+            parent_pid=parent_pid,
+            wait_seconds=wait_seconds,
+            env_vars=env_vars,
         )
-    return _posix_cli_upgrade_script(argv, log=log, parent_pid=parent_pid, wait_seconds=wait_seconds)
+    return _posix_cli_upgrade_script(
+        argv, log=log, parent_pid=parent_pid, wait_seconds=wait_seconds, env_vars=env_vars
+    )
+
 
 
 def _write_helper_script(path: Path, text: str) -> None:
@@ -3715,6 +3851,168 @@ def _write_helper_script(path: Path, text: str) -> None:
         except (UnicodeEncodeError, LookupError):
             pass  # 路径含 ANSI 表示不了的字符：退回 UTF-8（至少脚本本身可读）
     path.write_bytes(text.encode("utf-8"))
+
+
+def _resolve_cli_tool(name: str, home: Path) -> Optional[str]:
+    """升级工具可执行文件：``<home>/runtime/uv/uv.exe`` 优先，其次才退 PATH。
+
+    自管 uv 是唯一保证「安装器装完就能升级」的那份；用户级 `~/.local/bin/uv`
+    可能根本不存在（干净机器），所以不能只靠 PATH。
+    """
+
+    if name == "uv":
+        local = uv_exe(home)
+        if local is not None:
+            return str(local)
+    return shutil.which(name)
+
+
+#: uv 官方独立包（与 apps/bootstrap-installer/koven_release.py、scripts/install.* 一致）。
+UV_STANDALONE_WIN_URL = (
+    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+)
+
+
+def _uv_standalone_url() -> str:
+    """当前平台的 uv 官方独立包地址（Windows zip / 其它 tar.gz）。"""
+
+    if os.name == "nt":
+        return UV_STANDALONE_WIN_URL
+    machine = platform.machine().lower()
+    arch = "aarch64" if machine in ("arm64", "aarch64") else "x86_64"
+    if sys.platform == "darwin":
+        return (
+            "https://github.com/astral-sh/uv/releases/latest/download/"
+            f"uv-{arch}-apple-darwin.tar.gz"
+        )
+    return (
+        "https://github.com/astral-sh/uv/releases/latest/download/"
+        f"uv-{arch}-unknown-linux-gnu.tar.gz"
+    )
+
+
+def _uv_binary_in(root: Path) -> Optional[Path]:
+    """在解压目录里找 uv 可执行文件（zip 根布局 / tar.gz 的 bin 布局都认）。"""
+
+    names = ("uv.exe", "uv") if os.name == "nt" else ("uv",)
+    for name in names:
+        direct = root / name
+        if direct.is_file():
+            return direct
+        for candidate in sorted(root.rglob(name)):
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def _probe_uv(exe: Path) -> str:
+    """跑一次 ``uv --version``：返回真实版本行，跑不起来返回空串。"""
+
+    try:
+        completed = subprocess.run(
+            [str(exe), "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            env=child_env(),
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if completed.returncode != 0:
+        return ""
+    return (completed.stdout or "").strip()
+
+
+def _install_managed_uv(home: Path) -> str:
+    """把 uv 收进 ``<home>/runtime/uv``，返回可执行文件路径（失败返回空串）。
+
+    迁移顺序（**绝不破坏现有安装**，也不写用户目录）：
+    1. ``<home>/runtime/uv`` 已有 → 直接用；
+    2. 用户机器上已有 uv（PATH / ``~/.local/bin``）→ 复制一份进 home（单文件二进制）；
+    3. 都没有 → 下载官方独立包解压到 home。
+    每一步都先落到暂存文件、``uv --version`` 验过才 ``os.replace`` 到正式位置。
+    """
+
+    existing = uv_exe(home)
+    if existing is not None and _probe_uv(existing):
+        return str(existing)
+
+    target_dir = managed_uv_paths(home)["uv"]
+    target = target_dir / ("uv.exe" if os.name == "nt" else "uv")
+
+    def _adopt(source: Path) -> str:
+        """把 source 复制/移动到 target（先写 .staging，验过再换）。"""
+
+        try:
+            target_dir.mkdir(parents=True, exist_ok=True)
+            staging = target.with_name(target.name + ".staging")
+            shutil.copy2(source, staging)
+            if not _probe_uv(staging):
+                staging.unlink(missing_ok=True)
+                return ""
+            os.replace(staging, target)
+        except OSError:
+            return ""
+        return str(target) if _probe_uv(target) else ""
+
+    # 2) 搬本机已有的 uv（不联网、最快）。
+    candidates: list[Path] = []
+    found = shutil.which("uv")
+    if found:
+        candidates.append(Path(found))
+    candidates.append(Path.home() / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv"))
+    cargo_home = os.environ.get("CARGO_HOME", "").strip()
+    if cargo_home:
+        candidates.append(Path(cargo_home) / "bin" / ("uv.exe" if os.name == "nt" else "uv"))
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                adopted = _adopt(candidate)
+                if adopted:
+                    print(f"  uv：已从 {candidate} 收进 {adopted}")
+                    return adopted
+        except OSError:  # pragma: no cover - 权限异常继续尝试下一个
+            continue
+
+    # 3) 下载官方独立包（与安装器同一个 URL）。
+    url = _uv_standalone_url()
+    cache_dir = home / "cache"
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=".uv-staging-", dir=str(cache_dir)))
+    except OSError as exc:
+        print(f"  uv：创建暂存目录失败（{exc}）", file=sys.stderr)
+        return ""
+    try:
+        archive = work / Path(url).name
+        print(f"  uv：下载 {url}", flush=True)
+        try:
+            with _node_urlopen(url, DESKTOP_GH_TIMEOUT) as response, open(archive, "wb") as sink:
+                shutil.copyfileobj(response, sink, 1024 * 1024)
+        except (CliUsageError, OSError) as exc:
+            print(f"  uv：下载失败（{exc}）", file=sys.stderr)
+            return ""
+        try:
+            if archive.suffix == ".zip":
+                _extract_zip_safely(archive, work / "unpacked")
+            else:
+                _extract_tarball_safely(archive, work / "unpacked")
+        except (CliUsageError, OSError, zipfile.BadZipFile, tarfile.TarError) as exc:
+            print(f"  uv：解压失败（{exc}）", file=sys.stderr)
+            return ""
+        binary = _uv_binary_in(work / "unpacked")
+        if binary is None:
+            print(f"  uv：解压后找不到 uv 可执行文件（{work / 'unpacked'}）", file=sys.stderr)
+            return ""
+        adopted = _adopt(binary)
+        if adopted:
+            print(f"  uv：已安装到 {adopted}")
+        return adopted
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _queue_cli_upgrade_after_exit(
@@ -3742,13 +4040,18 @@ def _queue_cli_upgrade_after_exit(
         return False, f"创建升级目录失败：{exc}"
 
     tool_name = "uv" if kind == "uv" else "pipx"
-    tool = shutil.which(tool_name)
+    tool = _resolve_cli_tool(tool_name, home)
     if tool is None:
         return False, f"PATH 里找不到 {tool_name}，无法排队升级"
     argv = _forced_cli_install_argv(kind, Path(wheel), tool)
     pid = int(parent_pid if parent_pid is not None else os.getpid())
     helper = work / ("koven-cli-upgrade.cmd" if os.name == "nt" else "koven-cli-upgrade.sh")
-    text = _cli_upgrade_helper_script(argv, log=log, parent_pid=pid)
+    text = _cli_upgrade_helper_script(
+        argv,
+        log=log,
+        parent_pid=pid,
+        env_vars=managed_uv_env(home) if kind == "uv" else None,
+    )
     try:
         _write_helper_script(helper, text)
     except OSError as exc:
@@ -3810,6 +4113,17 @@ def _run_cli_upgrade_flow(kind: str, home: Path) -> tuple[str, str]:
     if kind not in ("uv", "pipx"):  # pragma: no cover - _cli_upgrade_argv 已限定
         return "done", ""
 
+    # 老版本把 uv 本体和 tool venv 装在用户级（~/.local/bin、%APPDATA%\uv\tools）：
+    # 先收进 <home>，再按新的 UV_TOOL_DIR 重装。失败只降级，本次仍按现有 uv 升级，
+    # 绝不破坏已经能用的安装。
+    if kind == "uv" and uv_exe(home) is None:
+        print("  uv: <home> 里还没有自管 uv，开始迁移（失败不破坏现有安装）")
+        managed = _install_managed_uv(home)
+        if managed:
+            print(f"  uv: 已就位 {managed}")
+        else:
+            print("  uv: 迁移失败，本次仍用现有 uv 升级；可重跑安装器补齐")
+
     # wheel 落到持久目录：受管环境下 helper 要在本进程退出后才读它，临时目录会被回收。
     work = _cli_upgrade_cache_dir(home)
     wheel: Optional[Path] = None
@@ -3837,10 +4151,10 @@ def _run_cli_upgrade_flow(kind: str, home: Path) -> tuple[str, str]:
         # 外部环境（非受管 venv）：保持原有就地升级。
         argv = _forced_cli_install_argv(kind, wheel, argv[0])
 
-    exe = shutil.which(argv[0])
+    exe = _resolve_cli_tool(argv[0], home)
     if exe is None:
         return "failed", f"PATH 里找不到 {argv[0]}，无法自动升级"
-    ok, reason = _spawn_cli_upgrade(exe, argv)
+    ok, reason = _spawn_cli_upgrade(exe, argv, home)
     return ("done", "") if ok else ("failed", reason)
 
 
@@ -3851,14 +4165,19 @@ def _run_cli_upgrade(kind: str, home: Optional[Path] = None) -> tuple[bool, str]
     return status != "failed", reason
 
 
-def _spawn_cli_upgrade(exe: str, argv: Sequence[str]) -> tuple[bool, str]:
-    """真正跑升级子进程（流式回显 + 超时 + Windows 占用提示）。"""
+def _spawn_cli_upgrade(exe: str, argv: Sequence[str], home: Optional[Path] = None) -> tuple[bool, str]:
+    """真正跑升级子进程（流式回显 + 超时 + Windows 占用提示）。
+
+    ``home`` 给了就带上自管 uv 的四个目录变量：升级不能写回用户级 ``%APPDATA%\\uv``。
+    """
     # 子进程统一按 UTF-8 输出，避免中文 Windows 上 cp936 与 utf-8 混用导致乱码。
     env = dict(os.environ)
     env.setdefault("PYTHONUTF8", "1")
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    if home is not None:
+        env.update(managed_uv_env(home))
 
-    print(f"  执行: {' '.join(argv)}")
+    print(f"  执行: {' '.join([exe, *list(argv)[1:]])}")
     sys.stdout.flush()
     try:
         process = subprocess.Popen(

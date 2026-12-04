@@ -45,6 +45,36 @@ def test_child_env_strips_python_paths(monkeypatch):
     assert env["PYTHONNOUSERSITE"] == "1"
 
 
+def test_child_env_forces_managed_uv_dirs_into_home(monkeypatch, tmp_path):
+    """uv 四条路径必须强制指向数据根，继承来的用户级 UV_TOOL_DIR 一律覆盖。"""
+
+    home = tmp_path / "koven-home"
+    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.setenv("UV_TOOL_DIR", "C:/Users/someone/AppData/Roaming/uv/tools")
+    monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", "C:/Users/someone/AppData/Roaming/uv/python")
+    monkeypatch.setenv("UV_TOOL_BIN_DIR", "C:/Users/someone/.local/bin")
+
+    env = toolchain.child_env()
+
+    assert env["UV_TOOL_DIR"] == str(home / "runtime" / "uv-tools")
+    assert env["UV_PYTHON_INSTALL_DIR"] == str(home / "runtime" / "python")
+    assert env["UV_TOOL_BIN_DIR"] == str(home / "bin")
+    assert env["UV_CACHE_DIR"] == str(home / "cache" / "uv")
+
+
+def test_resolve_uv_prefers_home_binary(monkeypatch, tmp_path):
+    """`resolve_uv` 先看 <home>/runtime/uv，找不到才退 PATH。"""
+
+    home = tmp_path / "koven-home"
+    local = home / "runtime" / "uv" / toolchain.uv_exe_name()
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"fake uv")
+    monkeypatch.setattr(toolchain.shutil, "which", lambda name: "C:/fake/uv.exe" if name == "uv" else None)
+
+    assert toolchain.resolve_uv(home) == str(local)
+    assert toolchain.resolve_uv(tmp_path / "nothing") == "C:/fake/uv.exe"
+
+
 def test_child_env_prepends_bundled_runtime(monkeypatch, tmp_path):
     python_dir = tmp_path / "runtime" / "python"
     node_dir = tmp_path / "runtime" / "node"
