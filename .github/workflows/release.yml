@@ -69,9 +69,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = @(Get-ChildItem .tmp/release -Filter *.zip -File) +
-                    @(Get-ChildItem .tmp/release/wheel -Filter *.whl -File)
-          if ($assets.Count -lt 2) {
-            throw "期望至少 2 个 asset（1 个桌面 zip + 1 个 CLI wheel），实际 $($assets.Count)"
+                    @(Get-ChildItem .tmp/release/wheel -Filter *.whl -File) +
+                    @(Get-Item scripts/install.ps1, scripts/install.sh)
+          if ($assets.Count -lt 4) {
+            throw "期望至少 4 个 asset（桌面 zip + CLI wheel + install.ps1 + install.sh），实际 $($assets.Count)"
           }
           gh release create "${{ github.ref_name }}" `
             --title "Koven ${{ github.ref_name }}" `
