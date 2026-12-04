@@ -961,4 +961,6 @@ export const enUS: Record<MessageKey, string> = {
   'settings.appearance.system': 'System',
   'settings.appearance.light': 'Light',
   'settings.appearance.dark': 'Dark',
+  // Compaction divider: N is the real number of folded turns in this group.
+  'chat.compaction.divider': 'Earlier {n} turns compacted into an index',
 }

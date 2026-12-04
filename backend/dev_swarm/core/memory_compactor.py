@@ -323,6 +323,8 @@ class MemoryCompactor:
                     "llm_calls": llm_calls,
                     "pressure_after": pressure_after,
                     "stale_anchors": list(stale_paths),
+                    # 折叠索引（无 turn 正文）：快照据此给「已压缩」分隔行提供可展开摘要。
+                    "summary": index_text,
                 },
             )
         except Exception as exc:  # noqa: BLE001 - 失败必须落 failed 再抛

@@ -3007,6 +3007,29 @@ class SwarmDB:
             updated = conn.execute("SELECT * FROM compaction_runs WHERE id = ?", (int(run_id),)).fetchone()
         return self._compaction(updated) or {}
 
+    def list_compaction_runs(
+        self,
+        session_id: str,
+        *,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """按 id 升序列出会话的压缩记录（只读，快照取摘要用）。
+
+        ``meta.summary`` 若存在即为该组的折叠索引文本；调用方自行按 stage 过滤。
+        """
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM compaction_runs WHERE session_id = ? "
+                    "ORDER BY id DESC LIMIT ?",
+                    (sid, max(1, int(limit))),
+                )
+                .fetchall()
+            )
+        return [self._compaction(row) or {} for row in reversed(rows)]
+
     def list_orphan_compaction_runs(
         self,
         *,

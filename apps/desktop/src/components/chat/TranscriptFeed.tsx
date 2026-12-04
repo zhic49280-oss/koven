@@ -6,7 +6,7 @@
  * - Wave 结算卡（来自 snapshot.runs[].waves，带 from_wave Fork）。
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
@@ -423,6 +423,94 @@ function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element {
   )
 }
 
+/**
+ * 压缩组：同一 `compacted_group_id` 的真实折叠轮数 + 可选摘要。
+ * `id` 为空串表示旧行没有组 id（不伪造 id，同组展示）。
+ */
+export interface CompactionGroup {
+  id: string
+  count: number
+  summary: string
+}
+
+function compactedGroupKey(turn: ChatTurn): string | null {
+  if ((turn.is_compacted ?? 0) <= 0) {
+    return null
+  }
+  return (turn.compacted_group_id ?? '').trim()
+}
+
+/**
+ * 每个压缩组只在**首个**压缩轮位置出现一次分隔行；N = 该组真实折叠轮数。
+ * 返回 `turn.id -> group`，调用方按消息顺序取用即可。
+ */
+export function compactionDividerMap(
+  messages: readonly ChatTurn[]
+): Map<string, CompactionGroup> {
+  const groups = new Map<string, CompactionGroup>()
+  const firstTurnByGroup = new Map<string, string>()
+  for (const turn of messages) {
+    const key = compactedGroupKey(turn)
+    if (key === null) {
+      continue
+    }
+    const existing = groups.get(key)
+    if (existing === undefined) {
+      groups.set(key, {
+        id: key,
+        count: 1,
+        summary: (turn.compacted_summary ?? '').trim(),
+      })
+      firstTurnByGroup.set(key, turn.id)
+      continue
+    }
+    existing.count += 1
+    if (existing.summary.length === 0) {
+      existing.summary = (turn.compacted_summary ?? '').trim()
+    }
+  }
+  const dividers = new Map<string, CompactionGroup>()
+  for (const [key, group] of groups) {
+    const firstTurnId = firstTurnByGroup.get(key)
+    if (firstTurnId !== undefined) {
+      dividers.set(firstTurnId, group)
+    }
+  }
+  return dividers
+}
+
+/**
+ * 「更早 N 轮已压缩为索引」分隔行：有摘要才可展开，没有摘要就只是分隔线。
+ */
+function CompactionDivider({ group }: { group: CompactionGroup }): JSX.Element {
+  const t = useT()
+  const label = t('chat.compaction.divider', { n: group.count })
+  if (group.summary.length === 0) {
+    return (
+      <div className="ds-compaction" data-testid="compaction-divider" role="separator">
+        <span className="ds-compaction-rule" aria-hidden="true" />
+        <span className="ds-compaction-label">{label}</span>
+        <span className="ds-compaction-rule" aria-hidden="true" />
+      </div>
+    )
+  }
+  return (
+    <details className="ds-compaction is-expandable" data-testid="compaction-divider">
+      <summary className="ds-compaction-row">
+        <span className="ds-compaction-rule" aria-hidden="true" />
+        <span className="ds-compaction-label">{label}</span>
+        <span className="ds-compaction-rule" aria-hidden="true" />
+        <span className="ds-compaction-caret" aria-hidden="true">
+          ›
+        </span>
+      </summary>
+      <div className="ds-compaction-body" data-testid="compaction-summary">
+        {group.summary}
+      </div>
+    </details>
+  )
+}
+
 function MessageRow({
   turn,
   onForkTurn,
@@ -560,6 +648,7 @@ export default function TranscriptFeed({
 }: TranscriptFeedProps): JSX.Element {
   const t = useT()
   const feedRef = useRef<HTMLDivElement>(null)
+  const compactionDividers = compactionDividerMap(messages)
 
   // 新消息到达时贴底；用户向上翻阅历史时不打断（距底 < 80px 才算"在底部"）。
   useEffect(() => {
@@ -578,9 +667,15 @@ export default function TranscriptFeed({
       <div className="ds-feed__inner">
         {messages.length === 0 && waves.length === 0 ? empty : null}
 
-        {messages.map((turn) => (
-          <MessageRow key={turn.id} turn={turn} onForkTurn={onForkTurn} />
-        ))}
+        {messages.map((turn) => {
+          const group = compactionDividers.get(turn.id)
+          return (
+            <Fragment key={turn.id}>
+              {group === undefined ? null : <CompactionDivider group={group} />}
+              <MessageRow turn={turn} onForkTurn={onForkTurn} />
+            </Fragment>
+          )
+        })}
 
         {pendingText === null ? null : (
           <article className="ds-msg is-user is-pending" data-testid="message-row-pending">

@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from dev_swarm.api.sessions import SessionSnapshotOut
 from dev_swarm.core.db import SwarmDB
 from dev_swarm.core.fs_watcher import sha256_file
 from dev_swarm.core.memory_compactor import (
@@ -24,6 +25,7 @@ from dev_swarm.core.memory_compactor import (
     PARTITION_NAMES,
     MemoryCompactor,
 )
+from dev_swarm.core.session_manager import SessionManager
 from dev_swarm.storage.paths import AppPaths
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -342,3 +344,33 @@ def test_fold_failure_marks_run_failed_without_partial_turns(
     assert len(runs) == 1
     assert runs[0]["stage"] == "failed"
     assert runs[0]["error_code"] == "COMPACTOR_ERROR"
+
+
+# ---------------------------------------------------------------------------
+# 8. 快照透传压缩标记：前端分隔行需要真实轮数 + 组 id
+# ---------------------------------------------------------------------------
+
+
+def test_snapshot_exposes_compacted_flags_for_divider(env: SimpleNamespace) -> None:
+    seed_turns(env, 5)
+    result = MemoryCompactor(env.db).fold(
+        env.session, force=True, keep_recent_turns=0, protect_head_turns=0
+    )
+    assert result.folded is True
+    assert result.folded_count == 5
+
+    snapshot = SessionManager(env.db).snapshot_tree(env.session)
+    compacted = [
+        message for message in snapshot["messages"] if int(message["is_compacted"]) == 1
+    ]
+    assert len(compacted) == 5, "分隔行轮数必须来自快照里的真实 is_compacted 行"
+    assert {message["compacted_group_id"] for message in compacted} == {result.group_id}
+    # 确定性折叠把索引写进 compaction_runs.meta.summary；快照只在组首轮挂一次。
+    with_summary = [message for message in compacted if message["compacted_summary"]]
+    assert len(with_summary) == 1
+    summary = with_summary[0]["compacted_summary"]
+    assert "## Partition Index" in summary
+    assert "## Folded Turn Index (no bodies)" in summary
+    assert "SECRET_OLD_TURN_BODY" not in summary, "摘要不得重放旧 turn 正文"
+    # API 契约（extra="forbid"）必须接受这三个透传字段。
+    SessionSnapshotOut.model_validate(snapshot)

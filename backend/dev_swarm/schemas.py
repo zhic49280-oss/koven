@@ -311,6 +311,8 @@ class ChatTurn(BaseModel):
     token_count: int = 0
     is_compacted: int = 0
     compacted_group_id: str = ""
+    #: 折叠摘要（可选）：空串 = 没有可展开摘要，前端分隔行只显示轮数。
+    compacted_summary: str = ""
     created_at: float
 
 

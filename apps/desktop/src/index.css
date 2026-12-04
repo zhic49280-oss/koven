@@ -743,6 +743,64 @@ button {
   background: var(--ds-accent-soft);
 }
 
+/* 压缩分隔行（BACKLOG B-A2）：有摘要才可展开，无摘要只显示虚实线。 */
+.ds-compaction,
+.ds-compaction-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
+}
+
+.ds-compaction-row {
+  cursor: pointer;
+  list-style: none;
+}
+
+.ds-compaction-row::-webkit-details-marker {
+  display: none;
+}
+
+.ds-compaction-row:hover {
+  color: var(--ds-text-secondary);
+}
+
+.ds-compaction-rule {
+  flex: 1;
+  min-width: var(--sp-4);
+  border-top: 1px dashed var(--ds-border);
+}
+
+.ds-compaction-label {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ds-compaction-caret {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.ds-compaction[open] .ds-compaction-caret {
+  transform: rotate(90deg);
+}
+
+.ds-compaction-body {
+  margin-top: var(--sp-2);
+  padding: var(--card-pad-sm);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .ds-composer {
   flex: none;
   display: flex;

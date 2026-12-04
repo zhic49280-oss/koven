@@ -131,6 +131,10 @@ export function toChatTurnFromTurn(row: Row): SegmentedChatTurn {
   if (compactedGroupId.length > 0) {
     turn.compacted_group_id = compactedGroupId
   }
+  const compactedSummary = pickString(row, ['compacted_summary'])
+  if (compactedSummary.length > 0) {
+    turn.compacted_summary = compactedSummary
+  }
   return turn
 }
 

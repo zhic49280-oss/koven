@@ -960,4 +960,6 @@ export const zhCN = {
   'settings.appearance.system': '跟随系统',
   'settings.appearance.light': '浅色',
   'settings.appearance.dark': '深色',
+  // 对话流压缩分隔行：N = 该组真实折叠轮数。
+  'chat.compaction.divider': '更早 {n} 轮已压缩为索引',
 } as const

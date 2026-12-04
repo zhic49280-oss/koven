@@ -38,6 +38,32 @@ describe('toChatTurnFromTurn（chat_turns 全文）', () => {
     })
   })
 
+  it('透传压缩组与可选摘要；空摘要不产生字段', () => {
+    const compacted = toChatTurnFromTurn({
+      id: 'c1',
+      seq: 1,
+      role: 'user',
+      content: '旧轮',
+      is_compacted: 1,
+      compacted_group_id: 'cmp-3',
+      compacted_summary: '## 决定',
+    })
+    expect(compacted.is_compacted).toBe(1)
+    expect(compacted.compacted_group_id).toBe('cmp-3')
+    expect(compacted.compacted_summary).toBe('## 决定')
+
+    const plain = toChatTurnFromTurn({
+      id: 'c2',
+      seq: 2,
+      role: 'user',
+      content: '新轮',
+      is_compacted: 0,
+      compacted_group_id: '',
+      compacted_summary: '',
+    })
+    expect(plain.compacted_summary).toBeUndefined()
+  })
+
   it('兼容 DB 层 attachments/tool_calls 别名与 JSON 字符串', () => {
     const turn = toChatTurnFromTurn({
       id: 'turn-1',

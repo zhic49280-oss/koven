@@ -136,6 +136,75 @@ describe('TranscriptFeed', () => {
   })
 })
 
+describe('压缩分隔行（BACKLOG B-A2）', () => {
+  const compactedTurn = (id: string, seq: number, group: string, extra: Partial<SegmentedChatTurn> = {}) =>
+    turn({ id, seq, content: `第 ${String(seq)} 轮`, is_compacted: 1, compacted_group_id: group, ...extra })
+
+  it('5 轮压缩 → 首个压缩轮位置出现一次分隔行，N = 5', () => {
+    const messages = [
+      compactedTurn('t1', 1, 'cmp-1'),
+      compactedTurn('t2', 2, 'cmp-1'),
+      compactedTurn('t3', 3, 'cmp-1'),
+      compactedTurn('t4', 4, 'cmp-1'),
+      compactedTurn('t5', 5, 'cmp-1'),
+      turn({ id: 't6', seq: 6, content: '最新一轮' }),
+    ]
+    const html = renderMarkup(<TranscriptFeed messages={messages} waves={[]} />)
+
+    expect(html.match(/data-testid="compaction-divider"/g)?.length).toBe(1)
+    expect(html).toContain('更早 5 轮已压缩为索引')
+    expect(html.indexOf('data-testid="compaction-divider"')).toBeLessThan(
+      html.indexOf('第 1 轮')
+    )
+    expect(html.indexOf('第 5 轮')).toBeLessThan(html.indexOf('最新一轮'))
+  })
+
+  it('未压缩会话不出现分隔行', () => {
+    const html = renderMarkup(
+      <TranscriptFeed messages={[turn({ id: 't1', seq: 1, content: '你好' })]} waves={[]} />
+    )
+    expect(html).not.toContain('data-testid="compaction-divider"')
+    expect(html).not.toContain('已压缩为索引')
+  })
+
+  it('有摘要才可展开；没有摘要时只是分隔线', () => {
+    const withSummary = renderMarkup(
+      <TranscriptFeed
+        messages={[compactedTurn('t1', 1, 'cmp-1', { compacted_summary: '## 决定\n- 用 A' })]}
+        waves={[]}
+      />
+    )
+    expect(withSummary).toContain('<details')
+    expect(withSummary).toContain('data-testid="compaction-summary"')
+    expect(withSummary).toContain('## 决定')
+
+    const withoutSummary = renderMarkup(
+      <TranscriptFeed messages={[compactedTurn('t1', 1, 'cmp-1')]} waves={[]} />
+    )
+    expect(withoutSummary).toContain('data-testid="compaction-divider"')
+    expect(withoutSummary).not.toContain('<details')
+    expect(withoutSummary).not.toContain('data-testid="compaction-summary"')
+  })
+
+  it('两个压缩组各出现一次分隔行，轮数按组独立统计', () => {
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[
+          compactedTurn('t1', 1, 'cmp-1'),
+          compactedTurn('t2', 2, 'cmp-1'),
+          compactedTurn('t3', 3, 'cmp-2'),
+          compactedTurn('t4', 4, 'cmp-2'),
+          compactedTurn('t5', 5, 'cmp-2'),
+        ]}
+        waves={[]}
+      />
+    )
+    expect(html.match(/data-testid="compaction-divider"/g)?.length).toBe(2)
+    expect(html).toContain('更早 2 轮已压缩为索引')
+    expect(html).toContain('更早 3 轮已压缩为索引')
+  })
+})
+
 describe('按 segments_json 还原真实顺序', () => {
   const summaryCount = (html: string): number =>
     html.match(/data-testid="tool-summary"/g)?.length ?? 0

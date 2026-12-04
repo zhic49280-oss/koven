@@ -291,6 +291,8 @@ export interface ChatTurn {
   token_count?: number
   is_compacted?: number
   compacted_group_id?: string
+  /** 折叠摘要（可选）：空/缺失表示没有可展开内容，分隔行只显示轮数。 */
+  compacted_summary?: string
   created_at: number
 }
 

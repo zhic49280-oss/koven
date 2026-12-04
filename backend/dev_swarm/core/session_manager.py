@@ -494,10 +494,19 @@ class SessionManager:
             run_payload["waves"] = waves
             runs.append(run_payload)
         # 对话历史：chat_turns 全文（前端中栏的对话流），忽略 since_seq（见 docstring）。
-        messages = [
-            self._chat_turn_payload(row)
-            for row in self._db.list_turns(session_id, limit=SNAPSHOT_TURN_LIMIT)
-        ]
+        summaries = self._compaction_summaries(session_id)
+        summary_groups: set[str] = set()
+        messages: list[dict[str, Any]] = []
+        for row in self._db.list_turns(session_id, limit=SNAPSHOT_TURN_LIMIT):
+            payload = self._chat_turn_payload(row)
+            group_id = str(payload.get("compacted_group_id") or "")
+            # 摘要只挂在组首轮：同一段索引不按轮重复塞进快照。
+            if group_id and group_id not in summary_groups:
+                summary = summaries.get(group_id)
+                if summary:
+                    payload["compacted_summary"] = summary
+                    summary_groups.add(group_id)
+            messages.append(payload)
         # 协作板：board_messages 增量（团队面板）。原来 messages 取的就是这张表，
         # 刷新后中栏显示 0 条正是因为它不是对话流。
         board = [
@@ -565,8 +574,27 @@ class SessionManager:
             "token_count": int(turn.get("token_count") or 0),
             "is_compacted": int(turn.get("is_compacted") or 0),
             "compacted_group_id": str(turn.get("compacted_group_id") or ""),
+            #: 折叠摘要（可选）：当前确定性折叠不写摘要，留空串；有值时前端才可展开。
+            "compacted_summary": str(turn.get("compacted_summary") or ""),
             "created_at": float(turn.get("created_at") or 0.0),
         }
+
+    def _compaction_summaries(self, session_id: str) -> dict[str, str]:
+        """``compacted_group_id`` -> 折叠索引文本（仅 committed 且有 meta.summary）。
+
+        索引由 ``memory_compactor`` 写入 ``compaction_runs.meta.summary``，**不含任何
+        turn 正文**（A-012）。没有索引的旧组不会出现在结果里，前端据此不展开。
+        """
+        summaries: dict[str, str] = {}
+        for run in self._db.list_compaction_runs(session_id):
+            if str(run.get("stage") or "") != "committed":
+                continue
+            meta = run.get("meta") or {}
+            summary = str(meta.get("summary") or "")
+            if not summary:
+                continue
+            summaries[f"cmp-{int(run.get('id') or 0)}"] = summary
+        return summaries
 
     @staticmethod
     def _board_payload(row: dict[str, Any]) -> dict[str, Any]:
