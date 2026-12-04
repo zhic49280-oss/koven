@@ -485,6 +485,8 @@ export const zhCN = {
   'settings.provider.keyPlaceholder': '粘贴密钥（只存本机）',
   'settings.provider.delete': '删除',
   'settings.provider.clearKey': '清除',
+  'settings.provider.confirmClearKey': '确认清除',
+  'settings.provider.clearKeyHint': '清除后需要重新填写密钥',
   'settings.provider.loadModels': '读取',
   'settings.provider.loadingModels': '读取中',
   'settings.provider.loadModelsHint': '向服务商查询当前可用的模型列表',

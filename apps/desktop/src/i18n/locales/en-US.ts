@@ -485,6 +485,8 @@ export const enUS: Record<MessageKey, string> = {
   'settings.provider.keyPlaceholder': 'Paste key (stored locally)',
   'settings.provider.delete': 'Delete',
   'settings.provider.clearKey': 'Clear',
+  'settings.provider.confirmClearKey': 'Confirm clear',
+  'settings.provider.clearKeyHint': 'You will need to enter the key again after clearing',
   'settings.provider.loadModels': 'Fetch',
   'settings.provider.loadingModels': 'Fetching',
   'settings.provider.loadModelsHint': 'Ask the provider for the models it currently offers',

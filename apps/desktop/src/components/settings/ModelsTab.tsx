@@ -92,6 +92,7 @@ export function ProviderCard({
   const [keyOpen, setKeyOpen] = useState(false)
   const [keyDraft, setKeyDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
   const badge = providerTestBadge(test)
   const statusKey = testing ? 'settings.provider.testing' : badge.statusKey
   return (
@@ -137,10 +138,22 @@ export function ProviderCard({
             type="button"
             className="ds-cfg-btn ds-cfg-btn--sm ds-cfg-btn--danger"
             data-provider-key-clear={provider.id}
+            data-provider-key-clear-confirm={confirmClear ? 'true' : 'false'}
             disabled={keyBusy}
-            onClick={() => onClearKey(provider)}
+            title={t('settings.provider.clearKeyHint')}
+            onClick={() => {
+              // 两段确认：先变「确认清除」，再点一次才真的删（删了没法撤销）。
+              if (confirmClear) {
+                setConfirmClear(false)
+                onClearKey(provider)
+                return
+              }
+              setConfirmClear(true)
+            }}
           >
-            {t('settings.provider.clearKey')}
+            {confirmClear
+              ? t('settings.provider.confirmClearKey')
+              : t('settings.provider.clearKey')}
           </button>
         ) : null}
         {onSaveKey === undefined ? null : (
