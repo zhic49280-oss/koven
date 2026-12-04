@@ -21,9 +21,11 @@
 import { spawn } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
-import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { IpcMainInvokeEvent, OpenDialogOptions } from 'electron'
 import { IPC, LEGACY_IPC } from '../shared/ipc'
+import type { ThemeSource } from '../shared/ipc'
+import { TITLEBAR_HEIGHT, themePalette } from '../shared/titlebar'
 
 export { IPC, LEGACY_IPC }
 
@@ -208,5 +210,26 @@ export function registerIpcHandlers(deps: IpcHandlerDeps = {}): string[] {
     return readImageAsPng()
   })
 
-  return [...P1_03_CHANNELS]
+  // Appearance: mirror the renderer preference into nativeTheme so the native
+  // window buttons and `prefers-color-scheme` follow an explicit choice.
+  handle(IPC.themeSet, (event, arg?: unknown): ThemeSource => {
+    requireTrusted(event)
+    if (arg !== 'system' && arg !== 'light' && arg !== 'dark') {
+      throw new Error('invalid theme source')
+    }
+    nativeTheme.themeSource = arg
+    const win = parentWindow()
+    if (win !== null) {
+      const palette = themePalette(nativeTheme.shouldUseDarkColors)
+      win.setTitleBarOverlay({
+        color: palette.titlebar,
+        symbolColor: palette.symbol,
+        height: TITLEBAR_HEIGHT
+      })
+      win.setBackgroundColor(palette.canvas)
+    }
+    return arg
+  })
+
+  return [...P1_03_CHANNELS, IPC.themeSet]
 }

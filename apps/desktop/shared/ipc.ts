@@ -24,8 +24,13 @@ export const IPC = {
   /** 测试远程地址+token（主进程探测，绕开渲染层 CORS）。 */
   engineTest: 'engine:testConnection',
   /** 保存配置并立即重连。 */
-  engineSave: 'engine:saveConfig'
+  engineSave: 'engine:saveConfig',
+  /** 外观偏好（system / light / dark）同步到 nativeTheme.themeSource。 */
+  themeSet: 'theme:setSource'
 } as const
+
+/** 外观偏好：与渲染层 `ThemePreference` 同一组值。 */
+export type ThemeSource = 'system' | 'light' | 'dark'
 
 /** P1-02 时代的旧通道名，保留为语义一致的别名。 */
 export const LEGACY_IPC = {

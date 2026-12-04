@@ -36,7 +36,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.language': 'Language',
   'settings.languageHint': 'Only changes the interface language, not how the team works.',
   'settings.appearance': 'Appearance',
-  'settings.appearanceHint': 'Follows the system theme; manual switching is coming.',
+  'settings.appearanceHint': 'Follow the system, or pick light or dark; changes apply immediately and are remembered.',
   'settings.soon': 'Coming soon',
   'settings.comingSoon': 'This section is still being built.',
   'settings.tab.general': 'General',
@@ -957,4 +957,8 @@ export const enUS: Record<MessageKey, string> = {
   'sidebar.filter.blocked': 'Blocked',
   'sidebar.filter.empty': 'No chats match this filter',
   'sidebar.filter.reset': 'Show all',
+  // Settings → Appearance: three-state choice (system / light / dark).
+  'settings.appearance.system': 'System',
+  'settings.appearance.light': 'Light',
+  'settings.appearance.dark': 'Dark',
 }

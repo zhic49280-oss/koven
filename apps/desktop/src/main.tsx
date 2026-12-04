@@ -5,7 +5,11 @@ import App from '@/App'
 import { I18nProvider } from '@/i18n'
 import SettingsDialog from '@/components/settings/SettingsDialog'
 import { settingsStore } from '@/stores/settingsStore'
+import { initTheme } from '@/stores/themeStore'
 import '@/index.css'
+
+// Apply the saved appearance (system / light / dark) before the first paint.
+initTheme()
 
 const container = document.getElementById('root')
 if (!container) {

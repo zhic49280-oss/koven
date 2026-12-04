@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import { LOCALE_LABELS, SUPPORTED_LOCALES, useI18n } from '@/i18n'
 import type { Locale, MessageKey } from '@/i18n/types'
+import { useTheme } from '@/stores/themeStore'
+import type { ThemePreference } from '@/theme/themeMode'
 import { EngineSection } from './EnginePanel'
 import { ConfigFilesCard } from './ConfigFilesCard'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
@@ -45,6 +47,58 @@ export function middleEllipsis(value: string, max = 46): string {
  * 而不是把卡片压扁导致行与行叠在一起。
  */
 const CARD_FLEX = { flex: 'none' } as const
+
+/** 外观三态的固定顺序与文案 key（跟随系统 → 浅色 → 深色）。 */
+export const APPEARANCE_OPTIONS: readonly { value: ThemePreference; labelKey: MessageKey }[] = [
+  { value: 'system', labelKey: 'settings.appearance.system' },
+  { value: 'light', labelKey: 'settings.appearance.light' },
+  { value: 'dark', labelKey: 'settings.appearance.dark' },
+]
+
+/**
+ * 外观单选：纯展示组件，状态与持久化由 themeStore 负责。
+ * 拆出来是为了在 SSR 测试里逐态验证 aria-checked，不依赖 jsdom。
+ */
+export function AppearanceSection({
+  preference,
+  onChange,
+}: {
+  preference: ThemePreference
+  onChange: (next: ThemePreference) => void
+}): JSX.Element {
+  const { t } = useI18n()
+  return (
+    <div className="ds-cfg-row" data-settings-appearance>
+      <div>
+        <p className="ds-cfg-row__label">{t('settings.appearance')}</p>
+        <p className="ds-cfg-hint">{t('settings.appearanceHint')}</p>
+      </div>
+      <div
+        className="ds-cfg-choices"
+        role="radiogroup"
+        aria-label={t('settings.appearance')}
+        data-theme-choices
+      >
+        {APPEARANCE_OPTIONS.map((option) => {
+          const selected = preference === option.value
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              data-theme-choice={option.value}
+              className={`ds-cfg-choice${selected ? ' is-active' : ''}`}
+              onClick={() => onChange(option.value)}
+            >
+              {t(option.labelKey)}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 /** 「数据目录」区块：列出真实路径，并支持交给系统资源管理器打开。 */
 function SystemPathsSection(): JSX.Element {
@@ -139,6 +193,7 @@ function SystemPathsSection(): JSX.Element {
 
 export function GeneralTab(): JSX.Element {
   const { t, locale, setLocale } = useI18n()
+  const { preference, setPreference } = useTheme()
   return (
     <div className="ds-cfg-page ds-cfg-page--general ds-cfg-scroll">
       <section className="ds-cfg-sec" style={CARD_FLEX}>
@@ -167,13 +222,7 @@ export function GeneralTab(): JSX.Element {
             ))}
           </div>
         </div>
-        <div className="ds-cfg-row">
-          <div>
-            <p className="ds-cfg-row__label">{t('settings.appearance')}</p>
-            <p className="ds-cfg-hint">{t('settings.appearanceHint')}</p>
-          </div>
-          <span className="ds-cfg-soon">{t('settings.soon')}</span>
-        </div>
+        <AppearanceSection preference={preference} onChange={setPreference} />
       </section>
       <SystemPathsSection />
       <ConfigFilesCard />

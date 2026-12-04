@@ -36,7 +36,7 @@ export const zhCN = {
   'settings.language': '界面语言',
   'settings.languageHint': '只影响界面文字，不影响团队的工作方式。',
   'settings.appearance': '外观',
-  'settings.appearanceHint': '跟随系统明暗，后续会开放手动切换。',
+  'settings.appearanceHint': '跟随系统明暗，或手动选择浅色 / 深色；切换立即生效并记住。',
   'settings.soon': '即将开放',
   'settings.comingSoon': '这一项还在开发中，先别急。',
   'settings.tab.general': '通用',
@@ -956,4 +956,8 @@ export const zhCN = {
   'sidebar.filter.blocked': '阻塞',
   'sidebar.filter.empty': '没有符合筛选的对话',
   'sidebar.filter.reset': '显示全部',
+  // 设置 → 外观：三态单选（跟随系统 / 浅色 / 深色）。
+  'settings.appearance.system': '跟随系统',
+  'settings.appearance.light': '浅色',
+  'settings.appearance.dark': '深色',
 } as const

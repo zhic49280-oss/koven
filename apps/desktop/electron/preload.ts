@@ -26,6 +26,7 @@ import type {
   EngineTestResult,
 } from '../shared/engine'
 import { IPC } from '../shared/ipc'
+import type { ThemeSource } from '../shared/ipc'
 
 export interface DsRuntime {
   baseUrl: string
@@ -43,6 +44,8 @@ export interface DsBridge {
   getEngineStatus: () => Promise<EngineStatus>
   saveEngineConfig: (config: EngineConfig) => Promise<EngineApplyResult>
   testEngineConnection: (input: { url: string; token: string }) => Promise<EngineTestResult>
+  /** Sync the appearance preference to nativeTheme (native window chrome). */
+  setThemeSource: (preference: ThemeSource) => Promise<ThemeSource>
   pickDirectory: (defaultPath?: string) => Promise<string | null>
   openInExplorer: (path: string) => Promise<boolean>
   openInTerminal: (path: string) => Promise<boolean>
@@ -65,6 +68,8 @@ const bridge: DsBridge = {
     ipcRenderer.invoke(IPC.engineSave, config) as Promise<EngineApplyResult>,
   testEngineConnection: (input: { url: string; token: string }) =>
     ipcRenderer.invoke(IPC.engineTest, input) as Promise<EngineTestResult>,
+  setThemeSource: (preference: ThemeSource) =>
+    ipcRenderer.invoke(IPC.themeSet, preference) as Promise<ThemeSource>,
   pickDirectory: (defaultPath?: string) => {
     const hint = nonEmptyPath(defaultPath)
     return ipcRenderer.invoke(IPC.pickDirectory, hint) as Promise<string | null>
