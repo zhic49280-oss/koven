@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Koven · 设置 · 对话与上下文</title>
+<style>
+/* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+   Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+   Native hidden and closed-dialog states take precedence over component display rules. */
+@layer od-layout {
+  [hidden]:not([hidden="until-found" i]) { display: none !important; }
+  dialog:not([open]) { display: none !important; }
+
+  :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+  /* containers */
+  .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+  .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+  .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+  .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+  .od-fill    { flex: 1 1 0; min-width: 0; }
+  .od-fixed   { flex: none; }
+  .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+  /* stacked information: each piece is its own line — never sibling inline spans */
+  .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+  :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+  .od-tile { display: grid; grid-template-rows: auto 1fr; }
+  :where(.od-tile) > :where(*) { display: block; }
+
+  /* media keeps its intrinsic ratio by default; never a distorted or cropped
+     cover by accident. height:auto lets the ratio win over an <img height="…">
+     attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+     AND add .od-media-cover together (per the core rule, only where a crop is
+     deliberate — tile thumbs, decorative fills — never on full-frame content). */
+  .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+  .od-media-cover { object-fit: cover; }
+
+  /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+  .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+  /* data text only — authored copy is rewritten to its budget instead */
+  .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .od-clamp-2 { -webkit-line-clamp: 2; }
+  .od-clamp-3 { -webkit-line-clamp: 3; }
+  .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+  .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+  .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+  /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+  .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+  .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+  /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+  .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+             padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+  .od-rail::-webkit-scrollbar { display: none; }
+  :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+  :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+  .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+  .od-touch  { min-width: 44px; min-height: 44px; }
+}
+:root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+/* /OD-LAYOUT-PRIMITIVES v1 */
+
+:root{
+  --ds-bg-canvas:#f2f5f9;
+  --ds-surface-1:#f7f9fc;
+  --ds-surface-2:#edf1f7;
+  --ds-border:#e2e8f0;
+  --ds-border-strong:#c8d3e2;
+  --ds-text:#0f172a;
+  --ds-text-secondary:#3f4c60;
+  --ds-text-muted:#64748b;
+  --ds-accent:#0f766e;
+  --ds-accent-soft:#d6f1ec;
+  --ds-danger:#dc2626;
+  --ds-done:#0d9488;
+  --ds-info:#2563eb;
+  --ds-hue-violet:#7c3aed;
+  --ds-hue-amber:#b45309;
+
+  --r-sm:6px;
+  --r-md:10px;
+  --r-lg:14px;
+
+  --fs-1:11px;
+  --fs-2:12.5px;
+  --fs-3:14px;
+
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:10px;
+  --sp-4:12px;
+  --sp-5:16px;
+  --sp-6:20px;
+
+  /* 分组色相，全部引用上方令牌 */
+  --g-general:var(--ds-text-muted);
+  --g-account:var(--ds-accent);
+  --g-agent:var(--ds-info);
+  --g-capability:var(--ds-hue-violet);
+  --g-team:var(--ds-hue-amber);
+  --g-about:var(--ds-done);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+
+html,body{height:100%}
+
+body{
+  margin:0;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  background:var(--ds-bg-canvas);
+  color:var(--ds-text);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  font-size:var(--fs-2);
+  line-height:1.7;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+
+h1,h2,p{margin:0;font-weight:400}
+button,input{font-family:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
+
+.sr-only{
+  position:absolute;width:1px;height:1px;
+  padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0;
+}
+
+svg.ico{
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+
+.app{
+  width:1280px;
+  height:800px;
+  flex:none;
+  display:flex;
+  overflow:hidden;
+  background:var(--ds-bg-canvas);
+}
+
+/* ================= 左导航 ================= */
+.sidebar{
+  width:272px;
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  background:var(--ds-surface-1);
+  border-right:1px solid var(--ds-border);
+  overflow:hidden;
+}
+
+.brand{
+  flex:none;
+  height:48px;
+  display:flex;
+  align-items:center;
+  gap:var(--sp-3);
+  padding:0 var(--sp-5);
+}
+.brand-mark{
+  width:20px;height:20px;
+  flex:none;
+  display:grid;place-items:center;
+  border-radius:var(--r-sm);
+  background:var(--ds-accent);
+  color:var(--ds-surface-1);
+  font-size:var(--fs-1);
+  font-weight:600;
+  line-height:1;
+}
+.brand-name{
+  font-size:var(--fs-3);
+  font-weight:600;
+  line-height:1.4;
+  letter-spacing:0;
+  white-space:nowrap;
+}
+
+.search{
+  position:relative;
+  flex:none;
+  padding:0 var(--sp-5) var(--sp-4);
+}
+.search > .od-icon{
+  position:absolute;
+  left:26px;top:7px;
+  --od-icon-size:14px;
+  color:var(--ds-text-muted);
+  pointer-events:none;
+}
+.search input{
+  width:100%;
+  height:28px;
+  padding:0 var(--sp-3) 0 30px;
+  border:0;
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-2);
+  color:var(--ds-text);
+  font-size:var(--fs-2);
+  line-height:28px;
+  appearance:none;
+  -webkit-appearance:none;
+  transition:background-color .16s ease;
+}
+.search input::placeholder{color:var(--ds-text-muted);opacity:1}
+.search input:hover{background:var(--ds-surface-2)}
+.search input:focus-visible{outline:2px solid var(--ds-accent);outline-offset:1px}
+
+.nav-scroll{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding-bottom:var(--sp-2);
+}
+
+.nav{display:flex;flex-direction:column}
+
+.group{display:flex;flex-direction:column;min-width:0;margin-bottom:var(--sp-4)}
+.group:last-child{margin-bottom:0}
+
+.ghead{
+  display:flex;
+  align-items:center;
+  gap:var(--sp-1);
+  padding:0 var(--sp-3) var(--sp-1) var(--sp-5);
+}
+.glabel{
+  flex:1;
+  min-width:0;
+  color:var(--ds-text-muted);
+  font-size:var(--fs-1);
+  font-weight:500;
+  line-height:1.6;
+  letter-spacing:.04em;
+  white-space:nowrap;
+}
+.gbtn{
+  width:20px;height:20px;
+  flex:none;
+  display:grid;place-items:center;
+  padding:0;
+  border:0;
+  border-radius:var(--r-sm);
+  background:transparent;
+  color:var(--ds-text-muted);
+  cursor:pointer;
+  transition:background-color .16s ease,color .16s ease;
+}
+.gbtn:hover{background:var(--ds-surface-2);color:var(--ds-text-secondary)}
+.gbtn:focus-visible{outline-offset:0}
+.gbtn .od-icon{--od-icon-size:14px;transition:transform .18s ease}
+.gbtn[aria-expanded="false"] .od-icon{transform:rotate(-90deg)}
+
+.items{display:flex;flex-direction:column}
+
+.item{
+  position:relative;
+  width:100%;
+  height:32px;
+  display:flex;
+  align-items:center;
+  gap:var(--sp-3);
+  padding:0 var(--sp-4) 0 var(--sp-5);
+  border:0;
+  background:transparent;
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-2);
+  font-weight:400;
+  line-height:1.4;
+  text-align:left;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .16s ease,color .16s ease;
+}
+.item:hover{background:var(--ds-surface-2);color:var(--ds-text)}
+.item[aria-current="page"]{
+  background:var(--ds-surface-2);
+  color:var(--ds-text);
+  font-weight:500;
+}
+.item[aria-current="page"]::before{
+  content:"";
+  position:absolute;
+  left:0;top:0;bottom:0;
+  width:3px;
+  background:var(--ds-accent);
+}
+.item:focus-visible{outline-offset:-2px}
+.item .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+.ibox{
+  width:20px;height:20px;
+  flex:none;
+  display:grid;place-items:center;
+  border-radius:var(--r-sm);
+  background:color-mix(in srgb, var(--gh) 12%, transparent);
+  color:var(--gh);
+}
+.ibox .od-icon{--od-icon-size:16px;stroke-width:1.9}
+
+.g--general{--gh:var(--g-general)}
+.g--account{--gh:var(--g-account)}
+.g--agent{--gh:var(--g-agent)}
+.g--capability{--gh:var(--g-capability)}
+.g--team{--gh:var(--g-team)}
+.g--about{--gh:var(--g-about)}
+
+.nav-empty{
+  padding:var(--sp-2) var(--sp-5);
+  color:var(--ds-text-muted);
+  font-size:var(--fs-2);
+  line-height:1.6;
+}
+
+.foot{
+  flex:none;
+  height:44px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--sp-2);
+  padding:0 var(--sp-4) 0 var(--sp-5);
+  border-top:1px solid var(--ds-border);
+}
+.ver{
+  color:var(--ds-text-muted);
+  font-size:var(--fs-1);
+  line-height:1.6;
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+}
+.help{
+  padding:2px var(--sp-1);
+  border:0;
+  border-radius:var(--r-sm);
+  background:transparent;
+  color:var(--ds-accent);
+  font-size:var(--fs-2);
+  font-weight:500;
+  line-height:1.4;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .16s ease;
+}
+.help:hover{background:var(--ds-accent-soft)}
+.help:focus-visible{outline-offset:1px}
+
+/* ================= 右侧内容 ================= */
+.content{
+  flex:1;
+  min-width:0;
+  padding:var(--sp-6);
+  overflow:hidden;
+}
+.page{width:100%;max-width:760px}
+
+.page-head{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:var(--sp-5);
+  padding-bottom:var(--sp-4);
+  border-bottom:1px solid var(--ds-border);
+}
+.page-title{
+  font-size:var(--fs-3);
+  font-weight:500;
+  line-height:1.4;
+  letter-spacing:0;
+  color:var(--ds-text);
+  white-space:nowrap;
+}
+.save-note{
+  font-size:var(--fs-2);
+  line-height:1.6;
+  color:var(--ds-text-muted);
+  white-space:nowrap;
+}
+
+.card{
+  margin-top:var(--sp-5);
+  border:1px solid var(--ds-border);
+  border-radius:var(--r-md);
+  background:var(--ds-surface-1);
+  overflow:hidden;
+}
+
+.row{
+  height:56px;
+  padding:0 var(--sp-6);
+  --od-gap:0;
+  justify-content:space-between;
+  gap:var(--sp-5);
+}
+.row + .row{border-top:1px solid var(--ds-border)}
+
+.row-label{
+  color:var(--ds-text);
+  font-size:var(--fs-2);
+  font-weight:400;
+  line-height:1.6;
+}
+
+.ctl{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex:none;
+}
+.unit{
+  width:28px;
+  flex:none;
+  color:var(--ds-text-muted);
+  font-size:var(--fs-1);
+  line-height:1.6;
+  text-align:right;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+}
+
+.num{
+  width:72px;
+  height:28px;
+  padding:0 9px;
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-1);
+  color:var(--ds-text);
+  font-size:var(--fs-2);
+  line-height:1;
+  font-variant-numeric:tabular-nums;
+  font-feature-settings:"tnum" 1;
+  appearance:textfield;
+  -moz-appearance:textfield;
+  transition:border-color .16s ease;
+}
+.num::-webkit-outer-spin-button,
+.num::-webkit-inner-spin-button{
+  appearance:none;
+  -webkit-appearance:none;
+  margin:0;
+}
+.num:hover{border-color:var(--ds-text-muted)}
+.num:focus-visible{
+  border-color:var(--ds-accent);
+  outline:2px solid var(--ds-accent-soft);
+  outline-offset:1px;
+}
+
+.switch{
+  width:34px;
+  height:28px;
+  padding:0;
+  border:0;
+  border-radius:var(--r-sm);
+  background:transparent;
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+}
+.switch:focus-visible{outline-offset:1px}
+.switch-track{
+  width:34px;
+  height:18px;
+  padding:0 2px;
+  display:flex;
+  align-items:center;
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-md);
+  background:var(--ds-surface-2);
+  transition:background-color .18s ease,border-color .18s ease;
+}
+.switch-knob{
+  width:14px;
+  height:14px;
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-md);
+  background:var(--ds-surface-1);
+  transform:translateX(0);
+  transition:transform .18s ease,border-color .18s ease;
+}
+.switch[aria-checked="true"] .switch-track{
+  background:var(--ds-accent);
+  border-color:var(--ds-accent);
+}
+.switch[aria-checked="true"] .switch-knob{
+  transform:translateX(14px);
+  border-color:var(--ds-accent);
+}
+
+/* ================= 高级 ================= */
+.adv{margin-top:var(--sp-5)}
+
+.adv-toggle{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  height:20px;
+  padding:0;
+  border:0;
+  border-radius:var(--r-sm);
+  background:none;
+  color:var(--ds-accent);
+  font-size:var(--fs-2);
+  font-weight:500;
+  line-height:1;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.adv-toggle .od-icon{--od-icon-size:12px;stroke-width:2.2;transition:transform .18s ease}
+.adv-toggle[aria-expanded="true"] .od-icon{transform:rotate(90deg)}
+.adv-toggle:hover{text-decoration:underline;text-underline-offset:3px}
+.adv-toggle:focus-visible{outline-offset:2px}
+
+.adv-panel{
+  margin-top:var(--sp-3);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--sp-5);
+  padding:var(--sp-4) var(--sp-5);
+  border:1px solid var(--ds-border);
+  border-radius:var(--r-md);
+  background:var(--ds-surface-1);
+}
+.adv-text{
+  color:var(--ds-text-muted);
+  font-size:var(--fs-2);
+  line-height:1.6;
+}
+
+.btn{
+  min-width:76px;
+  height:28px;
+  padding:0 var(--sp-3);
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--r-sm);
+  background:var(--ds-surface-1);
+  color:var(--ds-text-secondary);
+  font-size:var(--fs-2);
+  line-height:1;
+  white-space:nowrap;
+  cursor:pointer;
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease;
+}
+.btn:hover{background:var(--ds-surface-2);border-color:var(--ds-border-strong);color:var(--ds-text)}
+.btn:active{background:var(--ds-surface-2)}
+.btn:focus-visible{outline-offset:2px}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    transition-duration:.01ms !important;
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-sliders" viewBox="0 0 24 24">
+      <line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/>
+      <line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/>
+      <line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/>
+      <line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/>
+      <line x1="16" x2="16" y1="18" y2="22"/>
+    </symbol>
+    <symbol id="i-server" viewBox="0 0 24 24">
+      <rect width="20" height="8" x="2" y="2" rx="2" ry="2"/>
+      <rect width="20" height="8" x="2" y="14" rx="2" ry="2"/>
+      <line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>
+    </symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24">
+      <rect width="16" height="16" x="4" y="4" rx="2"/>
+      <rect width="6" height="6" x="9" y="9" rx="1"/>
+      <path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/>
+      <path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>
+    </symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24">
+      <path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/>
+      <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>
+    </symbol>
+    <symbol id="i-login" viewBox="0 0 24 24">
+      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+      <polyline points="10 17 15 12 10 7"/>
+      <line x1="15" x2="3" y1="12" y2="12"/>
+    </symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24">
+      <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/>
+      <path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+      <path d="m9 12 2 2 4-4"/>
+    </symbol>
+    <symbol id="i-users" viewBox="0 0 24 24">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+      <circle cx="9" cy="7" r="4"/>
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24">
+      <path d="m7 11 2-2-2-2"/><path d="M11 13h4"/>
+      <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+    </symbol>
+    <symbol id="i-key" viewBox="0 0 24 24">
+      <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/>
+      <circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+    </symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24">
+      <path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>
+    </symbol>
+    <symbol id="i-usercog" viewBox="0 0 24 24">
+      <circle cx="18" cy="15" r="3"/><circle cx="9" cy="7" r="4"/>
+      <path d="M10 15H6a4 4 0 0 0-4 4v2"/>
+      <path d="m21.7 16.4-.9-.3"/><path d="m15.2 13.9-.9-.3"/>
+      <path d="m16.6 18.7.3-.9"/><path d="m19.1 12.2.3-.9"/>
+      <path d="m19.6 18.7-.4-1"/><path d="m16.8 12.3-.4-1"/>
+      <path d="m14.3 16.6 1-.4"/><path d="m20.7 13.8 1-.4"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+
+  <!-- ================= 左导航 ================= -->
+  <aside class="sidebar" aria-label="设置中心">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">K</span>
+      <span class="brand-name">Koven</span>
+    </div>
+
+    <div class="search">
+      <svg class="od-icon ico" aria-hidden="true"><use href="#i-search"/></svg>
+      <label class="sr-only" for="nav-search">搜索设置</label>
+      <input id="nav-search" type="search" placeholder="搜索设置" autocomplete="off" spellcheck="false">
+    </div>
+
+    <div class="nav-scroll">
+      <nav class="nav" aria-label="设置导航">
+
+        <div class="group g--general">
+          <div class="ghead">
+            <h2 class="glabel" id="g-1">通用</h2>
+            <button class="gbtn" type="button" aria-expanded="true" aria-controls="gi-1" aria-label="折叠「通用」分组">
+              <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="items" id="gi-1">
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-sliders"/></svg></span>
+              <span class="lbl">通用</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-server"/></svg></span>
+              <span class="lbl">网关</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group g--account">
+          <div class="ghead">
+            <h2 class="glabel" id="g-2">模型与账号</h2>
+            <button class="gbtn" type="button" aria-expanded="true" aria-controls="gi-2" aria-label="折叠「模型与账号」分组">
+              <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="items" id="gi-2">
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-cpu"/></svg></span>
+              <span class="lbl">模型</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-plug"/></svg></span>
+              <span class="lbl">提供方</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-login"/></svg></span>
+              <span class="lbl">登录与订阅</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group g--agent">
+          <div class="ghead">
+            <h2 class="glabel" id="g-3">代理</h2>
+            <button class="gbtn" type="button" aria-expanded="true" aria-controls="gi-3" aria-label="折叠「代理」分组">
+              <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="items" id="gi-3">
+            <button class="item" type="button" aria-current="page">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-bot"/></svg></span>
+              <span class="lbl">对话与上下文</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-shield"/></svg></span>
+              <span class="lbl">工具与权限</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-users"/></svg></span>
+              <span class="lbl">子代理</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-terminal"/></svg></span>
+              <span class="lbl">终端与浏览器</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group g--capability">
+          <div class="ghead">
+            <h2 class="glabel" id="g-4">能力</h2>
+            <button class="gbtn" type="button" aria-expanded="true" aria-controls="gi-4" aria-label="折叠「能力」分组">
+              <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="items" id="gi-4">
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-key"/></svg></span>
+              <span class="lbl">工具与密钥</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-search"/></svg></span>
+              <span class="lbl">搜索</span>
+            </button>
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-puzzle"/></svg></span>
+              <span class="lbl">扩展</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group g--team">
+          <div class="ghead">
+            <h2 class="glabel" id="g-5">团队</h2>
+            <button class="gbtn" type="button" aria-expanded="true" aria-controls="gi-5" aria-label="折叠「团队」分组">
+              <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="items" id="gi-5">
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-usercog"/></svg></span>
+              <span class="lbl">角色</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="group g--about">
+          <div class="ghead">
+            <h2 class="glabel" id="g-6">关于</h2>
+            <button class="gbtn" type="button" aria-expanded="true" aria-controls="gi-6" aria-label="折叠「关于」分组">
+              <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="items" id="gi-6">
+            <button class="item" type="button">
+              <span class="ibox" aria-hidden="true"><svg class="od-icon ico"><use href="#i-info"/></svg></span>
+              <span class="lbl">关于 Koven</span>
+            </button>
+          </div>
+        </div>
+
+      </nav>
+      <p class="nav-empty" id="nav-empty" hidden>没有匹配的设置</p>
+    </div>
+
+    <div class="foot">
+      <span class="ver">v0.2.11</span>
+      <button class="help" type="button">帮助</button>
+    </div>
+  </aside>
+
+  <!-- ================= 右侧内容 ================= -->
+  <main class="content">
+    <div class="page">
+
+      <div class="page-head">
+        <h1 class="page-title">对话与上下文</h1>
+        <span class="save-note">保存后立即生效</span>
+      </div>
+
+      <section class="card" aria-label="对话与上下文设置">
+
+        <div class="od-row row">
+          <div class="od-field od-fill">
+            <label class="row-label" for="max-steps">步数上限</label>
+          </div>
+          <div class="ctl od-fixed">
+            <input class="num" id="max-steps" type="number" value="30" min="1" max="200" step="1" inputmode="numeric">
+            <span class="unit" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="od-row row">
+          <div class="od-field od-fill">
+            <span class="row-label" id="stream-label">流式输出</span>
+          </div>
+          <div class="ctl od-fixed">
+            <button class="switch" id="stream" type="button" role="switch" aria-checked="true" aria-labelledby="stream-label">
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+            </button>
+            <span class="unit" id="stream-state" aria-hidden="true">开</span>
+          </div>
+        </div>
+
+        <div class="od-row row">
+          <div class="od-field od-fill">
+            <label class="row-label" for="compact-threshold">压缩阈值</label>
+          </div>
+          <div class="ctl od-fixed">
+            <input class="num" id="compact-threshold" type="number" value="0.75" min="0.1" max="1" step="0.05" inputmode="decimal">
+            <span class="unit" id="compact-pct" aria-hidden="true">75%</span>
+          </div>
+        </div>
+
+        <div class="od-row row">
+          <div class="od-field od-fill">
+            <label class="row-label" for="keep-turns">保留轮次</label>
+          </div>
+          <div class="ctl od-fixed">
+            <input class="num" id="keep-turns" type="number" value="12" min="1" max="60" step="1" inputmode="numeric">
+            <span class="unit" aria-hidden="true"></span>
+          </div>
+        </div>
+
+      </section>
+
+      <div class="adv">
+        <button class="adv-toggle" id="adv-toggle" type="button" aria-expanded="false" aria-controls="adv-panel">
+          高级
+          <svg class="od-icon ico" aria-hidden="true"><use href="#i-chevron-r"/></svg>
+        </button>
+
+        <div class="adv-panel" id="adv-panel" hidden>
+          <p class="adv-text">直接编辑 config.yaml</p>
+          <button class="btn" id="open-file" type="button">打开文件</button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+</div>
+
+<p class="sr-only" role="status" aria-live="polite" id="live"></p>
+
+<script>
+(function () {
+  "use strict";
+
+  var live = document.getElementById("live");
+  function announce(text) {
+    if (!live) { return; }
+    live.textContent = "";
+    window.setTimeout(function () { live.textContent = text; }, 30);
+  }
+
+  /* ---------------- 导航：折叠 + 过滤 ---------------- */
+  var searchInput = document.getElementById("nav-search");
+  var emptyNote = document.getElementById("nav-empty");
+  var groups = Array.prototype.slice.call(document.querySelectorAll(".nav .group"));
+
+  function itemsIn(group) {
+    return Array.prototype.slice.call(group.querySelectorAll(".item"));
+  }
+
+  function setOpen(group, open) {
+    var btn = group.querySelector(".gbtn");
+    var box = group.querySelector(".items");
+    if (!btn || !box) { return; }
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    box.hidden = !open;
+    group.dataset.open = open ? "true" : "false";
+  }
+
+  groups.forEach(function (group) {
+    var btn = group.querySelector(".gbtn");
+    if (!btn) { return; }
+    btn.addEventListener("click", function () {
+      setOpen(group, btn.getAttribute("aria-expanded") !== "true");
+    });
+  });
+
+  function applyFilter() {
+    var query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    var hits = 0;
+
+    groups.forEach(function (group) {
+      var box = group.querySelector(".items");
+      var matches = 0;
+
+      itemsIn(group).forEach(function (item) {
+        var hit = !query || item.textContent.toLowerCase().indexOf(query) !== -1;
+        item.hidden = !hit;
+        if (hit) { matches += 1; }
+      });
+
+      if (query) {
+        group.hidden = matches === 0;
+        if (matches > 0 && box) { box.hidden = false; }
+      } else {
+        group.hidden = false;
+        setOpen(group, group.dataset.open !== "false");
+      }
+      hits += matches;
+    });
+
+    if (emptyNote) { emptyNote.hidden = !(query && hits === 0); }
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", applyFilter);
+    searchInput.addEventListener("search", applyFilter);
+    searchInput.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && searchInput.value) {
+        event.preventDefault();
+        searchInput.value = "";
+        applyFilter();
+      }
+    });
+  }
+
+  /* ---------------- 数字输入 ---------------- */
+  function clampNumber(input) {
+    var min = parseFloat(input.min);
+    var max = parseFloat(input.max);
+    var step = parseFloat(input.step) || 1;
+    var raw = parseFloat(input.value);
+
+    if (isNaN(raw)) {
+      input.value = input.defaultValue;
+      return;
+    }
+
+    var decimals = (String(step).split(".")[1] || "").length;
+    var value = Math.min(max, Math.max(min, raw));
+    value = Math.round(value / step) * step;
+    input.value = decimals ? value.toFixed(decimals) : String(value);
+  }
+
+  var threshold = document.getElementById("compact-threshold");
+  var pct = document.getElementById("compact-pct");
+
+  function syncPercent() {
+    if (!threshold || !pct) { return; }
+    var raw = parseFloat(threshold.value);
+    pct.textContent = isNaN(raw) ? "—" : Math.round(raw * 100) + "%";
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll(".num"), function (input) {
+    input.addEventListener("change", function () {
+      clampNumber(input);
+      if (input === threshold) { syncPercent(); }
+    });
+    input.addEventListener("blur", function () {
+      clampNumber(input);
+      if (input === threshold) { syncPercent(); }
+    });
+  });
+
+  if (threshold) {
+    threshold.addEventListener("input", syncPercent);
+    syncPercent();
+  }
+
+  /* ---------------- 流式输出开关 ---------------- */
+  var stream = document.getElementById("stream");
+  var streamState = document.getElementById("stream-state");
+
+  if (stream) {
+    stream.addEventListener("click", function () {
+      var on = stream.getAttribute("aria-checked") === "true";
+      stream.setAttribute("aria-checked", on ? "false" : "true");
+      if (streamState) { streamState.textContent = on ? "关" : "开"; }
+      announce(on ? "流式输出已关闭" : "流式输出已开启");
+    });
+  }
+
+  /* ---------------- 高级 ---------------- */
+  var advToggle = document.getElementById("adv-toggle");
+  var advPanel = document.getElementById("adv-panel");
+
+  if (advToggle && advPanel) {
+    advToggle.addEventListener("click", function () {
+      var open = advToggle.getAttribute("aria-expanded") === "true";
+      advToggle.setAttribute("aria-expanded", open ? "false" : "true");
+      advPanel.hidden = open;
+    });
+  }
+
+  /* 浏览器里无法直接唤起系统编辑器，按钮复制配置路径并就地反馈 */
+  var fileBtn = document.getElementById("open-file");
+  var resetTimer = null;
+
+  function flashCopied() {
+    if (!fileBtn) { return; }
+    fileBtn.textContent = "已复制路径";
+    announce("配置路径已复制");
+    if (resetTimer) { window.clearTimeout(resetTimer); }
+    resetTimer = window.setTimeout(function () {
+      fileBtn.textContent = "打开文件";
+    }, 1600);
+  }
+
+  function copyFallback(path) {
+    var area = document.createElement("textarea");
+    area.value = path;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+    document.body.removeChild(area);
+
+    if (ok) { flashCopied(); } else { announce("无法访问剪贴板，路径为 " + path); }
+  }
+
+  if (fileBtn) {
+    fileBtn.addEventListener("click", function () {
+      var path = "~/.koven/config.yaml";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(path).then(flashCopied, function () {
+          copyFallback(path);
+        });
+      } else {
+        copyFallback(path);
+      }
+    });
+  }
+})();
+</script>
+
+</body>
+</html>

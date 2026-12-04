@@ -1169,7 +1169,7 @@ export const zhCN = {
   'settings.provider.keySourceVault': '保险库',
   'settings.provider.keySourceEnv': '从 .env 读取',
   'settings.provider.keyEnvHint': '在 .env 里发现了这个键，但键名不在允许名单内；需重启后生效，且键名必须在允许名单内。',
-  'settings.nav.group.general': '通用',
+  'settings.nav.group.general': '基础',
   'settings.nav.group.modelAccount': '模型与账号',
   'settings.memory.eyebrow': '长期记忆',
   'settings.memory.title': '记忆',
@@ -1191,4 +1191,6 @@ export const zhCN = {
   'settings.tab.memory': '记忆',
   'settings.subtitle.memory': '跨会话记住的事与你的偏好',
   'settings.roles.preset.empty': '暂无可用预设。',
+  'settings.nav.search': '搜索设置',
+  'settings.nav.searchEmpty': '没有匹配的设置',
 } as const

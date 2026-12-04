@@ -187,8 +187,9 @@ export function EnginePanel({
           <p className="ds-cfg-hint ds-cfg-mono">{status?.baseUrl !== undefined && status.baseUrl.length > 0 ? status.baseUrl : '—'}</p>
         </div>
         <span
-          className={`ds-cfg-engine__state${status?.connected === true ? ' is-live' : ' is-down'}`}
+          className={`ds-cfg-engine__state${status === null ? ' is-unknown' : status.connected ? ' is-live' : ' is-down'}`}
           data-engine-connected={status?.connected === true}
+          data-engine-known={status !== null}
         >
           {activeLabel}
         </span>

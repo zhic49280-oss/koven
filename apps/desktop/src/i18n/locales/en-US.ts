@@ -1170,7 +1170,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.provider.keySourceVault': 'Vault',
   'settings.provider.keySourceEnv': 'From .env',
   'settings.provider.keyEnvHint': 'This key exists in .env, but its name is not on the allowlist; it takes effect after a restart and only when the name is allowlisted.',
-  'settings.nav.group.general': 'General',
+  'settings.nav.group.general': 'Basics',
   'settings.nav.group.modelAccount': 'Models & accounts',
   'settings.memory.eyebrow': 'Long-term memory',
   'settings.memory.title': 'Memory',
@@ -1192,4 +1192,6 @@ export const enUS: Record<MessageKey, string> = {
   'settings.tab.memory': 'Memory',
   'settings.subtitle.memory': 'Facts and preferences kept across sessions',
   'settings.roles.preset.empty': 'No presets available.',
+  'settings.nav.search': 'Search settings',
+  'settings.nav.searchEmpty': 'No matching settings',
 }

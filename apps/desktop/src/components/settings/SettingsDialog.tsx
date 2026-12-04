@@ -1,8 +1,9 @@
 /**
  * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 九个页签按五组呈现：通用（通用）/ 模型与账号（模型 / 提供方 / 登录与订阅）/
- * 能力（工具与密钥 / 搜索 / 扩展）/ 团队（角色）/ 关于（关于 Koven）。
+ * 十个页签按六组呈现：通用 / 模型与账号（模型 / 提供方 / 登录与订阅）/ 代理（记忆）/
+ * 能力（工具与密钥 / 搜索 / 扩展）/ 团队（角色）/ 关于（关于 Koven）。左导航本体见
+ * SettingsNav（od-14 C 稿：图标块 + 搜索 + 分组折叠 + 页脚）。
  * 入口仍由标题栏齿轮与 `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责
  * 壳与页签路由。
  *
@@ -15,7 +16,6 @@ import { useEffect } from 'react'
 import type { JSX } from 'react'
 
 import { useI18n } from '@/i18n'
-import type { MessageKey } from '@/i18n/types'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
 import ExtensionsTab from './ExtensionsTab'
@@ -27,51 +27,8 @@ import { ToolsTab } from './ToolsTab'
 import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
 import MemoryTab from './MemoryTab'
+import SettingsNav from './SettingsNav'
 import './settings.css'
-
-interface NavGroup {
-  id: string
-  labelKey: MessageKey
-  tabs: readonly SettingsTab[]
-}
-
-/**
- * 设置左导航的分组即信息架构（UI 语言 v1 §1.3）：
- * 通用 / 模型与账号 / 能力 / 团队 / 关于。组内顺序同时也是键盘 Tab 顺序，
- * 调整顺序等于改导航，不要把它当成纯样式改动。页签 id 不变，分组只决定归属。
- */
-const NAV_GROUPS: readonly NavGroup[] = [
-  {
-    id: 'general',
-    labelKey: 'settings.nav.group.general',
-    tabs: ['general'],
-  },
-  {
-    id: 'modelAccount',
-    labelKey: 'settings.nav.group.modelAccount',
-    tabs: ['models', 'providers', 'account'],
-  },
-  {
-    id: 'agent',
-    labelKey: 'settings.nav.group.agent',
-    tabs: ['memory'],
-  },
-  {
-    id: 'capability',
-    labelKey: 'settings.nav.group.capability',
-    tabs: ['tools', 'search', 'extensions'],
-  },
-  {
-    id: 'team',
-    labelKey: 'settings.nav.group.team',
-    tabs: ['roles'],
-  },
-  {
-    id: 'about',
-    labelKey: 'settings.nav.group.about',
-    tabs: ['about'],
-  },
-]
 
 const TAB_SUBTITLE: Record<SettingsTab, string> = {
   general: 'settings.subtitle.general',
@@ -167,32 +124,7 @@ export default function SettingsDialog(): JSX.Element | null {
         </header>
 
         <div className="ds-settings__body">
-          <nav className="ds-settings__tabs" role="tablist" aria-label={t('settings.center')}>
-            {NAV_GROUPS.map((group) => (
-              <div className="ds-settings__nav-group" key={group.id} data-nav-group={group.id}>
-                <span className="ds-settings__nav-label">{t(group.labelKey)}</span>
-                {group.tabs.map((item) => {
-                  const active = tab === item
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      role="tab"
-                      id={`settings-tab-${item}`}
-                      aria-selected={active}
-                      aria-controls="settings-pane"
-                      aria-current={active ? 'page' : undefined}
-                      data-active={active ? 'true' : undefined}
-                      className={`ds-settings__tab${active ? ' is-active' : ''}`}
-                      onClick={() => settingsStore.setTab(item)}
-                    >
-                      <span>{t(`settings.tab.${item}` as never)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            ))}
-          </nav>
+          <SettingsNav tab={tab} onSelect={(item) => settingsStore.setTab(item)} />
 
           <div
             className="ds-cfg-pane"

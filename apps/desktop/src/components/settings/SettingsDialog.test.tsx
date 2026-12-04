@@ -78,7 +78,7 @@ describe('SettingsDialog', () => {
     expect(search).toContain('搜索来源')
   })
 
-  it('左导航按通用/模型与账号/代理/能力/团队/关于六组渲染', () => {
+  it('左导航按基础/模型与账号/代理/能力/团队/关于六组渲染', () => {
     settingsStore.open('general')
     const nav = navOf(render('zh-CN'))
     expect(nav).not.toBe('')
@@ -86,7 +86,7 @@ describe('SettingsDialog', () => {
     const labels = [...nav.matchAll(/class="ds-settings__nav-label">([^<]+)</g)].map(
       (match) => match[1]
     )
-    expect(labels).toEqual(['通用', '模型与账号', '代理', '能力', '团队', '关于'])
+    expect(labels).toEqual(['基础', '模型与账号', '代理', '能力', '团队', '关于'])
     expect(nav).toContain('data-nav-group="general"')
     expect(nav).toContain('data-nav-group="modelAccount"')
     expect(nav).toContain('data-nav-group="agent"')

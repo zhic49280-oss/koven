@@ -117,21 +117,68 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: var(--ds-left-w) minmax(0, 1fr);
   overflow: hidden;
 }
 
+/* Left column = scrollable nav + pinned footer (od-14 variant C). */
+.ds-settings__sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+}
+
 .ds-settings__tabs {
+  flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: var(--sp-3) var(--sp-2);
-  border-right: 1px solid var(--ds-border);
-  background: var(--ds-surface-1);
+  padding: var(--sp-2);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--ds-border-strong) transparent;
+}
+
+/* Search box: 28 high, surface-2 fill, no border, leading magnifier. */
+.ds-settings__search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 28px;
+  margin-bottom: var(--sp-3);
+  padding: 0 var(--sp-2);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-2);
+  color: var(--ds-text-muted);
+}
+
+.ds-settings__search:focus-within {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 1px;
+}
+
+.ds-settings__search-icon {
+  flex: none;
+}
+
+.ds-settings__search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text);
+  font-family: inherit;
+  font-size: var(--fs-body);
+  outline: none;
+}
+
+.ds-settings__search-input::placeholder {
+  color: var(--ds-text-muted);
 }
 
 .ds-settings__nav-group {
@@ -141,14 +188,76 @@
 }
 
 .ds-settings__nav-group + .ds-settings__nav-group {
-  margin-top: var(--sp-6);
+  margin-top: var(--sp-4);
+}
+
+/* Group heading is the collapse control: 11px, .08em tracking, muted. */
+.ds-settings__nav-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--card-r-sm);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-settings__nav-head:hover {
+  color: var(--ds-text-secondary);
+}
+
+.ds-settings__nav-head:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 2px;
 }
 
 .ds-settings__nav-label {
-  padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-5);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ds-settings__nav-chevron {
+  flex: none;
+  opacity: 0.7;
+  transition: transform 150ms ease-out;
+}
+
+.ds-settings__nav-head[data-collapsed="true"] .ds-settings__nav-chevron {
+  transform: rotate(-90deg);
+}
+
+.ds-settings__nav-empty {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
   color: var(--ds-text-muted);
   font-size: var(--fs-meta);
-  font-weight: 500;
+}
+
+/* Version pinned to the bottom of the column; no help link until it has a target. */
+.ds-settings__navfoot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px solid var(--ds-border);
+  color: var(--ds-text-muted);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-settings__navfoot-version {
+  font-family: var(--font-mono);
   letter-spacing: 0.02em;
 }
 
@@ -163,7 +272,7 @@
   width: 100%;
   /* 行高走令牌：--row-h(30px) + 2px 内衬，避免各处再写死 32px。 */
   height: calc(var(--row-h) + 2px);
-  padding: 0 var(--sp-3) 0 var(--sp-5);
+  padding: 0 var(--sp-2);
   border: 0;
   border-radius: var(--card-r-sm);
   background: transparent;
@@ -173,6 +282,61 @@
   text-align: left;
   cursor: pointer;
   transition: background-color 160ms ease-out;
+}
+
+/* Icon block 20×20, radius 6, tinted from the group hue token (no new hex). */
+.ds-settings__tab[data-nav-hue="general"] {
+  --nav-hue: var(--ds-idle);
+}
+
+.ds-settings__tab[data-nav-hue="modelAccount"] {
+  --nav-hue: var(--ds-accent);
+}
+
+.ds-settings__tab[data-nav-hue="agent"] {
+  --nav-hue: var(--role-researcher);
+}
+
+.ds-settings__tab[data-nav-hue="capability"] {
+  --nav-hue: var(--role-backend);
+}
+
+.ds-settings__tab[data-nav-hue="team"] {
+  --nav-hue: var(--role-architect);
+}
+
+.ds-settings__tab[data-nav-hue="about"] {
+  --nav-hue: var(--ds-done);
+}
+
+
+/* 图标前景用同色相的深值，避免彩色小图标发灰。 */
+.ds-settings__tab[data-nav-hue="agent"] { --nav-hue-fg: var(--role-researcher-deep); }
+.ds-settings__tab[data-nav-hue="capability"] { --nav-hue-fg: var(--role-backend-deep); }
+.ds-settings__tab[data-nav-hue="team"] { --nav-hue-fg: var(--role-architect-deep); }
+.ds-settings__tab[data-nav-hue="modelAccount"] { --nav-hue-fg: var(--ds-accent-hover); }
+.ds-settings__tab[data-nav-hue="general"] { --nav-hue-fg: var(--ds-text-secondary); }
+.ds-settings__tab[data-nav-hue="about"] { --nav-hue-fg: var(--ds-done); }
+
+.ds-settings__tab-icon svg { color: var(--nav-hue-fg, var(--nav-hue)); }
+
+.ds-settings__tab-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--nav-hue) 12%, transparent);
+  color: var(--nav-hue);
+}
+
+.ds-settings__tab-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ds-settings__tab:hover {
@@ -215,6 +379,7 @@
   min-width: 0;
   min-height: 0;
   padding: var(--sp-3) var(--sp-5) var(--sp-4);
+  background: var(--ds-bg-canvas);
   overflow: hidden;
 }
 
@@ -342,10 +507,10 @@
 
 .ds-cfg-empty {
   margin: 0;
-  padding: var(--sp-6);
+  padding: var(--sp-2) 0;
   color: var(--ds-text-muted);
   font-size: var(--fs-meta);
-  text-align: center;
+  text-align: left;
 }
 
 .ds-cfg-notice {
@@ -1296,6 +1461,12 @@
   color: var(--st-live);
   border-color: var(--st-live-soft);
   background: var(--st-live-soft);
+}
+
+.ds-cfg-engine__state.is-unknown {
+  color: var(--ds-text-muted);
+  border-color: var(--ds-border);
+  background: var(--ds-surface-2);
 }
 
 .ds-cfg-engine__state.is-down {
