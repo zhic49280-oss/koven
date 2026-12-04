@@ -1190,4 +1190,5 @@ export const zhCN = {
   'settings.nav.group.agent': '代理',
   'settings.tab.memory': '记忆',
   'settings.subtitle.memory': '跨会话记住的事与你的偏好',
+  'settings.roles.preset.empty': '暂无可用预设。',
 } as const

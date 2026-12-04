@@ -161,7 +161,8 @@
   justify-content: flex-start;
   gap: var(--sp-2);
   width: 100%;
-  height: 32px;
+  /* 行高走令牌：--row-h(30px) + 2px 内衬，避免各处再写死 32px。 */
+  height: calc(var(--row-h) + 2px);
   padding: 0 var(--sp-3) 0 var(--sp-5);
   border: 0;
   border-radius: var(--card-r-sm);
@@ -615,6 +616,22 @@
   cursor: not-allowed;
 }
 
+/* 交互态：hover 提边框到 accent（off/on 都可见）；焦点统一 2px ring。
+   off 态不改底色：surface-3 → surface-2 在深色主题里方向相反，会显得“变暗”。 */
+.ds-cfg-switch:hover:not(:disabled) {
+  border-color: var(--ds-accent);
+}
+
+.ds-cfg-switch.is-on:hover:not(:disabled) {
+  border-color: var(--ds-accent-hover);
+  background: var(--ds-accent-hover);
+}
+
+.ds-cfg-switch:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 2px;
+}
+
 /* ---------- import ---------- */
 
 .ds-cfg-import-list {
@@ -775,6 +792,18 @@
 .ds-cfg-preset.is-active {
   border-color: var(--ds-accent);
   background: var(--ds-accent-soft);
+}
+
+/* 未选中卡片：hover 提边框并抬底色；选中态保持 accent 配色不变。
+   焦点环内缩：预设列表是 overflow:auto 的可滚动区，外扩环会被容器边缘裁掉。 */
+.ds-cfg-preset:hover:not(.is-active) {
+  border-color: var(--ds-border-strong);
+  background: var(--ds-surface-2);
+}
+
+.ds-cfg-preset:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: -2px;
 }
 
 .ds-cfg-preset-note {
@@ -1031,6 +1060,17 @@
   cursor: not-allowed;
 }
 
+/* 可点格子的 hover；已勾选(is-on)保持 live 配色，只靠光标与焦点环提示。 */
+.ds-mx-cell:hover:not(:disabled):not(.is-on) {
+  border-color: var(--ds-border-strong);
+  background: var(--ds-surface-2);
+}
+
+.ds-mx-cell:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 1px;
+}
+
 .ds-cfg-matrix__note {
   margin: 0;
   color: var(--ds-text-muted);
@@ -1202,6 +1242,17 @@
 .ds-cfg-choice.is-active {
   background: var(--ds-text);
   color: var(--ds-surface-0);
+}
+
+/* 未选中项 hover 抬底色；焦点环内缩 1px，避免溢出胶囊容器。 */
+.ds-cfg-choice:hover:not(.is-active) {
+  background: var(--ds-surface-2);
+  color: var(--ds-text);
+}
+
+.ds-cfg-choice:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: 1px;
 }
 
 .ds-cfg-soon {
@@ -2112,7 +2163,6 @@
   color: var(--ds-surface-0);
   opacity: 0.9;
 }
-
 /* ---------- 长期记忆：只读预览 + 占用 + 清空 ---------- */
 
 .ds-cfg-memory-list {

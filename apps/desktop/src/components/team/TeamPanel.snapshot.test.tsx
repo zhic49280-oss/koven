@@ -257,6 +257,7 @@ describe('TeamPanel 静态快照', () => {
 <title>团队协作面板 静态快照</title>
 <style>
 ${readCss('../../theme/tokens.css')}
+${readCss('../../theme/scale.css')}
 ${readCss('./team.css')}
 ${previewStyle}
 </style>

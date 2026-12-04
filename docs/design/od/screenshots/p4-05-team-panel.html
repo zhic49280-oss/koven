@@ -33,6 +33,8 @@
   --ds-border-strong: #c8d3e2;
   --ds-shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px -16px rgba(15, 23, 42, .35);
   --ds-shadow-2: 0 12px 40px -12px rgba(15, 23, 42, .28);
+  /* 遮罩（附件预览等全屏压暗层）：浅色主题用品牌墨蓝压暗，暗色主题纯黑 */
+  --ds-scrim: rgba(15, 23, 42, .55);
   --ds-text: #0f172a;
   --ds-text-secondary: #3f4c60;
   --ds-text-muted: #64748b;
@@ -93,6 +95,8 @@
   --ds-radius-sm: 6px;
   --ds-radius: 10px;
   --ds-radius-lg: 14px;
+  /* 4px 最小圆角：徽标/小方块（tag、checkbox、缩略图）统一走这一个阶梯 */
+  --r-xs: 4px;
   --ds-titlebar-h: 36px;
   --ds-window-controls-w: 138px;
   --ds-z-titlebar: 60;
@@ -116,6 +120,7 @@
     --ds-border-strong: #374762;
     --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
     --ds-shadow-2: 0 16px 48px -14px rgba(0, 0, 0, .7);
+    --ds-scrim: rgba(0, 0, 0, .72);
     --ds-text: #e8eef7;
     --ds-text-secondary: #b6c2d4;
     --ds-text-muted: #8494a9;
@@ -153,6 +158,7 @@
   --ds-border-strong: #374762;
   --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
   --ds-shadow-2: 0 16px 48px -14px rgba(0, 0, 0, .7);
+  --ds-scrim: rgba(0, 0, 0, .72);
   --ds-text: #e8eef7;
   --ds-text-secondary: #b6c2d4;
   --ds-text-muted: #8494a9;
@@ -661,6 +667,73 @@
   .sp-done--static { opacity: 1; transform: none; }
 }
 
+/**
+ * 密度与层级令牌（UI_SPEC §1–§4）。
+ *
+ * 为什么单独一层：之前只有颜色令牌，字号/间距/卡片规范散落在各组件里，
+ * 结果同一界面出现 12/13/14px 三种正文和 12/20px 两种卡片内边距——"看起来不专业"
+ * 往往就是这种不一致累积出来的。这里把它们收敛成**唯一阶梯**。
+ *
+ * 规则：组件里禁止写裸 font-size / 大内边距，必须用 var(--fs-*) / var(--sp-*)。
+ */
+
+:root {
+  /* 字号阶梯 */
+  --fs-eyebrow: 10px;
+  --fs-meta: 11px;
+  --fs-body: 12.5px;
+  --fs-title: 14px;
+  --fs-display: 18px;
+  --lh-meta: 1.45;
+  --lh-body: 1.6;
+  --lh-title: 1.3;
+
+  /* 间距阶梯 */
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 10px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 20px;
+  --row-h: 30px;
+
+  /* 卡片 */
+  --card-r: 10px;
+  --card-pad: var(--sp-4) var(--sp-5);
+  --card-border: 1px solid var(--ds-border);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --r-pill: 999px;
+
+  /* 状态语义（区别于品牌色：这里只表达状态） */
+  --st-live: #16a34a;
+  --st-idle: #94a3b8;
+  --st-blocked: #d97706;
+  --st-error: #dc2626;
+  --st-review: #2563eb;
+  --st-live-soft: rgb(22 163 74 / 0.1);
+  --st-blocked-soft: rgb(217 119 6 / 0.12);
+  --st-error-soft: rgb(220 38 38 / 0.1);
+  --st-review-soft: rgb(37 99 235 / 0.1);
+
+  /* 语义类可直接用的组合 */
+  --dot-size: 6px;
+
+  /* ---- P4-04b 追加（不改上面的阶梯，只补卡片/行内卡与实心色别名）---- */
+  --card-r-sm: var(--sp-2);                 /* 6px：行内小卡（工具折叠行） */
+  --card-border-strong: 1px solid var(--ds-border-strong);
+  --card-bg: var(--ds-surface-0);
+  --card-bg-sunken: var(--ds-surface-1);
+  --card-pad-sm: var(--sp-2) var(--sp-3);   /* 6px 8px：工具折叠行/明细行 */
+  --card-pad-lg: var(--sp-4) var(--sp-5);   /* 10px 12px：引导大卡 */
+  --card-gap: var(--sp-1);                  /* 4px：同分区卡片间距 */
+  --lh-tight: var(--lh-title);
+  --lh-normal: 1.5;
+  --st-done: var(--ds-done);
+  --st-done-soft: var(--ds-done-soft);
+  --st-idle-soft: var(--ds-idle-soft);
+}
+
 /*
  * TeamPanel 自包含样式（P4-05）。
  *
@@ -695,8 +768,8 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px 0;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-5) 0;
   background: var(--ds-surface-0);
   border-bottom: 1px solid var(--ds-border);
 }
@@ -705,7 +778,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .ds-team-head-title {
@@ -717,19 +790,19 @@
 .ds-team-run-title {
   overflow: hidden;
   color: var(--ds-text);
-  font-size: 13px;
+  font-size: var(--fs-body);
   font-weight: 650;
-  line-height: 18px;
+  line-height: var(--lh-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ds-run-subline {
   color: var(--ds-text-muted);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
-  line-height: 15px;
+  line-height: var(--lh-meta);
 }
 
 .ds-run-pill {
@@ -737,12 +810,12 @@
   flex: none;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 2px var(--sp-3);
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   font-weight: 700;
   letter-spacing: .02em;
 }
@@ -800,7 +873,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .ds-conn {
@@ -808,7 +881,7 @@
   align-items: center;
   gap: 5px;
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
 }
 
 .ds-conn i {
@@ -836,11 +909,11 @@
 .ds-team-tabs button {
   position: relative;
   flex: 1;
-  padding: 6px 4px 8px;
+  padding: var(--sp-2) var(--sp-1) var(--sp-3);
   border: 0;
   background: transparent;
   color: var(--ds-text-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -865,11 +938,11 @@
 
 .ds-tab-count {
   margin-left: 3px;
-  padding: 0 4px;
-  border-radius: 999px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
   font-variant-numeric: tabular-nums;
 }
 
@@ -890,7 +963,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 10px 12px 18px;
+  padding: var(--sp-4) var(--sp-5) 18px;
 }
 
 .ds-overview {
@@ -902,26 +975,26 @@
 .ds-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .ds-sec-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
 }
 
 .ds-sec-label .tag {
-  padding: 1px 6px;
-  border-radius: 999px;
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
@@ -935,29 +1008,30 @@
 .ds-team-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .ds-team-kpi {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 6px 8px;
-  border: 1px solid var(--ds-border);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--card-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-team-kpi span {
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-team-kpi b {
   color: var(--ds-text);
-  font-size: 17px;
+  font-size: var(--fs-display);
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: var(--lh-title);
 }
 
 .ds-team-kpi.ds-kpi-working b { color: var(--ds-working); }
@@ -969,7 +1043,7 @@
   display: flex;
   height: 5px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-3);
 }
 
@@ -983,8 +1057,8 @@
   align-items: center;
   justify-content: space-between;
   color: var(--ds-text-secondary);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -995,7 +1069,7 @@
 .ds-roster {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .ds-roster-tile {
@@ -1005,9 +1079,10 @@
   align-items: center;
   gap: 3px;
   padding: 7px 2px 5px;
-  border: 1px solid var(--ds-border);
+  border: var(--card-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
+  box-shadow: var(--card-shadow);
   color: var(--ds-text-secondary);
   cursor: pointer;
 }
@@ -1034,8 +1109,8 @@
 .ds-roster-name {
   max-width: 100%;
   overflow: hidden;
-  font-size: 10px;
-  line-height: 13px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1074,15 +1149,15 @@
 .ds-activity-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   width: 100%;
   min-width: 0;
-  padding: 5px 6px;
+  padding: 5px var(--sp-2);
   border: 1px solid transparent;
   border-radius: var(--ds-radius-sm);
   background: transparent;
   color: var(--ds-text-secondary);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-align: left;
   cursor: pointer;
 }
@@ -1095,18 +1170,18 @@
 .ds-activity-time {
   flex: none;
   color: var(--ds-text-muted);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
   font-variant-numeric: tabular-nums;
 }
 
 .ds-activity-tag {
   flex: none;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
 }
 
@@ -1143,11 +1218,11 @@
   flex: none;
   max-width: 40%;
   overflow: hidden;
-  padding: 0 4px;
-  border-radius: 3px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1159,33 +1234,33 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--sp-1);
   min-height: 160px;
   padding: 22px 18px;
   border: 1px dashed var(--ds-border-strong);
   border-radius: var(--ds-radius);
   background: var(--ds-surface-0);
   color: var(--ds-text-muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-align: center;
 }
 
 .ds-team-empty--inline {
   min-height: 0;
-  padding: 14px 12px;
+  padding: 14px var(--sp-5);
 }
 
 .ds-team-empty-title {
   color: var(--ds-text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-body);
   font-weight: 650;
 }
 
 .ds-team-hint {
   margin: 0;
   color: var(--ds-text-muted);
-  font-size: 11px;
-  line-height: 16px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-team-alert {
@@ -1194,30 +1269,30 @@
   border-radius: var(--ds-radius-sm);
   background: var(--ds-danger-soft);
   color: var(--ds-danger);
-  font-size: 11px;
-  line-height: 15px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-team-loading {
   color: var(--ds-text-muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 
 /* -------------------------------- Merge Queue -------------------------------- */
 
 .ds-merge-strip {
-  padding-top: 8px;
+  padding-top: var(--sp-3);
   border-top: 1px solid var(--ds-border);
 }
 
 .ds-merge-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .ds-merge-item {
-  padding: 7px 8px;
+  padding: 7px var(--sp-3);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
@@ -1227,25 +1302,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .ds-merge-branch {
   overflow: hidden;
   color: var(--ds-text);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 10.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ds-merge-status {
   flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -1258,10 +1333,10 @@
 
 .ds-merge-detail,
 .ds-merge-files {
-  margin: 4px 0 0;
+  margin: var(--sp-1) 0 0;
   color: var(--ds-text-muted);
-  font-size: 10.5px;
-  line-height: 15px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-merge-files code { color: var(--ds-text-secondary); }
@@ -1269,14 +1344,14 @@
 .ds-merge-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
 }
 
 .ds-merge-notice {
-  margin: 4px 0 0;
+  margin: var(--sp-1) 0 0;
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
 }
 
 /* ---------------------------------- Board ---------------------------------- */
@@ -1284,12 +1359,12 @@
 .ds-board {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .ds-role-rail {
   display: flex;
-  gap: 4px;
+  gap: var(--sp-1);
   overflow-x: auto;
   padding-bottom: 2px;
 }
@@ -1298,14 +1373,20 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px 2px 2px;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2) 2px 2px;
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-0);
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   cursor: pointer;
+}
+
+.ds-role-chip:hover {
+  border-color: var(--ds-border-strong);
+  background: var(--ds-surface-1);
+  color: var(--ds-text-secondary);
 }
 
 .ds-role-chip b {
@@ -1325,7 +1406,7 @@
   display: flex;
   gap: 7px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: var(--sp-1);
   scroll-snap-type: x proximity;
 }
 
@@ -1336,19 +1417,20 @@
   width: 168px;
   max-height: 100%;
   scroll-snap-align: start;
-  border: 1px solid var(--ds-border);
+  border: var(--card-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-board-column-head {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 7px;
+  padding: var(--sp-2) 7px;
   border-bottom: 1px solid var(--ds-border);
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   font-weight: 650;
 }
 
@@ -1381,18 +1463,19 @@
 }
 
 .ds-board-column-empty {
-  margin: 8px 0;
+  margin: var(--sp-3) 0;
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   text-align: center;
 }
 
 .ds-task-card {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--ds-border);
+  border: var(--card-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
+  box-shadow: var(--card-shadow);
   animation: ds-task-card-in 180ms ease-out both;
 }
 
@@ -1413,14 +1496,18 @@
 .ds-task-card-main {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-1);
   width: 100%;
-  padding: 6px 7px 6px 9px;
+  padding: var(--sp-2) 7px var(--sp-2) 9px;
   border: 0;
   background: transparent;
   color: var(--ds-text);
   text-align: left;
   cursor: pointer;
+}
+
+.ds-task-card-main:hover {
+  background: var(--ds-surface-2);
 }
 
 .ds-task-strip {
@@ -1435,26 +1522,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: var(--sp-1);
   color: var(--ds-text-muted);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-task-card-id { color: var(--ds-text-secondary); }
 
 .ds-task-card-wave {
-  padding: 0 4px;
-  border-radius: 3px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
 }
 
 .ds-task-card-title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 600;
-  line-height: 15px;
+  line-height: var(--lh-meta);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -1462,9 +1549,9 @@
 .ds-task-card-foot {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-task-card-role {
@@ -1476,8 +1563,8 @@
 .ds-task-card-evidence {
   margin-left: auto;
   flex: none;
-  padding: 0 4px;
-  border-radius: 3px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
   font-variant-numeric: tabular-nums;
 }
@@ -1487,17 +1574,17 @@
 .ds-members {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-3);
 }
 
 .ds-member-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .ds-members-idle-hint {
-  padding: 6px 8px;
+  padding: var(--sp-2) var(--sp-3);
   border: 1px dashed var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
@@ -1507,15 +1594,16 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  padding: 8px;
-  border: 1px solid var(--ds-border);
+  padding: var(--sp-3);
+  border: var(--card-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
+  box-shadow: var(--card-shadow);
 }
 
 .ds-member-card.is-focused {
   border-color: var(--ds-accent);
-  box-shadow: 0 0 0 1px var(--ds-accent) inset;
+  box-shadow: var(--card-shadow), 0 0 0 1px var(--ds-accent) inset;
 }
 
 /* 「工作中」成员卡呼吸动效：1.6s 一轮，只动边框与阴影，不影响布局。 */
@@ -1550,7 +1638,7 @@
 
 .ds-member-name {
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: var(--fs-meta);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1558,22 +1646,22 @@
 
 .ds-member-name code {
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   font-weight: 500;
 }
 
 .ds-member-model {
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-member-status {
   flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
 }
 
@@ -1593,8 +1681,8 @@
   margin: 0;
   overflow: hidden;
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
-  line-height: 15px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1603,9 +1691,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-member-link {
@@ -1613,25 +1701,34 @@
   border: 0;
   background: transparent;
   color: var(--ds-accent);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
   cursor: pointer;
+}
+
+.ds-member-link:hover {
+  color: var(--ds-accent-hover);
+  text-decoration: underline;
 }
 
 .ds-member-idle { color: var(--ds-text-muted); }
 
 .ds-member-archive {
   border-top: 1px solid var(--ds-border);
-  padding-top: 6px;
+  padding-top: var(--sp-2);
 }
 
 .ds-member-archive summary {
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   cursor: pointer;
 }
 
-.ds-member-archive[open] summary { margin-bottom: 6px; }
+.ds-member-archive summary:hover {
+  color: var(--ds-text-secondary);
+}
+
+.ds-member-archive[open] summary { margin-bottom: var(--sp-2); }
 
 /* --------------------------------- 按钮 --------------------------------- */
 
@@ -1639,13 +1736,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1674,15 +1771,15 @@
 }
 
 .ds-team-btn--sm {
-  padding: 2px 6px;
-  font-size: 9.5px;
+  padding: 2px var(--sp-2);
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-team-btn--icon {
   width: 24px;
   height: 24px;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--fs-body);
 }
 
 /* -------------------------------- Steer 编辑器 -------------------------------- */
@@ -1692,7 +1789,7 @@
   flex-direction: column;
   gap: 5px;
   margin-top: 3px;
-  padding: 6px;
+  padding: var(--sp-2);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
@@ -1703,14 +1800,14 @@
 .ds-steer-input {
   width: 100%;
   resize: vertical;
-  padding: 5px 6px;
+  padding: 5px var(--sp-2);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
   color: var(--ds-text);
   font-family: inherit;
-  font-size: 11px;
-  line-height: 15px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-steer-input:focus {
@@ -1727,13 +1824,13 @@
 .ds-steer-hint {
   margin-right: auto;
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-steer-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 
 .ds-steer-attachment {
@@ -1759,7 +1856,7 @@
   justify-content: center;
   width: 100%;
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-steer-attachment button {
@@ -1772,9 +1869,13 @@
   border: 0;
   background: var(--ds-text);
   color: var(--ds-text-inverse);
-  font-size: 10px;
-  line-height: 14px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-meta);
   cursor: pointer;
+}
+
+.ds-steer-attachment button:hover {
+  background: var(--ds-danger);
 }
 
 .ds-steer-notice {
@@ -1786,13 +1887,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--ds-blocked);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-blocked-soft);
   color: var(--ds-blocked);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   box-shadow: var(--ds-shadow-1);
 }
 
@@ -1801,8 +1902,12 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  font-size: var(--fs-body);
   cursor: pointer;
+}
+
+.ds-steer-notice button:hover {
+  color: var(--ds-text);
 }
 
 /* --------------------------------- 双抽屉 --------------------------------- */
@@ -1825,8 +1930,8 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding: 8px;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
   border-bottom: 1px solid var(--ds-border);
 }
 
@@ -1840,7 +1945,7 @@
 .ds-drawer-title-main {
   overflow: hidden;
   color: var(--ds-text);
-  font-size: 12px;
+  font-size: var(--fs-body);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1849,8 +1954,8 @@
 .ds-drawer-title-sub {
   overflow: hidden;
   color: var(--ds-text-muted);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1859,19 +1964,23 @@
   display: flex;
   flex: none;
   gap: 2px;
-  padding: 0 8px;
+  padding: 0 var(--sp-3);
   border-bottom: 1px solid var(--ds-border);
 }
 
 .ds-drawer-tabs button {
   position: relative;
-  padding: 6px 8px 7px;
+  padding: var(--sp-2) var(--sp-3) 7px;
   border: 0;
   background: transparent;
   color: var(--ds-text-muted);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   cursor: pointer;
+}
+
+.ds-drawer-tabs button:hover {
+  color: var(--ds-text);
 }
 
 .ds-drawer-tabs button.is-active { color: var(--ds-accent); }
@@ -1902,13 +2011,13 @@
 
 .ds-card-goal p {
   margin: 0;
-  padding: 7px 8px;
+  padding: 7px var(--sp-3);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
-  line-height: 16px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-comment-timeline {
@@ -1924,13 +2033,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 7px;
+  padding: var(--sp-2) 7px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
-  line-height: 15px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-comment--system {
@@ -1945,8 +2054,8 @@
 
 .ds-comment-time {
   color: var(--ds-text-muted);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-comment-body { white-space: pre-wrap; }
@@ -1954,7 +2063,7 @@
 .ds-comment-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 
 .ds-comment-attachment img {
@@ -1968,15 +2077,15 @@
 .ds-comment-delivery {
   align-self: flex-start;
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-comment-empty {
-  padding: 8px;
+  padding: var(--sp-3);
   border: 1px dashed var(--ds-border);
   border-radius: var(--ds-radius-sm);
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
   text-align: center;
 }
 
@@ -1990,7 +2099,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 6px 7px;
+  padding: var(--sp-2) 7px;
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
@@ -1998,21 +2107,21 @@
 
 .ds-run-key {
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-run-value {
   overflow: hidden;
   color: var(--ds-text);
-  font-size: 10.5px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ds-run-branch {
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-anchor-row {
@@ -2021,7 +2130,7 @@
   align-items: center;
   gap: 5px;
   color: var(--ds-text-secondary);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-anchor-dot {
@@ -2037,44 +2146,44 @@
 
 .ds-anchor-sha {
   color: var(--ds-text-muted);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-ownership {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sp-1);
 }
 
 .ds-ownership-tag {
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-ownership-empty {
   color: var(--ds-text-muted);
-  font-size: 10px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-warning-box {
-  padding: 6px 7px;
+  padding: var(--sp-2) 7px;
   border: 1px solid var(--ds-blocked);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-blocked-soft);
   color: var(--ds-blocked);
-  font-size: 10.5px;
-  line-height: 15px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-run-summary {
   margin: 0;
   color: var(--ds-text-secondary);
-  font-size: 10.5px;
-  line-height: 16px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-tail {
@@ -2084,14 +2193,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-tail li {
   overflow: hidden;
   padding: 3px 5px;
-  border-radius: 3px;
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-1);
   color: var(--ds-text-secondary);
   text-overflow: ellipsis;
@@ -2102,12 +2211,12 @@
 .ds-worktree-path {
   margin: 0;
   color: var(--ds-text-muted);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
 .ds-worktree-path {
   overflow: hidden;
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2122,15 +2231,15 @@
 
 .ds-logs-select {
   max-width: 82px;
-  padding: 2px 4px;
+  padding: 2px var(--sp-1);
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
-  font-size: 9.5px;
+  font-size: var(--fs-eyebrow);
 }
 
-.ds-logs-body { padding: 6px; }
+.ds-logs-body { padding: var(--sp-2); }
 
 .ds-log-list {
   display: flex;
@@ -2156,12 +2265,16 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 6px;
+  padding: 5px var(--sp-2);
   color: var(--ds-text-secondary);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
   cursor: pointer;
   list-style: none;
+}
+
+.ds-log-summary:hover {
+  background: var(--ds-surface-1);
 }
 
 .ds-log-summary::-webkit-details-marker { display: none; }
@@ -2186,14 +2299,14 @@
 .ds-log-dot--blocked { background: var(--ds-blocked); }
 
 .ds-log-detail {
-  padding: 4px 6px 7px;
+  padding: var(--sp-1) var(--sp-2) 7px;
   border-top: 1px solid var(--ds-border);
 }
 
 .ds-log-detail-key {
-  margin: 4px 0 2px;
+  margin: var(--sp-1) 0 2px;
   color: var(--ds-text-muted);
-  font-size: 9px;
+  font-size: var(--fs-eyebrow);
   font-weight: 700;
   letter-spacing: .05em;
   text-transform: uppercase;
@@ -2202,27 +2315,27 @@
 .ds-log-detail pre {
   overflow-x: auto;
   margin: 0;
-  padding: 6px;
-  border-radius: 4px;
+  padding: var(--sp-2);
+  border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
   color: var(--ds-text);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
-  line-height: 14px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-meta);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .ds-log-error-code {
-  margin-top: 4px;
+  margin-top: var(--sp-1);
   color: var(--ds-danger);
-  font-family: var(--ds-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 9.5px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
 }
 
 /* 窄栏（22rem）下的紧凑降级 */
 @container (max-width: 23rem) {
-  .ds-roster { gap: 4px; }
+  .ds-roster { gap: var(--sp-1); }
   .ds-board-column { width: 152px; }
 }
 
@@ -2252,6 +2365,23 @@
 
 .ds-sec-link:hover {
   color: var(--ds-text);
+}
+
+/* Keyboard focus: inset ring keeps the outline inside .ds-team-scroll, which
+   otherwise clips an outward-offset focus ring. */
+.ds-role-chip:focus-visible,
+.ds-task-card-main:focus-visible,
+.ds-member-link:focus-visible,
+.ds-member-archive summary:focus-visible,
+.ds-log-summary:focus-visible,
+.ds-drawer-tabs button:focus-visible,
+.ds-steer-attachment button:focus-visible,
+.ds-steer-notice button:focus-visible,
+.ds-team-tabs button:focus-visible,
+.ds-team-btn:focus-visible,
+.ds-sec-link:focus-visible {
+  outline: 2px solid var(--ds-ring);
+  outline-offset: -2px;
 }
 
 html, body { margin: 0; padding: 0; background: var(--ds-bg-canvas); }

@@ -1191,4 +1191,5 @@ export const enUS: Record<MessageKey, string> = {
   'settings.nav.group.agent': 'Agent',
   'settings.tab.memory': 'Memory',
   'settings.subtitle.memory': 'Facts and preferences kept across sessions',
+  'settings.roles.preset.empty': 'No presets available.',
 }

@@ -26,6 +26,8 @@
   --ds-border-strong: #c8d3e2;
   --ds-shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px -16px rgba(15, 23, 42, .35);
   --ds-shadow-2: 0 12px 40px -12px rgba(15, 23, 42, .28);
+  /* 遮罩（附件预览等全屏压暗层）：浅色主题用品牌墨蓝压暗，暗色主题纯黑 */
+  --ds-scrim: rgba(15, 23, 42, .55);
   --ds-text: #0f172a;
   --ds-text-secondary: #3f4c60;
   --ds-text-muted: #64748b;
@@ -86,6 +88,8 @@
   --ds-radius-sm: 6px;
   --ds-radius: 10px;
   --ds-radius-lg: 14px;
+  /* 4px 最小圆角：徽标/小方块（tag、checkbox、缩略图）统一走这一个阶梯 */
+  --r-xs: 4px;
   --ds-titlebar-h: 36px;
   --ds-window-controls-w: 138px;
   --ds-z-titlebar: 60;
@@ -109,6 +113,7 @@
     --ds-border-strong: #374762;
     --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
     --ds-shadow-2: 0 16px 48px -14px rgba(0, 0, 0, .7);
+    --ds-scrim: rgba(0, 0, 0, .72);
     --ds-text: #e8eef7;
     --ds-text-secondary: #b6c2d4;
     --ds-text-muted: #8494a9;
@@ -146,6 +151,7 @@
   --ds-border-strong: #374762;
   --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
   --ds-shadow-2: 0 16px 48px -14px rgba(0, 0, 0, .7);
+  --ds-scrim: rgba(0, 0, 0, .72);
   --ds-text: #e8eef7;
   --ds-text-secondary: #b6c2d4;
   --ds-text-muted: #8494a9;

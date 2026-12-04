@@ -120,7 +120,7 @@ button {
   white-space: nowrap;
   padding: 1px 8px;
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -164,7 +164,7 @@ button {
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-family: var(--font-mono);
   font-size: var(--fs-eyebrow);
   white-space: nowrap;
@@ -283,7 +283,7 @@ button {
 
 .ds-sec-label b {
   padding: 0 var(--sp-1);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-3);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -423,7 +423,7 @@ button {
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-accent-soft);
   color: var(--ds-accent);
   font-family: var(--font-mono);
@@ -574,7 +574,7 @@ button {
 .ds-chip {
   padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -626,7 +626,7 @@ button {
   gap: var(--sp-1);
   padding: 1px var(--sp-2);
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--card-bg);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -653,7 +653,7 @@ button {
   width: 16px;
   height: 16px;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--st-blocked);
   color: var(--st-blocked-soft);
   font-size: var(--fs-eyebrow);
@@ -848,10 +848,15 @@ button {
   width: 28px;
   height: 28px;
   flex: none;
-  border-radius: 8px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-accent);
   color: var(--ds-accent-fg);
   font-size: var(--fs-body);
+}
+
+/* hover 与项目里其它主按钮一致走 --ds-accent-hover；disabled 由 .ds-composer 规则保持不变 */
+.ds-send:hover:not(:disabled) {
+  background: var(--ds-accent-hover);
 }
 
 /* 空态：仍然是一块容器，不是纯白画布（UI_SPEC §6 精神） */
@@ -925,7 +930,7 @@ button {
   gap: 3px;
   padding: 7px 4px 6px;
   border: 1px solid var(--ds-border);
-  border-radius: 8px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-surface-1);
 }
 
@@ -956,7 +961,7 @@ button {
 .ds-new-session {
   padding: 2px 8px;
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -1022,7 +1027,7 @@ button {
   gap: 5px;
   padding: 2px 9px;
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -1077,7 +1082,7 @@ button {
 .ds-plain-badge {
   padding: 0 5px;
   border: 1px solid var(--ds-border-strong);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
@@ -1087,7 +1092,7 @@ button {
 .ds-project-flag {
   margin-left: auto;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-blocked-soft);
   color: var(--ds-blocked);
   font-family: var(--font-mono);
@@ -1186,7 +1191,7 @@ button {
   gap: var(--sp-1);
   padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--card-bg);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -1224,7 +1229,7 @@ button {
 
 .ds-stale-dot {
   padding: 0 var(--sp-1);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--st-blocked-soft);
   color: var(--st-blocked);
   font-size: var(--fs-eyebrow);
@@ -1399,7 +1404,7 @@ button {
   gap: 5px;
   padding: 2px 9px;
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -1502,7 +1507,7 @@ button {
 .ds-stale-path {
   padding: 0 5px;
   border: 1px solid color-mix(in oklab, var(--ds-blocked) 35%, var(--ds-border));
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-0);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -1542,7 +1547,7 @@ button {
 .ds-stale-status {
   flex: none;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-0);
   font-size: var(--fs-eyebrow);
 }
@@ -1602,7 +1607,7 @@ button {
 .ds-msg-markdown code {
   padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-2);
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
@@ -1654,7 +1659,7 @@ button {
 .ds-attachment-chip {
   padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--card-bg);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
@@ -1668,7 +1673,10 @@ button {
   margin-top: var(--sp-1);
 }
 
-/* 工具调用折叠行（UI_SPEC §5.1）：一行统计，点开才是明细 */
+/* 工具调用折叠行（UI_SPEC §5.1）：一行统计，点开才是明细。
+   .ds-tool-summary 是同一行的**兼容别名**：分组摘要（.ds-toolsum-row）与
+   per-tool 卡片行（.ds-tool-summary）结构都是 <summary>，共用这一套规则，
+   避免同一个 feed 里两种工具行 hover/排版各写一遍、逐渐跑偏。 */
 .ds-toolsum {
   border: 1px dashed var(--ds-border-strong);
   border-radius: var(--card-r-sm);
@@ -1681,7 +1689,8 @@ button {
   background: var(--card-bg-sunken);
 }
 
-.ds-toolsum-row {
+.ds-toolsum-row,
+.ds-tool-summary {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -1694,11 +1703,13 @@ button {
   line-height: var(--lh-tight);
 }
 
-.ds-toolsum-row::-webkit-details-marker {
+.ds-toolsum-row::-webkit-details-marker,
+.ds-tool-summary::-webkit-details-marker {
   display: none;
 }
 
-.ds-toolsum-row:hover {
+.ds-toolsum-row:hover,
+.ds-tool-summary:hover {
   color: var(--ds-text);
 }
 
@@ -1738,17 +1749,8 @@ button {
   background: var(--card-bg);
 }
 
-.ds-tool-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--card-pad-sm);
-  cursor: pointer;
-  color: var(--ds-text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  line-height: var(--lh-tight);
-}
+/* .ds-tool-summary 的行样式已并入上方 `.ds-toolsum-row` 共享规则（兼容别名），
+   这里不再重复声明；改 hover/间距只改那一处。 */
 
 .ds-tool-name {
   flex: 1;
@@ -1843,7 +1845,7 @@ button {
 
 .ds-rejection-badge {
   padding: 0 var(--sp-1);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--st-blocked);
   color: var(--ds-accent-fg);
   font-weight: 700;
@@ -1900,7 +1902,7 @@ button {
 
 .ds-wave-badge {
   padding: 0 var(--sp-1);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--st-done);
   color: var(--ds-accent-fg);
   font-family: var(--font-mono);
@@ -2044,7 +2046,7 @@ button {
 .ds-run-summary__code {
   flex: none;
   padding: 0 var(--sp-1);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--st-error-soft);
   color: var(--st-error);
   font-family: var(--font-mono);
@@ -2177,7 +2179,7 @@ button {
 
 .ds-memory-count {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-2);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -2201,7 +2203,7 @@ button {
 .ds-memory-item {
   padding: 7px 9px;
   border: 1px solid var(--ds-border);
-  border-radius: 8px;
+  border-radius: var(--card-r-sm);
   background: var(--ds-surface-1);
 }
 
@@ -2225,7 +2227,7 @@ button {
 
 .ds-memory-status {
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
   font-size: var(--fs-eyebrow);
@@ -2243,7 +2245,7 @@ button {
 
 .ds-memory-pin {
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-accent-soft);
   color: var(--ds-accent);
   font-size: var(--fs-eyebrow);
@@ -2322,7 +2324,7 @@ button {
 .ds-mode-pill {
   padding: 1px var(--sp-2);
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--card-bg);
   color: var(--ds-text-muted);
   font-family: var(--font-mono);
@@ -2386,7 +2388,7 @@ button {
   width: 24px;
   height: 24px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 .ds-draft-fallback {
@@ -2395,7 +2397,7 @@ button {
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-2);
   color: var(--ds-text-muted);
   font-size: var(--fs-eyebrow);
@@ -2415,7 +2417,7 @@ button {
   width: 16px;
   height: 16px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--ds-text-muted);
   font-size: var(--fs-meta);
@@ -2697,7 +2699,7 @@ button {
   align-items: center;
   gap: var(--sp-1);
   padding: 0 var(--sp-1);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   font-family: var(--font-mono);
   font-size: var(--fs-eyebrow);
   font-weight: 700;
@@ -2724,7 +2726,7 @@ button {
 .ds-onb-desc code {
   padding: 0 var(--sp-1);
   border: 1px solid var(--ds-border);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-1);
   color: var(--ds-text-secondary);
   font-family: var(--font-mono);
@@ -2854,7 +2856,7 @@ button {
   height: 32px;
   padding: 0;
   border: 1px solid var(--ds-border);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: var(--ds-surface-2);
   overflow: hidden;
   cursor: zoom-in;
@@ -2878,7 +2880,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.72);
+  background: var(--ds-scrim);
   cursor: zoom-out;
 }
 
@@ -2899,10 +2901,10 @@ button {
   height: 32px;
   padding: 0;
   border: 1px solid var(--ds-border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--ds-surface-0);
   color: var(--ds-text);
-  font-size: 18px;
+  font-size: var(--fs-display);
   line-height: 1;
   cursor: pointer;
 }
@@ -2932,7 +2934,7 @@ button {
   width: 100%;
   padding: 2px var(--sp-2);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--ds-text);
   font-family: var(--font-mono);

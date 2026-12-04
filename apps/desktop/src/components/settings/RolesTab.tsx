@@ -287,12 +287,45 @@ interface RoleNotices {
   [role: string]: { tone: 'ok' | 'fail'; text: string; code?: string } | undefined
 }
 
+interface PresetListProps {
+  /** null = 还在加载；[] = 加载完成但没有预设。 */
+  presets: TeamPresetRecord[] | null
+  presetId: string
+  onSelect: (id: string) => void
+}
+
+/** 预设单选组：加载中与真空列表是两种不同状态，不要都写成「加载中」。 */
+export function PresetList({ presets, presetId, onSelect }: PresetListProps): JSX.Element {
+  const t = useT()
+  return (
+    <div className="ds-cfg-preset-list" role="radiogroup" aria-label={t('settings.roles.preset')}>
+      {(presets ?? []).map((preset) => (
+        <button
+          key={preset.id}
+          type="button"
+          role="radio"
+          aria-checked={preset.id === presetId}
+          className={`ds-cfg-preset${preset.id === presetId ? ' is-active' : ''}`}
+          onClick={() => onSelect(preset.id)}
+        >
+          <strong>{preset.name}</strong>
+          <span>{preset.description}</span>
+        </button>
+      ))}
+      {presets === null ? <p className="ds-cfg-empty">{t('common.loading')}</p> : null}
+      {presets !== null && presets.length === 0 ? (
+        <p className="ds-cfg-empty">{t('settings.roles.preset.empty')}</p>
+      ) : null}
+    </div>
+  )
+}
+
 export default function RolesTab(): JSX.Element {
   const t = useT()
   const [roles, setRoles] = useState<RoleProfileRecord[] | null>(null)
   const [providers, setProviders] = useState<ProviderRecord[]>([])
   const [revisions, setRevisions] = useState<RoleRevisions>({})
-  const [presets, setPresets] = useState<TeamPresetRecord[]>([])
+  const [presets, setPresets] = useState<TeamPresetRecord[] | null>(null)
   const [presetId, setPresetId] = useState('')
   const [matrix, setMatrix] = useState<MatrixState | null>(null)
   const [error, setError] = useState<UiError | null>(null)
@@ -496,22 +529,7 @@ export default function RolesTab(): JSX.Element {
             </button>
           }
         />
-        <div className="ds-cfg-preset-list" role="radiogroup" aria-label={t('settings.roles.preset')}>
-          {presets.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              role="radio"
-              aria-checked={preset.id === presetId}
-              className={`ds-cfg-preset${preset.id === presetId ? ' is-active' : ''}`}
-              onClick={() => setPresetId(preset.id)}
-            >
-              <strong>{preset.name}</strong>
-              <span>{preset.description}</span>
-            </button>
-          ))}
-          {presets.length === 0 ? <p className="ds-cfg-empty">{t('common.loading')}</p> : null}
-        </div>
+        <PresetList presets={presets} presetId={presetId} onSelect={setPresetId} />
         <p className="ds-cfg-preset-note">{t('settings.roles.presetScope')}</p>
         {presetNotice !== null ? <p className="ds-cfg-notice">{presetNotice}</p> : null}
       </section>
