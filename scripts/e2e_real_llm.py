@@ -30,7 +30,7 @@ import httpx
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKEND = REPO_ROOT / "backend"
-E2E_DOD_PYTHON = "E:/vscode/dev-swarm-desktop/backend/.venv/Scripts/python.exe"
+E2E_DOD_PYTHON = str(REPO_ROOT / "backend" / ".venv" / "Scripts" / "python.exe")
 #: DoD 用一次性断言，不跑 pytest：worktree 嵌在项目树内时 pytest 的 rootdir 发现
 #: 会把上层仓库一起收集，实测 120s/600s 都跑不完（P5-02 真实闭环踩过）。
 E2E_DOD_CMD = f'"{E2E_DOD_PYTHON}" -m pytest -q'  # 仓库已在项目树外，pytest -q 0.06s

@@ -287,7 +287,7 @@ def test_command_signature_ignores_interpreter_path() -> None:
     from dev_swarm.core.evidence_gate import _command_signature as sig
 
     assert sig("python -m pytest -q") == "python -m pytest -q"
-    assert sig('"E:/vscode/dev-swarm-desktop/backend/.venv/Scripts/python.exe" -m pytest -q') == (
+    assert sig('"E:/vscode/koven-agent/backend/.venv/Scripts/python.exe" -m pytest -q') == (
         "python -m pytest -q"
     )
     assert sig("& E:/x/venv/Scripts/python.exe -c \"print(1)\"") == 'python -c print(1)'

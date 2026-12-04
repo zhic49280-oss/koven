@@ -29,7 +29,7 @@
 
     python scripts/measure_baseline.py
     python scripts/measure_baseline.py --runs 10
-    python scripts/measure_baseline.py --release-dir E:/vscode/dev-swarm-desktop/.tmp/release
+    python scripts/measure_baseline.py --release-dir <repo>/.tmp/release
     python scripts/measure_baseline.py --json .tmp/baseline.json --no-desktop
 
 退出码：``0`` 有完整测量；``1`` 一项都没测到；``2`` 参数/环境错误。
