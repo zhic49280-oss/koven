@@ -20,6 +20,24 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 > 例外：`docs/archive/` 与 `docs/baseline/` 是历史存档、`docs/design/01..05_*.md` 是只读设计底稿
 > （均保持旧名原样），`hermes-dev-swarm` 是另一个只读参考仓的路径；读到这些旧名按「已更名」理解。
 
+## 子代理协作（开发团队）
+
+主会话只做**编排 / 合并 / 验收**，不自己跑长任务：
+
+| 角色（Hermes profile） | 负责范围 | 必跑 | 禁止 |
+|---|---|---|---|
+| `koven-backend` | `backend/koven/**`、`backend/tests/**` | `pytest tests -q`（相关文件即可）+ 4 个门禁 | 改 `apps/`、`docs/`、`scripts/` |
+| `koven-frontend` | `apps/desktop/**` | `npm --prefix apps/desktop run typecheck` + `test` | 改 `backend/`；跑 `npm run build`（会重写 docs/design 快照） |
+| `koven-release` | tag / push / `gh release` / 产物回读 | 回读 Release 资产 + sha256 | 改业务代码 |
+| `reviewer` | 独立复核（只读） | 贴证据打回或放行 | 改任何文件 |
+
+派单纪律：
+
+- **超过 60 秒的活一律派子代理**；主会话不 `sleep`、不轮询 CI，靠子代理回报推进。
+- 子代理**自报不算证据**：合并前父会话必须自己回读真实命令输出（`git diff --stat`、pytest 结果、Release 资产）。
+- 子代理产物按 **commit → 文件级合并**；冲突自己解，不丢给用户；用完立刻 `git worktree remove --force` + 删分支。
+- `koven update` / `koven install` / `koven uninstall` **只有用户本人跑**，任何 agent 不得执行（pytest 里对 tmp 目录的单测除外）。
+
 ## 提交纪律（血泪教训）
 
 - **每合并完一批（3–5 个子代理产物 / 一个功能闭环）就提交一次**，不要攒几十个文件再提交：没有提交点 = 没有回退点。
