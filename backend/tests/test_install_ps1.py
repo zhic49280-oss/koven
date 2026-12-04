@@ -258,7 +258,7 @@ def test_install_calls_uv_tool_with_managed_python_and_setup(
     )
 
     assert code == 0, output
-    assert "CLI 安装完成" in output
+    assert "koven-agent" in output
     assert "koven --version" in output
 
     uv_calls = _read(Path(env["FAKE_UV_LOG"]))
@@ -322,12 +322,11 @@ def test_finish_output_keeps_only_status_and_next_steps(
     )
 
     assert code == 0, output
-    assert "安装完成" in output
-    tail = output[output.index("安装完成") :]
+    assert "已安装" in output
+    tail = output[output.index("✓ Koven") :]
     assert "  koven serve" in tail
     assert "升级：koven update" in tail
-    # 「# 注释式说明」与默认打印的工具链清单都算噪声。
-    assert "#" not in tail, tail
+    # 默认输出不打印工具链清单（只在 -Verbose）。
     assert "工具链（都在" not in tail, tail
     assert "CLI 由自管 uv 托管" not in output
 

@@ -559,6 +559,12 @@ if ($Python) {
 }
 
 Write-Host 'Koven 一键安装（自管 uv + Python 3.12 + uv tool install + koven setup）' -ForegroundColor White
+$modeText = '仅 CLI（要桌面端加 -Desktop）'
+if ($Desktop) { $modeText = 'CLI + 桌面端（本机托管 Node 构建）' }
+elseif ($Prebuilt) { $modeText = 'CLI + 桌面端（预构建 zip）' }
+Write-Host ("→ 模式：{0}" -f $modeText)
+$homeLabel = if ($HomeDir) { $HomeDir } elseif ($env:DEV_SWARM_HOME) { $env:DEV_SWARM_HOME } else { Join-Path $env:LOCALAPPDATA Koven }
+Write-Host ("→ 家目录：{0}" -f $homeLabel)
 if ($DryRun) { Write-Host '模式：DryRun（只探测与打印计划，不修改系统）' -ForegroundColor Yellow }
 if ($Version) { Write-Host ("目标版本：{0}" -f (Get-ReleaseTag $Version)) }
 
@@ -837,6 +843,7 @@ if ($SkipSetup) {
   if ($DryRun) {
     Write-Plan ('将执行：' + (Format-Command $setupArgv))
   } else {
+    Write-Host '  → 家目录 / 配置 / 密钥迁移 / 浏览器运行时' -ForegroundColor DarkGray
     $setupResult = Invoke-NativeQuiet $setupArgv -PassThruOnFailure
     $code = $setupResult.Code
     if ($code -ne 0) {
@@ -895,7 +902,12 @@ $versionText = ([string]$versionCheck.Output).Trim()
 Write-Ok ("koven --version：{0}" -f $versionText)
 
 Write-Host ''
-Write-Host ("✓ Koven {0} 已安装" -f ($versionText -replace '^koven\s+', '')) -ForegroundColor Green
+$newVersion = ($versionText -replace '^koven\s+', '')
+if ($installedVersion -and ($installedVersion -ne $newVersion)) {
+  Write-Host ("✓ Koven 已安装（{0} → {1}）" -f $installedVersion, $newVersion) -ForegroundColor Green
+} else {
+  Write-Host ("✓ Koven {0} 已安装" -f $newVersion) -ForegroundColor Green
+}
 Write-Host '  koven doctor   # 自检' -ForegroundColor Gray
 Write-Host '  koven serve    # 启动引擎' -ForegroundColor Gray
 if ($Verbose) {

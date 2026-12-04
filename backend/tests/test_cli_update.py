@@ -124,8 +124,8 @@ def test_check_reports_three_sections_without_touching_disk(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "Koven update (check only)" in out
-    assert "→ CLI:" in out and cli.__version__ in out
+    assert "Koven update check" in out
+    assert "→ Installed: CLI" in out and cli.__version__ in out
     assert "→ Desktop: not installed" in out
     assert not home.exists()  # 只读：连数据根都不创建
 
@@ -150,7 +150,7 @@ def test_check_with_installed_desktop_uses_uv_hint(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "→ CLI:" in out and "up to date" in out
+    assert "→ CLI" in out and "up to date" in out
     assert "→ Desktop: 1.0.0" in out
     assert _manifest(home) == before  # check 不换版
 

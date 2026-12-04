@@ -5052,17 +5052,29 @@ def _cmd_update(args: argparse.Namespace) -> int:
             if not str(getattr(args, "from_source", "") or "").strip():
                 _apply_local_update_source(home, args)
 
-    print("Koven update (check only)" if check else "Koven update")
+    if check:
+        print("☤ Koven update check")
+    else:
+        print("☤ Updating Koven...")
+
+    # 上下文头：安装方式、当前版本、目标版本——用户一眼知道这次在动什么。
+    current_cli = _current_cli_version()
+    kind, _detail = _detect_cli_install()
+    where = "uv tool" if kind == "uv" else ("pipx" if kind == "pipx" else "external")
+    app_dir_ctx = _desktop_app_dir(home)
+    desktop_ctx = "not installed"
+    if app_dir_ctx.is_dir():
+        manifest_ctx, _ = _read_desktop_manifest(_desktop_root(home))
+        desktop_ctx = _installed_desktop_version(app_dir_ctx, manifest_ctx)
+    print(f"→ Channel: GitHub Release (latest)")
+    print(f"→ Installed: CLI {current_cli} ({where}) · Desktop {desktop_ctx}")
     failures: list[str] = []
 
     # ---- CLI ----
-    current_cli = _current_cli_version()
     if desktop_only:
         print("→ CLI: skipped (--desktop-only)")
     else:
-        kind, _detail = _detect_cli_install()
-        where = "uv tool" if kind == "uv" else ("pipx" if kind == "pipx" else "external")
-        print(f"→ CLI: {current_cli} ({where})")
+        print("→ CLI")
         if check:
             try:
                 _tag, asset = _latest_cli_wheel_asset()
