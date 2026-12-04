@@ -4927,6 +4927,34 @@ def _apply_local_update_source(home: Path, args: argparse.Namespace) -> None:
         print(f"→ Local package ignored: {', '.join(stale)} (not newer than installed)")
 
 
+def _path_cli_mismatch(home: Path) -> Optional[tuple[str, str]]:
+    """PATH 上解析到的 ``koven`` 与受管那份不是同一个可执行文件？
+
+    真实事故（2026-12-05）：用户 PATH 里残留三份 e2e 沙箱（`E:\\tmp\\koven-e2e-0217\\bin`
+    等）排在 `<home>\\bin` 之前，导致 `koven update` 跑的是 0.2.17 的测试副本，
+    装法被判成 external、升级被拒，用户以为"升级坏了"。这里只负责**发现并说出来**，
+    不擅自改 PATH。
+    """
+
+    found = shutil.which("koven")
+    if not found:
+        return None
+    try:
+        on_path = Path(found).resolve()
+    except OSError:  # pragma: no cover - 解析失败按无冲突处理
+        return None
+    managed = Path(home) / "bin" / ("koven.exe" if os.name == "nt" else "koven")
+    if not managed.is_file():
+        # 没有受管 shim（pipx / 源码装法）：PATH 命中的就是正主，不报冲突。
+        return None
+    try:
+        if on_path == managed.resolve():
+            return None
+    except OSError:  # pragma: no cover
+        pass
+    return str(on_path), str(managed)
+
+
 def _cmd_update(args: argparse.Namespace) -> int:
     """``koven update``：CLI 自升级 + 桌面壳换版，输出保持英文、单行一件事。
 
@@ -4954,6 +4982,13 @@ def _cmd_update(args: argparse.Namespace) -> int:
         desktop_ctx = _installed_desktop_version(app_dir_ctx, manifest_ctx)
     print(f"→ Channel: GitHub Release (latest)")
     print(f"→ Installed: CLI {current_cli} ({where}) · Desktop {desktop_ctx}")
+
+    # PATH 上若是另一份 koven（e2e 沙箱 / 旧安装），升级会落到错误的解释器上：说清楚。
+    mismatch = _path_cli_mismatch(home)
+    if mismatch is not None:
+        on_path, managed_path = mismatch
+        print(f"  ! PATH resolves to {on_path}")
+        print(f"    this run uses the managed CLI at {managed_path}; open a new terminal or drop the stale entry")
 
     # 来源解析放在上下文之后：先告诉用户「现在是什么」，再说「这次用哪个包」，
     # 否则那行 "Local 0.2.11" 会被误读成「已装版本是 0.2.11」。

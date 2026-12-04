@@ -896,3 +896,31 @@ def test_legacy_helper_is_reaped_on_startup(
     assert not script.exists()
     if os.name == "nt":
         assert killed == ["koven-cli-upgrade.cmd"]
+
+
+def test_update_warns_when_path_koven_is_not_the_managed_one(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """PATH 上若是另一份 koven（e2e 沙箱 / 旧安装），update 必须明说。
+
+    真机事故：PATH 残留 `E:\tmp\koven-e2e-0217\bin` 排在 `<home>\bin` 之前，
+    `koven update` 跑的是 0.2.17 的测试副本，装法被判 external、升级被拒。
+    """
+
+    home.mkdir(parents=True, exist_ok=True)
+    managed = home / "bin" / ("koven.exe" if os.name == "nt" else "koven")
+    managed.parent.mkdir(parents=True, exist_ok=True)
+    managed.write_bytes(b"stub")
+    stale = home.parent / "e2e-tmp" / "bin" / "koven.exe"
+    stale.parent.mkdir(parents=True, exist_ok=True)
+    stale.write_bytes(b"stale")
+    monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: str(stale))
+
+    found = cli._path_cli_mismatch(home)
+
+    assert found is not None
+    assert found[0] == str(stale.resolve())
+    assert found[1] == str(managed)
+
+    monkeypatch.setattr(cli.shutil, "which", lambda name, *a, **k: str(managed))
+    assert cli._path_cli_mismatch(home) is None
