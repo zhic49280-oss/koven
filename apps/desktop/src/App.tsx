@@ -35,10 +35,13 @@ import {
   createSwarmSession,
   fetchProjectGitStatus,
   forkSwarmSession,
+  listSessions,
   pickAndAddProject,
   setSessionAgentMode,
 } from './components/sidebar/sidebarApi'
 import type { ForkOptions } from './components/sidebar/sidebarApi'
+import { draftOf, setDraft } from './components/chat/drafts'
+import type { DraftMap } from './components/chat/drafts'
 import {
   agentModeForWorkMode,
   defaultProjectOf,
@@ -51,7 +54,7 @@ import type { WorkMode } from './components/sidebar/workMode'
 import { settingsStore, useSettings } from './stores/settingsStore'
 import TeamPanel from './components/team/TeamPanel'
 import { locateCardInBoard } from './components/chat/locateCard'
-import { ApiError, fetchSessionSnapshot, interruptRun, listProjects, listSessions, steerSession } from './api/client'
+import { ApiError, fetchSessionSnapshot, interruptRun, listProjects, steerSession } from './api/client'
 import { WsClient } from './api/wsClient'
 import {
   selectActiveProjectId,
@@ -150,6 +153,8 @@ export default function App(): JSX.Element {
   const [notice, setNotice] = useState<string | null>(null)
   // 乐观气泡：消息发出后立刻上屏，等 snapshot 回来再撤掉。
   const [pendingText, setPendingText] = useState<string | null>(null)
+  // 输入框草稿按会话隔离（P4）：键是 sessionId，没有会话时用 `__new__`。
+  const [drafts, setDrafts] = useState<DraftMap>({})
   const snapshotAbort = useRef<AbortController | null>(null)
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
@@ -272,9 +277,13 @@ export default function App(): JSX.Element {
     }
   }, [settings.open, t])
 
-  // 切换项目 → 拉会话；首个会话自动选中（空列表保持空态）。
+  // 切换项目 → 拉**该项目**的会话；未选中项目不请求、也不展示旧列表。
   useEffect(() => {
     if (activeProjectId === null) {
+      if (workspaceStore.getState().sessions.length > 0) {
+        workspaceStore.setSessions([])
+      }
+      workspaceStore.setLoading({ sessions: false })
       return
     }
     const controller = new AbortController()
@@ -711,6 +720,17 @@ export default function App(): JSX.Element {
             <Composer
               projectId={workspaceProjectId}
               sessionId={activeSessionId}
+              value={draftOf(drafts, activeSessionId)}
+              onChange={(text) => {
+                setDrafts((current: DraftMap) => setDraft(current, activeSessionId, text))
+              }}
+              onNewChat={() => {
+                if (workspaceProject === null) {
+                  reportError(t('composer.slash.newNeedsFolder'))
+                  return
+                }
+                handleQuickCreateSession(workspaceProject)
+              }}
               runActive={runActive}
               onOptimistic={(text) => {
                 setPendingText(text)

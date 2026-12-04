@@ -1253,4 +1253,13 @@ export const zhCN = {
   'sidebar.empty.projectSessions': '这个项目还没有对话。',
   'sidebar.empty.noSessions': '还没有对话。',
   'sidebar.newChatNeedsFolder': '先添加一个文件夹',
+  // 输入框 `/` 命令（最小三命令：/new、/model、/clear）。
+  'composer.slash.label': '命令',
+  'composer.slash.new': '新开一条对话。',
+  'composer.slash.model': '切换模型。',
+  'composer.slash.clear': '清空输入框。',
+  'composer.slash.modelMissing': '用法：/model 模型名。',
+  'composer.slash.modelUnknown': '没有这个模型。',
+  'composer.slash.modelAmbiguous': '有多个模型匹配，写全名。',
+  'composer.slash.newNeedsFolder': '先添加一个文件夹。',
 } as const

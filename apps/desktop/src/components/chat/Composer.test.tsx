@@ -15,7 +15,14 @@ const TXT = new File(['hello'], 'note.txt', { type: 'text/plain' })
 describe('Composer', () => {
   it('无会话时输入与发送禁用，仍渲染贴图入口', () => {
     const html = renderMarkup(
-      <Composer projectId={null} sessionId={null} onSent={() => undefined} onError={() => undefined} />
+      <Composer
+        projectId={null}
+        sessionId={null}
+        value=""
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
     )
     expect(html).toContain('data-testid="composer"')
     expect(html).toContain('先选择或新建一个对话')
@@ -25,7 +32,14 @@ describe('Composer', () => {
 
   it('有会话时渲染发送按钮与 Ctrl+V 提示', () => {
     const html = renderMarkup(
-      <Composer projectId="p1" sessionId="s1" onSent={() => undefined} onError={() => undefined} />
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value=""
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
     )
     expect(html).toContain('Ctrl+V 粘贴图片')
     expect(html).toContain('data-testid="composer-send"')
@@ -36,6 +50,8 @@ describe('Composer', () => {
       <Composer
         projectId="p1"
         sessionId="s1"
+        value=""
+        onChange={() => undefined}
         onSent={() => undefined}
         onError={() => undefined}
         onModelChange={() => undefined}
@@ -58,6 +74,8 @@ describe('输入框动作按钮与运行方式', () => {
       <Composer
         projectId="p1"
         sessionId="s1"
+        value=""
+        onChange={() => undefined}
         onSent={() => undefined}
         onError={() => undefined}
         onStop={() => undefined}
@@ -75,6 +93,8 @@ describe('输入框动作按钮与运行方式', () => {
       <Composer
         projectId="p1"
         sessionId="s1"
+        value=""
+        onChange={() => undefined}
         runActive
         onSent={() => undefined}
         onError={() => undefined}
@@ -95,6 +115,73 @@ describe('输入框动作按钮与运行方式', () => {
       content: '你好',
       attachments: [{ id: 'att-1', mime: 'image/png' }],
     })
+  })
+})
+
+describe('输入框 `/` 命令（P5）', () => {
+  it('输入 `/` 弹出三条命令菜单，默认高亮第一条', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value="/"
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="slash-menu"')
+    expect(html).toContain('data-testid="slash-option-new"')
+    expect(html).toContain('data-testid="slash-option-model"')
+    expect(html).toContain('data-testid="slash-option-clear"')
+    expect(html).toContain('/new')
+    expect(html).toContain('/model')
+    expect(html).toContain('/clear')
+    expect(html).toMatch(/aria-selected="true"[^>]*data-testid="slash-option-new"/)
+  })
+
+  it('输入前缀只留命中的命令', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value="/mo"
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="slash-option-model"')
+    expect(html).not.toContain('data-testid="slash-option-new"')
+    expect(html).not.toContain('data-testid="slash-option-clear"')
+  })
+
+  it('普通正文不弹命令菜单', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value="帮我改一下登录"
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
+    )
+    expect(html).not.toContain('data-testid="slash-menu"')
+  })
+
+  it('草稿来自上层 value（受控），组件不再自己持有正文', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value="半句草稿"
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
+    )
+    expect(html).toContain('半句草稿')
   })
 })
 
