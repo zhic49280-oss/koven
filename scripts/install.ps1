@@ -350,6 +350,20 @@ function Get-ToolVersion([string]$UvExe) {
   return ''
 }
 
+#: 旧发行名（dev-swarm-backend）是否还装着：它占着同一个 koven.exe shim，
+#: 不先卸载会让 `uv tool install koven-agent` 报 `Executable already exists: koven.exe`。
+function Get-LegacyToolVersion([string]$UvExe) {
+  if (-not $UvExe) { return '' }
+  $result = Invoke-NativeCapture @($UvExe, 'tool', 'list')
+  if ($result.Code -ne 0) { return '' }
+  $text = [string]$result.Output
+  $pattern = '^\s*dev-swarm-backend\s+v?([0-9][^\s]*)\s*$'
+  foreach ($line in ($text -split "`r?`n")) {
+    if ($line -match $pattern) { return $Matches[1] }
+  }
+  return ''
+}
+
 #: wheel 文件名 -> 版本（koven_agent-0.2.4-py3-none-any.whl -> 0.2.4）；读不到返回空。
 function Get-WheelVersion([string]$Path) {
   $name = [System.IO.Path]::GetFileName($Path)
@@ -714,6 +728,19 @@ if ($installedVersion) {
   Write-Host '已安装：无（首次安装）' -ForegroundColor Gray
 }
 
+# 迁移：旧发行名还装着的话先卸掉（同一个 koven.exe shim，不卸会撞名）。
+$legacyVersion = ''
+if (-not $DryRun) { $legacyVersion = Get-LegacyToolVersion $uvExe }
+if ($legacyVersion) {
+  if ($DryRun) {
+    Write-Plan ("将移除旧发行名 dev-swarm-backend {0}（腾出 koven.exe）" -f $legacyVersion)
+  } else {
+    Write-Host ('==> ' + (Format-Command @($uvExe, 'tool', 'uninstall', 'dev-swarm-backend'))) -ForegroundColor Gray
+    [void](Invoke-NativeStream @($uvExe, 'tool', 'uninstall', 'dev-swarm-backend'))
+    Write-Ok ("已移除旧发行名 dev-swarm-backend {0}（koVen.exe 现在归 koven-agent）" -f $legacyVersion)
+  }
+}
+
 $installAction = 'install'
 if ($installedVersion) {
   if ($Force) {
@@ -734,8 +761,8 @@ if ($sourcePending) {
     Write-Plan ('回退 git 时：' + (Format-Command (@($common) + @('--from', $GitSource, $DistName))))
   }
 } elseif ($wheelSource) {
-  $installArgv = @($uvExe, 'tool', 'install', '--python', $pythonExe)
-  if ($installAction -ne 'install') { $installArgv += '--force' }
+  # 总是带 --force：旧发行名/旧版本可能留下 koven.exe shim，uv 默认拒绝覆盖。
+  $installArgv = @($uvExe, 'tool', 'install', '--python', $pythonExe, '--force')
   $installArgv += @('--from', $wheelSource, $DistName)
 
   if ($installAction -eq 'skip') {

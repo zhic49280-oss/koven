@@ -502,6 +502,7 @@ def test_upgrade_worker_waits_parent_then_installs(
 
     monkeypatch.setattr(cli, "_wait_for_process_exit", lambda pid, timeout: True)
     monkeypatch.setattr(cli, "_resolve_cli_tool", lambda name, home_: "uv")
+    monkeypatch.setattr(cli, "_uninstall_legacy_cli_dist", lambda kind, tool: None)
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))

@@ -4491,6 +4491,36 @@ def _queue_cli_upgrade_after_exit(
 _UPGRADE_WORKER_COMMAND = "_upgrade-worker"
 
 
+def _uninstall_legacy_cli_dist(kind: str, tool: str) -> None:
+    """卸掉旧发行名（dev-swarm-backend）。
+
+    两者提供同一个 ``koven.exe`` shim：旧包还在时，``uv tool install koven-agent``
+    会直接失败（实测 ``Executable already exists: koven.exe``）。调用方不关心结果，
+    卸载失败也让后续安装自己报错。
+    """
+
+    if kind != "uv":
+        return
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        listed = subprocess.run(
+            [tool, "tool", "list"], capture_output=True, text=True, creationflags=flags
+        )
+    except OSError:
+        return
+    if CLI_LEGACY_DIST_NAME not in (listed.stdout or ""):
+        return
+    try:
+        subprocess.run(
+            [tool, "tool", "uninstall", CLI_LEGACY_DIST_NAME],
+            capture_output=True,
+            text=True,
+            creationflags=flags,
+        )
+    except OSError:
+        return
+
+
 def _wait_for_process_exit(pid: int, timeout_seconds: int) -> bool:
     """等 ``pid`` 退出；超时返回 ``False``。不启动任何子进程（无窗口）。"""
 
@@ -4558,6 +4588,7 @@ def _run_upgrade_worker(args: argparse.Namespace) -> int:
             encoding="utf-8",
         )
         return 1
+    _uninstall_legacy_cli_dist(kind, tool)
     argv = _forced_cli_install_argv(kind, wheel, tool)
     env = dict(os.environ)
     if kind == "uv":
