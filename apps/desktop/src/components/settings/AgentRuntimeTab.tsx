@@ -104,6 +104,7 @@ export default function AgentRuntimeTab(): JSX.Element {
       errors={form.errors}
       onDraft={form.onDraft}
       onCommitNumber={form.onCommitNumber}
+      onCommitText={form.onCommitText}
       onSelect={form.onSelect}
       onToggle={form.onToggle}
       onRetry={form.onRetry}

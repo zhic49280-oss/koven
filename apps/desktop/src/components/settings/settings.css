@@ -1675,6 +1675,220 @@
   font-size: var(--fs-eyebrow);
 }
 
+/* ---------------------------------------------------------------------------
+ * 提供方表（od-11）：服务 / 能力 / 密钥 / 状态 + 操作。
+ * 56px 行高、整行 hover、28px 高按钮；颜色只用既有令牌。
+ * ------------------------------------------------------------------------- */
+
+.ds-cfg-table--providers .ds-cfg-table__head,
+.ds-cfg-table--providers .ds-cfg-table__row {
+  grid-template-columns:
+    minmax(220px, 1.15fr) minmax(104px, 0.55fr)
+    minmax(238px, 1fr) minmax(300px, 1.45fr);
+  gap: var(--sp-3);
+  padding: 0 var(--sp-2);
+}
+
+.ds-cfg-table--providers .ds-cfg-table__head {
+  height: 32px;
+  min-height: 32px;
+  background: transparent;
+  border-bottom: 1px solid var(--ds-border-strong);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.ds-cfg-table--providers .ds-cfg-table__row {
+  height: 56px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--ds-border);
+  transition: background-color 0.15s ease;
+}
+
+.ds-cfg-table--providers .ds-cfg-table__row:hover {
+  background: var(--ds-surface-2);
+}
+
+.ds-cfg-table--providers .ds-cfg-table__row:last-child {
+  border-bottom: 0;
+}
+
+.ds-cfg-table__svc {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.ds-cfg-table__svc-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ds-cfg-table__svc-side {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+}
+
+.ds-cfg-table__models {
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-cfg-table__caps {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.ds-cfg-cap-none {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+}
+
+.ds-cfg-table__statusacts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.ds-cfg-table__statusacts .ds-cfg-table__acts {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+}
+
+.ds-cfg-prov-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: 1.6;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-cfg-prov-stat__dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  flex: none;
+  border-radius: 50%;
+  background: var(--st-idle);
+}
+
+.ds-cfg-prov-stat--ok {
+  color: var(--ds-text);
+}
+
+.ds-cfg-prov-stat--ok .ds-cfg-prov-stat__dot {
+  background: var(--st-live);
+}
+
+.ds-cfg-prov-stat--fail {
+  color: var(--st-error);
+}
+
+.ds-cfg-prov-stat--fail .ds-cfg-prov-stat__dot {
+  background: var(--st-error);
+}
+
+.ds-cfg-prov-stat--busy .ds-cfg-prov-stat__dot {
+  background: var(--ds-accent);
+  animation: ds-cfg-prov-pulse 1s ease-in-out infinite;
+}
+
+.ds-cfg-table--providers .ds-cfg-btn,
+.ds-cfg-table--providers .ds-cfg-linkbtn {
+  height: 28px;
+}
+
+.ds-cfg-table--providers .ds-cfg-btn {
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-meta);
+}
+
+.ds-cfg-table--providers .ds-cfg-chip {
+  height: 18px;
+}
+
+.ds-cfg-linkbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--sp-1);
+  border: 0;
+  border-radius: var(--card-r-sm);
+  background: none;
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ds-cfg-linkbtn:hover:not(:disabled) {
+  color: var(--ds-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ds-cfg-linkbtn--danger {
+  color: var(--ds-danger);
+}
+
+.ds-cfg-linkbtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ds-cfg-prov-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.ds-cfg-prov-empty__text {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-body);
+}
+
+@keyframes ds-cfg-prov-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-cfg-prov-stat--busy .ds-cfg-prov-stat__dot {
+    animation: none;
+  }
+}
+
 .ds-cfg-sec--providers {
   flex: none;
   gap: var(--sp-1);
@@ -2441,6 +2655,11 @@
   overflow: hidden;
 }
 
+/* One-line page description under the title (see GatewayTab). */
+.ds-cfg-config__hint {
+  margin-top: var(--sp-4);
+}
+
 /* Reusable row: 56px tall, hairline divider, right-aligned control. */
 .ds-cfg-configrow {
   min-width: 0;
@@ -2728,4 +2947,17 @@
     animation: none;
     opacity: 0.7;
   }
+}
+
+/* 启用开关的可见标签：光有一个拨杆，用户不知道开的是哪个开关。 */
+.ds-cfg-table__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.ds-cfg-table__switch-label {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-eyebrow);
+  white-space: nowrap;
 }

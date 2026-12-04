@@ -6,7 +6,7 @@
  * `settingsStore`, and pane content is rendered by SettingsDialog. Search and
  * collapse are component-local state so they reset every time the dialog opens.
  *
- * Icons: lucide-react 1.86 exports every name used here (SlidersHorizontal, Cpu,
+ * Icons: lucide-react 1.86 exports every name used here (SlidersHorizontal, Server, Cpu,
  * Plug, LogIn, Brain, Wrench, Search, Puzzle, Users, Info, ChevronDown).
  */
 
@@ -23,6 +23,7 @@ import {
   Plug,
   Puzzle,
   Search,
+  Server,
   ShieldCheck,
   SlidersHorizontal,
   Terminal,
@@ -43,6 +44,7 @@ import type { NavHue } from './navModel'
 
 const TAB_ICON: Record<SettingsTab, LucideIcon> = {
   general: SlidersHorizontal,
+  gateway: Server,
   models: Cpu,
   providers: Plug,
   account: LogIn,

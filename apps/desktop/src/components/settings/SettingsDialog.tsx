@@ -1,7 +1,7 @@
 /**
  * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 十四个页签按六组呈现：通用 / 模型与账号（模型 / 提供方 / 登录与订阅）/
+ * 十五个页签按六组呈现：基础（通用 / 网关）/ 模型与账号（模型 / 提供方 / 登录与订阅）/
  * 代理（对话 / 工具与权限 / 子代理 / 终端与浏览器 / 记忆）/
  * 能力（工具与密钥 / 搜索 / 扩展）/ 团队（角色）/ 关于（关于 Koven）。左导航本体见
  * SettingsNav（od-14 C 稿：图标块 + 搜索 + 分组折叠 + 页脚）。
@@ -21,6 +21,7 @@ import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
 import ExtensionsTab from './ExtensionsTab'
 import { AboutTab, GeneralTab } from './GeneralTab'
+import GatewayTab from './GatewayTab'
 import ModelTab from './ModelTab'
 import ModelsTab from './ModelsTab'
 import SearchTab from './SearchTab'
@@ -37,6 +38,7 @@ import './settings.css'
 
 const TAB_SUBTITLE: Record<SettingsTab, string> = {
   general: 'settings.subtitle.general',
+  gateway: 'settings.subtitle.gateway',
   models: 'settings.subtitle.models',
   providers: 'settings.subtitle.providers',
   tools: 'settings.subtitle.tools',
@@ -103,6 +105,9 @@ export default function SettingsDialog(): JSX.Element | null {
       case 'about':
         return <AboutTab />
       case 'general':
+        return <GeneralTab />
+      case 'gateway':
+        return <GatewayTab />
       default:
         return <GeneralTab />
     }

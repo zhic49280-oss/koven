@@ -99,6 +99,7 @@ describe('SettingsDialog', () => {
     const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
     expect(ids).toEqual([
       'general',
+      'gateway',
       'models',
       'providers',
       'account',

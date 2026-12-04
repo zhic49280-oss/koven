@@ -24,6 +24,11 @@ export interface ProviderRecord {
   timeout_s: number
   /** 上次测试结果；旧后端或从未测试时为 null/缺省。 */
   last_test?: ProviderLastTest | null
+  /**
+   * 这个服务声明的能力（search / extract）。旧后端没有该字段时保持空数组，
+   * 界面显示「—」，不按品牌猜能力。
+   */
+  capabilities?: string[]
 }
 
 export interface ProviderTestResult {
@@ -228,6 +233,7 @@ export function toProviders(payload: unknown): ProviderRecord[] {
     key_pending_allowlist: asBoolean(row.key_pending_allowlist),
     timeout_s: typeof row.timeout_s === 'number' ? row.timeout_s : 120,
     last_test: toLastTest(row.last_test),
+    capabilities: asStringList(row.capabilities),
   }))
 }
 

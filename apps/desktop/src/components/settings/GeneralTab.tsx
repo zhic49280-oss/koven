@@ -7,7 +7,6 @@ import type { Locale, MessageKey } from '@/i18n/types'
 import { useTheme } from '@/stores/themeStore'
 import type { ThemePreference } from '@/theme/themeMode'
 import { EngineSection } from './EnginePanel'
-import { ConfigFilesCard } from './ConfigFilesCard'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 import { fetchDiagnosticsArchive, fetchSystemPaths, openSystemDir } from './settingsApi'
@@ -288,7 +287,6 @@ export function GeneralTab(): JSX.Element {
       </section>
       <SystemPathsSection />
       <DiagnosticsSection />
-      <ConfigFilesCard />
       <div style={CARD_FLEX}>
         <EngineSection />
       </div>

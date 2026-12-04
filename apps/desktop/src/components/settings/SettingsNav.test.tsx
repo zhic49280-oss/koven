@@ -41,6 +41,7 @@ function renderNav(options: RenderOptions = {}): string {
 
 const ALL_TABS: SettingsTab[] = [
   'general',
+  'gateway',
   'models',
   'providers',
   'account',
@@ -84,7 +85,7 @@ describe('SettingsNav icon blocks', () => {
     expect(html.match(/data-nav-hue="agent"/g)?.length).toBe(5)
     expect(html.match(/data-nav-hue="team"/g)?.length).toBe(1)
     expect(html.match(/data-nav-hue="about"/g)?.length).toBe(1)
-    expect(html.match(/data-nav-hue="general"/g)?.length).toBe(1)
+    expect(html.match(/data-nav-hue="general"/g)?.length).toBe(2)
   })
 
   it('keeps tab ids, order and selected state unchanged', () => {

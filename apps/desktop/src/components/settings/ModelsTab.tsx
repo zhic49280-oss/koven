@@ -189,7 +189,61 @@ export function lastTestFromResult(
   }
 }
 
-export interface ProviderCardProps {
+/**
+ * 能力 chip 的展示文案：供应商声明了 search / extract 才显示，未知能力不打印原始枚举。
+ * 能力字段由后端按需提供；缺省时界面显示「—」，不按品牌猜。
+ */
+export function providerCapabilityLabelKey(capability: string): MessageKey | null {
+  switch (capability) {
+    case 'search':
+      return 'settings.tools.capability.search'
+    case 'extract':
+      return 'settings.tools.capability.extract'
+    default:
+      return null
+  }
+}
+
+export interface ProviderCapabilityChip {
+  id: string
+  key: MessageKey
+}
+
+/** 去重并只保留可翻译的能力，顺序按后端声明。 */
+export function providerCapabilityChips(provider: ProviderRecord): ProviderCapabilityChip[] {
+  const seen = new Set<string>()
+  const chips: ProviderCapabilityChip[] = []
+  for (const capability of provider.capabilities ?? []) {
+    const key = providerCapabilityLabelKey(capability)
+    if (key === null || seen.has(capability)) {
+      continue
+    }
+    seen.add(capability)
+    chips.push({ id: capability, key })
+  }
+  return chips
+}
+
+export /** 协议标签：与供应商名重复时不渲染（OpenAI 行不再出现「OpenAI」小标）。 */
+function protocolChipText(
+  provider: { name: string; type: string },
+  t: (key: never) => string
+): JSX.Element {
+  const label = t(protocolLabelKey(provider.type) as never).trim()
+  const name = provider.name.trim()
+  // 「OpenAI 兼容」在 OpenAI 行上把名字去掉，只留差异；原生协议统一显示「官方」。
+  // 每行都有一枚协议 chip，避免有的行有、有的行没有造成的参差。
+  let text = label
+  if (label.toLowerCase().startsWith(name.toLowerCase())) {
+    text = label.slice(name.length).trim()
+  } else if (label.toLowerCase() === name.toLowerCase()) {
+    text = ''
+  }
+  const shown = text === '' ? t('settings.provider.protocolNative' as never) : text
+  return <span className="ds-cfg-chip ds-cfg-chip--mono">{shown}</span>
+}
+
+interface ProviderCardProps {
   provider: ProviderRecord
   testing: boolean
   toggling: boolean
@@ -204,7 +258,7 @@ export interface ProviderCardProps {
   modelsBusy?: boolean
 }
 
-/** 一行 Provider：名称/协议 · Base URL · 模型数 · 密钥掩码 · 上次测试 · 操作。 */
+/** 一行 Provider（od-11）：服务 · 能力 · 密钥（掩码 + 更换/清除）· 状态 + 操作。 */
 export function ProviderCard({
   provider,
   testing,
@@ -225,38 +279,58 @@ export function ProviderCard({
   const [confirm, dispatchConfirm] = useReducer(providerConfirmReducer, null)
   const confirmCopy = providerConfirmCopy(confirm, t)
   const last = provider.last_test ?? null
-  const tone = testing || last === null ? 'idle' : last.ok ? 'ok' : 'fail'
+  const tone = testing ? 'busy' : last === null ? 'idle' : last.ok ? 'ok' : 'fail'
   const statusText = testing
     ? t('settings.provider.testing')
     : last === null
       ? t('settings.provider.untested')
       : lastTestText(last, t)
+  const capabilities = providerCapabilityChips(provider)
+  const modelsTitle =
+    provider.models.length === 0
+      ? undefined
+      : `${t('settings.provider.modelsCount', { count: provider.models.length })}: ${provider.models.join(', ')}`
   return (
     <>
     <article className="ds-cfg-table__row" role="row" data-provider-id={provider.id}>
-      <div className="ds-cfg-table__id" role="cell">
-        <ProviderLogo id={provider.id} size={20} />
-        <span className="ds-cfg-table__name">{provider.name}</span>
-        <span className="ds-cfg-chip ds-cfg-chip--mono">
-          {t(protocolLabelKey(provider.type) as never)}
-        </span>
+      <div className="ds-cfg-table__svc" role="cell" title={modelsTitle}>
+        <div className="ds-cfg-table__svc-main">
+          <ProviderLogo id={provider.id} size={20} />
+          <span className="ds-cfg-table__name">{provider.name}</span>
+          {protocolChipText(provider, t)}
+
+        </div>
+        <div className="ds-cfg-table__svc-side">
+          <span className="ds-cfg-table__models">
+            {t('settings.provider.modelsCount', { count: provider.models.length })}
+          </span>
+          {onLoadModels === undefined ? null : (
+            <button
+              type="button"
+              className="ds-cfg-linkbtn"
+              data-provider-load-models={provider.id}
+              disabled={modelsBusy}
+              title={t('settings.provider.loadModelsHint')}
+              onClick={() => onLoadModels(provider)}
+            >
+              {modelsBusy ? t('settings.provider.loadingModels') : t('settings.provider.loadModels')}
+            </button>
+          )}
+        </div>
       </div>
-      <span className="ds-cfg-table__url" role="cell" title={provider.base_url}>
-        {provider.base_url || '—'}
-      </span>
-      <div className="ds-cfg-table__count" role="cell" title={provider.models.join(', ')}>
-        <span>{provider.models.length}</span>
-        {onLoadModels === undefined ? null : (
-          <button
-            type="button"
-            className="ds-cfg-btn ds-cfg-btn--sm"
-            data-provider-load-models={provider.id}
-            disabled={modelsBusy}
-            title={t('settings.provider.loadModelsHint')}
-            onClick={() => onLoadModels(provider)}
-          >
-            {modelsBusy ? t('settings.provider.loadingModels') : t('settings.provider.loadModels')}
-          </button>
+      <div
+        className="ds-cfg-table__caps"
+        role="cell"
+        data-provider-caps={capabilities.length === 0 ? undefined : capabilities.map((item) => item.id).join(',')}
+      >
+        {capabilities.length === 0 ? (
+          <span className="ds-cfg-cap-none">—</span>
+        ) : (
+          capabilities.map((item) => (
+            <span key={item.id} className="ds-cfg-chip">
+              {t(item.key)}
+            </span>
+          ))
         )}
       </div>
       <div className="ds-cfg-table__key" role="cell">
@@ -266,15 +340,15 @@ export function ProviderCard({
               ••••••••
             </span>
             {provider.key_source === 'vault' ? (
-              <span className="ds-cfg-tag" data-key-source="vault">
+              <span className="ds-cfg-chip" data-key-source="vault">
                 {t('settings.provider.keySourceVault')}
               </span>
             ) : provider.key_source === 'env' ? (
-              <span className="ds-cfg-tag" data-key-source="env">
+              <span className="ds-cfg-chip" data-key-source="env">
                 {t('settings.provider.keySourceEnv')}
               </span>
             ) : (
-              <span className="ds-cfg-tag">{t('settings.provider.encrypted')}</span>
+              <span className="ds-cfg-chip">{t('settings.provider.encrypted')}</span>
             )}
           </>
         ) : (
@@ -290,22 +364,10 @@ export function ProviderCard({
             {t('settings.provider.keyMissing')}
           </span>
         )}
-        {onClearKey !== undefined && provider.has_key ? (
-          <button
-            type="button"
-            className="ds-cfg-btn ds-cfg-btn--sm ds-cfg-btn--danger"
-            data-provider-key-clear={provider.id}
-            disabled={keyBusy}
-            title={t('settings.provider.clearKeyHint')}
-            onClick={() => dispatchConfirm({ type: 'request', kind: 'clear-key', provider })}
-          >
-            {t('settings.provider.clearKey')}
-          </button>
-        ) : null}
         {onSaveKey === undefined ? null : (
           <button
             type="button"
-            className="ds-cfg-btn ds-cfg-btn--sm"
+            className="ds-cfg-linkbtn"
             data-provider-key-edit={provider.id}
             disabled={keyBusy}
             onClick={() => setKeyOpen((open) => !open)}
@@ -315,36 +377,58 @@ export function ProviderCard({
               : t('settings.provider.setKey')}
           </button>
         )}
-      </div>
-      <div className="ds-cfg-table__status" role="cell">
-        <span
-          className={`ds-cfg-status ds-cfg-status--${tone}`}
-          data-provider-last-test={testing ? 'testing' : last === null ? 'none' : last.ok ? 'ok' : 'fail'}
-        >
-          {statusText}
-        </span>
-      </div>
-      <div className="ds-cfg-table__acts" role="cell">
-        <button type="button" className="ds-cfg-btn" onClick={onTest} disabled={testing}>
-          {testing ? t('settings.provider.testing') : t('settings.provider.test')}
-        </button>
-        {onDelete === undefined ? null : (
+        {onClearKey !== undefined && provider.has_key ? (
           <button
             type="button"
-            className="ds-cfg-btn ds-cfg-btn--danger"
-            data-provider-delete={provider.id}
-            disabled={deleting}
-            onClick={() => dispatchConfirm({ type: 'request', kind: 'delete', provider })}
+            className="ds-cfg-linkbtn ds-cfg-linkbtn--danger"
+            data-provider-key-clear={provider.id}
+            disabled={keyBusy}
+            title={t('settings.provider.clearKeyHint')}
+            onClick={() => dispatchConfirm({ type: 'request', kind: 'clear-key', provider })}
           >
-            {t('settings.provider.delete')}
+            {t('settings.provider.clearKey')}
           </button>
-        )}
-        <Switch
-          checked={provider.enabled}
-          disabled={toggling}
-          label={t('settings.provider.enable')}
-          onChange={onToggle}
-        />
+        ) : null}
+      </div>
+      <div className="ds-cfg-table__statusacts" role="cell">
+        <span
+          className={`ds-cfg-prov-stat ds-cfg-prov-stat--${tone}`}
+          data-provider-last-test={testing ? 'testing' : last === null ? 'none' : last.ok ? 'ok' : 'fail'}
+        >
+          <span className="ds-cfg-prov-stat__dot" aria-hidden="true" />
+          <span className="ds-cfg-prov-stat__word">{statusText}</span>
+        </span>
+        <div className="ds-cfg-table__acts">
+          <button
+            type="button"
+            className="ds-cfg-btn"
+            data-provider-test={provider.id}
+            onClick={onTest}
+            disabled={testing}
+          >
+            {testing ? t('settings.provider.testing') : t('settings.provider.test')}
+          </button>
+          <span className="ds-cfg-table__switch">
+            <span className="ds-cfg-table__switch-label">{t('settings.provider.enable')}</span>
+            <Switch
+              checked={provider.enabled}
+              disabled={toggling}
+              label={t('settings.provider.enable')}
+              onChange={onToggle}
+            />
+          </span>
+          {onDelete === undefined ? null : (
+            <button
+              type="button"
+              className="ds-cfg-linkbtn ds-cfg-linkbtn--danger"
+              data-provider-delete={provider.id}
+              disabled={deleting}
+              onClick={() => dispatchConfirm({ type: 'request', kind: 'delete', provider })}
+            >
+              {t('settings.provider.delete')}
+            </button>
+          )}
+        </div>
       </div>
       {keyOpen && onSaveKey !== undefined ? (
         <div className="ds-cfg-keyform" data-provider-key-form={provider.id}>
@@ -403,6 +487,7 @@ export function ProviderCard({
   )
 }
 
+/** 提供方表（od-11）：表头固定四列，空态只留一行字 + 一个主按钮。 */
 export interface ProviderTableProps {
   providers: readonly ProviderRecord[]
   testingId: string | null
@@ -413,6 +498,8 @@ export interface ProviderTableProps {
   onDelete?: (provider: ProviderRecord) => void
   onClearKey?: (provider: ProviderRecord) => void
   onLoadModels?: (provider: ProviderRecord) => void
+  /** 空态主按钮：打开「添加供应商」面板。 */
+  onAdd?: () => void
   keyBusyId?: string | null
   deletingId?: string | null
   modelsBusyId?: string | null
@@ -428,22 +515,52 @@ export function ProviderTable({
   onDelete,
   onClearKey,
   onLoadModels,
+  onAdd,
   keyBusyId = null,
   deletingId = null,
   modelsBusyId = null,
 }: ProviderTableProps): JSX.Element {
   const t = useT()
-  return (
-    <div className="ds-cfg-table" role="table" aria-label={t('settings.provider.title')}>
-      <div className="ds-cfg-table__head" role="row">
-        <span role="columnheader">{t('settings.provider.colName')}</span>
-        <span role="columnheader">{t('settings.provider.colBaseUrl')}</span>
-        <span role="columnheader">{t('settings.provider.colModels')}</span>
-        <span role="columnheader">{t('settings.provider.colKey')}</span>
-        <span role="columnheader">{t('settings.provider.colStatus')}</span>
-        <span role="columnheader">{t('settings.provider.colActions')}</span>
+  if (providers.length === 0) {
+    return (
+      <div
+        className="ds-cfg-table ds-cfg-table--providers"
+        role="table"
+        aria-label={t('settings.provider.title')}
+        data-provider-empty="1"
+      >
+        <div className="ds-cfg-prov-empty" role="row">
+          <span className="ds-cfg-prov-empty__text" role="cell">
+            {t('settings.provider.emptyLine')}
+          </span>
+          <span role="cell">
+            {onAdd === undefined ? null : (
+              <button
+                type="button"
+                className="ds-cfg-btn ds-cfg-btn--primary"
+                data-provider-add="1"
+                onClick={onAdd}
+              >
+                {t('settings.provider.add')}
+              </button>
+            )}
+          </span>
+        </div>
       </div>
-      {providers.length === 0 ? <p className="ds-cfg-empty">{t('settings.provider.none')}</p> : null}
+    )
+  }
+  return (
+    <div
+      className="ds-cfg-table ds-cfg-table--providers"
+      role="table"
+      aria-label={t('settings.provider.title')}
+    >
+      <div className="ds-cfg-table__head" role="row">
+        <span role="columnheader">{t('settings.provider.colService')}</span>
+        <span role="columnheader">{t('settings.provider.colCapability')}</span>
+        <span role="columnheader">{t('settings.provider.colKey')}</span>
+        <span role="columnheader">{t('settings.provider.colStatusActions')}</span>
+      </div>
       {providers.map((provider) => (
         <ProviderCard
           key={provider.id}
@@ -774,18 +891,19 @@ export function ProviderToolRow({
       <div className="ds-cfg-toolrow__title">
         <h2>{t('settings.providers.heading')}</h2>
         <span className="ds-cfg-count">{count}</span>
-        <span className="ds-cfg-hint">{t('settings.provider.hint')}</span>
       </div>
       <div className="ds-cfg-toolrow__acts">
-        <button
-          type="button"
-          className={`ds-cfg-btn${presetOpen ? ' ds-cfg-btn--primary' : ''}`}
-          aria-expanded={presetOpen}
-          data-action="toggle-presets"
-          onClick={onTogglePresets}
-        >
-          {t('settings.provider.add')}
-        </button>
+        {count === 0 && !presetOpen ? null : (
+          <button
+            type="button"
+            className={`ds-cfg-btn${presetOpen ? ' ds-cfg-btn--primary' : ''}`}
+            aria-expanded={presetOpen}
+            data-action="toggle-presets"
+            onClick={onTogglePresets}
+          >
+            {t('settings.provider.add')}
+          </button>
+        )}
         <button
           type="button"
           className={`ds-cfg-btn${importOpen ? ' ds-cfg-btn--primary' : ''}`}
@@ -1187,6 +1305,7 @@ export default function ModelsTab(): JSX.Element {
           onDelete={(provider) => void handleDelete(provider)}
           onClearKey={(provider) => void handleClearKey(provider)}
           onLoadModels={(provider) => void handleLoadModels(provider)}
+          onAdd={() => setPresetOpen(true)}
           keyBusyId={keyBusyId}
           deletingId={deletingId}
           modelsBusyId={modelsBusyId}

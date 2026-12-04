@@ -23,7 +23,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'general',
     labelKey: 'settings.nav.group.general',
-    tabs: ['general'],
+    tabs: ['general', 'gateway'],
   },
   {
     id: 'modelAccount',

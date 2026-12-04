@@ -47,7 +47,7 @@ export const zhCN = {
   'settings.tab.search': '搜索',
   'settings.tab.roles': '角色',
   'settings.tab.extensions': '扩展',
-  'settings.tab.about': '关于',
+  'settings.tab.about': '关于 Koven',
 
   // 导航
   'nav.projects': '项目',
@@ -492,7 +492,7 @@ export const zhCN = {
   'settings.provider.untested': '未测试',
   'settings.provider.available': '可用',
   'settings.provider.unavailable': '不可用',
-  'settings.provider.enable': '启用这个供应商',
+  'settings.provider.enable': '启用',
   'settings.provider.none': '还没有供应商。先添加一个，或从本机配置导入。',
 
   'settings.import.eyebrow': '只读导入',
@@ -1244,4 +1244,16 @@ export const zhCN = {
   'settings.runtime.timeoutS': '命令超时（秒）',
   'settings.runtime.headless': '浏览器无头',
   'settings.runtime.browserTimeoutS': '浏览器超时（秒）',
+  'settings.tab.gateway': '网关',
+  'settings.subtitle.gateway': '网关监听设置',
+  'settings.gateway.title': '网关',
+  'settings.gateway.hint': '本机服务的监听地址与端口',
+  'settings.gateway.host': '监听地址',
+  'settings.gateway.port': '端口',
+  'settings.config.invalidText': '不能为空',
+  'settings.provider.colService': '服务',
+  'settings.provider.colCapability': '能力',
+  'settings.provider.colStatusActions': '状态 + 操作',
+  'settings.provider.emptyLine': '还没有提供方。',
+  'settings.provider.protocolNative': '官方',
 } as const

@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 
 export type SettingsTab =
   | 'general'
+  | 'gateway'
   | 'models'
   | 'providers'
   | 'tools'

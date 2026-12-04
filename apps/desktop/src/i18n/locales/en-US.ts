@@ -47,7 +47,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.tab.search': 'Search',
   'settings.tab.roles': 'Roles',
   'settings.tab.extensions': 'Extensions',
-  'settings.tab.about': 'About',
+  'settings.tab.about': 'About Koven',
 
   // Navigation
   'nav.projects': 'Projects',
@@ -492,7 +492,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.provider.untested': 'Untested',
   'settings.provider.available': 'Available',
   'settings.provider.unavailable': 'Unavailable',
-  'settings.provider.enable': 'Enable this provider',
+  'settings.provider.enable': 'Enable',
   'settings.provider.none': 'No providers yet. Add one, or import from this computer.',
 
   'settings.import.eyebrow': 'Read-only import',
@@ -1245,4 +1245,16 @@ export const enUS: Record<MessageKey, string> = {
   'settings.runtime.timeoutS': 'Command timeout (s)',
   'settings.runtime.headless': 'Headless browser',
   'settings.runtime.browserTimeoutS': 'Browser timeout (s)',
+  'settings.tab.gateway': 'Gateway',
+  'settings.subtitle.gateway': 'Gateway listener settings',
+  'settings.gateway.title': 'Gateway',
+  'settings.gateway.hint': 'Listen address and port for this service',
+  'settings.gateway.host': 'Listen address',
+  'settings.gateway.port': 'Port',
+  'settings.config.invalidText': 'Must not be empty',
+  'settings.provider.colService': 'Service',
+  'settings.provider.colCapability': 'Capabilities',
+  'settings.provider.colStatusActions': 'Status & actions',
+  'settings.provider.emptyLine': 'No providers yet.',
+  'settings.provider.protocolNative': 'Native',
 }

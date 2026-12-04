@@ -40,6 +40,7 @@ function viewProps(overrides: Partial<AgentRuntimeViewProps> = {}): AgentRuntime
     errors: {},
     onDraft: () => undefined,
     onCommitNumber: () => undefined,
+    onCommitText: () => undefined,
     onSelect: () => undefined,
     onToggle: () => undefined,
     onRetry: () => undefined,

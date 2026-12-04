@@ -42,6 +42,14 @@ export interface ConfigNumberRow<K extends string> extends ConfigRowBase<K> {
   step?: number
 }
 
+export interface ConfigTextRow<K extends string> extends ConfigRowBase<K> {
+  kind: 'text'
+  inputId: string
+  /** Optional placeholder key; omit for a plain empty field. */
+  placeholderKey?: MessageKey
+  maxLength?: number
+}
+
 export interface ConfigSwitchRow<K extends string> extends ConfigRowBase<K> {
   kind: 'switch'
 }
@@ -59,6 +67,7 @@ export interface ConfigSelectRow<K extends string> extends ConfigRowBase<K> {
 
 export type ConfigRowSpec<K extends string> =
   | ConfigNumberRow<K>
+  | ConfigTextRow<K>
   | ConfigSwitchRow<K>
   | ConfigChoiceRow<K>
   | ConfigSelectRow<K>
@@ -96,6 +105,15 @@ export function parseConfigNumber(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+/**
+ * Parse a text draft the way the backend validates strings: surrounding
+ * whitespace is trimmed and a blank value is rejected instead of written.
+ */
+export function parseConfigText(raw: string): string | null {
+  const trimmed = raw.trim()
+  return trimmed === '' ? null : trimmed
+}
+
 export interface ConfigWriteDeps {
   /** One key per request; rejects with `ApiError` on failure. */
   put: (key: string, value: SystemConfigValue) => Promise<unknown>
@@ -130,6 +148,8 @@ export interface ConfigPageViewProps<K extends string> {
   /** Pane id used by `SettingsDialog` and probes (`data-pane`). */
   pane: string
   titleKey: MessageKey
+  /** Optional one-line description under the title. */
+  hintKey?: MessageKey
   rows: readonly ConfigRowSpec<K>[]
   loaded: boolean
   loadError: UiError | null
@@ -140,6 +160,7 @@ export interface ConfigPageViewProps<K extends string> {
   errors: Partial<Record<K, string>>
   onDraft: (key: K, draft: string) => void
   onCommitNumber: (key: K) => void
+  onCommitText?: (key: K) => void
   onSelect: (key: K, value: string) => void
   onToggle: (key: K, next: boolean) => void
   onRetry: (key: K) => void
@@ -150,6 +171,7 @@ export interface ConfigPageViewProps<K extends string> {
 export function ConfigPageView<K extends string>({
   pane,
   titleKey,
+  hintKey,
   rows,
   loaded,
   loadError,
@@ -159,6 +181,7 @@ export function ConfigPageView<K extends string>({
   errors,
   onDraft,
   onCommitNumber,
+  onCommitText,
   onSelect,
   onToggle,
   onRetry,
@@ -208,6 +231,29 @@ export function ConfigPageView<K extends string>({
           data-config-number={row.key}
           onChange={(event) => onDraft(row.key, event.target.value)}
           onBlur={() => onCommitNumber(row.key)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.currentTarget.blur()
+            }
+          }}
+        />
+      )
+    }
+
+    if (row.kind === 'text') {
+      return (
+        <input
+          id={row.inputId}
+          className="ds-cfg-input"
+          type="text"
+          maxLength={row.maxLength}
+          value={drafts[row.key]}
+          disabled={disabled}
+          aria-label={label}
+          placeholder={row.placeholderKey === undefined ? undefined : t(row.placeholderKey)}
+          data-config-text={row.key}
+          onChange={(event) => onDraft(row.key, event.target.value)}
+          onBlur={() => onCommitText?.(row.key)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.currentTarget.blur()
@@ -299,7 +345,7 @@ export function ConfigPageView<K extends string>({
 
   const rowNode = (row: ConfigRowSpec<K>): JSX.Element => {
     const label = labelOf(row.labelKey)
-    const needsInput = row.kind === 'number' || row.kind === 'select'
+    const needsInput = row.kind === 'number' || row.kind === 'text' || row.kind === 'select'
     return (
       <SettingsConfigRow
         key={row.key}
@@ -320,6 +366,12 @@ export function ConfigPageView<K extends string>({
           <h2 className="ds-cfg-config__title">{t(titleKey)}</h2>
           <span className="ds-cfg-config__save">{t('settings.config.saveNote')}</span>
         </header>
+
+        {hintKey !== undefined ? (
+          <p className="ds-cfg-hint ds-cfg-config__hint" data-config-hint>
+            {t(hintKey)}
+          </p>
+        ) : null}
 
         {loadError !== null ? (
           <>
@@ -356,6 +408,7 @@ export interface ConfigForm<K extends string> {
   loadError: UiError | null
   onDraft: (key: K, draft: string) => void
   onCommitNumber: (key: K) => void
+  onCommitText?: (key: K) => void
   onSelect: (key: K, value: string) => void
   onToggle: (key: K, next: boolean) => void
   onRetry: (key: K) => void
@@ -371,6 +424,8 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
   const [errors, setErrors] = useState<Partial<Record<K, string>>>({})
   const [loadError, setLoadError] = useState<UiError | null>(null)
   const retryValues = useRef<Partial<Record<K, SystemConfigValue>>>({})
+  /** Kind of the last local validation failure, so retry re-runs the right parser. */
+  const retryKind = useRef<Partial<Record<K, 'number' | 'text'>>>({})
 
   const load = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -421,7 +476,7 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
           ? previous
           : { ...previous, values: { ...previous.values, [key]: value } }
       )
-      if (typeof value === 'number') {
+      if (typeof value === 'number' || typeof value === 'string') {
         setDrafts((previous) => ({ ...previous, [key]: String(value) }))
       }
     } else {
@@ -439,9 +494,28 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
     }
     const parsed = parseConfigNumber(drafts[key])
     if (parsed === null) {
+      retryKind.current[key] = 'number'
       setErrors((previous) => ({ ...previous, [key]: t('settings.config.invalidNumber') }))
       return
     }
+    if (config.values[key] === parsed) {
+      clearError(key)
+      return
+    }
+    void commit(key, parsed)
+  }
+
+  const commitText = (key: K): void => {
+    if (config === null || saving[key] === true) {
+      return
+    }
+    const parsed = parseConfigText(drafts[key])
+    if (parsed === null) {
+      retryKind.current[key] = 'text'
+      setErrors((previous) => ({ ...previous, [key]: t('settings.config.invalidText') }))
+      return
+    }
+    setDrafts((previous) => ({ ...previous, [key]: parsed }))
     if (config.values[key] === parsed) {
       clearError(key)
       return
@@ -453,6 +527,10 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
     const last = retryValues.current[key]
     if (last !== undefined) {
       void commit(key, last)
+      return
+    }
+    if (retryKind.current[key] === 'text') {
+      commitText(key)
       return
     }
     commitNumber(key)
@@ -470,6 +548,7 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
       setDrafts((previous) => ({ ...previous, [key]: draft }))
     },
     onCommitNumber: commitNumber,
+    onCommitText: commitText,
     onSelect: (key, value) => {
       if (config !== null && config.values[key] === value) {
         clearError(key)
