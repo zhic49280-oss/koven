@@ -1,0 +1,416 @@
+"""``apps/bootstrap-installer``（koven-setup.exe）的阶段编排与失败路径验收。
+
+覆盖卡片要求的六项：
+
+1. 六个阶段的**顺序**（uv → Python → CLI → koven setup → 桌面壳 → 快捷方式）；
+2. 本地构建桌面：npm ci → electron-vite build → electron-builder(dir) → ``desktop install --from``；
+3. ``--prebuilt``：只下载 Release zip 并 ``desktop install --from <zip>``，不碰 npm；
+4. ``--dry-run``：只打印计划，runner / fetcher 一次都不许被调用；
+5. 失败路径：非 0 退出、失败阶段正确、给出**可复制命令**、日志文件落盘；
+6. 用法错误（``--local`` 但没源码树）退出码 2。
+
+所有子进程、下载都由假实现注入，测试不联网、不装东西、不碰真实家目录。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SRC_DIR = REPO_ROOT / "apps" / "bootstrap-installer"
+if str(SRC_DIR) not in sys.path:  # 目录名带连字符，不能当包导入，只能加 sys.path
+    sys.path.insert(0, str(SRC_DIR))
+
+import koven_release  # noqa: E402
+import setup_core  # noqa: E402
+import setup_main  # noqa: E402
+
+WHEEL_NAME = "dev_swarm_backend-0.2.4-py3-none-any.whl"
+DESKTOP_ZIP_NAME = "koven-desktop-0.2.4-win-x64-unpacked.zip"
+
+
+class Recorder:
+    """假子进程：记录 argv，可按谓词注入失败。"""
+
+    def __init__(self, fail_when=None) -> None:
+        self.calls: list[list[str]] = []
+        self.captures: list[list[str]] = []
+        self.fail_when = fail_when
+
+    def runner(self, argv, cwd, env):  # noqa: ANN001 - 与 Runner 签名一致
+        self.calls.append(list(argv))
+        if self.fail_when is not None and self.fail_when(list(argv)):
+            return 1
+        return 0
+
+    def capturer(self, argv, cwd, env):  # noqa: ANN001
+        self.captures.append(list(argv))
+        return 0, "1.2.3\n"
+
+    def argv_text(self) -> str:
+        return "\n".join(" ".join(item) for item in self.calls)
+
+
+@pytest.fixture()
+def fake_repo(tmp_path: Path) -> Path:
+    """假源码树：本地构建要的 package.json / electron-builder / 产物目录全都在。"""
+    repo = tmp_path / "repo"
+    desktop = repo / "apps" / "desktop"
+    desktop.mkdir(parents=True)
+    (desktop / "package.json").write_text('{"name":"koven-desktop"}', encoding="utf-8")
+    (desktop / "electron-builder.yml").write_text("win:\n  target: dir\n", encoding="utf-8")
+    builder = desktop / "node_modules" / "electron-builder" / "out" / "cli" / "cli.js"
+    builder.parent.mkdir(parents=True)
+    builder.write_text("// fake electron-builder", encoding="utf-8")
+    (repo / "backend").mkdir()
+    (repo / "backend" / "pyproject.toml").write_text("[project]\nversion='0.2.4'\n", encoding="utf-8")
+    unpacked = repo / ".tmp" / "release" / "win-unpacked"
+    unpacked.mkdir(parents=True)
+    (unpacked / "Koven.exe").write_bytes(b"MZ fake")
+    return repo
+
+
+def _which(name: str) -> str | None:
+    return {
+        "uv": r"C:\fake\uv.exe",
+        "npm": r"C:\fake\npm.cmd",
+        "node": r"C:\fake\node.exe",
+        "koven": r"C:\fake\koven.exe",
+    }.get(name)
+
+
+def make_ctx(
+    tmp_path: Path,
+    *,
+    fake_repo: Path | None,
+    prebuilt: bool,
+    dry_run: bool = False,
+    fail_when=None,
+    local: bool = False,
+) -> tuple[setup_core.SetupContext, Recorder, setup_core.SetupLogger]:
+    options = setup_core.Options(
+        home=tmp_path / "home",
+        log_path=tmp_path / "logs" / "setup-test.log",
+        prebuilt=prebuilt,
+        local=local,
+        repo_root=fake_repo,
+        dry_run=dry_run,
+    )
+    log = setup_core.SetupLogger(options.log_path)
+    recorder = Recorder(fail_when)
+
+    def fetcher(spec: str, dest_dir: Path) -> Path:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        if "whl" in spec:
+            target = dest_dir / WHEEL_NAME
+        else:
+            target = dest_dir / DESKTOP_ZIP_NAME
+        target.write_bytes(b"fake-asset")
+        return target
+
+    ctx = setup_core.SetupContext(
+        options=options,
+        log=log,
+        runner=recorder.runner,
+        capturer=recorder.capturer,
+        downloader=lambda url, dest: dest,
+        fetcher=fetcher,
+        which=_which,
+        prebuilt=prebuilt,
+    )
+    return ctx, recorder, log
+
+
+def test_stage_order_local_build(tmp_path: Path, fake_repo: Path) -> None:
+    ctx, recorder, log = make_ctx(tmp_path, fake_repo=fake_repo, prebuilt=False)
+    states: list[tuple[str, str]] = []
+
+    code = setup_core.run_setup(
+        ctx, on_stage=lambda _i, stage, state: states.append((stage.key, state))
+    )
+    log.close()
+
+    assert code == setup_core.EXIT_OK
+    assert [key for key, state in states if state == "start"] == [
+        "uv",
+        "python",
+        "cli",
+        "setup",
+        "desktop",
+        "shortcut",
+    ]
+    text = recorder.argv_text()
+    assert "python install 3.12" in text
+    assert "tool install --force" in text
+    assert " setup --home" in text and "--no-desktop" in text
+    assert "npm ci --no-audit --no-fund" in text
+    assert "run build" in text
+    assert "electron-builder" in text and "--publish never" in text
+    # 本地构建必须把 win-unpacked 目录交给 CLI，而不是让它自己下载。
+    assert str(fake_repo / ".tmp" / "release" / "win-unpacked") in text
+    assert "desktop install" in text and "--no-shortcut" in text
+    assert "desktop shortcut --create" in text
+
+
+def test_prebuilt_skips_npm(tmp_path: Path) -> None:
+    ctx, recorder, log = make_ctx(tmp_path, fake_repo=None, prebuilt=True)
+    code = setup_core.run_setup(ctx)
+    log.close()
+
+    assert code == setup_core.EXIT_OK
+    text = recorder.argv_text()
+    # 预构建模式不该调用 npm（不能只看子串：临时目录名里可能含 "npm"）。
+    assert not any(
+        Path(argv[0]).name.lower() in {"npm", "npm.cmd"} for argv in recorder.calls
+    )
+    assert DESKTOP_ZIP_NAME in text
+    assert "desktop install" in text and "--no-shortcut" in text
+    assert "desktop shortcut --create" in text
+
+
+def test_dry_run_touches_nothing(tmp_path: Path, fake_repo: Path) -> None:
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("dry-run 不允许执行子进程 / 下载")
+
+    ctx, _, log = make_ctx(tmp_path, fake_repo=fake_repo, prebuilt=False, dry_run=True)
+    ctx.runner = forbidden  # type: ignore[assignment]
+    ctx.downloader = forbidden  # type: ignore[assignment]
+    ctx.fetcher = forbidden  # type: ignore[assignment]
+    ctx.capturer = forbidden  # type: ignore[assignment]
+
+    code = setup_core.run_setup(ctx)
+    log.close()
+
+    assert code == setup_core.EXIT_OK
+    body = ctx.options.log_path.read_text(encoding="utf-8")
+    assert "[dry-run] $ koven setup" in body
+    assert "[dry-run] $ npm ci" in body
+    assert "desktop shortcut --create" in body
+    # dry-run 不该建家目录 / 缓存目录。
+    assert not (tmp_path / "home").exists()
+
+
+def test_failure_stops_chain_and_reports_commands(tmp_path: Path, fake_repo: Path) -> None:
+    def fail_on_npm_ci(argv: list[str]) -> bool:
+        return argv[:2] == ["npm", "ci"]
+
+    ctx, recorder, log = make_ctx(
+        tmp_path, fake_repo=fake_repo, prebuilt=False, fail_when=fail_on_npm_ci
+    )
+    code = setup_core.run_setup(ctx)
+    log.close()
+
+    assert code == setup_core.EXIT_FAILED
+    assert ctx.failure is not None
+    assert ctx.failure.stage == "构建或安装桌面壳"
+    assert "npm ci" in ctx.failure.reason
+    joined = "\n".join(ctx.failure.commands)
+    assert "npm ci --no-audit --no-fund" in joined
+    # 失败即停：electron-builder 与快捷方式不该被执行。
+    assert "electron-builder" not in recorder.argv_text()
+    assert "shortcut" not in recorder.argv_text()
+    # 日志文件必须有现场（用户要能复制路径发给我们）。
+    body = ctx.options.log_path.read_text(encoding="utf-8")
+    assert "[失败] 构建或安装桌面壳" in body
+    assert str(ctx.options.log_path) in ctx.failure.render()
+
+
+def test_failure_when_node_missing(tmp_path: Path, fake_repo: Path) -> None:
+    ctx, _recorder, log = make_ctx(tmp_path, fake_repo=fake_repo, prebuilt=False)
+    ctx.which = lambda name: None if name in {"npm", "node"} else _which(name)
+
+    code = setup_core.run_setup(ctx)
+    log.close()
+
+    assert code == setup_core.EXIT_FAILED
+    assert ctx.failure is not None
+    joined = "\n".join(ctx.failure.commands)
+    assert "OpenJS.NodeJS.LTS" in joined
+    assert "--prebuilt" in joined
+
+
+def test_local_without_repo_is_usage_error() -> None:
+    options = setup_core.Options(
+        home=Path("C:/nowhere"),
+        log_path=Path("C:/nowhere/logs/x.log"),
+        local=True,
+        repo_root=None,
+    )
+    with pytest.raises(setup_core.UsageError):
+        setup_core.resolve_prebuilt(options)
+
+
+def test_main_local_without_repo_exits_2(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(setup_main, "detect_repo_root", lambda: None)
+    code = setup_main.main(
+        [
+            "--local",
+            "--dry-run",
+            "--home",
+            str(tmp_path / "home"),
+            "--logs-dir",
+            str(tmp_path / "logs"),
+        ]
+    )
+    assert code == setup_core.EXIT_USAGE
+
+
+def test_main_dry_run_writes_log_and_exits_0(tmp_path: Path) -> None:
+    code = setup_main.main(
+        [
+            "--dry-run",
+            "--prebuilt",
+            "--home",
+            str(tmp_path / "home"),
+            "--logs-dir",
+            str(tmp_path / "logs"),
+        ]
+    )
+    assert code == setup_core.EXIT_OK
+    logs = list((tmp_path / "logs").glob("setup-*.log"))
+    assert len(logs) == 1
+    body = logs[0].read_text(encoding="utf-8")
+    assert "=== 1/6" in body and "=== 6/6" in body
+    # dry-run 不该真的建家目录。
+    assert not (tmp_path / "home").exists()
+
+
+def test_format_command_quotes_spaces() -> None:
+    rendered = setup_core.format_command(["koven", "setup", "--home", r"C:\my data"])
+    assert rendered == 'koven setup --home "C:\\my data"'
+
+
+# ---------------------------------------------------------------------------
+# koven_release：资产选择 / 下载
+# ---------------------------------------------------------------------------
+def test_pick_asset_prefers_first_pattern() -> None:
+    names = [
+        "dev_swarm_backend-0.2.4-py3-none-any.whl",
+        "koven-desktop-0.2.4-win-x64-unpacked.zip",
+        "koven-desktop-0.2.4-win-x64-portable.zip",
+    ]
+    assert (
+        koven_release.pick_asset(names, ["dev_swarm_backend-*.whl"])
+        == "dev_swarm_backend-0.2.4-py3-none-any.whl"
+    )
+    assert koven_release.pick_asset(
+        names, list(setup_core.DESKTOP_ZIP_PATTERNS)
+    ) == "koven-desktop-0.2.4-win-x64-unpacked.zip"
+    assert koven_release.pick_asset(names, ["nope-*.whl"]) == ""
+
+
+def test_normalize_tag_and_api_url() -> None:
+    assert koven_release.normalize_tag("0.2.4") == "v0.2.4"
+    assert koven_release.normalize_tag("v0.2.4") == "v0.2.4"
+    assert koven_release.normalize_tag("") == ""
+    assert koven_release.release_api_url("") == "https://api.github.com/repos/zhic49280-oss/koven/releases/latest"
+    assert koven_release.release_api_url("0.2.4").endswith("/releases/tags/v0.2.4")
+
+
+class _FakeResponse:
+    def __init__(self, chunks: list[bytes]) -> None:
+        self._chunks = list(chunks)
+
+    def read(self, _size: int = -1) -> bytes:
+        return self._chunks.pop(0) if self._chunks else b""
+
+    def __enter__(self) -> "_FakeResponse":
+        return self
+
+    def __exit__(self, *_exc) -> bool:
+        return False
+
+
+def test_download_writes_file_and_drops_part(tmp_path: Path) -> None:
+    dest = tmp_path / "assets" / "x.zip"
+    result = koven_release.download(
+        "https://example.invalid/x.zip",
+        dest,
+        open_url=lambda request, timeout: _FakeResponse([b"abc", b"def"]),  # noqa: ARG005
+    )
+    assert result == dest
+    assert dest.read_bytes() == b"abcdef"
+    assert not dest.with_name("x.zip.part").exists()
+
+
+def test_download_rejects_empty_body(tmp_path: Path) -> None:
+    with pytest.raises(koven_release.ReleaseError):
+        koven_release.download(
+            "https://example.invalid/x.zip",
+            tmp_path / "x.zip",
+            open_url=lambda request, timeout: _FakeResponse([]),  # noqa: ARG005
+        )
+    assert not (tmp_path / "x.zip").exists()
+    assert not (tmp_path / "x.zip.part").exists()
+
+
+def test_fetch_asset_falls_back_to_gh(tmp_path: Path, monkeypatch) -> None:
+    """API 不通 + 本机 gh 可用：必须落到 gh 并把文件取回来。"""
+    ctx, _recorder, log = make_ctx(tmp_path, fake_repo=None, prebuilt=True)
+
+    def boom(*_args, **_kwargs):
+        raise koven_release.ReleaseError("HTTP 403（匿名限流）")
+
+    monkeypatch.setattr(setup_core.release, "fetch_release", boom)
+    monkeypatch.setattr(setup_core.shutil, "which", lambda name: "C:/fake/gh.exe" if name == "gh" else None)
+
+    downloaded: list[Path] = []
+
+    def gh_runner(argv, cwd, env):  # noqa: ANN001
+        assert argv[0] == "C:/fake/gh.exe"
+        dest_dir = Path(argv[argv.index("--dir") + 1])
+        target = dest_dir / WHEEL_NAME
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"wheel-from-gh")
+        downloaded.append(target)
+        return 0
+
+    ctx.runner = gh_runner  # type: ignore[assignment]
+    result = setup_core._fetch_release_asset(ctx, setup_core.WHEEL_PATTERN, tmp_path / "dl")
+    log.close()
+
+    assert result.name == WHEEL_NAME
+    assert result.read_bytes() == b"wheel-from-gh"
+    assert downloaded == [result]
+
+
+# ---------------------------------------------------------------------------
+# scripts/build_setup_exe.py：只验计划与版本来源（不真跑 PyInstaller）
+# ---------------------------------------------------------------------------
+BUILD_SCRIPT = REPO_ROOT / "scripts" / "build_setup_exe.py"
+
+
+def _load_script(module_name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    assert spec is not None and spec.loader is not None, f"加载不到 {path}"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_build_script_dry_run_prints_onedir_plan(capsys) -> None:
+    module = _load_script("build_setup_exe_under_test", BUILD_SCRIPT)
+
+    code = module.main(["--dry-run"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    # 钉死关键选择：onedir（不是 onefile）+ windowed + 产物落 .tmp/release。
+    assert "--onedir" in out and "--onefile" not in out
+    assert "--windowed" in out
+    assert "koven-setup-" in out and "win-x64.zip" in out
+    assert str(module.RELEASE_DIR) in out
+
+
+def test_build_script_version_matches_backend_pyproject() -> None:
+    module = _load_script("build_setup_exe_version_under_test", BUILD_SCRIPT)
+
+    version = module.backend_version()
+    pyproject = (REPO_ROOT / "backend" / "pyproject.toml").read_text(encoding="utf-8")
+
+    assert version
+    assert f'version = "{version}"' in pyproject
