@@ -30,6 +30,17 @@ import pytest
 from koven import cli
 
 
+@pytest.fixture(autouse=True)
+def _desktop_not_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    """默认假装桌面壳没在跑。
+
+    真机上 Koven.exe 可能正开着；`_run_cli_upgrade_flow` 会因此拒绝升级（正确行为），
+    但那会让所有升级用例在本机红灯。需要验证拒绝逻辑的用例自己改回 True。
+    """
+
+    monkeypatch.setattr(cli, "_desktop_app_running", lambda: False)
+
+
 @pytest.fixture()
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """隔离数据根；``--check`` 必须保持只读，所以不预先创建。"""
@@ -955,3 +966,16 @@ def test_desktop_update_skips_download_when_release_is_same_version(
     out = capsys.readouterr().out
     assert code == 0
     assert "已是最新" in out
+
+
+def test_upgrade_refused_while_desktop_is_running(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """桌面壳在跑时不许动这个 venv：否则 uv 删不掉 Scripts，koven.exe 会变残废。"""
+
+    monkeypatch.setattr(cli, "_desktop_app_running", lambda: True)
+
+    status, reason = cli._run_cli_upgrade_flow("uv", home)
+
+    assert status == "failed"
+    assert "桌面正在运行" in reason

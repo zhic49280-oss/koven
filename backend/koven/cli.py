@@ -4522,7 +4522,19 @@ def _run_upgrade_worker(args: argparse.Namespace) -> int:
     note(f"install exit={code}")
     result.write_text(
         json.dumps(
-            {"ok": code == 0, "reason": "" if code == 0 else f"uv exit {code}", "log": str(log)},
+            {
+                "ok": code == 0,
+                "reason": (
+                    ""
+                    if code == 0
+                    else (
+                        f"uv exit {code}（环境被占用：先退出 Koven 桌面再更新）"
+                        if code == 2
+                        else f"uv exit {code}"
+                    )
+                ),
+                "log": str(log),
+            },
             ensure_ascii=False,
         ),
         encoding="utf-8",
@@ -4532,6 +4544,32 @@ def _run_upgrade_worker(args: argparse.Namespace) -> int:
     except OSError:
         pass
     return code
+
+
+def _desktop_app_running() -> bool:
+    """桌面壳是否在运行。
+
+    桌面壳拉起的引擎用的是**同一个** venv；`uv tool install --force` 要删这个 venv 的
+    ``Scripts``，进程在跑就报 ``os error 5 拒绝访问``（真机事故：升级失败后
+    ``koven.exe`` 变成 ``ModuleNotFoundError: No module named 'koven'``，
+    桌面就再也连不上本地服务）。
+    """
+
+    if os.name != "nt":
+        return False
+    system_root = os.environ.get("SystemRoot") or r"C:\Windows"
+    tasklist = shutil.which("tasklist") or str(Path(system_root) / "System32" / "tasklist.exe")
+    try:
+        proc = subprocess.run(
+            [tasklist, "/FI", "IMAGENAME eq Koven.exe", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "Koven.exe" in (proc.stdout or "")
 
 
 #: Windows 上文件被占用时 pip/uv 的典型输出（用户正开着 koven 或桌面壳）。
@@ -4551,6 +4589,13 @@ def _run_cli_upgrade_flow(
     ``queued``（受管环境：已排到父进程退出后安装）/ ``failed``。
     绝不抛异常——``update`` 要继续跑桌面壳并汇总。
     """
+
+    # 桌面壳在跑时不能动这个 venv：uv 删不掉 Scripts，装到一半会让 koven.exe 变残废。
+    if _desktop_app_running():
+        return (
+            "failed",
+            "Koven 桌面正在运行（它用同一个 venv 启动引擎）；先退出 Koven 再更新 CLI",
+        )
 
     argv = _cli_upgrade_argv(kind)
     if argv is None:
