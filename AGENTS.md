@@ -68,3 +68,23 @@ python scripts/check_import_layers.py
 - `docs/archive/HANDOFF.md`：架构、命令、文件地图、踩坑（历史存档，事实仍有效；与代码冲突时以代码为准）。
 - `docs/INSTALL.md`：安装（CLI / 桌面 / 开发环境）。
 - `docs/BACKLOG.md`：技术债编号与验收方式。
+
+## 产品与协作规范（用户可见优先）
+
+**技术栈**：Python 3.11+（uv 管理）/ FastAPI + uvicorn / Electron + React + electron-vite /
+Vitest / pytest / PyInstaller（`koven-setup.exe`）。CLI 是本体，桌面端只是壳。
+
+1. **面向用户，不面向开发者**：安装与更新说明写 `README.md` 和 Release notes，不写进终端输出；
+   日志用英文 + `→` / `✓` / `✗`，正常路径 ≤ 8 行，子进程输出默认收起、失败才回放。
+2. **UI 只有一套风格**：颜色/字号/圆角只取 `theme/tokens.css` + `theme/scale.css`；禁止裸 hex、
+   自造字号。新界面先找设计稿或复用现有组件，不另起一套。
+3. **子代理流水线**：一个子代理回来就立刻合并 + 立刻派下一个，不等整批。任务按文件切开，
+   重叠文件由我手工合。
+4. **子代理产物要清**：合并并验证后立刻 `git worktree remove --force` + 删分支 + `git worktree prune`；
+   未合并的 commit 先记进 `docs/BACKLOG.md`。磁盘不长期挂 `.worktrees/`。
+5. **只认真实验证**：在真机/真实路径跑过才算过；沙箱绿点不算交付。没跑的测试写「未运行」。
+6. **一次一条链路**：安装/更新、UI、改名分开提交；每 3–5 个改动提交一次，里程碑打 tag。
+7. **发布资产固定命名**：`koven_agent-*.whl` / `koven-desktop-*-win-x64-unpacked.zip` /
+   `koven-setup.exe` / `install.ps1` / `install.sh`；版本号中英文档同步。
+8. **不擅自 push**：`git push main`、`push --force` 需明确指令；tag 与 Release 由我准备好、用户拍板。
+

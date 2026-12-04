@@ -12,35 +12,34 @@ architect / backend / frontend / verifier 等角色并行干活，每张卡都�
 
 ## 安装
 
-Windows（PowerShell，一条命令）：
+Windows（PowerShell，一条命令；**不需要预装 Python / Node / uv**）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+irm https://github.com/zhic49280-oss/koven/releases/latest/download/install.ps1 -OutFile "$env:TEMP\koven-install.ps1"
+& "$env:TEMP\koven-install.ps1"            # 只装 CLI
+& "$env:TEMP\koven-install.ps1" -Desktop   # 连桌面端一起装（本机托管 Node 构建）
 ```
 
-手动装也行（CLI 与桌面分开）：
+不想开终端：下载 `koven-setup.exe` 双击（默认 CLI + 桌面端）。
 
-```powershell
-# 1) 装 CLI：从 GitHub Release 取 wheel（private 仓库需要 gh 登录或 GITHUB_TOKEN）
-uv tool install --from <Release 里的 dev_swarm_backend-x.y.z-py3-none-any.whl> dev-swarm-backend
-#    或者 pipx install <同一个 wheel>
+装上之后：
 
-# 2) 一次装完：家目录 / .env / config.yaml / Playwright+Chromium / 桌面壳
-koven setup
-```
-
-`koven setup` 逐段打印结果；桌面壳装进 `<家目录>/desktop`，浏览器运行时装进
-`<家目录>/runtime/browser`，不动系统 Python 与全局 npm。
+- 所有运行时都在 `%LOCALAPPDATA%\Koven`（`runtime\uv`、`runtime\python`、`runtime\node`、
+  `runtime\browser`、`bin`、`desktop`、`logs`、`db`），不写系统 Python、不装全局 npm
+- 只写一条 **HKCU 用户 PATH**（`%LOCALAPPDATA%\Koven\bin`），不动系统 PATH
+- 装完 `koven doctor` 自检，`koven serve` 起本机引擎
 
 ## 更新
 
 ```powershell
-koven update          # CLI 与桌面壳一起换新，不询问
-koven update --check  # 只看版本与安装方式，零副作用
+koven update
 ```
 
-CLI 取 Release 最新 wheel 强制升级，桌面壳下载对应的 `win-unpacked` zip 后原子替换。
-版本读产物里的 `koven-version.json`；版本不可比时不会静默跳过，会明确提示 `--force`。
+- 装了桌面端：CLI 与桌面端一起更新；只装 CLI：只更新 CLI
+- 不做降级：本地包或 Release 版本不高于当前就跳过
+- 当前版本正在运行时，CLI 的替换会在本进程退出后由后台 worker 完成；日志在
+  `%LOCALAPPDATA%\Koven\logs\cli-upgrade.log`
+- `koven update --check` 只看版本与安装方式，零副作用
 
 ## 主要能力
 
