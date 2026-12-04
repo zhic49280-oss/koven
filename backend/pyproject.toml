@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dev-swarm-backend"
-version = "0.2.4"
+version = "0.2.5"
 description = "Dev Swarm Desktop 本地后端 Sidecar（FastAPI REST + WebSocket + AgentRuntime）"
 requires-python = ">=3.11,<3.14"
 license = { text = "Proprietary" }
