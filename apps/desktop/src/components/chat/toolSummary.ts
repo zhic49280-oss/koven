@@ -36,21 +36,6 @@ const GROUP_BY_TOOL: Record<string, ToolGroup> = {
   web_extract: 'search',
 }
 
-/**
- * 两个联网工具的用户语言名。前端标签表原先只有 `web_fetch`，升级成 `web_extract` 后
- * 会掉到「执行工具」兜底文案；这里把「搜索网络」与「网页提取」分开，别把抓取/打开
- * 这类实现动作直接摆给用户。其余工具名仍由 i18n 的 `tools.*` 提供。
- */
-export const NETWORK_TOOL_LABELS_ZH: Readonly<Record<string, string>> = {
-  web_search: '搜索网络',
-  web_extract: '网页提取',
-}
-
-/** 联网工具的中文名；旧名 `web_fetch` 按 `web_extract` 取，非联网工具返回 null。 */
-export function networkToolLabelZh(name: string): string | null {
-  return NETWORK_TOOL_LABELS_ZH[canonicalToolName(name)] ?? null
-}
-
 export interface ToolRunSummary {
   total: number
   /** 只含 count > 0 的类别，按 TOOL_GROUP_ORDER 排列。 */

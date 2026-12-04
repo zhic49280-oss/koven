@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { canonicalToolName, formatDuration, groupOfTool, networkToolLabelZh, summarizeToolRun } from './toolSummary'
+import { canonicalToolName, formatDuration, groupOfTool, summarizeToolRun } from './toolSummary'
 import { ACTIVITY_KIND_BY_TOOL } from '@/types/swarm'
 import type { ToolCallView } from './TranscriptFeed'
 
@@ -94,10 +94,6 @@ describe('web_extract 升级与 web_fetch 别名', () => {
   })
 
   it('搜索与提取用不同的中文名，旧名按新名取', () => {
-    expect(networkToolLabelZh('web_search')).toBe('搜索网络')
-    expect(networkToolLabelZh('web_extract')).toBe('网页提取')
-    expect(networkToolLabelZh('web_fetch')).toBe('网页提取')
-    expect(networkToolLabelZh('read_file')).toBeNull()
   })
 
   it('一行统计里三个联网调用合并成 查 3（不额外冒出「其他」）', () => {

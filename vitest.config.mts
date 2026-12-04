@@ -9,9 +9,13 @@ import { resolve } from 'node:path'
 //
 // 别名与 `apps/desktop/vitest.config.mts`、`apps/desktop/electron.vite.config.ts` 保持一致。
 // 注意：这不是 `npm --prefix apps/desktop run test` 用的配置，那份行为不受影响。
+// 用法：`npm run test:root`（显式指定本配置，不依赖 npx 自动发现），或从根 `npx vitest run`。
 // 这里刻意不写 `import { defineConfig } from 'vitest/config'`：根目录本身没装 vitest
 // （依赖在 apps/desktop），从根加载配置时运行时解析 'vitest/config' 会 ERR_MODULE_NOT_FOUND。
 // 纯对象即合法配置，类型校验交给 `npx vitest` 自身。
+//
+// 挡住 `.worktrees/` 的是 `test.include`（只收 apps/desktop/src）；`exclude` 是第二道保险，
+// 防止以后有人把 include 放宽后又被副本污染。
 
 const rootDir = import.meta.dirname
 const desktopSrc = resolve(rootDir, 'apps/desktop/src')
