@@ -37,6 +37,15 @@ from koven.api.roles import router as roles_router
 from koven.api.search import router as search_router
 from koven.api.secrets import router as secrets_router
 from koven.api.sessions import router as sessions_router
+import traceback
+from pathlib import Path
+from datetime import datetime, timezone
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+from koven.storage.paths import default_home
+
 from koven.api.skills import router as skills_router
 from koven.api.turns import router as turns_router
 from koven.api.system import router as system_router
@@ -46,6 +55,31 @@ from koven.api.ws import router as ws_router
 #: Sidecar 版本串：与 ``koven --version`` 同源（``koven.__version__``）。
 #: 之前写死 "0.1.0-dev"，导致关于页与健康检查永远显示 0.1.0。
 APP_VERSION = __version__
+
+
+def _record_engine_error(request: Request, exc: Exception) -> Path:
+    """把未处理异常追加到 ``<home>/logs/engine.log``，返回日志路径。
+
+    只记 method / path / query 与 traceback，**不记请求体与头部**（里面可能有密钥）。
+    """
+
+    home = default_home()
+    log_dir = home / "logs"
+    log_path = log_dir / "engine.log"
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        query = request.url.query
+        head = f"[{stamp}] {request.method} {request.url.path}"
+        if query:
+            head += f"?{query}"
+        body = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        with log_path.open("a", encoding="utf-8") as handle:
+            handle.write(head + "\n" + body + "\n")
+    except OSError:
+        # 日志写不进去也不能把原始错误吞掉：至少回落到 stderr。
+        traceback.print_exception(type(exc), exc, exc.__traceback__)
+    return log_path
 
 
 def create_app() -> FastAPI:
@@ -82,6 +116,28 @@ def create_app() -> FastAPI:
     app.include_router(imports_router)
     app.include_router(system_router)
     app.include_router(system_config_router)
+
+    @app.exception_handler(Exception)
+    async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+        """未处理异常：写日志 + 返回可读 detail（不要只给一句 Internal Server Error）。
+
+        真机（2026-12-05）：开发模式发一条对话后 UI 只显示 `Internal Server Error`，
+        引擎 stderr 只在崩溃时落盘、正常运行时没有日志，**无法定位**。这里把
+        method/path/query + traceback 追加到 ``<home>/logs/engine.log``，并把日志路径
+        放进 ``detail.hint``，UI 能直接告诉用户去哪儿看。
+        """
+
+        log_path = _record_engine_error(request, exc)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": {
+                    "code": "INTERNAL",
+                    "message": "服务内部错误，详情已写入日志",
+                    "hint": str(log_path),
+                }
+            },
+        )
 
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:

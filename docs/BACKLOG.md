@@ -264,3 +264,10 @@ worktree 已删、分支已删；上表 hash 即回退索引。
 
 合并后自测：vitest 635 passed / tsc 无错 / node 12 项 15 passed / 4 门禁 PASS；后端全量 pytest 由父会话复核。
 worktree 与分支已删（`sa-0-e8ec9231` 目录因被占用残留，下次清理）。
+
+### 2026-12-05 真机问题记录
+
+见 `.hermes/plans/BUGS-2026-12-05.md`：
+
+- 开发模式对话 500（`Internal Server Error`）——已加引擎 5xx 日志（`<home>/logs/engine.log` + `detail.hint`），**根因待查**
+- 会话缺「删除 / 归档」入口——后端 `PATCH/DELETE /api/v1/sessions/{id}` 已有，前端未接
