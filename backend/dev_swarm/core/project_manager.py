@@ -40,6 +40,7 @@ from dev_swarm.storage.paths import AppPaths
 
 __all__ = [
     "AGENTS_FILENAMES",
+    "COMPLETION_IGNORED_DIRS",
     "GIT_TIMEOUT_SECONDS",
     "ProjectError",
     "ProjectManager",
@@ -51,6 +52,29 @@ __all__ = [
 
 #: 探测基线文件优先级：AGENTS.md 优先，其次 CLAUDE.md（05 P2-03）。
 AGENTS_FILENAMES: tuple[str, ...] = ("AGENTS.md", "CLAUDE.md")
+
+#: `@file` 补全遍历时跳过的目录（依赖/构建/版本库），避免把几十万文件扫进来。
+COMPLETION_IGNORED_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        ".venv",
+        "venv",
+        "node_modules",
+        "__pycache__",
+        "dist",
+        "build",
+        "out",
+        "target",
+        ".worktrees",
+        ".tmp",
+        ".cache",
+    }
+)
+
+#: 单次补全列举最多访问的文件数；超出后返回 `truncated=true`（不静默截断）。
+COMPLETION_MAX_SCAN = 20000
 
 #: 单条 git 探测命令超时；超时按「探测失败」降级，不让 API 挂死。
 GIT_TIMEOUT_SECONDS = 10.0
@@ -426,6 +450,82 @@ class ProjectManager:
         status["registered_vcs_type"] = project["vcs_type"]
         status["registered_agents_md_sha256"] = project["agents_md_sha256"]
         return status
+
+    def list_files(
+        self,
+        project_id: str,
+        *,
+        query: str = "",
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """列举项目内文件（供输入区 `@file` 补全），不做任何索引或缓存。
+
+        只读目录树：跳过 :data:`COMPLETION_IGNORED_DIRS` 与隐藏目录/文件，
+        相对路径统一 ``/`` 分隔。``query`` 按「相对路径子串」大小写不敏感过滤；
+        结果按「文件名前缀 → 文件名包含 → 路径包含」排序，再按层级/长度稳定收敛。
+
+        诚实性：访问文件数超过 :data:`COMPLETION_MAX_SCAN`、或结果多于 ``limit``
+        时返回 ``truncated=True``，调用方不得声称已列全。
+        """
+        project = self.require_project(project_id)
+        root_path = str(project["root_path"])
+        if not os.path.isdir(root_path):
+            raise ProjectError(
+                "PATH_NOT_FOUND",
+                f"项目目录已不存在：{root_path}",
+                "该文件夹可能被移动或删除；请在文件管理器中恢复路径，或从列表移除后重新添加项目。",
+                path=root_path,
+            )
+
+        needle = query.strip().lower()
+        max_results = max(0, int(limit))
+        candidates: list[str] = []
+        scanned = 0
+        truncated = False
+
+        for dirpath, dirnames, filenames in os.walk(root_path, onerror=lambda _exc: None):
+            dirnames[:] = sorted(
+                name
+                for name in dirnames
+                if name not in COMPLETION_IGNORED_DIRS and not name.startswith(".")
+            )
+            for filename in sorted(filenames):
+                if filename.startswith("."):
+                    continue
+                scanned += 1
+                if scanned > COMPLETION_MAX_SCAN:
+                    truncated = True
+                    break
+                absolute = os.path.join(dirpath, filename)
+                relative = os.path.relpath(absolute, root_path).replace(os.sep, "/")
+                if needle and needle not in relative.lower():
+                    continue
+                candidates.append(relative)
+            if truncated:
+                break
+
+        def rank(path: str) -> tuple[int, int, int, str]:
+            lowered = path.lower()
+            base = lowered.rsplit("/", 1)[-1]
+            if not needle:
+                bucket = 0
+            elif base.startswith(needle):
+                bucket = 0
+            elif needle in base:
+                bucket = 1
+            else:
+                bucket = 2
+            return (bucket, lowered.count("/"), len(lowered), lowered)
+
+        ordered = sorted(candidates, key=rank)
+        if len(ordered) > max_results:
+            truncated = True
+        return {
+            "project_id": str(project["id"]),
+            "root_path": root_path,
+            "files": ordered[:max_results],
+            "truncated": truncated,
+        }
 
     # ---- 写入 ---------------------------------------------------------
 

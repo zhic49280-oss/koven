@@ -1028,4 +1028,12 @@ export const zhCN = {
   'chat.rejectionAria': '打回 {id}，点击定位任务卡',
   'chat.rejectionBy': '来自 {who}',
   'chat.rejectionLocate': '定位任务卡',
+  // 消息附件缩略图（B-A6）：点开看原图；非图片仍是 chip。
+  'chat.attachmentPreview': '附件预览',
+  'chat.attachmentClose': '关闭预览',
+  'chat.attachmentOpen': '查看图片 {name}',
+  // 输入区 @file 补全（B-A6）：只列项目内真实相对路径。
+  'composer.mention.label': '项目文件补全',
+  'composer.mention.loading': '正在读取项目文件…',
+  'composer.mention.empty': '没有匹配的文件',
 } as const

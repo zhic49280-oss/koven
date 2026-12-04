@@ -13,7 +13,9 @@ import type { MessageKey } from '@/i18n/types'
 import ModelPicker from './ModelPicker'
 import type { ModelSelection } from './ModelPicker'
 import type { AttachmentRef } from './chatApi'
-import { buildTurnBody, sendTurn, uploadAttachment } from './chatApi'
+import { buildTurnBody, fetchProjectFiles, sendTurn, uploadAttachment } from './chatApi'
+import { filterProjectFiles, findMentionToken, insertMention } from './mentions'
+import type { MentionToken } from './mentions'
 import {
   appendTextEntry,
   createLocalFileRef,
@@ -53,6 +55,8 @@ export interface ComposerProps {
   onModelChange?: (selection: ModelSelection) => void
   /** 切换思考等级后回调；默认 medium。 */
   onReasoningChange?: (level: ReasoningLevel) => void
+  /** 单测注入点；生产走 `GET /projects/{id}/files`。 */
+  files?: (projectId: string, query: string, signal?: AbortSignal) => Promise<string[]>
 }
 
 /**
@@ -109,6 +113,56 @@ const MENU_ITEM_STYLE: CSSProperties = {
   whiteSpace: 'nowrap',
 }
 
+export interface MentionMenuProps {
+  items: string[]
+  activeIndex: number
+  loading: boolean
+  onPick: (path: string) => void
+}
+
+/** `@file` 补全浮层：只渲染后端列举 + 纯函数过滤后的真实路径。 */
+export function MentionMenu({ items, activeIndex, loading, onPick }: MentionMenuProps): JSX.Element {
+  const t = useT()
+  return (
+    <div
+      className="ds-mention-menu"
+      role="listbox"
+      aria-label={t('composer.mention.label')}
+      data-testid="mention-menu"
+    >
+      {loading && items.length === 0 ? (
+        <div className="ds-mention-empty" data-testid="mention-loading">
+          {t('composer.mention.loading')}
+        </div>
+      ) : null}
+      {!loading && items.length === 0 ? (
+        <div className="ds-mention-empty" data-testid="mention-empty">
+          {t('composer.mention.empty')}
+        </div>
+      ) : null}
+      {items.map((path, index) => (
+        <button
+          key={path}
+          type="button"
+          role="option"
+          aria-selected={index === activeIndex}
+          className={`ds-mention-option${index === activeIndex ? ' is-active' : ''}`}
+          data-testid="mention-option"
+          onMouseDown={(event) => {
+            // 保持 textarea 焦点，避免 blur 先把列表收起来。
+            event.preventDefault()
+          }}
+          onClick={() => {
+            onPick(path)
+          }}
+        >
+          {path}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -126,6 +180,7 @@ export default function Composer({
   send = sendTurn,
   onModelChange,
   onReasoningChange,
+  files,
 }: ComposerProps): JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
@@ -137,6 +192,11 @@ export default function Composer({
   const [sending, setSending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [urlValue, setUrlValue] = useState<string | null>(null)
+  // @file 补全（B-A6）：token 定位 + 后端目录列举后的过滤结果。
+  const [mention, setMention] = useState<MentionToken | null>(null)
+  const [mentionFiles, setMentionFiles] = useState<string[]>([])
+  const [mentionIndex, setMentionIndex] = useState(0)
+  const [mentionLoading, setMentionLoading] = useState(false)
   const imageInput = useRef<HTMLInputElement | null>(null)
   const anyFileInput = useRef<HTMLInputElement | null>(null)
   const menuRoot = useRef<HTMLSpanElement | null>(null)
@@ -176,6 +236,45 @@ export default function Composer({
       document.removeEventListener('keydown', handleEscape)
     }
   }, [menuOpen])
+
+  // @file 补全：token 变化时按当前 query 读一次后端目录列举；失败静默回空。
+  useEffect(() => {
+    if (mention === null || projectId === null) {
+      setMentionFiles([])
+      setMentionLoading(false)
+      return
+    }
+    let live = true
+    const controller = typeof AbortController === 'undefined' ? null : new AbortController()
+    setMentionFiles([])
+    setMentionLoading(true)
+    // 目录列举是同步 IO：连续敲字时防抖，避免每键都扫一遍项目树。
+    const timer = setTimeout(() => {
+      void (files ?? fetchProjectFiles)(projectId, mention.query, controller?.signal ?? undefined)
+        .then((paths) => {
+          if (!live) {
+            return
+          }
+          setMentionFiles(filterProjectFiles(paths, mention.query))
+          setMentionIndex(0)
+        })
+        .catch(() => {
+          if (live) {
+            setMentionFiles([])
+          }
+        })
+        .finally(() => {
+          if (live) {
+            setMentionLoading(false)
+          }
+        })
+    }, 120)
+    return () => {
+      live = false
+      clearTimeout(timer)
+      controller?.abort()
+    }
+  }, [mention, projectId, files])
 
   const canSend =
     sessionId !== null && !sending && uploading === 0 && (text.trim().length > 0 || drafts.length > 0)
@@ -282,6 +381,48 @@ export default function Composer({
     textarea.current?.focus()
   }
 
+  const closeMention = (): void => {
+    setMention(null)
+    setMentionFiles([])
+  }
+
+  /** 输入变化时重新定位 @token；token 消失就立刻收起补全列表。 */
+  const handleTextChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
+    const value = event.target.value
+    setText(value)
+    const caret = event.target.selectionStart ?? value.length
+    const token = findMentionToken(value, caret)
+    if (token === null) {
+      closeMention()
+      return
+    }
+    setMention(token)
+    setMentionIndex(0)
+  }
+
+  /** 选中补全项：用 `@相对路径 ` 替换 token，并把光标放到路径之后。 */
+  const pickMention = (path: string): void => {
+    if (mention === null) {
+      return
+    }
+    const next = insertMention(text, mention, path)
+    setText(next.text)
+    closeMention()
+    const element = textarea.current
+    if (element !== null) {
+      const caret = next.caret
+      const place = (): void => {
+        element.focus()
+        element.setSelectionRange(caret, caret)
+      }
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(place)
+      } else {
+        place()
+      }
+    }
+  }
+
   const pickFolder = async (): Promise<void> => {
     setMenuOpen(false)
     const bridge = typeof window === 'undefined' ? undefined : window.ds
@@ -347,6 +488,7 @@ export default function Composer({
     // 先把输入区的状态清掉并上屏，再发请求：慢的时候用户也能看到自己发出去了。
     setText('')
     setDrafts([])
+    closeMention()
     for (const draft of pendingDrafts) {
       revokePreviewUrl(draft.previewUrl)
     }
@@ -372,6 +514,28 @@ export default function Composer({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // @file 列表优先吃掉方向键 / Enter / Tab / Esc；否则 Enter 仍然是发送。
+    if (mention !== null) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const total = mentionFiles.length
+        if (total > 0) {
+          const delta = event.key === 'ArrowDown' ? 1 : -1
+          setMentionIndex((current) => (current + delta + total) % total)
+        }
+        return
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && mentionFiles.length > 0) {
+        event.preventDefault()
+        pickMention(mentionFiles[Math.min(mentionIndex, mentionFiles.length - 1)] ?? mentionFiles[0])
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeMention()
+        return
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submit()
@@ -560,13 +724,28 @@ export default function Composer({
             title={t('composer.inputTitle')}
             rows={2}
             disabled={sessionId === null}
-            onChange={(event) => {
-              setText(event.target.value)
+            onChange={handleTextChange}
+            onBlur={(event) => {
+              // 焦点移进补全列表时不收起（菜单 onMouseDown 已 preventDefault）。
+              const next = event.relatedTarget
+              if (next instanceof Node && event.currentTarget.parentElement?.contains(next)) {
+                return
+              }
+              closeMention()
             }}
             onPaste={handlePaste}
             onKeyDown={handleKeyDown}
             data-testid="composer-input"
           />
+
+          {mention !== null ? (
+            <MentionMenu
+              items={mentionFiles}
+              activeIndex={mentionIndex}
+              loading={mentionLoading}
+              onPick={pickMention}
+            />
+          ) : null}
 
           {drafts.length > 0 ? (
             <div className="ds-draft-row" data-testid="draft-row">

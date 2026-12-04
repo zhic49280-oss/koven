@@ -109,6 +109,65 @@ export function parseProviders(payload: unknown): ProviderSummary[] {
 
 export type GetJson = <T>(path: string, signal?: AbortSignal) => Promise<T>
 
+/** 附件二进制的鉴权下载：`<img src>` 带不了 Bearer，只能先取 blob 再转 objectURL。 */
+export interface AttachmentLoadOptions {
+  fetchImpl?: FetchLike
+  runtime?: () => Promise<RuntimeInfo>
+}
+
+export async function fetchAttachmentObjectUrl(
+  attachmentId: string,
+  options: AttachmentLoadOptions = {}
+): Promise<string> {
+  const runtime = await (options.runtime ?? resolveRuntime)()
+  const fetchImpl = options.fetchImpl ?? fetch
+  const response = await fetchImpl(
+    `${runtime.baseUrl}/api/v1/attachments/${encodeURIComponent(attachmentId)}`,
+    { headers: { Authorization: `Bearer ${runtime.token}` } }
+  )
+  if (!response.ok) {
+    throw new Error(`attachment download failed (HTTP ${String(response.status)})`)
+  }
+  const blob = await response.blob()
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    throw new Error('objectURL is unavailable in this environment')
+  }
+  return URL.createObjectURL(blob)
+}
+
+export interface ProjectFilesOptions {
+  get?: GetJson
+  limit?: number
+  signal?: AbortSignal
+}
+
+/** `GET /projects/{id}/files` 的响应只取路径数组；坏条目直接丢弃。 */
+export function parseProjectFiles(payload: unknown): string[] {
+  if (!isRecord(payload) || !Array.isArray(payload.files)) {
+    return []
+  }
+  return payload.files.filter(
+    (item): item is string => typeof item === 'string' && item.trim().length > 0
+  )
+}
+
+/** 输入区 `@file` 补全：读后端只读目录列举，不建索引。 */
+export async function fetchProjectFiles(
+  projectId: string,
+  query: string,
+  options: ProjectFilesOptions = {}
+): Promise<string[]> {
+  const params = new URLSearchParams({
+    q: query,
+    limit: String(options.limit ?? 50),
+  })
+  const payload = await (options.get ?? getJson)<unknown>(
+    `/projects/${encodeURIComponent(projectId)}/files?${params.toString()}`,
+    options.signal
+  )
+  return parseProjectFiles(payload)
+}
+
 /** `GET /providers`：输入区模型下拉的数据源（只读，不含密钥）。 */
 export async function fetchProviders(
   get: GetJson = getJson,

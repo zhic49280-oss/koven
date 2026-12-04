@@ -21,7 +21,7 @@ import asyncio
 from collections.abc import Callable
 from typing import TypeVar
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from dev_swarm.core.project_manager import ProjectError, ProjectManager
@@ -109,6 +109,21 @@ class ProjectGitStatusOut(BaseModel):
     agents_md_sha256: str
     registered_vcs_type: str
     registered_agents_md_sha256: str
+
+
+class ProjectFilesOut(BaseModel):
+    """``GET /projects/{id}/files``：`@file` 补全的只读目录列举结果。
+
+    路径是相对项目根的 POSIX 形式；``truncated=true`` 表示结果按 ``limit``
+    截断或遍历达到扫描上限，前端不得把它当成完整文件列表。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str
+    root_path: str
+    files: list[str] = Field(default_factory=list)
+    truncated: bool = False
 
 
 class ApiErrorOut(BaseModel):
@@ -215,6 +230,20 @@ async def delete_project(project_id: str) -> ProjectDeleteOut:
         name=str(record["name"]),
         root_path=str(record["root_path"]),
     )
+
+
+@router.get("/projects/{project_id}/files", response_model=ProjectFilesOut)
+async def list_project_files(
+    project_id: str,
+    q: str = Query(default="", max_length=200, description="相对路径子串（大小写不敏感）"),
+    limit: int = Query(default=50, ge=1, le=200, description="返回条数上限"),
+) -> ProjectFilesOut:
+    """只读列出项目文件，供输入区 `@file` 补全（不建索引、不缓存）。"""
+    try:
+        result = await _call(lambda manager: manager.list_files(project_id, query=q, limit=limit))
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectFilesOut(**result)
 
 
 @router.get("/projects/{project_id}/git-status", response_model=ProjectGitStatusOut)

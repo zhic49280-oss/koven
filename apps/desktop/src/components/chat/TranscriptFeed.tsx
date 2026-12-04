@@ -16,9 +16,15 @@ import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { useRelativeLabel } from '@/components/sidebar/format'
 import { renderMarkdown } from './markdown'
 import { roleKey } from './roles'
+import MessageAttachments from './MessageAttachments'
+import { messageAttachmentItems } from './attachmentItems'
+import { fetchAttachmentObjectUrl } from './chatApi'
 import { formatDuration, summarizeToolRun } from './toolSummary'
 import type { ToolGroup } from './toolSummary'
 import type { WaveCardData } from './waves'
+
+/** 生产默认：按附件 id 带 Bearer 下载为 objectURL；失败由缩略图组件退回 chip。 */
+const defaultLoadAttachment = (id: string): Promise<string | null> => fetchAttachmentObjectUrl(id)
 
 export interface ToolCallView {
   key: string
@@ -194,12 +200,6 @@ export function buildTurnBlocks(turn: TurnBlockSource): TurnBlock[] {
     blocks.unshift({ kind: 'text', key: `${turn.id}:text`, content: turn.content })
   }
   return blocks
-}
-
-function attachmentLabel(row: Record<string, unknown>, index: number, t: Translate): string {
-  const id = typeof row.id === 'string' ? row.id : `#${String(index)}`
-  const mime = typeof row.mime === 'string' ? row.mime : ''
-  return `${mime.startsWith('image/') ? t('chat.image') : t('chat.file')} · ${id}`
 }
 
 const TOOL_STATUS_KEYS: Record<string, MessageKey> = {
@@ -514,15 +514,19 @@ function CompactionDivider({ group }: { group: CompactionGroup }): JSX.Element {
 function MessageRow({
   turn,
   onForkTurn,
+  attachmentUrls,
+  loadAttachment,
 }: {
   turn: ChatTurn
   onForkTurn?: (turnId: string) => void
+  attachmentUrls?: Record<string, string>
+  loadAttachment?: (id: string) => Promise<string | null>
 }): JSX.Element {
   const t = useT()
   const timeLabel = useRelativeLabel()
   const mine = turn.role === 'user'
   const blocks = buildTurnBlocks(turn)
-  const attachments = Array.isArray(turn.attachments_json) ? turn.attachments_json : []
+  const attachments = messageAttachmentItems(turn.attachments_json)
   return (
     <article className={`ds-msg${mine ? ' is-user' : ''}`} data-testid="message-row">
       {mine ? null : <RoleAvatar role="architect" size={24} activity="idle" />}
@@ -548,13 +552,11 @@ function MessageRow({
         )}
 
         {attachments.length > 0 ? (
-          <div className="ds-msg-attachments">
-            {attachments.map((row, index) => (
-              <span key={attachmentLabel(row, index, t)} className="ds-attachment-chip">
-                {attachmentLabel(row, index, t)}
-              </span>
-            ))}
-          </div>
+          <MessageAttachments
+            items={attachments}
+            urls={attachmentUrls}
+            load={loadAttachment ?? defaultLoadAttachment}
+          />
         ) : null}
 
         {onForkTurn !== undefined ? (
@@ -681,6 +683,10 @@ export interface TranscriptFeedProps {
   onForkWave?: (wave: WaveCardData) => void
   /** 点击打回卡：切到任务板并打开对应卡片抽屉。 */
   onLocateCard?: (cardId: string) => void
+  /** 已解析好的附件 objectURL（按附件 id）；缺省时按 id 自行下载。 */
+  attachmentUrls?: Record<string, string>
+  /** 单测注入点；生产默认走 `fetchAttachmentObjectUrl`。 */
+  loadAttachment?: (id: string) => Promise<string | null>
 }
 
 export default function TranscriptFeed({
@@ -692,6 +698,8 @@ export default function TranscriptFeed({
   onForkTurn,
   onForkWave,
   onLocateCard,
+  attachmentUrls,
+  loadAttachment,
 }: TranscriptFeedProps): JSX.Element {
   const t = useT()
   const feedRef = useRef<HTMLDivElement>(null)
@@ -719,7 +727,12 @@ export default function TranscriptFeed({
           return (
             <Fragment key={turn.id}>
               {group === undefined ? null : <CompactionDivider group={group} />}
-              <MessageRow turn={turn} onForkTurn={onForkTurn} />
+              <MessageRow
+                turn={turn}
+                onForkTurn={onForkTurn}
+                attachmentUrls={attachmentUrls}
+                loadAttachment={loadAttachment}
+              />
             </Fragment>
           )
         })}

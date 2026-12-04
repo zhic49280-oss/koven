@@ -1029,4 +1029,12 @@ export const enUS: Record<MessageKey, string> = {
   'chat.rejectionAria': 'Rejection {id}; click to locate the task card',
   'chat.rejectionBy': 'by {who}',
   'chat.rejectionLocate': 'Locate task card',
+  // Message attachment thumbnails (B-A6): click to view; non-images stay chips.
+  'chat.attachmentPreview': 'Attachment preview',
+  'chat.attachmentClose': 'Close preview',
+  'chat.attachmentOpen': 'View image {name}',
+  // Composer @file completion (B-A6): only real project-relative paths.
+  'composer.mention.label': 'Project file completion',
+  'composer.mention.loading': 'Reading project files…',
+  'composer.mention.empty': 'No matching files',
 }
