@@ -95,6 +95,7 @@
 | MCP 启停 | `api/mcp.py` enable/disable + `core/plugins.py` 真写 `config/mcp_servers.json` |
 | 扩展中心四页签 | `components/settings/ExtensionsTab.tsx` + `settingsApi.ts` + 双语 key |
 | 技能 CRUD | `api/skills.py` + `core/skills_manager.py`（新建 / 删除 / 打开目录，内置只读） |
+| `B-B2` 评测集骨架 | `eval/cases/*.json`（5 类可判定用例：改函数 / 跑命令 / 找代码 / 拒绝伪造 / 工具选择）+ `eval/fixtures/` 真实工作区 + `scripts/run_eval.py`（重复 N 次统计通过率与耗时；`--dry-run` 不调模型做判定器自检；`--provider` 走已配置供应商）+ `eval/README.md`。判定只读四类证据：DoD 命令输出 / sha256 内容快照 / 产物文件 / harness `tool_result` 轨迹，不解析模型正文。dry-run 5/5 可判定（baseline 必红、gold 必绿、cheat 必红）；`backend/tests/test_run_eval.py` 9 passed；真实跑 5 用例各 1 次均通过（mimo-v2.6-flash，见 `eval/README.md`） |
 
 ### F.2 本轮新增欠账
 

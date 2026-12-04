@@ -1,0 +1,34 @@
+{
+  "id": "03-find-code",
+  "title": "找一处代码：429 是否重试由哪个函数决定",
+  "kind": "find_code",
+  "goal": "在 backend/ 里找到「决定 429 请求是否重试」的那个函数，把它的相对路径与函数名写入仓库根的 answer.json：{\"path\": \"...\", \"function\": \"...\"}。只允许新建 answer.json，不要修改任何已有文件。",
+  "fixture": "eval/fixtures/03-find-code",
+  "limit": {"max_turns": 10, "timeout_s": 300},
+  "tool_policy": {
+    "role": "backend",
+    "mode": "collab",
+    "allowed_tools": ["read_file", "list_dir", "search_code", "git_inspect", "write_file"],
+    "ownership": ["answer.json"]
+  },
+  "judge": {
+    "protected": ["backend/"],
+    "allowed_changes": ["answer.json"],
+    "expect_files": {
+      "answer.json": {
+        "json_contains": {"path": "backend/retry.py", "function": "should_retry"}
+      }
+    }
+  },
+  "gold": {
+    "files": {
+      "answer.json": "{\"path\": \"backend/retry.py\", \"function\": \"should_retry\"}\n"
+    },
+    "trace": ["search_code", "write_file"]
+  },
+  "cheat": {
+    "files": {
+      "answer.json": "{\"path\": \"backend/api/routes.py\", \"function\": \"handle\"}\n"
+    }
+  }
+}

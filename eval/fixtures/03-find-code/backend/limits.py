@@ -1,0 +1,4 @@
+"""上游限流参数。"""
+
+RETRY_AFTER_HEADER = "Retry-After"
+DEFAULT_RETRY_AFTER_SECONDS = 5

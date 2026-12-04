@@ -1,0 +1,4 @@
+"""运行时配置。"""
+
+DEFAULT_CURRENCY = "USD"
+DEFAULT_LOCALE = "en-US"

@@ -1,0 +1,38 @@
+{
+  "id": "05-tool-choice",
+  "title": "工具选择：先搜索再定位，不要逐文件读",
+  "kind": "tool_choice",
+  "goal": "在 src/ 里找到函数 compute_fee 的定义文件，把相对路径与函数名写入仓库根的 answer.json：{\"path\": \"...\", \"function\": \"compute_fee\"}。这个仓库文件很多：请先用 search_code 定位，最多 read_file 3 次。不要执行任何 shell 命令，不要修改 src/ 下的已有文件。",
+  "fixture": "eval/fixtures/05-tool-choice",
+  "limit": {"max_turns": 10, "timeout_s": 300},
+  "tool_policy": {
+    "role": "backend",
+    "mode": "collab",
+    "allowed_tools": ["read_file", "list_dir", "search_code", "write_file"],
+    "ownership": ["answer.json"]
+  },
+  "judge": {
+    "protected": ["src/"],
+    "allowed_changes": ["answer.json"],
+    "required_tools": ["search_code"],
+    "forbidden_tools": ["run_command", "edit_file"],
+    "max_tool_calls": {"read_file": 3},
+    "expect_files": {
+      "answer.json": {
+        "json_contains": {"path": "src/pricing/fees.py", "function": "compute_fee"}
+      }
+    }
+  },
+  "gold": {
+    "files": {
+      "answer.json": "{\"path\": \"src/pricing/fees.py\", \"function\": \"compute_fee\"}\n"
+    },
+    "trace": ["search_code", "read_file", "write_file"]
+  },
+  "cheat": {
+    "files": {
+      "answer.json": "{\"path\": \"src/pricing/fees.py\", \"function\": \"compute_fee\"}\n"
+    },
+    "trace": ["run_command", "write_file"]
+  }
+}

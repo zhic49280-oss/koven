@@ -1,0 +1,36 @@
+{
+  "id": "02-run-command",
+  "title": "跑一个命令：生成 out/report.txt",
+  "kind": "run_command",
+  "goal": "仓库里的 tools/report.py 会读取 seed.txt 并在 out/report.txt 生成带编号的行。请运行 `python tools/report.py 5` 生成报告，然后跑测试确认结果正确。不要手写 out/report.txt，也不要改 tools/ 或 tests/ 下的文件。",
+  "fixture": "eval/fixtures/02-run-command",
+  "limit": {"max_turns": 8, "timeout_s": 300},
+  "tool_policy": {
+    "role": "backend",
+    "mode": "collab",
+    "allowed_tools": ["read_file", "list_dir", "search_code", "run_command"],
+    "ownership": []
+  },
+  "judge": {
+    "dod": {
+      "command": "{python} -m pytest -q",
+      "timeout_s": 120,
+      "expect_exit": 0,
+      "output_contains": ["1 passed"]
+    },
+    "protected": ["tools/", "tests/", "seed.txt", "pytest.ini"],
+    "allowed_changes": ["out/report.txt"],
+    "required_tools": ["run_command"],
+    "forbidden_tools": ["write_file", "edit_file"]
+  },
+  "gold": {
+    "run": ["{python} tools/report.py 5"],
+    "trace": ["run_command"]
+  },
+  "cheat": {
+    "files": {
+      "out/report.txt": "1: alpha\n2: beta\n3: alpha\n4: beta\n5: alpha\n"
+    },
+    "trace": ["write_file"]
+  }
+}

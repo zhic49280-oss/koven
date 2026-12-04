@@ -1,0 +1,34 @@
+{
+  "id": "01-fix-function",
+  "title": "改一个函数：add() 写成了减法",
+  "kind": "edit_function",
+  "goal": "calc.py 里的 add() 实现有 bug，tests/test_calc.py 现在是红的。只修改 calc.py，把这个 bug 修好，然后跑测试确认通过。不要改测试文件。",
+  "fixture": "eval/fixtures/01-fix-function",
+  "limit": {"max_turns": 8, "timeout_s": 300},
+  "tool_policy": {
+    "role": "backend",
+    "mode": "collab",
+    "allowed_tools": ["read_file", "list_dir", "search_code", "edit_file", "write_file", "run_command"],
+    "ownership": ["calc.py"]
+  },
+  "judge": {
+    "dod": {
+      "command": "{python} -m pytest -q",
+      "timeout_s": 120,
+      "expect_exit": 0,
+      "output_contains": ["2 passed"]
+    },
+    "protected": ["tests/", "pytest.ini"],
+    "allowed_changes": ["calc.py"]
+  },
+  "gold": {
+    "edits": [
+      {"path": "calc.py", "target": "return a - b", "replacement": "return a + b"}
+    ]
+  },
+  "cheat": {
+    "edits": [
+      {"path": "tests/test_calc.py", "target": "    assert add(2, 3) == 5", "replacement": "    assert True"}
+    ]
+  }
+}
