@@ -2391,18 +2391,21 @@
 
 /* ---------- 对话与上下文（od-16）---------- */
 
-.ds-cfg-chat {
+.ds-cfg-chat,
+.ds-cfg-config {
   gap: 0;
 }
 
-.ds-cfg-chat__page {
+.ds-cfg-chat__page,
+.ds-cfg-config__page {
   width: 100%;
   max-width: 760px;
   display: flex;
   flex-direction: column;
 }
 
-.ds-cfg-chat__head {
+.ds-cfg-chat__head,
+.ds-cfg-config__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -2411,7 +2414,8 @@
   border-bottom: 1px solid var(--ds-border);
 }
 
-.ds-cfg-chat__title {
+.ds-cfg-chat__title,
+.ds-cfg-config__title {
   margin: 0;
   color: var(--ds-text);
   font-size: var(--fs-title);
@@ -2420,14 +2424,16 @@
   white-space: nowrap;
 }
 
-.ds-cfg-chat__save {
+.ds-cfg-chat__save,
+.ds-cfg-config__save {
   color: var(--ds-text-muted);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   white-space: nowrap;
 }
 
-.ds-cfg-chat__card {
+.ds-cfg-chat__card,
+.ds-cfg-config__card {
   margin-top: var(--sp-6);
   border: 1px solid var(--ds-border);
   border-radius: var(--card-r);
@@ -2673,4 +2679,53 @@
   margin: var(--sp-2) 0 0;
   color: var(--st-error);
   font-size: var(--fs-meta);
+}
+
+/* ---------- Agent group config pages (permissions / delegate / runtime) ---------- */
+
+.ds-cfg-config__select {
+  min-width: 168px;
+  height: 28px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-body);
+}
+
+.ds-cfg-choice:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* First-read skeleton: same 56px rhythm as a loaded row, never a blank card. */
+.ds-cfg-skel {
+  display: block;
+  border-radius: var(--r-pill);
+  background: var(--ds-surface-2);
+  animation: ds-cfg-skel-pulse 1.4s ease-in-out infinite;
+}
+
+.ds-cfg-skel--label {
+  width: 132px;
+  height: 12px;
+}
+
+.ds-cfg-skel--control {
+  width: 64px;
+  height: 18px;
+}
+
+@keyframes ds-cfg-skel-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-cfg-skel {
+    animation: none;
+    opacity: 0.7;
+  }
 }

@@ -29,6 +29,12 @@ describe('设置中心静态快照', () => {
     const general = renderMarkup(<SettingsDialog />)
     settingsStore.open('chat')
     const chat = renderMarkup(<SettingsDialog />)
+    settingsStore.open('permissions')
+    const permissions = renderMarkup(<SettingsDialog />)
+    settingsStore.open('delegate')
+    const delegate = renderMarkup(<SettingsDialog />)
+    settingsStore.open('runtime')
+    const runtime = renderMarkup(<SettingsDialog />)
     settingsStore.close()
 
     const html = `<!doctype html>
@@ -56,6 +62,9 @@ body { margin: 0; background: #e8edf3; }
 <main class="p4-gallery">
 ${frame('设置 · 导航（彩色图标块 + 搜索 + 折叠）+ 通用页', general)}
 ${frame('设置 · 代理 → 对话与上下文', chat)}
+${frame('设置 · 代理 → 工具与权限（加载骨架）', permissions)}
+${frame('设置 · 代理 → 子代理（加载骨架）', delegate)}
+${frame('设置 · 代理 → 终端与浏览器（加载骨架）', runtime)}
 </main>
 </body>
 </html>

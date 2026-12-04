@@ -1,7 +1,8 @@
 /**
  * 全屏配置中心（P4-06，od-04 / od-05）。
  *
- * 十个页签按六组呈现：通用 / 模型与账号（模型 / 提供方 / 登录与订阅）/ 代理（记忆）/
+ * 十四个页签按六组呈现：通用 / 模型与账号（模型 / 提供方 / 登录与订阅）/
+ * 代理（对话 / 工具与权限 / 子代理 / 终端与浏览器 / 记忆）/
  * 能力（工具与密钥 / 搜索 / 扩展）/ 团队（角色）/ 关于（关于 Koven）。左导航本体见
  * SettingsNav（od-14 C 稿：图标块 + 搜索 + 分组折叠 + 页脚）。
  * 入口仍由标题栏齿轮与 `settingsStore.open(tab)` 控制，不新开窗口；本组件只负责
@@ -27,6 +28,9 @@ import { ToolsTab } from './ToolsTab'
 import { AccountTab } from './AccountTab'
 import RolesTab from './RolesTab'
 import ChatTab from './AgentChatTab'
+import AgentDelegateTab from './AgentDelegateTab'
+import AgentPermissionsTab from './AgentPermissionsTab'
+import AgentRuntimeTab from './AgentRuntimeTab'
 import MemoryTab from './MemoryTab'
 import SettingsNav from './SettingsNav'
 import './settings.css'
@@ -40,6 +44,9 @@ const TAB_SUBTITLE: Record<SettingsTab, string> = {
   account: 'settings.subtitle.account',
   roles: 'settings.subtitle.roles',
   chat: 'settings.subtitle.chat',
+  permissions: 'settings.subtitle.permissions',
+  delegate: 'settings.subtitle.delegate',
+  runtime: 'settings.subtitle.runtime',
   memory: 'settings.subtitle.memory',
   // 扩展页已拆成四个二级页签，副标题用独立 key 描述这四类，不再复用旧的“按需安装”。
   extensions: 'settings.subtitle.extensions.groups',
@@ -83,6 +90,12 @@ export default function SettingsDialog(): JSX.Element | null {
         return <RolesTab />
       case 'chat':
         return <ChatTab />
+      case 'permissions':
+        return <AgentPermissionsTab />
+      case 'delegate':
+        return <AgentDelegateTab />
+      case 'runtime':
+        return <AgentRuntimeTab />
       case 'memory':
         return <MemoryTab />
       case 'extensions':

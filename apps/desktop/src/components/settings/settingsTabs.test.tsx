@@ -6,7 +6,7 @@ import { I18nProvider } from '@/i18n'
 import { settingsStore } from '@/stores/settingsStore'
 import SettingsDialog from './SettingsDialog'
 
-function render(tab: 'tools' | 'account' | 'providers' | 'search' | 'chat'): string {
+function render(tab: 'tools' | 'account' | 'providers' | 'search' | 'chat' | 'permissions'): string {
   settingsStore.open(tab)
   return renderToStaticMarkup(
     <I18nProvider initialLocale="zh-CN">
@@ -61,5 +61,20 @@ describe('settings tabs (od-09 / od-10)', () => {
     const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
     expect(ids.indexOf('chat')).toBeGreaterThan(-1)
     expect(ids.indexOf('chat')).toBeLessThan(ids.indexOf('memory'))
+  })
+
+  it('orders the agent group chat → permissions → delegate → runtime → memory', () => {
+    const html = render('permissions')
+    const nav = html.match(/<nav class="ds-settings__tabs"[\s\S]*?<\/nav>/)?.[0] ?? ''
+    const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
+    const agent = ids.filter((id) =>
+      ['chat', 'permissions', 'delegate', 'runtime', 'memory'].includes(id)
+    )
+    expect(agent).toEqual(['chat', 'permissions', 'delegate', 'runtime', 'memory'])
+    expect(ids.indexOf('account')).toBeLessThan(ids.indexOf('chat'))
+    expect(ids.indexOf('memory')).toBeLessThan(ids.indexOf('tools'))
+
+    expect(html).toContain('data-pane="permissions"')
+    expect(html).toContain('工具与权限')
   })
 })
