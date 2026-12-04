@@ -288,6 +288,21 @@ def build_parser() -> argparse.ArgumentParser:
     desktop_path = desktop_sub.add_parser("path", help="打印桌面壳安装路径（脚本用）")
     desktop_path.add_argument("--json", action="store_true", help="以 JSON 输出")
     desktop_path.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+    # 快捷方式单独管理：只改桌面上的 .lnk 与 manifest 里的意图，不换版。
+    desktop_shortcut = desktop_sub.add_parser(
+        "shortcut", help="创建/删除桌面快捷方式（不改动已安装版本）"
+    )
+    shortcut_mode = desktop_shortcut.add_mutually_exclusive_group()
+    shortcut_mode.add_argument(
+        "--create", action="store_true", help="创建/刷新桌面快捷方式，并记为「需要快捷方式」"
+    )
+    shortcut_mode.add_argument(
+        "--remove", action="store_true", help="删除桌面快捷方式，并记为「不需要快捷方式」"
+    )
+    desktop_shortcut.add_argument("--json", action="store_true", help="以 JSON 输出")
+    desktop_shortcut.add_argument(
+        "--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）"
+    )
 
     update = sub.add_parser(
         "update", help="统一更新：CLI 自动升级（pipx/uv）+ 桌面壳换版 + 数据备份说明"
@@ -1793,6 +1808,26 @@ def _desktop_shortcut_path() -> Path:
     return Path(profile) / "Desktop" / f"{DESKTOP_SHORTCUT_NAME}.lnk"
 
 
+def _desktop_manifest_shortcut(manifest: dict[str, Any] | None) -> dict[str, Any] | None:
+    """读 ``desktop.json`` 里记录的快捷方式意图。
+
+    新格式：``{"requested": bool, "path": str|null}``；``requested`` 是**用户意图**，
+    ``path`` 只有真的建成后才写（绝不把「想建的路径」当「已存在」）。
+
+    返回 ``None`` 表示旧版 manifest 没有记录意图（旧版 update 无条件建 lnk），
+    由调用方按历史行为兜底，不能假装用户说过「不要」。
+    """
+
+    data = manifest or {}
+    raw = data.get("shortcut")
+    if isinstance(raw, dict):
+        return {
+            "requested": bool(raw.get("requested")),
+            "path": str(raw["path"]) if raw.get("path") else None,
+        }
+    return None
+
+
 #: 从文件名/目录名里抠 semver：``koven-desktop-0.1.0-win-x64-unpacked.zip`` → 0.1.0。
 _DESKTOP_SEMVER_RE = re.compile(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.]+)?)")
 #: 版本后面紧跟的平台/产物词不是 prerelease：``2.0.0-x64`` 的版本是 ``2.0.0``。
@@ -2496,7 +2531,16 @@ def _desktop_status_payload(home: Path) -> dict[str, Any]:
     exe = _find_desktop_exe(app_dir)
     installed = app_dir.is_dir() and exe is not None
     artifact = _read_desktop_version_file(app_dir) if installed else {}
-    shortcut = _desktop_shortcut_path()
+    # 只把**真实存在**的 .lnk 报成快捷方式：manifest 里记的路径先看，再看默认桌面。
+    # 路径写进 manifest 不代表文件还在（用户可能手动删了）。
+    intent = _desktop_manifest_shortcut(manifest)
+    candidates: list[Path] = []
+    if intent and intent.get("path"):
+        candidates.append(Path(str(intent["path"])))
+    default_lnk = _desktop_shortcut_path()
+    if not any(str(path) == str(default_lnk) for path in candidates):
+        candidates.append(default_lnk)
+    real_shortcut = next((path for path in candidates if path.is_file()), None)
     payload: dict[str, Any] = {
         "installed": installed,
         "root": str(root),
@@ -2511,7 +2555,9 @@ def _desktop_status_payload(home: Path) -> dict[str, Any]:
         "installed_at": data.get("installed_at"),
         "previous_version": data.get("previous_version"),
         "exe": str(exe) if exe else None,
-        "shortcut": str(shortcut) if shortcut.is_file() else None,
+        "shortcut": str(real_shortcut) if real_shortcut else None,
+        # None = 旧版 manifest 没记录过意图（未知），不是「用户不要」。
+        "shortcut_requested": (bool(intent["requested"]) if intent is not None else None),
     }
     if error:
         payload["error"] = error
@@ -2622,12 +2668,23 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
 
         _swap_desktop_payload(payload, app_dir)
         exe = _find_desktop_exe(app_dir)
-        shortcut_text = ""
-        if not getattr(args, "no_shortcut", False):
-            try:
-                shortcut_text = str(_create_desktop_shortcut(exe))
-            except (RuntimeError, OSError) as exc:
-                print(f"警告：桌面快捷方式未创建：{exc}", file=sys.stderr)
+        # 快捷方式只服从用户意图：update 默认沿用 manifest 里记录的意图
+        # （``--no-shortcut`` 装过一次，后续 update / setup 都不许偷偷补建）；
+        # 只有显式传 ``--no-shortcut`` 才把意图改成 false。旧版 manifest 没有该字段，
+        # 按历史行为默认「要快捷方式」。
+        previous_intent = _desktop_manifest_shortcut(manifest)
+        wants_shortcut = not getattr(args, "no_shortcut", False)
+        if updating and previous_intent is not None and not getattr(args, "no_shortcut", False):
+            wants_shortcut = bool(previous_intent["requested"])
+        shortcut_path: str | None = None
+        if wants_shortcut:
+            if exe is None:  # 理论上安装校验已拦住；这里不猜路径，如实告警
+                print("警告：找不到主程序，未创建桌面快捷方式", file=sys.stderr)
+            else:
+                try:
+                    shortcut_path = str(_create_desktop_shortcut(exe))
+                except (RuntimeError, OSError) as exc:
+                    print(f"警告：桌面快捷方式未创建：{exc}", file=sys.stderr)
         record = {
             "version": version,
             "source": source_label,
@@ -2637,6 +2694,8 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
             "install_dir": str(app_dir),
             "exe": str(exe) if exe else "",
             "previous_version": current_version or None,
+            # requested 记用户意图，path 只在真的建成时才有值。
+            "shortcut": {"requested": wants_shortcut, "path": shortcut_path},
         }
         # 产物带了构建信息就一起记下来（status / 排查用），没有就不写空字段。
         for key in ("build_time", "git_sha", "git_short"):
@@ -2666,8 +2725,11 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                     "ok": True,
                     "skipped": False,
                     **record,
+                    # 兼容旧消费者：顶层 shortcut 仍是「真实建成路径或 null」。
+                    # 意图看 shortcut_requested / manifest 里的 shortcut.requested。
+                    "shortcut": shortcut_path,
+                    "shortcut_requested": wants_shortcut,
                     "manifest": str(manifest_path),
-                    "shortcut": shortcut_text or None,
                     "status": _desktop_status_payload(home),
                 },
                 ensure_ascii=False,
@@ -2682,12 +2744,87 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
     print(f"  来源: {source_label}")
     print(f"  下载方式: {_desktop_method_label(method)}")
     print(f"  记录: {manifest_path}")
-    if shortcut_text:
-        print(f"  快捷方式: {shortcut_text}")
-    elif getattr(args, "no_shortcut", False):
-        print("  快捷方式: 已跳过（--no-shortcut）")
-    else:
+    if shortcut_path:
+        print(f"  快捷方式: {shortcut_path}")
+    elif wants_shortcut:
         print("  快捷方式: 未创建（见上面的警告）")
+    else:
+        print("  快捷方式: 无（用户要求不建；需要时用 koven desktop shortcut --create）")
+    return 0
+
+
+def _cmd_desktop_shortcut(
+    home: Path, *, create: bool, remove: bool, as_json: bool
+) -> int:
+    """``koven desktop shortcut``：只动桌面上的 .lnk 与 manifest 里的意图，不换版。"""
+
+    root = _desktop_root(home)
+    app_dir = _desktop_app_dir(home)
+    manifest, manifest_error = _read_desktop_manifest(root)
+    if manifest_error:
+        print(f"警告：{manifest_error}；按意图未知处理", file=sys.stderr)
+    intent = _desktop_manifest_shortcut(manifest)
+    default_lnk = _desktop_shortcut_path()
+    # manifest 记的路径优先，再补默认桌面路径：两处都可能是真实的 .lnk。
+    candidates: list[Path] = []
+    if intent and intent.get("path"):
+        candidates.append(Path(str(intent["path"])))
+    if not any(str(path) == str(default_lnk) for path in candidates):
+        candidates.append(default_lnk)
+    existing = [path for path in candidates if path.is_file()]
+
+    if create:
+        exe = _find_desktop_exe(app_dir)
+        if exe is None:
+            raise CliUsageError(
+                f"尚未安装桌面壳（{app_dir}），无法创建快捷方式；请先运行 koven desktop install"
+            )
+        created = _create_desktop_shortcut(exe)
+        # 有 manifest 才回写意图；没有就只建文件，不凭空造一份缺版本的 manifest。
+        if manifest is not None:
+            manifest["shortcut"] = {"requested": True, "path": str(created)}
+            _write_desktop_manifest(root, manifest)
+        payload = {
+            "ok": True,
+            "action": "create",
+            "shortcut": str(created),
+            "shortcut_requested": True,
+            "manifest_updated": manifest is not None,
+        }
+        message = f"已创建桌面快捷方式: {created}"
+    elif remove:
+        removed: list[str] = []
+        for path in existing:
+            path.unlink()
+            removed.append(str(path))
+        if manifest is not None:
+            manifest["shortcut"] = {"requested": False, "path": None}
+            _write_desktop_manifest(root, manifest)
+        payload = {
+            "ok": True,
+            "action": "remove",
+            "removed": removed,
+            "shortcut": None,
+            "shortcut_requested": False,
+            "manifest_updated": manifest is not None,
+        }
+        message = f"已删除桌面快捷方式: {', '.join(removed)}" if removed else "无桌面快捷方式可删"
+    else:
+        real = str(existing[0]) if existing else None
+        payload = {
+            "ok": True,
+            "action": "status",
+            "shortcut": real,
+            "shortcut_requested": (
+                bool(intent["requested"]) if intent is not None else None
+            ),
+        }
+        message = f"快捷方式: {real or '无'}"
+
+    if as_json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        print(message)
     return 0
 
 
@@ -2709,6 +2846,13 @@ def _cmd_desktop(args: argparse.Namespace) -> int:
             # 单行纯路径：可直接 $env:KOVEN_DESKTOP = koven desktop path
             print(payload["path"])
         return 0
+    if command == "shortcut":
+        return _cmd_desktop_shortcut(
+            home,
+            create=bool(getattr(args, "create", False)),
+            remove=bool(getattr(args, "remove", False)),
+            as_json=bool(getattr(args, "json", False)),
+        )
     return _install_or_update_desktop(args, home, updating=(command == "update"))
 
 

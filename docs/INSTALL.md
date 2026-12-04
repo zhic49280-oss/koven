@@ -324,6 +324,11 @@ koven desktop path                    # 打印安装路径
 `win-unpacked` 目录压缩包），整目录解到 `%LOCALAPPDATA%\Koven\desktop\app`，并在桌面 /
 开始菜单建快捷方式（加 `--no-shortcut` 跳过）。
 
+`--no-shortcut` 是**持久意图**：会记进 `desktop.json` 的
+`shortcut: {requested: false, path: null}`，之后的 `koven update` / `koven desktop update`
+都不会再补建；需要时用 `koven desktop shortcut --create` 补建、`--remove` 删除（两者都会同步
+`desktop.json`）。`koven desktop status` 只把**真实存在**的 `.lnk` 报成快捷方式。
+
 Release 页面上**没有** `setup.exe` / portable 安装器：桌面产物只有这个 zip，
 安装/升级/卸载都走 `koven desktop`。仓库是私有的，所以先设 `GITHUB_TOKEN`
 （有仓库读权限）；也可以 `koven desktop install --from <本地 zip 或 win-unpacked 目录>`

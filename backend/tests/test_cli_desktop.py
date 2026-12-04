@@ -729,3 +729,185 @@ def test_status_recovers_unknown_manifest_version_from_installed_artifact(
     assert "同一版本" in captured.out
     assert _manifest(home)["version"] == cli.DESKTOP_VERSION_UNKNOWN  # 跳过时不重写记录
 
+
+
+# ---------------------------------------------------------------------------
+# 快捷方式意图：--no-shortcut 装过之后，update 不许偷偷补建
+# ---------------------------------------------------------------------------
+
+
+def _use_temp_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """把 USERPROFILE 指到临时目录，测试不碰真实桌面。"""
+
+    profile = tmp_path / "user"
+    desktop = profile / "Desktop"
+    desktop.mkdir(parents=True)
+    monkeypatch.setenv("USERPROFILE", str(profile))
+    return desktop
+
+
+def _fake_shortcut_factory(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """替身：不跑 powershell，只写一个假 .lnk 并记录调用。"""
+
+    calls: list[Path] = []
+
+    def fake_create(exe: Path) -> Path:
+        calls.append(Path(exe))
+        lnk = cli._desktop_shortcut_path()
+        lnk.parent.mkdir(parents=True, exist_ok=True)
+        lnk.write_bytes(b"fake lnk")
+        return lnk
+
+    monkeypatch.setattr(cli, "_create_desktop_shortcut", fake_create)
+    return calls
+
+
+def _forbid_shortcut(monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(exe: Path) -> Path:
+        raise AssertionError(f"用户要求不建快捷方式，却调用了 _create_desktop_shortcut({exe})")
+
+    monkeypatch.setattr(cli, "_create_desktop_shortcut", forbidden)
+
+
+def test_no_shortcut_install_then_update_never_creates_lnk(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """回归：``--no-shortcut`` 装完，desktop update 与顶层 koven update 都不建 lnk。"""
+
+    desktop = _use_temp_desktop(tmp_path, monkeypatch)
+    _forbid_shortcut(monkeypatch)
+    v1 = _make_unpacked(tmp_path / "v1" / "win-unpacked", "1.0.0")
+    v2 = _make_unpacked(tmp_path / "v2" / "win-unpacked", "2.0.0")
+    v3 = _make_unpacked(tmp_path / "v3" / "win-unpacked", "3.0.0")
+
+    assert cli.main(["desktop", "install", "--from", str(v1), "--no-shortcut"]) == 0
+    record = _manifest(home)
+    assert record["shortcut"] == {"requested": False, "path": None}
+    capsys.readouterr()
+
+    # 关键：update 不带 --no-shortcut，也必须沿用安装时记下的「不要」。
+    code = cli.main(["desktop", "update", "--from", str(v2)])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert not (desktop / "Koven.lnk").exists()
+    record = _manifest(home)
+    assert record["version"] == "2.0.0"
+    assert record["shortcut"] == {"requested": False, "path": None}
+    assert ".lnk" not in captured.out
+    assert "快捷方式: 无" in captured.out
+
+    # 顶层 koven update（setup 也复用同一段逻辑）同理。
+    code = cli.main(["update", "--desktop-only", "--from", str(v3)])
+
+    captured = capsys.readouterr()
+    assert code == 0, captured.err
+    assert not (desktop / "Koven.lnk").exists()
+    assert _manifest(home)["shortcut"] == {"requested": False, "path": None}
+    assert "快捷方式: 无" in captured.out
+
+
+def test_requested_shortcut_created_on_install_and_refreshed_on_update(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """没传 --no-shortcut：install 建 lnk，update 也刷新同一个 lnk 并记录真实路径。"""
+
+    desktop = _use_temp_desktop(tmp_path, monkeypatch)
+    calls = _fake_shortcut_factory(monkeypatch)
+    v1 = _make_unpacked(tmp_path / "v1" / "win-unpacked", "1.0.0")
+    v2 = _make_unpacked(tmp_path / "v2" / "win-unpacked", "2.0.0")
+
+    assert cli.main(["desktop", "install", "--from", str(v1)]) == 0
+
+    lnk = desktop / "Koven.lnk"
+    assert lnk.is_file()
+    assert len(calls) == 1
+    record = _manifest(home)
+    assert record["shortcut"] == {"requested": True, "path": str(lnk)}
+    out = capsys.readouterr().out
+    assert f"快捷方式: {lnk}" in out
+
+    assert cli.main(["desktop", "update", "--from", str(v2)]) == 0
+
+    assert len(calls) == 2
+    assert _manifest(home)["shortcut"] == {"requested": True, "path": str(lnk)}
+    assert lnk.is_file()
+
+
+def test_update_explicit_no_shortcut_turns_intent_off(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """显式 ``update --no-shortcut`` 把意图改成 false，之后不再建。"""
+
+    desktop = _use_temp_desktop(tmp_path, monkeypatch)
+    calls = _fake_shortcut_factory(monkeypatch)
+    v1 = _make_unpacked(tmp_path / "v1" / "win-unpacked", "1.0.0")
+    v2 = _make_unpacked(tmp_path / "v2" / "win-unpacked", "2.0.0")
+    assert cli.main(["desktop", "install", "--from", str(v1)]) == 0
+    assert (desktop / "Koven.lnk").is_file()
+    capsys.readouterr()
+
+    assert cli.main(["desktop", "update", "--from", str(v2), "--no-shortcut"]) == 0
+
+    captured = capsys.readouterr()
+    assert len(calls) == 1  # 本次没有再建
+    assert _manifest(home)["shortcut"] == {"requested": False, "path": None}
+    assert "快捷方式: 无" in captured.out
+
+
+def test_status_reports_shortcut_only_when_file_really_exists(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """manifest 记的路径不算数，只有真实存在的 .lnk 才在 status 里显示。"""
+
+    desktop = _use_temp_desktop(tmp_path, monkeypatch)
+    _forbid_shortcut(monkeypatch)
+    source = _make_unpacked(tmp_path / "win-unpacked", "4.0.0")
+    assert cli.main(["desktop", "install", "--from", str(source), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    assert cli.main(["desktop", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "快捷方式: 无" in out
+
+    assert cli.main(["desktop", "status", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["shortcut"] is None
+    assert payload["shortcut_requested"] is False
+
+    # 用户自己放了（或旧版本残留）一个 lnk：status 如实报真实文件。
+    lnk = desktop / "Koven.lnk"
+    lnk.write_bytes(b"real-ish lnk")
+    assert cli.main(["desktop", "status", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["shortcut"] == str(lnk)
+    assert payload["shortcut_requested"] is False  # 意图与现状分开记录
+
+
+def test_desktop_shortcut_remove_and_create(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``desktop shortcut --remove/--create`` 能主动删/补，并同步 manifest 意图。"""
+
+    desktop = _use_temp_desktop(tmp_path, monkeypatch)
+    _fake_shortcut_factory(monkeypatch)
+    source = _make_unpacked(tmp_path / "win-unpacked", "5.0.0")
+    assert cli.main(["desktop", "install", "--from", str(source)]) == 0
+    lnk = desktop / "Koven.lnk"
+    assert lnk.is_file()
+    capsys.readouterr()
+
+    assert cli.main(["desktop", "shortcut", "--remove"]) == 0
+    captured = capsys.readouterr()
+    assert not lnk.exists()
+    assert "已删除" in captured.out
+    assert _manifest(home)["shortcut"] == {"requested": False, "path": None}
+
+    # 再删一次：明确说没有，不报错。
+    assert cli.main(["desktop", "shortcut", "--remove", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["removed"] == []
+
+    assert cli.main(["desktop", "shortcut", "--create"]) == 0
+    assert lnk.is_file()
+    assert _manifest(home)["shortcut"] == {"requested": True, "path": str(lnk)}
