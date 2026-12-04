@@ -382,6 +382,12 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--force", action="store_true", help="覆盖同版本/不同版本，不做幂等跳过")
     update.add_argument("--no-shortcut", action="store_true", help="不创建桌面快捷方式")
     update.add_argument("--home", default="", help="数据根（默认 DEV_SWARM_HOME / %%LOCALAPPDATA%%）")
+
+    uninstall = sub.add_parser("uninstall", help="卸载 CLI / 桌面壳（默认保留数据）")
+    uninstall.add_argument("--purge", action="store_true", help="连数据根一起删（配置、密钥、会话、日志）")
+    uninstall.add_argument("--dry-run", action="store_true", help="只打印将要做的事")
+    uninstall.add_argument("--yes", action="store_true", help="不再询问确认")
+    uninstall.add_argument("--home", default="", help="数据根（默认 %LOCALAPPDATA%\\Koven）")
     return parser
 
 
@@ -5169,6 +5175,143 @@ def _cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _remove_user_path_entry(entry: Path) -> bool:
+    """从 HKCU\\Environment 的 PATH 里删掉 ``entry``（安装器写进去的那条）。"""
+
+    if os.name != "nt":
+        return False
+    import winreg
+
+    target = str(entry).rstrip("\\").lower()
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE
+        ) as key:
+            try:
+                current, kind = winreg.QueryValueEx(key, "Path")
+            except FileNotFoundError:
+                return False
+            parts = [part for part in str(current).split(";") if part.strip()]
+            kept = [part for part in parts if str(part).rstrip("\\").lower() != target]
+            if len(kept) == len(parts):
+                return False
+            winreg.SetValueEx(key, "Path", 0, kind, ";".join(kept))
+            return True
+    except OSError:
+        return False
+
+
+def _cmd_uninstall(args: argparse.Namespace) -> int:
+    """``koven uninstall``：卸 CLI / 桌面壳 / PATH / 快捷方式；``--purge`` 连数据。
+
+    默认**保留** ``<home>``（配置、密钥、会话都在里面），要清干净加 ``--purge``。
+    ``--dry-run`` 只打印将要做什么。
+    """
+
+    home = _home(args)
+    purge = bool(getattr(args, "purge", False))
+    dry = bool(getattr(args, "dry_run", False))
+    yes = bool(getattr(args, "yes", False))
+    print("☤ Uninstalling Koven...")
+    print(f"→ Home: {home}")
+
+    kind, _detail = _detect_cli_install()
+    where = "uv tool" if kind == "uv" else ("pipx" if kind == "pipx" else "external")
+    print(f"→ CLI: {__version__} ({where})")
+    plan: list[str] = []
+
+    tool = _resolve_cli_tool(kind, home) if kind in ("uv", "pipx") else None
+    if tool is not None:
+        plan.append(
+            " ".join([tool, "tool", "uninstall", CLI_DIST_NAME])
+            if kind == "uv"
+            else " ".join([tool, "uninstall", CLI_DIST_NAME])
+        )
+    desktop_root = _desktop_root(home)
+    if desktop_root.is_dir():
+        plan.append(f"remove {desktop_root}")
+    manifest, _err = _read_desktop_manifest(desktop_root)
+    shortcut = Path(str(((manifest or {}).get("shortcut") or {}).get("path") or ""))
+    if shortcut and shortcut.exists():
+        plan.append(f"remove {shortcut}")
+    plan.append(f"remove PATH entry {home / 'bin'}")
+    if purge:
+        plan.append(f"remove home {home}（配置、密钥、会话、日志）")
+
+    if not plan:
+        print("  ✓ nothing to remove")
+        return 0
+    for item in plan:
+        print(f"  → {item}")
+    if dry:
+        print("✓ Dry run (nothing changed)")
+        return 0
+    if not yes:
+        try:
+            answer = input("继续？[y/N] ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("y", "yes"):
+            print("已取消")
+            return 1
+
+    failures: list[str] = []
+    if tool is not None:
+        argv = (
+            [tool, "tool", "uninstall", CLI_DIST_NAME]
+            if kind == "uv"
+            else [tool, "uninstall", CLI_DIST_NAME]
+        )
+        try:
+            proc = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if proc.returncode == 0:
+                print("  ✓ CLI removed")
+            else:
+                failures.append(f"CLI: exit {proc.returncode}")
+                print(f"  ✗ CLI: exit {proc.returncode}")
+        except OSError as exc:
+            failures.append(f"CLI: {exc}")
+            print(f"  ✗ CLI: {exc}")
+
+    if desktop_root.is_dir():
+        try:
+            shutil.rmtree(desktop_root)
+            print("  ✓ Desktop app removed")
+        except OSError as exc:
+            failures.append(f"desktop: {exc}")
+            print(f"  ✗ desktop: {exc}")
+    if shortcut and shortcut.exists():
+        try:
+            shortcut.unlink()
+            print("  ✓ shortcut removed")
+        except OSError as exc:
+            failures.append(f"shortcut: {exc}")
+            print(f"  ✗ shortcut: {exc}")
+    if _remove_user_path_entry(home / "bin"):
+        print("  ✓ PATH entry removed (new terminals)")
+
+    if purge:
+        try:
+            shutil.rmtree(home)
+            print("  ✓ home removed")
+        except OSError as exc:
+            failures.append(f"home: {exc}")
+            print(f"  ✗ home: {exc}")
+
+    if failures:
+        print("✗ Uninstall finished with problems")
+        for item in failures:
+            print(f"  - {item}")
+        return 1
+    print("✓ Uninstall complete" + ("（数据已清空）" if purge else "（数据保留）"))
+    return 0
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     _force_utf8_output()
     try:
@@ -5192,6 +5335,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "serve",
         "desktop",
         "update",
+        "uninstall",
     }
     probe = list(argv) if argv is not None else sys.argv[1:]
     # 隐藏的升级 worker：由 `koven update` 以分离进程拉起，不走守卫/播种，也不进帮助。
@@ -5240,6 +5384,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "serve": _cmd_serve,
         "desktop": _cmd_desktop,
         "update": _cmd_update,
+        "uninstall": _cmd_uninstall,
     }
     try:
         return handlers[args.command](args)
