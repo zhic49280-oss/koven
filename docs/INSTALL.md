@@ -1,10 +1,46 @@
 # 安装与首次启动
 
-> 三条路线选一条，别同时装两套引擎。**CLI 是主产物，桌面只是壳**：
-> 两种装法共用同一个家目录、同一份 `config.yaml` / `.env`。
-> 安装包**不带浏览器**，Playwright 也不随包，浏览器运行时由 `koven setup-browser` 单独装。
+## 一键安装（推荐）
 
-## 0. 选哪条
+Windows 上在仓库根执行这一条命令，装完 CLI 直接跑 `koven setup`
+（家目录 / `.env` / 浏览器 / 桌面壳一次到位）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+常用参数（都可省略）：
+
+| 参数 | 作用 |
+|---|---|
+| `-Home D:\koven-data` | 数据根，透传给 `koven setup --home`（默认 `%LOCALAPPDATA%\Koven`） |
+| `-Version 0.1.0` | 指定 Release（默认最新 tag） |
+| `-WheelPath .\dev_swarm_backend-0.1.0-py3-none-any.whl` | 离线：直接用本地 wheel |
+| `-NoDesktop` | 只建家目录 / 装浏览器，暂不装桌面壳 |
+| `-SkipSetup` | 只装 CLI，不跑 `koven setup` |
+| `-DryRun` | 只探测并打印计划，不动系统 |
+
+脚本按固定顺序执行，任何一步失败都会打印**可复制的手动命令**并以非 0 退出：
+
+1. 找 Python 3.11–3.13（与 `requires-python = ">=3.11,<3.14"` 一致，3.10 / 3.14 都拒）；
+2. 找 pipx，缺了用 `python -m pip install --user pipx` 装（在 venv 里则直接装进该 venv）；
+3. 装 CLI：优先 GitHub Release 的 `dev_swarm_backend-*.whl`，拿不到退回
+   `git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend`；
+4. 已装同版本跳过，旧版 `pipx install --force` 原地升级（幂等，重复跑安全）；
+5. 跑 `koven setup`（`-Home` → `--home`，`-NoDesktop` → `--no-desktop`）；
+6. 验收 `koven --version`，并提示 `koven doctor` / `koven serve`。
+
+> 仓库是私有的：Release 资产需要本机 `gh auth login` 或 `GITHUB_TOKEN`（有仓库读权限），
+> 都没有时脚本自动走 git+ssh（要求 SSH key 可用）。还没 clone 就先
+> `gh repo clone zhic49280-oss/koven`，再进仓库执行上面的命令。
+
+---
+
+## 手动路线：选哪条
+
+> 三条路线选一条，别同时装两套引擎（用上面的一键脚本就不用看这里）。
+> **CLI 是主产物，桌面只是壳**：两种装法共用同一个家目录、同一份 `config.yaml` / `.env`。
+> 安装包**不带浏览器**，Playwright 也不随包，浏览器运行时由 `koven setup-browser` 单独装。
 
 | 你的情况 | 走哪节 | 装完得到什么 |
 |---|---|---|
