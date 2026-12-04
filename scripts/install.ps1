@@ -401,7 +401,6 @@ function Resolve-ReleaseWheel([string]$DestDir) {
     $argv = @('gh', 'release', 'download') + $tagArgs + @(
       '--repo', $RepoSlug, '--pattern', $WheelPattern, '--dir', $DestDir, '--clobber'
     )
-    Write-Host ('==> GitHub Release（gh）：' + (Format-Command $argv)) -ForegroundColor Gray
     $code = Invoke-NativeStream $argv
     if ($code -eq 0) {
       $file = Get-ChildItem -LiteralPath $DestDir -Filter $WheelPattern -File -ErrorAction SilentlyContinue |
@@ -650,7 +649,6 @@ if ($pythonExe) {
       Write-Plan (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec))
       $managed = Join-Path $script:PythonDir ("cpython-{0}-windows-x86_64-none\python.exe" -f $pythonSpec)
     } else {
-      Write-Host ("==> uv python install --no-bin {0}（uv 自己下载 CPython 到 {1}）" -f $pythonSpec, $script:PythonDir) -ForegroundColor Gray
       $code = Invoke-NativeStream @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)
       if ($code -ne 0) {
         Fail-Step 'Python 安装' ("uv python install 退出码 {0}" -f $code) @(
@@ -705,7 +703,6 @@ if ($wheelFull) {
   } else {
     New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
     $releaseTempDir = $releaseDir
-    Write-Host '==> 尝试从 GitHub Release 取 wheel' -ForegroundColor Gray
     $wheelSource = Resolve-ReleaseWheel $releaseDir
     if ($wheelSource) {
       $targetVersion = Get-WheelVersion $wheelSource
@@ -735,7 +732,6 @@ if (-not $DryRun) {
 if ($installedVersion) {
   Write-Ok ("已安装：{0} {1}" -f $DistName, $installedVersion)
 } else {
-  Write-Host '已安装：无（首次安装）' -ForegroundColor Gray
 }
 
 # 迁移：旧发行名还装着的话先卸掉（同一个 koven.exe shim，不卸会撞名）。
