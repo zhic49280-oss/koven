@@ -599,13 +599,14 @@ async def test_session_snapshot_returns_full_tree(
     waves = payload["runs"][0]["waves"]
     assert waves[0]["wave"] == 1
     assert waves[0]["cards"][0]["id"] == card["id"]
-    assert payload["messages"][0]["body"] == "Wave 1 开始"
+    assert payload["board"][0]["body"] == "Wave 1 开始"
+    # messages 已是 chat_turns 全文契约（B-B3），board 消息只走 board 通道。
 
     filtered = await client.get(
         f"/api/v1/sessions/{session['id']}/snapshot", params={"since_seq": expected_seq}
     )
     assert filtered.status_code == 200, filtered.text
-    assert filtered.json()["messages"] == []
+    assert filtered.json()["board"] == []
     assert filtered.json()["since_seq"] == expected_seq
 
     assert (await _delete(client, session["id"])).status_code == 200

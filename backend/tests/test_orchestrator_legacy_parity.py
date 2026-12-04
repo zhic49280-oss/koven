@@ -662,7 +662,18 @@ def test_parity_desktop_plugin_js_allowlist_and_syntax() -> None:
     assert "contextBridge.exposeInMainWorld('ds', bridge)" in preload
     bridge_section = preload.split("const bridge: DsBridge = {", 1)[1]
     bridge_keys = set(re.findall(r"^  (\w+):", bridge_section, flags=re.MULTILINE))
-    assert bridge_keys == {"getRuntime", "pickDirectory", "openInExplorer", "openInTerminal", "readClipboardImage"}
+    assert bridge_keys == {
+        "getRuntime",
+        "getEngineConfig",
+        "getEngineStatus",
+        "saveEngineConfig",
+        "testEngineConnection",
+        "setThemeSource",
+        "pickDirectory",
+        "openInExplorer",
+        "openInTerminal",
+        "readClipboardImage",
+    }
     assert "ipcRenderer" not in bridge_keys and "require" not in bridge_keys
 
     assert "contextIsolation: true" in main and "nodeIntegration: false" in main
