@@ -1,26 +1,31 @@
 ﻿<#
 .SYNOPSIS
-  Koven 一键安装：装 CLI（Release wheel 优先 / git 源码兜底）→ 跑 koven setup。
+  Koven 一键安装：uv 自带 Python 3.12 → uv tool 装 CLI → 跑 koven setup。
 
 .DESCRIPTION
-  只做三件事，每一步失败都给「可复制的手动命令」并以非 0 退出：
+  与 Hermes 安装器同一套语义：**不让用户先装系统 Python，也不用 pipx**。
+  机器上只有 Python 3.14 也能装，因为解释器由 uv 自己下载、自己保管。
 
-    1) 环境检查：找 Python 3.11–3.13（与 backend/pyproject.toml 的
-       requires-python 一致，3.10 与 3.14 都不收）；找 pipx，缺了就用
-       `python -m pip install --user pipx` 装（venv 里不能用 --user，改直接装进该 venv）。
-    2) 装 CLI（发行版名 dev-swarm-backend，console script 叫 koven）：
-       优先 GitHub Release 的 dev_swarm_backend-*.whl；
-       下载顺序：本机 gh（已登录，私有仓库最省事）→ GITHUB_TOKEN → 匿名（公开后）；
-       拿不到 wheel 时（或 -Source git）退回
-       `git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend`。
-       幂等：已装同版本直接跳过；已装旧版用 `pipx install --force` 原地换新。
-    3) 初始化：`koven setup`（建家目录 / 迁密钥 / 装浏览器 / 装桌面壳）；
-       -Home 透传成 `--home`，-NoDesktop 透传成 `--no-desktop`。
+  只做五步，任何一步失败都打印「可复制的手动命令」并以 1 退出：
 
-  仓库是私有的：Release 资源要能通过本机 `gh auth login` 或 GITHUB_TOKEN 认证，
-  否则第 2 步会退回 git+ssh（要求 SSH key 可用）。两条路都不通才判失败。
+    1) 就绪 uv：PATH 上的 uv 能跑就直接用；没有就装官方 uv
+       （Windows：先 `winget install -e --id astral-sh.uv`，失败再
+       `irm https://astral.sh/uv/install.ps1 | iex`）。
+    2) 拿托管解释器：`uv python install 3.12`（uv 下载 CPython，落在 uv 自己的
+       目录，不碰系统 Python），再 `uv python find 3.12` 取真实解释器路径。
+    3) 装 CLI（发行版名 dev-swarm-backend，console script 叫 koven）：
+         uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend
+       优先 GitHub Release 的 dev_swarm_backend-*.whl（本机 gh → GITHUB_TOKEN → 匿名），
+       拿不到时（或 -Source git）退回 git+ssh 子目录源码。
+       幂等：已装同版本跳过；旧版加 --force 原地换新；-Force 强制重装。
+    4) 初始化：`koven setup`（建家目录 / 迁密钥 / 装浏览器 / 装桌面壳）；
+       -Home 透传成 --home，-NoDesktop 透传成 --no-desktop。
+    5) 验收：`koven --version`。
 
-  -DryRun 只读：做环境探测与来源规划，打印将要执行的命令，不装任何东西。
+  仓库是私有的：Release 资源需要本机 `gh auth login` 或 GITHUB_TOKEN（有仓库读权限），
+  否则第 3 步回退 git+ssh（要求 SSH key 可用）。两条路都不通才判失败。
+
+  -DryRun 只读：做环境探测与来源规划，打印将要执行的命令，不装任何东西、不建目录。
 
   退出码：0 = 成功（或 DryRun 规划完成）；1 = 某一步失败；2 = 参数/用法错误。
 
@@ -37,7 +42,8 @@
   auto（默认，Release 失败后回退 git）/ release（只用 Release，失败即退出）/ git（只用 git）。
 
 .PARAMETER Python
-  指定解释器（python.exe 路径，或 `py -3.12` 这种带参数的写法）。默认自动探测。
+  uv 托管的解释器版本（默认 3.12；只接受 3.11–3.13，与 backend/pyproject.toml 的
+  requires-python 一致）。也可以传解释器全路径（python.exe）跳过 uv 下载那一步。
 
 .PARAMETER SkipSetup
   只装 CLI，不跑 `koven setup`（后面可手动补）。
@@ -61,7 +67,7 @@
 .EXAMPLE
   # 离线：用本地真实 wheel
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 `
-      -WheelPath .tmp\release\wheel\dev_swarm_backend-0.1.0-py3-none-any.whl
+      -WheelPath .tmp\release\wheel\dev_swarm_backend-0.2.4-py3-none-any.whl
 
 .EXAMPLE
   # 只看会做什么
@@ -71,8 +77,8 @@ param(
   [Alias('Home')][string]$HomeDir = '',
   [string]$Version = '',
   [string]$WheelPath = '',
-  [ValidateSet('auto', 'release', 'git')][string]$Source = 'auto',
-  [Alias('Python')][string]$PythonPath = '',
+  [string]$Source = 'auto',
+  [string]$Python = '3.12',
   [switch]$SkipSetup,
   [switch]$NoDesktop,
   [switch]$Force,
@@ -136,16 +142,17 @@ function Fail-Step([string]$Step, [string]$Reason, [string[]]$ManualCommands) {
   exit 1
 }
 
-#: 跑原生命令并把输出实时转给用户；返回真实退出码。
+#: 跑原生命令并把输出实时转给用户（stdout/stderr 都转）；返回真实退出码。
 function Invoke-NativeStream([string[]]$Argv) {
   $exe = $Argv[0]
   $rest = @()
   if ($Argv.Count -gt 1) { $rest = $Argv[1..($Argv.Count - 1)] }
   $previous = $ErrorActionPreference
-  # PS 5.1 在重定向原生 stderr 时会把 stderr 变成 ErrorRecord，临时放宽 EAP。
+  # PS 5.1 把原生 stderr 重定向成 ErrorRecord 后会额外打印 NativeCommandError 噪音，
+  # 这里统一转成字符串再输出，保留真实内容、去掉包装。
   $ErrorActionPreference = 'Continue'
   try {
-    & $exe @rest | Out-Host
+    & $exe @rest 2>&1 | ForEach-Object { Write-Host ([string]$_) }
     $code = $LASTEXITCODE
   } catch {
     Write-Host $_.Exception.Message
@@ -174,86 +181,128 @@ function Invoke-NativeCapture([string[]]$Argv) {
   return [pscustomobject]@{ Output = $output; Code = $code }
 }
 
-#: 探测解释器：返回 { Argv, ExePath, Version } 或 $null（跑不起来 / 版本行读不到）。
-function Get-PythonProbe([string]$Exe, [string[]]$PreArgs) {
-  # 注意：PS 5.1 传给原生程序的参数会把双引号吃掉，所以 Python 代码里只用单引号。
-  $probe = "import sys; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable)"
-  $argv = @($Exe) + $PreArgs + @('-c', $probe)
-  $result = Invoke-NativeCapture $argv
-  if ($result.Code -ne 0) { return $null }
-  $version = ''
-  $exePath = ''
-  foreach ($line in ($result.Output -split "`r?`n")) {
-    $text = $line.Trim()
-    if ($text -match '^\d+\.\d+\.\d+$') {
-      if (-not $version) { $version = $text }
-    } elseif ($text -match '^[A-Za-z]:[\\/].*python[^\\/]*\.exe$' -or $text -match '^/.*python[0-9.]*$') {
-      if (-not $exePath) { $exePath = $text }
-    }
+#: 找 uv：PATH 优先，其次官方安装器的落点（刚装完当前进程 PATH 还是旧的）。
+function Get-UvExe {
+  $onPath = Get-Command 'uv' -ErrorAction SilentlyContinue
+  if ($null -ne $onPath) {
+    if ($onPath.Source) { return $onPath.Source }
+    if ($onPath.Path) { return $onPath.Path }
+    return 'uv'
   }
-  if (-not $version) { return $null }
-  if (-not $exePath) { $exePath = $Exe }
-  return [pscustomobject]@{
-    Argv = @(@($Exe) + $PreArgs)
-    ExePath = $exePath
-    Version = $version
-  }
-}
-
-#: requires-python = ">=3.11,<3.14"：别的版本装 wheel 会被 pip 直接拒绝，提前说清。
-function Test-PythonSupported([string]$PythonVersion) {
-  $parts = $PythonVersion.Split('.')
-  if ($parts.Count -lt 2) { return $false }
-  $major = [int]$parts[0]
-  $minor = [int]$parts[1]
-  return (($major -eq 3) -and ($minor -ge 11) -and ($minor -le 13))
-}
-
-#: 解析 pipx 的调用方式（PATH 上的 pipx 优先；否则用当前解释器的 python -m pipx）。
-function Get-PipxArgv([string[]]$PythonArgv) {
-  $onPath = Invoke-NativeCapture @('pipx', '--version')
-  if ($onPath.Code -eq 0) { return @('pipx') }
-  $asModule = Invoke-NativeCapture (@($PythonArgv) + @('-m', 'pipx', '--version'))
-  if ($asModule.Code -eq 0) { return @(@($PythonArgv) + @('-m', 'pipx')) }
-  return $null
-}
-
-#: 从 pipx list --json 里读已装版本（pipx 版本间 schema 不同，按存在性取）。
-function Get-InstalledCliVersion([string[]]$PipxArgv) {
-  $result = Invoke-NativeCapture (@($PipxArgv) + @('list', '--json'))
-  if ($result.Code -ne 0) { return '' }
-  $text = [string]$result.Output
-  # 合并 stderr 后可能夹杂提示行，只截取最外层 JSON 对象。
-  $start = $text.IndexOf('{')
-  $end = $text.LastIndexOf('}')
-  if (($start -lt 0) -or ($end -le $start)) { return '' }
-  $json = $text.Substring($start, $end - $start + 1)
-  try {
-    $data = $json | ConvertFrom-Json
-  } catch {
-    return ''
-  }
-  $table = $null
-  if ($data.PSObject.Properties.Name -contains 'venvs') {
-    $table = $data.venvs
-  } elseif ($data.PSObject.Properties.Name -contains 'apps') {
-    $table = $data.apps
-  }
-  if ($null -eq $table) { return '' }
-  $entry = $table.PSObject.Properties[$DistName]
-  if ($null -eq $entry) { return '' }
-  $candidates = @(
-    $entry.Value.main_package.package_version,
-    $entry.Value.metadata.main_package.package_version,
-    $entry.Value.metadata.package_version
-  )
+  $candidates = @()
+  if ($env:USERPROFILE) { $candidates += (Join-Path $env:USERPROFILE '.local\bin\uv.exe') }
+  if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uv.exe') }
+  if ($env:CARGO_HOME) { $candidates += (Join-Path $env:CARGO_HOME 'bin\uv.exe') }
   foreach ($candidate in $candidates) {
-    if (-not [string]::IsNullOrWhiteSpace([string]$candidate)) { return ([string]$candidate).Trim() }
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
   }
   return ''
 }
 
-#: wheel 文件名 -> 版本（dev_swarm_backend-0.1.0-py3-none-any.whl -> 0.1.0）；读不到返回空。
+#: uv 是否真的能跑（只看退出码，不看版本号格式）。
+function Test-UvUsable([string]$UvExe) {
+  if (-not $UvExe) { return $false }
+  $probe = Invoke-NativeCapture @($UvExe, '--version')
+  return ($probe.Code -eq 0)
+}
+
+#: 装官方 uv：winget 优先，失败再走 astral 的安装脚本。返回是否装成。
+function Install-Uv {
+  $winget = Get-Command 'winget' -ErrorAction SilentlyContinue
+  if ($null -ne $winget) {
+    $wingetArgv = @(
+      'winget', 'install', '-e', '--id', 'astral-sh.uv',
+      '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity'
+    )
+    Write-Host ('==> ' + (Format-Command $wingetArgv)) -ForegroundColor Gray
+    $code = Invoke-NativeStream $wingetArgv
+    if ($code -eq 0) {
+      if ($env:LOCALAPPDATA) {
+        $links = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
+        if (Test-Path -LiteralPath $links) { $env:PATH = $env:PATH + ';' + $links }
+      }
+      $installed = Get-UvExe
+      if (Test-UvUsable $installed) { return $true }
+      Write-Warn 'winget 报告成功，但当前进程仍调不到 uv（可能 PATH 未刷新），改用官方脚本'
+    } else {
+      Write-Warn ("winget 装 uv 失败（退出码 {0}），改用官方安装脚本" -f $code)
+    }
+  }
+
+  #: 官方安装脚本：装到 %USERPROFILE%\.local\bin，并改写当前进程 PATH。
+  Write-Host '==> irm https://astral.sh/uv/install.ps1 | iex' -ForegroundColor Gray
+  try {
+    $installer = Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1' -TimeoutSec 120
+    Invoke-Expression $installer
+  } catch {
+    Write-Warn ("官方安装脚本执行失败：{0}" -f $_.Exception.Message)
+    return $false
+  }
+  if ($env:USERPROFILE) {
+    $localBin = Join-Path $env:USERPROFILE '.local\bin'
+    if (Test-Path -LiteralPath $localBin) { $env:PATH = $env:PATH + ';' + $localBin }
+  }
+  return (Test-UvUsable (Get-UvExe))
+}
+
+#: 探测显式解释器：返回 { ExePath, Version } 或 $null。
+function Get-PythonProbe([string]$Exe) {
+  # 注意：PS 5.1 传给原生程序的参数会把双引号吃掉，所以 Python 代码里只用单引号。
+  $probe = "import sys; print('%d.%d.%d' % sys.version_info[:3])"
+  $result = Invoke-NativeCapture @($Exe, '-c', $probe)
+  if ($result.Code -ne 0) { return $null }
+  foreach ($line in ($result.Output -split "`r?`n")) {
+    $text = $line.Trim()
+    if ($text -match '^\d+\.\d+\.\d+$') {
+      return [pscustomobject]@{ ExePath = $Exe; Version = $text }
+    }
+  }
+  return $null
+}
+
+#: requires-python = ">=3.11,<3.14"：别的版本装 wheel 会被 uv 直接拒绝，提前说清。
+function Test-PythonSupported([string]$PythonVersion) {
+  $parts = $PythonVersion.Split('.')
+  if ($parts.Count -lt 2) { return $false }
+  $major = 0
+  $minor = 0
+  if (-not [int]::TryParse($parts[0], [ref]$major)) { return $false }
+  if (-not [int]::TryParse($parts[1], [ref]$minor)) { return $false }
+  return (($major -eq 3) -and ($minor -ge 11) -and ($minor -le 13))
+}
+
+#: 取 uv 托管解释器路径：先 `uv python find --managed-python`，再退回普通 `uv python find`。
+function Resolve-ManagedPython([string]$UvExe, [string]$Spec) {
+  $first = Invoke-NativeCapture @($UvExe, 'python', 'find', '--no-project', '--managed-python', $Spec)
+  $second = $null
+  if ($first.Code -ne 0) {
+    $second = Invoke-NativeCapture @($UvExe, 'python', 'find', '--no-project', $Spec)
+  }
+  $chosen = $first
+  if ($first.Code -ne 0) { $chosen = $second }
+  if ($null -eq $chosen) { return '' }
+  if ($chosen.Code -ne 0) { return '' }
+  foreach ($line in ($chosen.Output -split "`r?`n")) {
+    $text = $line.Trim()
+    if ($text -match '^[A-Za-z]:[\\/].*\.exe$' -or $text -match '^/.*python[0-9.]*$') { return $text }
+  }
+  return ''
+}
+
+#: 从 `uv tool list` 读已装版本（首行形如 `dev-swarm-backend v0.2.4`）。
+function Get-ToolVersion([string]$UvExe) {
+  if (-not $UvExe) { return '' }
+  $result = Invoke-NativeCapture @($UvExe, 'tool', 'list')
+  if ($result.Code -ne 0) { return '' }
+  $text = [string]$result.Output
+  $pattern = '^\s*' + [regex]::Escape($DistName) + '\s+v?([0-9][^\s]*)\s*$'
+  foreach ($line in ($text -split "`r?`n")) {
+    if ($line -match $pattern) { return $Matches[1] }
+  }
+  return ''
+}
+
+#: wheel 文件名 -> 版本（dev_swarm_backend-0.2.4-py3-none-any.whl -> 0.2.4）；读不到返回空。
 function Get-WheelVersion([string]$Path) {
   $name = [System.IO.Path]::GetFileName($Path)
   if ($name -match '^dev_swarm_backend-([0-9][^-]*)-.*\.whl$') { return $Matches[1] }
@@ -280,11 +329,6 @@ function Resolve-ReleaseWheel([string]$DestDir) {
     $argv = @('gh', 'release', 'download') + $tagArgs + @(
       '--repo', $RepoSlug, '--pattern', $WheelPattern, '--dir', $DestDir, '--clobber'
     )
-    if ($DryRun) {
-      $script:ReleaseNote = 'gh release download（计划）'
-      Write-Plan (Format-Command $argv)
-      return $null
-    }
     Write-Host ('==> GitHub Release（gh）：' + (Format-Command $argv)) -ForegroundColor Gray
     $code = Invoke-NativeStream $argv
     if ($code -eq 0) {
@@ -308,10 +352,6 @@ function Resolve-ReleaseWheel([string]$DestDir) {
       'Accept' = 'application/vnd.github+json'
       'Authorization' = "Bearer $token"
       'User-Agent' = 'koven-install-ps1'
-    }
-    if ($DryRun) {
-      Write-Plan ("GITHUB_TOKEN 调 {0} 下载 {1}" -f $api, $WheelPattern)
-      return $null
     }
     try {
       $release = Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 60
@@ -342,10 +382,6 @@ function Resolve-ReleaseWheel([string]$DestDir) {
   # 3) 匿名（仓库公开后可用；私有仓库这里必然 404）
   $anonApi = "https://api.github.com/repos/$RepoSlug/releases/latest"
   if ($tag) { $anonApi = "https://api.github.com/repos/$RepoSlug/releases/tags/$tag" }
-  if ($DryRun) {
-    Write-Plan ("匿名 GitHub API：{0}" -f $anonApi)
-    return $null
-  }
   try {
     $release = Invoke-RestMethod -Uri $anonApi -Headers @{ 'User-Agent' = 'koven-install-ps1' } -TimeoutSec 30
     $asset = @($release.assets | Where-Object { $_.name -like $WheelPattern }) | Select-Object -First 1
@@ -366,21 +402,22 @@ function Resolve-ReleaseWheel([string]$DestDir) {
   return $null
 }
 
-#: 装完后的 koven.exe：PATH 优先，其次 pipx 的 bin 目录（新建的 pipx 常常还没进当前 PATH）。
-function Resolve-KovenExe([string[]]$PipxArgv) {
+#: 装完后的 koven：PATH 优先，其次 `uv tool dir --bin`（新装的 bin 目录常常还没进 PATH）。
+function Resolve-KovenExe([string]$UvExe) {
   $onPath = Get-Command 'koven' -ErrorAction SilentlyContinue
   if ($null -ne $onPath) {
     if ($onPath.Path) { return $onPath.Path }
     if ($onPath.Source) { return $onPath.Source }
   }
   $binDirs = @()
-  $envResult = Invoke-NativeCapture (@($PipxArgv) + @('environment', '--value', 'PIPX_BIN_DIR'))
-  if ($envResult.Code -eq 0) {
-    $bin = [string]$envResult.Output
-    $bin = ($bin -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
-    if ($bin) { $binDirs += $bin.Trim() }
+  if ($UvExe) {
+    $dirResult = Invoke-NativeCapture @($UvExe, 'tool', 'dir', '--bin')
+    if ($dirResult.Code -eq 0) {
+      $bin = ($dirResult.Output -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+      if ($bin) { $binDirs += $bin.Trim() }
+    }
   }
-  $binDirs += (Join-Path ([string]$env:LOCALAPPDATA) 'pipx\bin')
+  if ($env:USERPROFILE) { $binDirs += (Join-Path $env:USERPROFILE '.local\bin') }
   foreach ($dir in $binDirs) {
     foreach ($name in @('koven.exe', 'koven.cmd', 'koven.bat')) {
       $candidate = Join-Path $dir $name
@@ -390,122 +427,174 @@ function Resolve-KovenExe([string[]]$PipxArgv) {
   return ''
 }
 
+#: uv 装出来的 koven 所在目录（新终端找不到 koven 时提示加 PATH）。
+function Get-UvBinHint([string]$UvExe) {
+  if ($env:UV_TOOL_BIN_DIR) { return $env:UV_TOOL_BIN_DIR }
+  if ($UvExe) {
+    $dirResult = Invoke-NativeCapture @($UvExe, 'tool', 'dir', '--bin')
+    if ($dirResult.Code -eq 0) {
+      $bin = ($dirResult.Output -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+      if ($bin) { return $bin.Trim() }
+    }
+  }
+  if ($env:USERPROFILE) { return (Join-Path $env:USERPROFILE '.local\bin') }
+  return '%USERPROFILE%\.local\bin'
+}
+
 # ---------------------------------------------------------------------------
-Write-Host 'Koven 一键安装（CLI + koven setup）' -ForegroundColor White
+# 参数校验放在最前面：参数错是 exit 2，不是「安装失败」。
+if (-not (@('auto', 'release', 'git') -contains $Source)) {
+  Write-Err ("-Source 只接受 auto / release / git，收到：{0}" -f $Source)
+  exit 2
+}
+
+$wheelFull = ''
+$targetVersion = ''
+if ($WheelPath) {
+  $wheelFull = $WheelPath
+  try { $wheelFull = [System.IO.Path]::GetFullPath($WheelPath) } catch { }
+  if (-not (Test-Path -LiteralPath $wheelFull -PathType Leaf)) {
+    Write-Err ("-WheelPath 不存在：{0}" -f $wheelFull)
+    exit 2
+  }
+  if ([System.IO.Path]::GetExtension($wheelFull) -ine '.whl') {
+    Write-Err ("-WheelPath 不是 .whl：{0}" -f $wheelFull)
+    exit 2
+  }
+  $targetVersion = Get-WheelVersion $wheelFull
+}
+
+#: -Python 有两种写法：版本号（交给 uv 下载）或解释器全路径（跳过下载）。
+$pythonSpec = ''
+$pythonExe = ''
+if ($Python) {
+  if ($Python -match '[\\/]' -or $Python -like '*.exe') {
+    $pythonExe = $Python
+    try { $pythonExe = [System.IO.Path]::GetFullPath($Python) } catch { }
+    if (-not (Test-Path -LiteralPath $pythonExe -PathType Leaf)) {
+      Write-Err ("-Python 路径不存在：{0}" -f $pythonExe)
+      exit 2
+    }
+  } elseif ($Python -match '^\d+\.\d+(\.\d+)?$') {
+    if (-not (Test-PythonSupported $Python)) {
+      Write-Err ("-Python {0} 不在 3.11–3.13 内（backend/pyproject.toml 的 requires-python = '>=3.11,<3.14'）" -f $Python)
+      exit 2
+    }
+    $pythonSpec = $Python
+  } else {
+    Write-Err ("-Python 只接受版本号（如 3.12）或 python.exe 全路径，收到：{0}" -f $Python)
+    exit 2
+  }
+}
+
+Write-Host 'Koven 一键安装（uv 自带 Python 3.12 + uv tool install + koven setup）' -ForegroundColor White
 if ($DryRun) { Write-Host '模式：DryRun（只探测与打印计划，不修改系统）' -ForegroundColor Yellow }
 if ($Version) { Write-Host ("目标版本：{0}" -f (Get-ReleaseTag $Version)) }
 
-# === 1. Python 与 pipx ===
-Write-Step 1 '环境检查（Python 3.11–3.13 / pipx）'
-$python = $null
-if ($PythonPath) {
-  # 允许 `py -3.12` 这种带参数的写法：先按路径判断，不是文件再按空白拆。
-  $pythonArgv = @($PythonPath)
-  if (-not (Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
-    $pythonArgv = @($PythonPath -split '\s+' | Where-Object { $_ })
-    if ($pythonArgv.Count -eq 0) { $pythonArgv = @($PythonPath) }
+# === 1. uv ===
+Write-Step 1 '就绪 uv（官方安装器，只有 winget / irm 两条路）'
+$uvExe = Get-UvExe
+$uvUsable = Test-UvUsable $uvExe
+if ($uvUsable) {
+  $uvVersionProbe = Invoke-NativeCapture @($uvExe, '--version')
+  Write-Ok ("uv：{0}（{1}）" -f ([string]$uvVersionProbe.Output).Trim(), $uvExe)
+} else {
+  if ($uvExe) {
+    Write-Warn ("找到了 {0}，但跑不起来；按未安装处理" -f $uvExe)
   }
-  $probe = Get-PythonProbe $pythonArgv[0] @($pythonArgv | Select-Object -Skip 1)
+  $manualUv = @(
+    'winget install -e --id astral-sh.uv',
+    'irm https://astral.sh/uv/install.ps1 | iex',
+    '# 装完重开 PowerShell（或把 %USERPROFILE%\.local\bin 加进 PATH）后重跑本脚本'
+  )
+  if ($DryRun) {
+    Write-Host '==> uv 未安装：实跑时先装 uv' -ForegroundColor Gray
+    Write-Plan 'winget install -e --id astral-sh.uv'
+    Write-Plan '（winget 不可用 / 失败时）irm https://astral.sh/uv/install.ps1 | iex'
+    $uvExe = 'uv'
+  } else {
+    Write-Host '==> uv 未安装，开始安装' -ForegroundColor Gray
+    $ok = Install-Uv
+    if (-not $ok) {
+      Fail-Step 'uv 安装' 'winget 与官方安装脚本都没能装出可用的 uv' $manualUv
+    }
+    $uvExe = Get-UvExe
+    if (-not (Test-UvUsable $uvExe)) {
+      Fail-Step 'uv 安装' '装完仍然调不到 uv（PATH 未刷新）' $manualUv
+    }
+    $uvUsable = $true
+    Write-Ok ("uv 已就绪：{0}" -f $uvExe)
+  }
+}
+
+# === 2. uv 托管的 Python ===
+Write-Step 2 '拿 uv 托管的 Python（不依赖系统 Python）'
+if ($pythonExe) {
+  $probe = Get-PythonProbe $pythonExe
   if ($null -eq $probe) {
-    Fail-Step 'Python 检查' ("-Python 指定的解释器跑不起来：{0}" -f $PythonPath) @(
-      (Format-Command @($PythonPath, '-c', 'import sys; print(sys.version)')),
-      'winget install -e --id Python.Python.3.12'
+    Fail-Step 'Python 检查' ("-Python 指定的解释器跑不起来：{0}" -f $pythonExe) @(
+      (Format-Command @($pythonExe, '--version')),
+      'uv python install 3.12'
     )
   }
   if (-not (Test-PythonSupported $probe.Version)) {
     Fail-Step 'Python 检查' ("-Python 是 {0}，需要 3.11–3.13" -f $probe.Version) @(
-      'winget install -e --id Python.Python.3.12',
-      (Format-Command @('py', '-3.12', '-m', 'pip', 'install', '--user', 'pipx'))
+      'uv python install 3.12'
     )
   }
-  $python = $probe
+  Write-Ok ("Python：{0}（{1}，显式指定）" -f $probe.Version, $pythonExe)
 } else {
-  $candidates = @(
-    @{ Exe = 'py'; Args = @('-3.13') },
-    @{ Exe = 'py'; Args = @('-3.12') },
-    @{ Exe = 'py'; Args = @('-3.11') },
-    @{ Exe = 'python'; Args = @() },
-    @{ Exe = 'python3'; Args = @() }
-  )
-  $found = @()
-  foreach ($candidate in $candidates) {
-    $probe = Get-PythonProbe $candidate.Exe $candidate.Args
-    if ($null -eq $probe) { continue }
-    $found += $probe.Version
-    if (Test-PythonSupported $probe.Version) {
-      $python = $probe
-      break
-    }
+  $managed = ''
+  if ($uvUsable -or (-not $DryRun)) {
+    # 已经装过就直接用（uv python install 幂等，这里只是省一次网络探测）。
+    $managed = Resolve-ManagedPython $uvExe $pythonSpec
   }
-  if ($null -eq $python) {
-    $seen = '（一个都没找到）'
-    if ($found.Count -gt 0) { $seen = (@($found | Select-Object -Unique) -join '、') }
-    Fail-Step 'Python 检查' ("没有可用的 Python 3.11–3.13；探到的版本：{0}" -f $seen) @(
-      'winget install -e --id Python.Python.3.12',
-      'python -m pip install --user pipx',
-      'python -m pipx ensurepath'
-    )
-  }
-}
-Write-Ok ("Python：{0}（{1}）" -f $python.Version, $python.ExePath)
-
-$pipxArgv = Get-PipxArgv $python.Argv
-if ($null -eq $pipxArgv) {
-  Write-Warn 'pipx 未安装，准备安装'
-  $venvProbe = Invoke-NativeCapture (@($python.Argv) + @('-c', 'import sys; print(int(sys.prefix != sys.base_prefix))'))
-  $inVenv = ($venvProbe.Code -eq 0) -and ([string]$venvProbe.Output).Trim().StartsWith('1')
-  $pipArgs = @($python.Argv) + @('-m', 'pip', 'install')
-  if (-not $inVenv) { $pipArgs += '--user' }
-  $pipArgs += 'pipx'
-  $manualPipx = @(
-    (Format-Command $pipArgs),
-    (Format-Command (@($python.Argv) + @('-m', 'pipx', 'ensurepath'))),
-    '# 装完重开终端，或直接重跑本脚本'
-  )
-  if ($DryRun) {
-    Write-Plan ('安装 pipx：' + (Format-Command $pipArgs))
-    Write-Plan '随后重跑本脚本（或手动执行上面的命令）'
+  if ($managed) {
+    Write-Ok ("Python：uv 托管 {0}（{1}）" -f $pythonSpec, $managed)
   } else {
-    Write-Host ('==> 安装 pipx：' + (Format-Command $pipArgs)) -ForegroundColor Gray
-    $code = Invoke-NativeStream $pipArgs
-    if ($code -ne 0) {
-      Fail-Step 'pipx 安装' ("退出码 {0}" -f $code) $manualPipx
+    if ($DryRun) {
+      Write-Host ("==> DryRun：未安装 Python {0}，实跑时由 uv 下载" -f $pythonSpec) -ForegroundColor Gray
+      Write-Plan (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec))
+      $managed = Resolve-ManagedPython $uvExe $pythonSpec
+    } else {
+      Write-Host ("==> uv python install --no-bin {0}（uv 自己下载 CPython，不碰系统 Python）" -f $pythonSpec) -ForegroundColor Gray
+      $code = Invoke-NativeStream @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)
+      if ($code -ne 0) {
+        Fail-Step 'Python 安装' ("uv python install 退出码 {0}" -f $code) @(
+          (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
+          (Format-Command @($uvExe, 'python', 'find', $pythonSpec)),
+          '# 网络受限时检查代理 / 镜像（UV_PYTHON_INSTALL_MIRROR）'
+        )
+      }
+      $managed = Resolve-ManagedPython $uvExe $pythonSpec
     }
-    $ensure = Invoke-NativeStream (@($python.Argv) + @('-m', 'pipx', 'ensurepath'))
-    if ($ensure -ne 0) {
-      Write-Warn 'pipx ensurepath 未成功；bin 目录可能还不在 PATH 上，本脚本会按绝对路径调用 koven'
-    }
-    $pipxArgv = Get-PipxArgv $python.Argv
-    if ($null -eq $pipxArgv) {
-      Fail-Step 'pipx 安装' '装完仍然调不到 pipx（可能没写进 PATH）' $manualPipx
+    if (-not $managed) {
+      if ($DryRun) {
+        $managed = "<uv 托管的 $pythonSpec 解释器>"
+      } else {
+        Fail-Step 'Python 安装' ("装完仍找不到 Python {0} 的解释器路径" -f $pythonSpec) @(
+          (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
+          (Format-Command @($uvExe, 'python', 'find', $pythonSpec))
+        )
+      }
+    } elseif (-not $DryRun) {
+      Write-Ok ("Python：uv 托管 {0}（{1}）" -f $pythonSpec, $managed)
     }
   }
-}
-if ($null -ne $pipxArgv) {
-  Write-Ok ('pipx：' + (Format-Command $pipxArgv))
+  $pythonExe = $managed
 }
 
-# === 2. 安装 CLI ===
-Write-Step 2 '安装 CLI（dev-swarm-backend → koven）'
+#: 后面拼计划/命令统一用 $uvExe / $pythonExe（DryRun 时 uv 可能就是字面量 'uv'）。
+
+# === 3. 安装 CLI ===
+Write-Step 3 '安装 CLI（uv tool install：dev-swarm-backend → koven）'
 $wheelSource = ''
-$targetVersion = ''
 $sourcePending = $false
 #: 从 Release 下载到临时目录的 wheel：装完就删，别在 %TEMP% 留副本。
 $releaseTempDir = ''
-if ($WheelPath) {
-  $fullWheel = $WheelPath
-  try { $fullWheel = [System.IO.Path]::GetFullPath($WheelPath) } catch { }
-  if (-not (Test-Path -LiteralPath $fullWheel -PathType Leaf)) {
-    Write-Err ("-WheelPath 不存在：{0}" -f $fullWheel)
-    exit 2
-  }
-  if ([System.IO.Path]::GetExtension($fullWheel) -ine '.whl') {
-    Write-Err ("-WheelPath 不是 .whl：{0}" -f $fullWheel)
-    exit 2
-  }
-  $wheelSource = $fullWheel
-  $targetVersion = Get-WheelVersion $fullWheel
-  Write-Ok ("来源：本地 wheel {0}（版本 {1}）" -f $fullWheel, $(if ($targetVersion) { $targetVersion } else { '未知' }))
+if ($wheelFull) {
+  $wheelSource = $wheelFull
+  Write-Ok ("来源：本地 wheel {0}（版本 {1}）" -f $wheelFull, $(if ($targetVersion) { $targetVersion } else { '未知' }))
 } elseif ($Source -eq 'git') {
   $wheelSource = $GitSource
   Write-Ok ("来源：git 源码 {0}" -f $GitSource)
@@ -537,12 +626,12 @@ if ($WheelPath) {
       if ($script:ReleaseNote) { Write-Warn ("Release wheel 不可用：{0}" -f $script:ReleaseNote) }
       if ($Source -eq 'release') {
         $failTag = Get-ReleaseTag $Version
-        if (-not $failTag) { $failTag = '<tag>（如 v0.1.0）' }
+        if (-not $failTag) { $failTag = '<tag>（如 v0.2.4）' }
         Fail-Step 'CLI 安装' '按 -Source release 只允许 Release wheel，但没拿到' @(
           'gh release download --repo zhic49280-oss/koven --pattern "dev_swarm_backend-*.whl" -D .',
           ('直接下载（私有仓库带 token）：Invoke-WebRequest -Uri "{0}/{1}/dev_swarm_backend-<版本>-py3-none-any.whl" -Headers @{{Authorization="Bearer $env:GITHUB_TOKEN"}} -OutFile .' -f $ReleaseDownloadBase, $failTag),
-          ('pipx install --python "{0}" .\dev_swarm_backend-<版本>-py3-none-any.whl' -f $python.ExePath),
-          ('pipx install --python "{0}" "{1}"' -f $python.ExePath, $GitSource)
+          ('uv tool install --python "{0}" --from .\dev_swarm_backend-<版本>-py3-none-any.whl {1}' -f $pythonExe, $DistName),
+          ('uv tool install --python "{0}" --from "{1}" {2}' -f $pythonExe, $GitSource, $DistName)
         )
       }
       $wheelSource = $GitSource
@@ -552,8 +641,8 @@ if ($WheelPath) {
 }
 
 $installedVersion = ''
-if ($null -ne $pipxArgv) {
-  $installedVersion = Get-InstalledCliVersion $pipxArgv
+if (-not $DryRun) {
+  $installedVersion = Get-ToolVersion $uvExe
 }
 if ($installedVersion) {
   Write-Ok ("已安装：{0} {1}" -f $DistName, $installedVersion)
@@ -574,25 +663,16 @@ if ($installedVersion) {
 
 if ($sourcePending) {
   # DryRun 且来源未定：把两条真实命令都写出来，用户知道会执行哪一个。
-  $planPrefix = @('pipx', 'install')
-  if ($installAction -ne 'install') { $planPrefix += '--force' }
-  Write-Plan ('Release 可得时：' + (Format-Command (@($planPrefix) + @('--python', $python.ExePath, '<下载到的 dev_swarm_backend-*.whl>'))))
+  $common = @($uvExe, 'tool', 'install', '--python', $pythonExe)
+  if ($installAction -ne 'install') { $common += '--force' }
+  Write-Plan ('Release 可得时：' + (Format-Command (@($common) + @('--from', '<下载到的 dev_swarm_backend-*.whl>', $DistName))))
   if ($Source -eq 'auto') {
-    Write-Plan ('回退 git 时：' + (Format-Command (@($planPrefix) + @('--python', $python.ExePath, $GitSource))))
+    Write-Plan ('回退 git 时：' + (Format-Command (@($common) + @('--from', $GitSource, $DistName))))
   }
 } elseif ($wheelSource) {
-  $installArgv = @()
-  if ($null -eq $pipxArgv) {
-    # DryRun 且 pipx 未装：只打印规划，不执行（上面已给装 pipx 的计划）。
-    $pipxForPlan = @('pipx')
-    $installArgv = @($pipxForPlan) + @('install', '--python', $python.ExePath, $wheelSource)
-    if ($installAction -ne 'install') { $installArgv = @($pipxForPlan) + @('install', '--force', '--python', $python.ExePath, $wheelSource) }
-  } else {
-    $installArgv = @($pipxArgv) + @('install', '--python', $python.ExePath, $wheelSource)
-    if ($installAction -ne 'install') {
-      $installArgv = @($pipxArgv) + @('install', '--force', '--python', $python.ExePath, $wheelSource)
-    }
-  }
+  $installArgv = @($uvExe, 'tool', 'install', '--python', $pythonExe)
+  if ($installAction -ne 'install') { $installArgv += '--force' }
+  $installArgv += @('--from', $wheelSource, $DistName)
 
   if ($installAction -eq 'skip') {
     Write-Ok ("已经是 {0}，跳过安装（幂等；要强制重装加 -Force）" -f $installedVersion)
@@ -604,11 +684,12 @@ if ($sourcePending) {
     if ($code -ne 0) {
       $manual = @(
         (Format-Command $installArgv),
-        ('pipx install --python "{0}" "{1}"' -f $python.ExePath, $GitSource),
-        'pipx ensurepath',
-        '# 仍失败时看 pipx 输出的真实错误（网络 / PyPI / 仓库权限）'
+        ('uv python install {0}' -f $pythonSpec),
+        ('uv tool install --python "{0}" --from "{1}" {2}' -f $pythonExe, $GitSource, $DistName),
+        'uv tool dir --bin',
+        '# 仍失败时看 uv 输出的真实错误（网络 / PyPI / 仓库权限）'
       )
-      Fail-Step 'CLI 安装' ("pipx 退出码 {0}" -f $code) $manual
+      Fail-Step 'CLI 安装' ("uv tool install 退出码 {0}" -f $code) $manual
     }
     Write-Ok 'CLI 安装完成'
   }
@@ -616,29 +697,30 @@ if ($sourcePending) {
   Write-Plan '未选择来源：本次不执行（用 -WheelPath / -Source 指定）'
 }
 
-# 临时 wheel 目录只服务于本次安装（pipx 已把 wheel 复制进自己的 venv），失败时保留便于排查。
+# 临时 wheel 目录只服务于本次安装（uv 已把 wheel 内容复制进自己的工具环境），失败时保留便于排查。
 if ($releaseTempDir -and -not $DryRun) {
   if (Test-Path -LiteralPath $releaseTempDir) {
     Remove-Item -LiteralPath $releaseTempDir -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
 
-# === 3. koven setup ===
-Write-Step 3 '初始化（koven setup）'
+# === 4. koven setup ===
+Write-Step 4 '初始化（koven setup）'
 $kovenExe = ''
-if ($null -ne $pipxArgv) {
-  $kovenExe = Resolve-KovenExe $pipxArgv
+if ($uvUsable -or (-not $DryRun)) {
+  $kovenExe = Resolve-KovenExe $uvExe
 }
 if (-not $kovenExe) {
   if ($DryRun) {
     $kovenExe = 'koven'
   } else {
     $manual = @(
-      'pipx ensurepath',
+      'uv tool dir --bin',
+      'uv tool install --python "<uv 托管的 3.12 解释器>" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" dev-swarm-backend',
       'koven --version',
-      '# 装完 CLI 后重开终端让 PATH 生效，再重跑本脚本'
+      ('# 把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH，重开终端再试')
     )
-    Fail-Step '查找 koven' 'pipx 装完了但找不到 koven.exe（bin 目录不在 PATH 上）' $manual
+    Fail-Step '查找 koven' 'uv tool install 装完了但找不到 koven.exe（bin 目录不在 PATH 上）' $manual
   }
 }
 
@@ -663,8 +745,8 @@ if ($SkipSetup) {
   }
 }
 
-# === 4. 验收 ===
-Write-Step 4 '验收'
+# === 5. 验收 ===
+Write-Step 5 '验收'
 if ($DryRun) {
   Write-Plan '将执行：koven --version'
   Write-Host ''
@@ -676,8 +758,7 @@ $versionCheck = Invoke-NativeCapture @($kovenExe, '--version')
 if ($versionCheck.Code -ne 0) {
   Fail-Step '验收' ("koven --version 退出码 {0}" -f $versionCheck.Code) @(
     (Format-Command @($kovenExe, '--version')),
-    'pipx ensurepath',
-    '# 重开终端后再次执行 koven --version'
+    ('# 把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH 后重开终端再试')
   )
 }
 $versionText = ([string]$versionCheck.Output).Trim()
@@ -689,9 +770,9 @@ Write-Host '  koven doctor                  # 逐项自检（看 [FAIL] 行，�
 Write-Host '  koven serve                   # 起本机引擎' -ForegroundColor Gray
 if (Get-Command 'koven' -ErrorAction SilentlyContinue) {
   Write-Host ''
-  Write-Host '提示：若新终端里找不到 koven，执行 pipx ensurepath 后重开终端。' -ForegroundColor Yellow
+  Write-Host '提示：CLI 由 uv 托管（uv tool），升级用重跑本脚本。' -ForegroundColor Yellow
 } else {
   Write-Host ''
-  Write-Host '提示：当前终端 PATH 还没有 koven；新终端若仍找不到，执行 pipx ensurepath 后重开。' -ForegroundColor Yellow
+  Write-Host ('提示：当前终端 PATH 还没有 koven。把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH，重开终端即可。') -ForegroundColor Yellow
 }
 exit 0

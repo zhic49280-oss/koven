@@ -2,37 +2,56 @@
 
 ## 一键安装（推荐）
 
-Windows 上在仓库根执行这一条命令，装完 CLI 直接跑 `koven setup`
-（家目录 / `.env` / 浏览器 / 桌面壳一次到位）：
+安装器是 **uv-first**：不要求系统里有可用的 Python，也不用 pipx。它先就绪 uv
+（没有就用官方安装器装），再让 uv 下载托管的 CPython 3.12，然后用
+`uv tool install` 装 CLI，装完直接跑 `koven setup`
+（家目录 / `.env` / 浏览器 / 桌面壳一次到位）。
+
+Windows（在仓库根执行这一条）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-常用参数（都可省略）：
+Linux / macOS / WSL：
+
+```bash
+bash scripts/install.sh
+```
+
+常用参数（都可省略；两个脚本参数一一对应，POSIX 下用 `--参数`）：
 
 | 参数 | 作用 |
 |---|---|
-| `-Home D:\koven-data` | 数据根，透传给 `koven setup --home`（默认 `%LOCALAPPDATA%\Koven`） |
-| `-Version 0.1.0` | 指定 Release（默认最新 tag） |
-| `-WheelPath .\dev_swarm_backend-0.1.0-py3-none-any.whl` | 离线：直接用本地 wheel |
-| `-NoDesktop` | 只建家目录 / 装浏览器，暂不装桌面壳 |
-| `-SkipSetup` | 只装 CLI，不跑 `koven setup` |
-| `-DryRun` | 只探测并打印计划，不动系统 |
+| `-Home D:\koven-data` / `--home ~/.koven` | 数据根，透传给 `koven setup --home`（默认 `%LOCALAPPDATA%\Koven`） |
+| `-Version 0.2.4` / `--version 0.2.4` | 指定 Release（默认最新 tag） |
+| `-WheelPath .\dev_swarm_backend-0.2.4-py3-none-any.whl` / `--wheel` | 离线：直接用本地 wheel |
+| `-Python 3.12` / `--python 3.12` | uv 托管解释器版本（默认 3.12，只收 3.11–3.13） |
+| `-NoDesktop` / `--no-desktop` | 只建家目录 / 装浏览器，暂不装桌面壳 |
+| `-SkipSetup` / `--skip-setup` | 只装 CLI，不跑 `koven setup` |
+| `-Force` / `--force` | 已装同版本也重装 |
+| `-DryRun` / `--dry-run` | 只探测并打印计划，不动系统 |
 
-脚本按固定顺序执行，任何一步失败都会打印**可复制的手动命令**并以非 0 退出：
+脚本按固定顺序执行，任何一步失败都会打印**可复制的手动命令**并以非 0 退出
+（参数错 exit 2，安装失败 exit 1）：
 
-1. 找 Python 3.11–3.13（与 `requires-python = ">=3.11,<3.14"` 一致，3.10 / 3.14 都拒）；
-2. 找 pipx，缺了用 `python -m pip install --user pipx` 装（在 venv 里则直接装进该 venv）；
-3. 装 CLI：优先 GitHub Release 的 `dev_swarm_backend-*.whl`，拿不到退回
+1. 就绪 uv：PATH 上有能跑的 `uv` 就直接用；没有就 Windows 先
+   `winget install -e --id astral-sh.uv`，失败再 `irm https://astral.sh/uv/install.ps1 | iex`；
+   Linux / macOS 用 `curl -LsSf https://astral.sh/uv/install.sh | sh`；
+2. `uv python install 3.12`（uv 自己下载 CPython，**不碰系统 Python**），
+   再 `uv python find 3.12` 取解释器路径；
+3. 装 CLI：`uv tool install --python <解释器> --from <wheel 或 git 地址> dev-swarm-backend`，
+   wheel 优先 GitHub Release（`gh` → `GITHUB_TOKEN` → 匿名），拿不到退回
    `git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend`；
-4. 已装同版本跳过，旧版 `pipx install --force` 原地升级（幂等，重复跑安全）；
+4. 已装同版本跳过，旧版加 `--force` 原地升级（幂等，重复跑安全）；
 5. 跑 `koven setup`（`-Home` → `--home`，`-NoDesktop` → `--no-desktop`）；
 6. 验收 `koven --version`，并提示 `koven doctor` / `koven serve`。
 
 > 仓库是私有的：Release 资产需要本机 `gh auth login` 或 `GITHUB_TOKEN`（有仓库读权限），
 > 都没有时脚本自动走 git+ssh（要求 SSH key 可用）。还没 clone 就先
 > `gh repo clone zhic49280-oss/koven`，再进仓库执行上面的命令。
+> 装完的 `koven` 落在 uv 的 bin 目录（Windows `%USERPROFILE%\.local\bin`，
+> Linux / macOS `~/.local/bin`）；新终端找不到时把它加进 PATH。
 
 ---
 
@@ -48,8 +67,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 | 要图形工作台 | §2 装桌面壳 | Electron 壳；复用 §1 装好的 CLI / 本机引擎 |
 | 改代码、跑测试、打包 | §3 开发环境 | `backend/.venv` + `apps/desktop` |
 
-共同前提：Windows 10/11（桌面端）；CLI 是纯 Python，Windows / Linux 都能跑，
-需要 **Python 3.11–3.13**（`requires-python = ">=3.11,<3.14"`，3.10 和 3.14 都不行）。
+共同前提：Windows 10/11（桌面端）；CLI 是纯 Python，Windows / Linux 都能跑；
+**不需要预装 Python**——安装器用 uv 下载托管的 CPython 3.12
+（`requires-python = ">=3.11,<3.14"`，只收 3.11–3.13，系统里只有 3.14 也能装）。
 
 ---
 
@@ -57,26 +77,45 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 
 ### 1.1 前置
 
-- Python 3.11–3.13（`pipx` / `uv` 会用其中之一）
+- **不需要预装 Python**：解释器由 uv 下载并托管（默认 3.12，与
+  `requires-python = ">=3.11,<3.14"` 一致）；只有 Python 3.14 的机器也能装。
+- uv：没有时安装器会装（Windows `winget` → 官方 `install.ps1`；
+  Linux / macOS 官方 `install.sh`）。
 - Git，且对私有仓库 `github.com/zhic49280-oss/koven` 有访问权限（默认 SSH key；走 HTTPS 则要 token）
-- 联网：clone 仓库 + 从 PyPI 拉依赖；`koven setup` 还要下载 Chromium
+- 联网：装 uv / 下载 Python / 从 PyPI 拉依赖；`koven setup` 还要下载 Chromium
 
 ### 1.2 装
 
-pipx：
+首选一键脚本：Windows 用 `scripts\install.ps1`，**Linux / macOS / WSL 用
+`scripts/install.sh`**（两者逻辑一致：uv → `uv python install 3.12` →
+`uv tool install` → `koven setup`）。
+
+手动装时顺序相同，别 pipx 和 uv tool 各装一份：
 
 ```bash
-pipx install "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
+# 1) uv（已有可跳过）
+curl -LsSf https://astral.sh/uv/install.sh | sh     # Linux / macOS
+# Windows：winget install -e --id astral-sh.uv
+
+# 2) uv 托管的 CPython（不依赖系统 Python）
+uv python install 3.12
+
+# 3) 装 CLI：--python 用 uv python find 的真实路径
+uv tool install --python "$(uv python find 3.12)" \
+  --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" \
+  dev-swarm-backend
 ```
 
-uv：
+离线 / 内网时把 `--from` 换成本地 wheel：
 
 ```bash
-uv tool install "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
+uv tool install --python "$(uv python find 3.12)" \
+  --from ./dev_swarm_backend-0.2.4-py3-none-any.whl dev-swarm-backend
 ```
 
-两者装出的是同一个 console script `koven`（`[project.scripts] koven = "dev_swarm.cli:main"`）。
-二选一即可；升级用同一命令加 `--force` 重装，不要 pipx 和 uv tool 各装一份。
+两条路装出的是同一个 console script `koven`（`[project.scripts] koven = "dev_swarm.cli:main"`），
+落在 uv 的 bin 目录（Windows `%USERPROFILE%\.local\bin`，Linux / macOS `~/.local/bin`）。
+升级用同一命令加 `--force` 重装。
 
 仓库是私有的：URL 里的 `git+ssh://` 换成 `git+https://` 也能装，但需要能通过 HTTPS 认证。
 
@@ -123,7 +162,7 @@ koven serve --host 0.0.0.0 --port 8765 --token-file ~/.koven/token
 ```
 
 > 远程模式建议配 Tailscale / SSH 隧道，不要裸公网 HTTP。Windows 服务器 / VPS 的
-> 完整步骤（pipx、令牌、隧道、自启、桌面端连接）见 §1.6。
+> 完整步骤（uv、令牌、隧道、自启、桌面端连接）见 §1.6。
 
 ### 1.5 命令面（全部子命令）
 
@@ -145,17 +184,25 @@ koven tools test web_search --query "python asyncio"
 #### 1.6.1 前置
 
 - Windows Server 2019/2022 或 Windows 10/11（64 位）；
-- Python 3.11–3.13（python.org 安装包，安装时勾选 “Add python.exe to PATH”）；
+- **不需要预装 Python**：安装器让 uv 下载托管 CPython 3.12；
 - Git：在线安装需要；离线装 wheel 则不需要；
 - 一个固定端口，下文用 8765。
 
-#### 1.6.2 装 pipx 和 CLI
+#### 1.6.2 装 uv 和 CLI
+
+服务器与普通机器同一套：先就绪 uv，再用 uv 托管解释器装 CLI。可以直接跑一键脚本
+（`-NoDesktop` 跳过桌面壳）：
 
 ```powershell
-py -m pip install --user pipx
-py -m pipx ensurepath
-# 关掉当前 PowerShell 再重新打开，让 PATH 生效
-pipx install "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -NoDesktop
+```
+
+手动装（脚本内部也是这几条）：
+
+```powershell
+winget install -e --id astral-sh.uv      # 失败则：irm https://astral.sh/uv/install.ps1 | iex
+uv python install 3.12
+uv tool install --python (uv python find 3.12) --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" dev-swarm-backend
 koven --version
 ```
 
@@ -163,7 +210,7 @@ koven --version
 `.tmp/release/wheel/` 里，见 [`packaging.md`](packaging.md)）：
 
 ```powershell
-pipx install .\dev_swarm_backend-0.1.0-py3-none-any.whl
+uv tool install --python (uv python find 3.12) --from .\dev_swarm_backend-0.2.4-py3-none-any.whl dev-swarm-backend
 ```
 
 #### 1.6.3 初始化（跳过桌面壳）
@@ -180,12 +227,12 @@ koven doctor
 #### 1.6.4 生成访问令牌并限制权限
 
 令牌必须是 **≥32 位、偶数长度的十六进制**（`secrets.token_hex(32)` 出来的就是 64 位；
-没有 `py` 启动器就把命令里的 `py` 换成 `python`）：
+用 uv 托管的解释器生成，不依赖系统 Python）：
 
 ```powershell
 $dir = "C:\ProgramData\Koven"
 New-Item -ItemType Directory -Force $dir | Out-Null
-py -c "import secrets; print(secrets.token_hex(32))" | Out-File -Encoding ascii -NoNewline "$dir\token"
+uv run --no-project --python 3.12 python -c "import secrets; print(secrets.token_hex(32))" | Out-File -Encoding ascii -NoNewline "$dir\token"
 icacls "$dir\token" /inheritance:r /grant:r "$($env:USERNAME):(R)"
 Get-Content "$dir\token"    # 记下来：桌面端要填同一串
 ```
@@ -256,7 +303,7 @@ ssh -N -L 8765:127.0.0.1:8765 <用户>@<服务器地址>
 
 - 常规：勾选「不管用户是否登录都要运行」「使用最高权限运行」；
 - 触发器：启动时；
-- 操作：程序填 `koven.exe` 的完整路径（`where koven` 查，pipx 默认在
+- 操作：程序填 `koven.exe` 的完整路径（`where koven` 查；uv tool 默认在
   `C:\Users\<账号>\.local\bin\koven.exe`），参数填
   `serve --host 127.0.0.1 --port 8765 --token-file C:\ProgramData\Koven\token`；
 - 设置：失败后每隔 1 分钟重启，最多 3 次。
@@ -273,14 +320,15 @@ ssh -N -L 8765:127.0.0.1:8765 <用户>@<服务器地址>
 
 #### 1.6.9 Linux VPS 速查
 
-步骤相同，换成 bash（发行版自带的 Python 3.11–3.13）：
+步骤相同，换成 bash（用 `scripts/install.sh`，不需要系统 Python）：
 
 ```bash
-python3 -m pip install --user pipx && python3 -m pipx ensurepath
-pipx install "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend"
-koven setup --no-desktop
-mkdir -p ~/.koven && python3 -c "import secrets;print(secrets.token_hex(32))" > ~/.koven/token && chmod 600 ~/.koven/token
-koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
+bash scripts/install.sh --no-desktop
+# 手动等价：curl -LsSf https://astral.sh/uv/install.sh | sh
+#           uv python install 3.12
+#           uv tool install --python "$(uv python find 3.12)" --from "git+https://github.com/zhic49280-oss/koven@main#subdirectory=backend" dev-swarm-backend
+mkdir -p ~/.koven && openssl rand -hex 32 > ~/.koven/token && chmod 600 ~/.koven/token
+~/.local/bin/koven serve --host 127.0.0.1 --port 8765 --token-file ~/.koven/token
 ```
 
 常驻用 systemd（`/etc/systemd/system/koven.service`，`User=` 换成你的账号）：
@@ -338,7 +386,7 @@ Release 页面上**没有** `setup.exe` / portable 安装器：桌面产物只�
 
 桌面壳不打包后端（没有 sidecar、没有内置 Python），只是 CLI 的客户端：
 
-1. CLI 由你自己装（§1 的 `pipx` / `uv tool`），装完有 `koven` 命令 + 本机引擎；
+1. CLI 由你自己装（§1 的 `uv tool`），装完有 `koven` 命令 + 本机引擎；
 2. 壳启动时按顺序找引擎，前一个没有才看下一个：
 
 ```
@@ -631,7 +679,9 @@ Windows cmd：`set "PLAYWRIGHT_BROWSERS_PATH=%LOCALAPPDATA%\Koven\runtime\browse
 先看 `%LOCALAPPDATA%\Koven\CLI-INSTALL.txt`，里面是失败原因 + 可复制命令。手动装：
 
 ```bash
-pipx install "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend"
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv python install 3.12
+uv tool install --python "$(uv python find 3.12)" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" dev-swarm-backend
 koven doctor
 ```
 
