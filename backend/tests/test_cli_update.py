@@ -9,7 +9,11 @@
 4. 源码/普通 pip：不执行任何升级命令，只提示；
 5. 升级失败（含 Windows 文件占用）：不中断，桌面壳照样换版，末尾汇总失败项；
 6. 桌面壳未装/坏来源：旧版本保留，CLI 段与数据段照常输出；
-7. ``--desktop-only`` 跳过 CLI 段。
+7. ``--desktop-only`` 跳过 CLI 段；
+8. 同版本跳过：latest wheel 与已装版本相同 → 不起安装子进程、不出现 ``--force``；
+9. 受管环境（uv tool / pipx venv）内：不就地安装，改为生成「等父 PID 退出 + 安装」
+   的 helper 脚本并分离启动，输出进 ``<home>/logs/cli-upgrade.log``；
+10. 外部环境：仍按原行为就地 ``--force`` 安装。
 
 所有测试都带 ``--no-shortcut``，且 ``--from`` 指向本地目录，绝不联网。
 """
@@ -17,6 +21,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Iterable
 
@@ -387,7 +392,7 @@ def test_update_installs_latest_release_wheel_instead_of_plain_upgrade(
     # 必须在 _install_fake_popen 之后覆盖：那个 fixture 默认把下载 stub 成 None。
     monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: wheel)
 
-    ok, reason = cli._run_cli_upgrade("uv")
+    ok, reason = cli._run_cli_upgrade("uv", home=tmp_path)
 
     assert ok is True, reason
     assert calls and calls[0][0].endswith("uv.exe") or calls[0][0].endswith("uv")
@@ -395,3 +400,138 @@ def test_update_installs_latest_release_wheel_instead_of_plain_upgrade(
     assert argv[1:4] == ["tool", "install", "--force"]
     assert str(wheel) in argv
     assert "upgrade" not in argv
+
+
+def _wheel(tmp_path: Path, version: str) -> Path:
+    """造一个按 PEP 427 命名的假 wheel（只用于版本比较，不需要真能安装）。"""
+
+    wheel = tmp_path / f"dev_swarm_backend-{version}-py3-none-any.whl"
+    wheel.write_text("x", encoding="utf-8")
+    return wheel
+
+
+def _helper_path(home: Path) -> Path:
+    name = "koven-cli-upgrade.cmd" if os.name == "nt" else "koven-cli-upgrade.sh"
+    return home / "cache" / "cli-upgrade" / name
+
+
+def test_update_skips_install_when_latest_wheel_is_same_version(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """同版本：直接跳过，不执行 ``--force``（重装正在跑的环境只会命中文件占用）。"""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    wheel = _wheel(tmp_path, cli.__version__)
+    calls = _install_fake_popen(monkeypatch)
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: wheel)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
+    monkeypatch.setattr(cli, "_in_managed_cli_env", lambda *a, **k: True)
+
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert calls == []  # 一个安装子进程都没有
+    assert "跳过安装" in out
+    assert "--force" not in out
+    assert _manifest(home)["version"] == "2.0.0"  # 桌面壳段照常执行
+
+
+def test_managed_env_queues_helper_after_parent_pid_exit(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """受管 uv tool 环境：不就地安装，生成「等父 PID 退出」helper 并分离启动。"""
+
+    tool_dir = tmp_path / "uptools"
+    monkeypatch.setenv("UV_TOOL_DIR", str(tool_dir))
+    monkeypatch.setattr(
+        cli.sys, "executable", str(tool_dir / "dev-swarm-backend" / "Scripts" / "python.exe")
+    )
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    wheel = _wheel(tmp_path, "9.9.9")
+    calls = _install_fake_popen(monkeypatch)
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: wheel)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: cli.__version__)
+
+    old = _make_unpacked(tmp_path / "old" / "win-unpacked", "1.0.0", marker="old")
+    new = _make_unpacked(tmp_path / "new" / "win-unpacked", "2.0.0", marker="new")
+    assert cli.main(["desktop", "install", "--from", str(old), "--no-shortcut"]) == 0
+    capsys.readouterr()
+
+    code = cli.main(["update", "--from", str(new), "--no-shortcut"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    helper = _helper_path(home)
+    assert helper.is_file(), out
+    text = helper.read_text(encoding="utf-8", errors="replace")
+    assert "--force" in text
+    assert str(wheel) in text
+    assert str(os.getpid()) in text  # 等待当前（父）进程 PID
+    assert str(cli._cli_upgrade_log_path(home)) in text
+    if os.name == "nt":
+        assert "tasklist" in text and "/FI" in text and "start" not in text
+    else:
+        assert "kill -0" in text
+
+    # 唯一的子进程是分离启动器；没有把 uv tool install 就地跑在本进程里。
+    assert len(calls) == 1
+    launcher = calls[0]
+    if os.name == "nt":
+        assert launcher[0].lower().endswith("cmd.exe")
+        assert "start" in launcher and "/b" in launcher
+    else:
+        assert launcher[0].endswith("sh")
+    assert "已排队" in out
+    assert _manifest(home)["version"] == "2.0.0"
+
+
+def test_external_env_still_upgrades_in_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """外部环境（解释器不在 uv tool / pipx venv 里）：保持原有就地强制安装。"""
+
+    monkeypatch.delenv("UV_TOOL_DIR", raising=False)
+    monkeypatch.delenv("PIPX_HOME", raising=False)
+    monkeypatch.setattr(
+        cli.sys, "executable", str(tmp_path / "external" / "venv" / "Scripts" / "python.exe")
+    )
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("uv", "uv（测试）"))
+    _accept_pipx_and_uv(monkeypatch)
+    wheel = _wheel(tmp_path, "9.9.9")
+    calls = _install_fake_popen(monkeypatch)
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: wheel)
+    monkeypatch.setattr(cli, "_installed_cli_version", lambda: "1.0.0")
+
+    ok, reason = cli._run_cli_upgrade("uv", home=tmp_path)
+
+    assert ok is True, reason
+    assert calls, "外部环境必须就地安装"
+    argv = calls[0]
+    assert argv[0].endswith("uv.exe") or argv[0].endswith("uv")
+    assert argv[1:4] == ["tool", "install", "--force"]
+    assert str(wheel) in argv
+    assert not _helper_path(tmp_path).exists()
+
+
+def test_queue_failure_reports_reason_and_leaves_env_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """排队失败（PATH 里没有 uv）：返回真实原因，不写脚本、不碰环境。"""
+
+    monkeypatch.setattr(cli.shutil, "which", lambda *a, **k: None)
+    wheel = _wheel(tmp_path, "9.9.9")
+    target_home = tmp_path / "home"
+
+    ok, reason = cli._queue_cli_upgrade_after_exit("uv", wheel, target_home)
+
+    assert ok is False
+    assert "PATH 里找不到 uv" in reason
+    assert not _helper_path(target_home).exists()

@@ -42,8 +42,13 @@
   ``<home>/runtime/browser``（``PLAYWRIGHT_BROWSERS_PATH``），并写
   ``<home>/runtime/browser.json``；失败给出可复制命令并 exit 1；
 - ``update`` 是三段式统一入口：① CLI（报当前版本、按解释器路径识别 pipx / uv tool /
-  源码安装；pipx / uv tool **直接执行** ``pipx upgrade`` / ``uv tool upgrade``，不交互
-  确认，源码/普通 pip 只给提示不代跑；CLI 升级失败不阻断后续，最后汇总）；② 桌面壳
+  源码安装；先取 Release 最新 wheel 并比较版本，**同版本直接跳过**，不执行 ``--force``；
+  当前进程跑在受管环境（``sys.executable`` 位于 ``UV_TOOL_DIR`` / pipx venv 下）时
+  **不就地安装**：wheel 落到 ``<home>/cache/cli-upgrade``，生成等待父进程 PID 退出的
+  helper（Windows: ``cmd`` + ``tasklist`` 轮询 + ``start /b``；POSIX: ``setsid sh``），
+  退出后由它跑 ``uv tool install --force`` / ``pipx install --force``，输出追到
+  ``<home>/logs/cli-upgrade.log``，``update`` 只报「已排队」；外部环境仍就地安装；
+  源码/普通 pip 只给提示不代跑；CLI 升级失败不阻断后续，最后汇总）；② 桌面壳
   （复用 ``desktop update``，失败只影响退出码，后面照常输出）；③ 数据与配置（数据根、
   ``config.yaml`` / ``config.yaml.bak`` / ``config/secrets.dpapi.bak`` 的真实路径）。
   ``--check`` 只读不执行，``--desktop-only`` 跳过 CLI 段；桌面壳未安装时提示先
@@ -123,8 +128,16 @@ DESKTOP_EXE_NAMES = ("Koven.exe", "Hermes.exe")
 #: 桌面快捷方式显示名（.lnk 文件名去掉后缀）。
 DESKTOP_SHORTCUT_NAME = "Koven"
 #: ``koven update`` 里 CLI 自身的发行版名（pipx / uv tool / pip 升级命令都用它）。
-#: 只打印建议命令，**绝不自动执行** pip/pipx/uv——升级 CLI 的权限归用户。
+#: ``source``/``pip`` 安装只打印建议命令，不自动执行；``pipx``/``uv tool`` 才会自动升级。
 CLI_DIST_NAME = "dev-swarm-backend"
+#: CLI 自升级的持久目录（**不能**用 TemporaryDirectory：helper 在父进程退出后才跑，
+#: 临时目录那时可能已被回收）。wheel 与 helper 脚本都落在这里，下次升级覆盖同名文件。
+CLI_UPGRADE_CACHE_REL = Path("cache") / "cli-upgrade"
+#: helper 的输出日志（用户事后排查「后台到底装没装上」的唯一证据）。
+CLI_UPGRADE_LOG_REL = Path("logs") / "cli-upgrade.log"
+#: helper 等父进程退出的上限（秒）。超时说明父进程卡住了，此时**放弃安装并写日志**，
+#: 宁可这次不升级，也不要在环境仍被占用时强装出半残环境。
+CLI_UPGRADE_WAIT_TIMEOUT = 600
 
 #: ``gh release download`` 的超时上限：桌面包几十 MB，慢网也要留足余量。
 DESKTOP_GH_TIMEOUT = 600
@@ -2853,6 +2866,300 @@ def _download_latest_cli_wheel(work: Path) -> Optional[Path]:
     return None
 
 
+def _wheel_version_from_filename(name: str) -> str:
+    """从 wheel 文件名取版本（PEP 427：``dist-version(-build)?-py-abi-plat.whl``）。
+
+    取不到返回空串——空串表示「无法比较」，调用方不能据此判断同版本。
+    """
+
+    base = Path(str(name or "")).name
+    if not base.lower().endswith(".whl"):
+        return ""
+    parts = base[: -len(".whl")].split("-")
+    if len(parts) < 5:
+        return ""
+    return parts[1].strip()
+
+
+def _same_cli_version(left: str, right: str) -> bool:
+    """版本比较：忽略大小写与 ``v`` 前缀；任一侧为空/「未知」都不算相同（不硬比）。"""
+
+    def norm(value: object) -> str:
+        text = str(value or "").strip().lower()
+        return text[1:] if text.startswith("v") else text
+
+    left_norm, right_norm = norm(left), norm(right)
+    if not left_norm or not right_norm or DESKTOP_VERSION_UNKNOWN == left_norm:
+        return False
+    return left_norm == right_norm
+
+
+def _managed_env_roots(kind: str, environ: Optional[dict[str, str]] = None) -> list[Path]:
+    """受管工具环境的根目录（uv tool / pipx venvs），用于判断「当前进程是否跑在里面」。
+
+    同时认环境变量覆盖（``UV_TOOL_DIR`` / ``PIPX_HOME``）与平台默认位置；
+    ``_detect_cli_install`` 只按路径特征分类，这里进一步确认是不是**被管理的**环境。
+    """
+
+    env = os.environ if environ is None else environ
+    roots: list[Path] = []
+    if kind == "uv":
+        raw = str(env.get("UV_TOOL_DIR", "") or "").strip()
+        if raw:
+            roots.append(Path(raw).expanduser())
+        appdata = str(env.get("APPDATA", "") or "").strip() or str(Path.home() / "AppData" / "Roaming")
+        roots.append(Path(appdata) / "uv" / "tools")
+        xdg = str(env.get("XDG_DATA_HOME", "") or "").strip() or str(Path.home() / ".local" / "share")
+        roots.append(Path(xdg) / "uv" / "tools")
+    elif kind == "pipx":
+        raw = str(env.get("PIPX_HOME", "") or "").strip()
+        roots.append(Path(raw).expanduser() / "venvs" if raw else Path.home() / ".local" / "pipx" / "venvs")
+    return roots
+
+
+def _in_managed_cli_env(
+    kind: str,
+    executable: Optional[str] = None,
+    environ: Optional[dict[str, str]] = None,
+) -> bool:
+    """当前解释器是否就在 uv tool / pipx 的受管 venv 里。
+
+    是的话**绝不能**就地 ``--force`` 覆盖：Windows 上正在运行的 ``.exe`` / ``.pyd``
+    被占用，安装到一半会得到「ModuleNotFoundError: No module named 'dev_swarm'」
+    的半残环境（真机踩过）。
+    """
+
+    if kind not in ("uv", "pipx"):
+        return False
+    exe = Path(executable or sys.executable)
+    try:
+        resolved = exe.resolve()
+    except OSError:  # pragma: no cover - 解释器路径异常时退回未解析版本
+        resolved = exe
+    for root in _managed_env_roots(kind, environ):
+        try:
+            if resolved.is_relative_to(root.expanduser().resolve()):
+                return True
+        except (OSError, ValueError):
+            continue
+    # 兜底：路径里有 ``uv/tools`` 或 ``pipx/venvs`` 目录段（自定义根已被删/不可解析）。
+    parts = [part.lower() for part in resolved.parts]
+    marker = ("uv", "tools") if kind == "uv" else ("pipx", "venvs")
+    return all(token in parts for token in marker)
+
+
+def _forced_cli_install_argv(kind: str, wheel: Path, tool: str) -> list[str]:
+    """按安装方式生成「用本地 wheel 强制安装」的 argv（就地与 helper 共用）。"""
+
+    if kind == "uv":
+        return [tool, "tool", "install", "--force", "--from", str(wheel), CLI_DIST_NAME]
+    return [tool, "install", "--force", str(wheel)]
+
+
+def _cli_upgrade_cache_dir(home: Path) -> Path:
+    return Path(home) / CLI_UPGRADE_CACHE_REL
+
+
+def _cli_upgrade_log_path(home: Path) -> Path:
+    return Path(home) / CLI_UPGRADE_LOG_REL
+
+
+def _cmd_quote(text: object) -> str:
+    """cmd 批处理参数引号：双引号包住，内部 ``"`` 转义成 ``""``。"""
+
+    return '"' + str(text).replace('"', '""') + '"'
+
+
+def _sh_quote(text: object) -> str:
+    """POSIX shell 单引号（脚本里要拼可执行命令，不能留注入面）。"""
+
+    return "'" + str(text).replace("'", "'\"'\"'") + "'"
+
+
+def _windows_cli_upgrade_script(
+    argv: Sequence[str], *, log: Path, parent_pid: int, wait_seconds: int
+) -> str:
+    """Windows helper：``tasklist`` 轮询父 PID → ``start /b`` 里跑强制安装。
+
+    纯 ASCII 内容（cmd 按 OEM 代码页解析，中文注释/路径会被读坏），日志里的时间戳
+    与命令都写进 ``<home>/logs/cli-upgrade.log``，失败时真实原因就在那份日志里。
+    """
+
+    command = " ".join(_cmd_quote(part) for part in argv)
+    queued_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    lines = [
+        "@echo off",
+        "rem Koven CLI self-upgrade helper. Generated by `koven update`; safe to delete.",
+        "rem Waits for the parent koven process to exit, then reinstalls the CLI wheel",
+        "rem into the managed uv tool / pipx environment. Output goes to the log file.",
+        "setlocal",
+        f'set "KOVEN_PARENT_PID={int(parent_pid)}"',
+        f'set "KOVEN_LOG={log}"',
+        f'set "KOVEN_DIST={CLI_DIST_NAME}"',
+        f'set "KOVEN_QUEUED_AT={queued_at}"',
+        f'set "KOVEN_WAIT_LIMIT={int(wait_seconds)}"',
+        "set /a KOVEN_WAIT=0",
+        ":koven_wait_parent",
+        # 必须用 System32 的绝对路径：PATH 里可能有 MSYS/Cygwin 的同名 find，
+        # 语义完全不同（真机验证时就把「父进程还活着」误判成已退出）。
+        '"%SystemRoot%\\System32\\tasklist.exe" /FI "PID eq %KOVEN_PARENT_PID%" /NH 2>NUL | '
+        '"%SystemRoot%\\System32\\find.exe" "%KOVEN_PARENT_PID%" >NUL',
+        "if errorlevel 1 goto koven_install",
+        "set /a KOVEN_WAIT+=1",
+        "if %KOVEN_WAIT% GEQ %KOVEN_WAIT_LIMIT% goto koven_timeout",
+        # ping 代替 timeout：脱离控制台（DETACHED_PROCESS）时 timeout 会因输入句柄失效而报错。
+        "ping -n 2 127.0.0.1 >NUL",
+        "goto koven_wait_parent",
+        ":koven_timeout",
+        # 只用 %TIME%（纯数字，不受中文 %DATE% 的 OEM 编码影响）；排队时间先嵌进脚本。
+        '>>"%KOVEN_LOG%" echo [koven] %TIME% queued_at=%KOVEN_QUEUED_AT% parent pid '
+        "%KOVEN_PARENT_PID% still running after %KOVEN_WAIT_LIMIT%s; abort, environment untouched",
+        "exit /b 1",
+        ":koven_install",
+        '>>"%KOVEN_LOG%" echo [koven] %TIME% queued_at=%KOVEN_QUEUED_AT% parent exited; '
+        "installing %KOVEN_DIST%",
+        # ``call`` 必须加：若目标本身是 .cmd/.bat（自定义 PATH 里 uv/pipx 被包一层），
+        # 直接调用会替换当前批处理上下文，后面的退出码记录整段不执行。
+        "call " + command + ' >>"%KOVEN_LOG%" 2>&1',
+        'set "KOVEN_RC=%ERRORLEVEL%"',
+        '>>"%KOVEN_LOG%" echo [koven] %TIME% install exit=%KOVEN_RC%',
+        "exit /b %KOVEN_RC%",
+        "",
+    ]
+    # 批处理必须 CRLF：LF-only 的 .cmd 在 cmd.exe 里标签/续行解析会错乱（真机踩过）。
+    return "\r\n".join(lines)
+
+
+def _posix_cli_upgrade_script(
+    argv: Sequence[str], *, log: Path, parent_pid: int, wait_seconds: int
+) -> str:
+    """POSIX helper：``kill -0`` 轮询父 PID，由 ``setsid`` 拉起的 sh 执行强制安装。"""
+
+    command = " ".join(_sh_quote(part) for part in argv)
+    return "\n".join(
+        [
+            "#!/bin/sh",
+            "# Koven CLI 自升级 helper（由 `koven update` 生成，可安全删除）。",
+            "# 等父进程真正退出后再安装：运行中的 uv tool / pipx 环境被 --force 覆盖会半残。",
+            f"KOVEN_PARENT_PID={int(parent_pid)}",
+            f"KOVEN_LOG={_sh_quote(log)}",
+            f"KOVEN_DIST={_sh_quote(CLI_DIST_NAME)}",
+            f"KOVEN_WAIT_LIMIT={int(wait_seconds)}",
+            "KOVEN_WAIT=0",
+            'while kill -0 "$KOVEN_PARENT_PID" 2>/dev/null; do',
+            '    if [ "$KOVEN_WAIT" -ge "$KOVEN_WAIT_LIMIT" ]; then',
+            '        printf \'%s\\n\' "[koven] $(date) parent pid $KOVEN_PARENT_PID still running '
+            'after ${KOVEN_WAIT_LIMIT}s; abort, environment untouched" >> "$KOVEN_LOG"',
+            "        exit 1",
+            "    fi",
+            "    KOVEN_WAIT=$((KOVEN_WAIT + 1))",
+            "    sleep 1",
+            "done",
+            'printf \'%s\\n\' "[koven] $(date) parent exited; installing $KOVEN_DIST" >> "$KOVEN_LOG"',
+            f'{command} >> "$KOVEN_LOG" 2>&1',
+            "KOVEN_RC=$?",
+            'printf \'%s\\n\' "[koven] $(date) install exit=$KOVEN_RC" >> "$KOVEN_LOG"',
+            'exit "$KOVEN_RC"',
+            "",
+        ]
+    )
+
+
+def _cli_upgrade_helper_script(
+    argv: Sequence[str], *, log: Path, parent_pid: int, wait_seconds: int = CLI_UPGRADE_WAIT_TIMEOUT
+) -> str:
+    if os.name == "nt":
+        return _windows_cli_upgrade_script(
+            argv, log=log, parent_pid=parent_pid, wait_seconds=wait_seconds
+        )
+    return _posix_cli_upgrade_script(argv, log=log, parent_pid=parent_pid, wait_seconds=wait_seconds)
+
+
+def _write_helper_script(path: Path, text: str) -> None:
+    """写 helper 脚本：Windows 用 ANSI（cmd 按 OEM 代码页读文件），其余用 UTF-8。
+
+    用 ``write_bytes`` 而不是 ``write_text``：文本模式在 Windows 上会把 ``\\n`` 再翻译成
+    ``\\r\\n``，把批处理里已经写好的 CRLF 变成 ``\\r\\r\\n``，标签解析随时会出问题。
+    """
+
+    if os.name == "nt":
+        try:
+            path.write_bytes(text.encode("mbcs"))
+            return
+        except (UnicodeEncodeError, LookupError):
+            pass  # 路径含 ANSI 表示不了的字符：退回 UTF-8（至少脚本本身可读）
+    path.write_bytes(text.encode("utf-8"))
+
+
+def _queue_cli_upgrade_after_exit(
+    kind: str,
+    wheel: Path,
+    home: Path,
+    *,
+    parent_pid: Optional[int] = None,
+) -> tuple[bool, str]:
+    """把强制安装排到「父进程退出后」由分离进程执行，返回 ``(是否已排队, 失败原因)``。
+
+    为什么不在当前进程里装：在 Windows 上覆盖正在运行的 uv tool / pipx 环境会命中
+    文件占用（退出码 2），并且会把已装好的环境写成半残（``ModuleNotFoundError``）。
+    wheel、helper 脚本都放在 ``<home>/cache/cli-upgrade``（持久目录，父进程退出后
+    仍然在），输出统一追加到 ``<home>/logs/cli-upgrade.log``。
+    """
+
+    home = Path(home).expanduser()
+    work = _cli_upgrade_cache_dir(home)
+    log = _cli_upgrade_log_path(home)
+    try:
+        work.mkdir(parents=True, exist_ok=True)
+        log.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return False, f"创建升级目录失败：{exc}"
+
+    tool_name = "uv" if kind == "uv" else "pipx"
+    tool = shutil.which(tool_name)
+    if tool is None:
+        return False, f"PATH 里找不到 {tool_name}，无法排队升级"
+    argv = _forced_cli_install_argv(kind, Path(wheel), tool)
+    pid = int(parent_pid if parent_pid is not None else os.getpid())
+    helper = work / ("koven-cli-upgrade.cmd" if os.name == "nt" else "koven-cli-upgrade.sh")
+    text = _cli_upgrade_helper_script(argv, log=log, parent_pid=pid)
+    try:
+        _write_helper_script(helper, text)
+    except OSError as exc:
+        return False, f"写入升级脚本失败：{helper}（{exc}）"
+
+    try:
+        if os.name == "nt":
+            # 分离进程：cmd → `start "" /b <helper>`，父进程退出后 helper 继续跑。
+            subprocess.Popen(
+                ["cmd.exe", "/c", "start", "", "/b", str(helper)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+                close_fds=True,
+            )
+        else:
+            # start_new_session 在子进程里 setsid：脱离当前终端的进程组/SIGHUP。
+            subprocess.Popen(
+                ["/bin/sh", str(helper)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                close_fds=True,
+            )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"启动后台升级进程失败：{type(exc).__name__}: {exc}"
+
+    print(f"  已排队: 退出 koven 后由后台进程安装（脚本：{helper}）")
+    print(f"  日志: {log}（安装成败与真实原因都在这里）")
+    print("  说明: 当前进程跑在受管的 uv tool / pipx 环境内，就地 --force 会写坏环境；"
+          "请先退出其它 koven 进程。")
+    return True, ""
+
+
 #: Windows 上文件被占用时 pip/uv 的典型输出（用户正开着 koven 或桌面壳）。
 _WINDOWS_LOCK_PATTERN = re.compile(
     r"WinError 32|另一个程序正在使用此文件|being used by another process|"
@@ -2861,35 +3168,59 @@ _WINDOWS_LOCK_PATTERN = re.compile(
 )
 
 
-def _run_cli_upgrade(kind: str) -> tuple[bool, str]:
-    """执行 CLI 自身升级（**不询问确认**），流式回显关键行。
+def _run_cli_upgrade_flow(kind: str, home: Path) -> tuple[str, str]:
+    """CLI 自升级主流程，返回 ``(status, 失败原因)``。
 
-    返回 ``(是否成功, 失败原因)``；失败不抛异常，调用方继续更新桌面壳并汇总。
-    ``source``/``pip`` 安装不做自动升级：直接返回成功、不起子进程。
+    ``status`` 取值：``done``（就地升级成功）/ ``up-to-date``（同版本跳过）/
+    ``queued``（受管环境：已排到父进程退出后安装）/ ``failed``。
+    绝不抛异常——``update`` 要继续跑桌面壳并汇总。
     """
 
     argv = _cli_upgrade_argv(kind)
     if argv is None:
-        return True, ""
-    # ``pipx/uv upgrade`` 只会按「当初记录的来源」重装：如果当初装的是某个固定版本的
-    # wheel（Release 资产名带版本号），升级时会报 Nothing to upgrade，CLI 永远停在旧版。
-    # 所以先去 Release 取最新 wheel，再按本地文件强制安装。
-    with tempfile.TemporaryDirectory(prefix="koven-cli-upgrade-") as tmp:
-        wheel = _download_latest_cli_wheel(Path(tmp))
-        if wheel is not None:
-            if kind == "uv":
-                argv = ["uv", "tool", "install", "--force", "--from", str(wheel), CLI_DIST_NAME]
-            else:
-                argv = ["pipx", "install", "--force", str(wheel)]
-            print(f"  来源: {wheel.name}（GitHub Release 最新版）")
-        else:
-            print("  提示: 取不到 Release 最新 wheel，回退为普通升级")
+        return "done", ""
+    if kind not in ("uv", "pipx"):  # pragma: no cover - _cli_upgrade_argv 已限定
+        return "done", ""
 
-        exe = shutil.which(argv[0])
-        if exe is None:
-            return False, f"PATH 里找不到 {argv[0]}，无法自动升级"
+    # wheel 落到持久目录：受管环境下 helper 要在本进程退出后才读它，临时目录会被回收。
+    work = _cli_upgrade_cache_dir(home)
+    wheel: Optional[Path] = None
+    try:
+        work.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"  警告: 升级缓存目录不可用（{exc}），本次不下载最新 wheel")
+    else:
+        wheel = _download_latest_cli_wheel(work)
 
-        return _spawn_cli_upgrade(exe, argv)
+    if wheel is None:
+        # 取不到 Release：保持旧的 ``pipx/uv upgrade`` 行为（仍可能只是没有新版本）。
+        print("  提示: 取不到 Release 最新 wheel，回退为普通升级")
+    else:
+        print(f"  来源: {wheel.name}（GitHub Release 最新版）")
+        latest = _wheel_version_from_filename(wheel.name)
+        current = _installed_cli_version() or __version__
+        if _same_cli_version(current, latest):
+            # 同版本绝不 --force：重装正在使用的环境没有任何收益，只会命中文件占用。
+            print(f"  已是最新: {current}（与 latest wheel 同版本，跳过安装）")
+            return "up-to-date", ""
+        if _in_managed_cli_env(kind):
+            ok, reason = _queue_cli_upgrade_after_exit(kind, wheel, home)
+            return ("queued", "") if ok else ("failed", reason)
+        # 外部环境（非受管 venv）：保持原有就地升级。
+        argv = _forced_cli_install_argv(kind, wheel, argv[0])
+
+    exe = shutil.which(argv[0])
+    if exe is None:
+        return "failed", f"PATH 里找不到 {argv[0]}，无法自动升级"
+    ok, reason = _spawn_cli_upgrade(exe, argv)
+    return ("done", "") if ok else ("failed", reason)
+
+
+def _run_cli_upgrade(kind: str, home: Optional[Path] = None) -> tuple[bool, str]:
+    """兼容入口：``(是否算成功, 失败原因)``；``queued``/``up-to-date`` 也算成功。"""
+
+    status, reason = _run_cli_upgrade_flow(kind, Path(home).expanduser() if home else default_home())
+    return status != "failed", reason
 
 
 def _spawn_cli_upgrade(exe: str, argv: Sequence[str]) -> tuple[bool, str]:
@@ -3032,10 +3363,16 @@ def _cmd_update(args: argparse.Namespace) -> int:
         elif _cli_upgrade_argv(kind) is None:
             print(f"  未自动升级（{kind} 安装）。请手动执行: {hint}")
         else:
-            ok, reason = _run_cli_upgrade(kind)
-            if ok:
+            status, reason = _run_cli_upgrade_flow(kind, home)
+            if status == "done":
                 for line in _cli_upgrade_result_lines(__version__):
                     print(line)
+            elif status == "up-to-date":
+                # 同版本跳过：上面已打印「已是最新」，不需要再讲「重启生效」。
+                pass
+            elif status == "queued":
+                # 受管环境：安装已排到本进程退出后，当前进程不做任何改动。
+                pass
             else:
                 print(f"  升级失败: {reason}")
                 print(f"  可手动重试: {hint}")
