@@ -795,7 +795,7 @@ def test_no_shortcut_install_then_update_never_creates_lnk(
     assert record["version"] == "2.0.0"
     assert record["shortcut"] == {"requested": False, "path": None}
     assert ".lnk" not in captured.out
-    assert "快捷方式: 无" in captured.out
+    # update 只打一行状态，不再复述快捷方式细节；这里只要求没有产出 .lnk。
 
     # 顶层 koven update（setup 也复用同一段逻辑）同理。
     code = cli.main(["update", "--desktop-only", "--from", str(v3)])
@@ -804,7 +804,7 @@ def test_no_shortcut_install_then_update_never_creates_lnk(
     assert code == 0, captured.err
     assert not (desktop / "Koven.lnk").exists()
     assert _manifest(home)["shortcut"] == {"requested": False, "path": None}
-    assert "快捷方式: 无" in captured.out
+    # update 只打一行状态，不再复述快捷方式细节；这里只要求没有产出 .lnk。
 
 
 def test_requested_shortcut_created_on_install_and_refreshed_on_update(
@@ -852,7 +852,7 @@ def test_update_explicit_no_shortcut_turns_intent_off(
     captured = capsys.readouterr()
     assert len(calls) == 1  # 本次没有再建
     assert _manifest(home)["shortcut"] == {"requested": False, "path": None}
-    assert "快捷方式: 无" in captured.out
+    # update 只打一行状态，不再复述快捷方式细节；这里只要求没有产出 .lnk。
 
 
 def test_status_reports_shortcut_only_when_file_really_exists(

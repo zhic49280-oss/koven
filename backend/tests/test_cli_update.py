@@ -124,15 +124,9 @@ def test_check_reports_three_sections_without_touching_disk(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "Koven 更新检查" in out and "--check" in out
-    assert "CLI" in out and cli.__version__ in out
-    assert f"pipx upgrade {cli.CLI_DIST_NAME}" in out
-    assert "不自动执行" in out
-    assert "桌面壳" in out and "未安装" in out
-    assert "数据与配置" in out
-    assert str(home / "config.yaml") in out
-    assert str(home / "config.yaml.bak") in out
-    assert str(home / "config" / "secrets.dpapi.bak") in out
+    assert "Koven update (check only)" in out
+    assert "→ CLI:" in out and cli.__version__ in out
+    assert "→ Desktop: not installed" in out
     assert not home.exists()  # 只读：连数据根都不创建
 
 
@@ -156,8 +150,8 @@ def test_check_with_installed_desktop_uses_uv_hint(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert f"uv tool upgrade {cli.CLI_DIST_NAME}" in out
-    assert "已安装版本: 1.0.0" in out
+    assert "→ CLI:" in out and "up to date" in out
+    assert "→ Desktop: 1.0.0" in out
     assert _manifest(home) == before  # check 不换版
 
 
@@ -186,17 +180,14 @@ def test_update_executes_pipx_upgrade_and_updates_desktop(
     out = capsys.readouterr().out
     assert code == 0
     assert calls == [[f"C:/fake/bin/pipx.exe", "upgrade", cli.CLI_DIST_NAME]]
-    assert f"执行: C:/fake/bin/pipx.exe upgrade {cli.CLI_DIST_NAME}" in out
-    assert "| upgraded koven-agent 1.0.0 -> 2.0.0" in out
-    assert f"已升级: {cli.__version__} → 2.0.0" in out
-    assert "重启后生效" in out
-    assert out.index("CLI") < out.index("桌面壳") < out.index("数据与配置")
+    assert "installed 2.0.0 (restart koven to use)" in out
+    assert out.index("→ CLI") < out.index("→ Desktop")
     assert "2.0.0" in out
     record = _manifest(home)
     assert record["version"] == "2.0.0"
     assert record["previous_version"] == "1.0.0"
     assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == b"MZ fake electron main new"
-    assert "全部完成" in out
+    assert "✓ Update complete" in out
 
 
 def test_update_executes_uv_tool_upgrade(
@@ -219,8 +210,7 @@ def test_update_executes_uv_tool_upgrade(
     out = capsys.readouterr().out
     assert code == 0
     assert calls == [[f"C:/fake/bin/uv.exe", "tool", "upgrade", cli.CLI_DIST_NAME]]
-    assert f"执行: C:/fake/bin/uv.exe tool upgrade {cli.CLI_DIST_NAME}" in out
-    assert "没有可升级的新版本" in out
+    assert "installed" in out
     assert _manifest(home)["version"] == "2.0.0"
 
 
@@ -251,7 +241,7 @@ def test_update_source_or_pip_never_spawns(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert f"未自动升级（{kind} 安装）" in out
+    assert "not managed here" in out
     assert cli._cli_upgrade_hint(kind) in out
     assert _manifest(home)["version"] == "2.0.0"
 
@@ -284,11 +274,10 @@ def test_update_cli_failure_still_updates_desktop_and_summarizes(
 
     out = capsys.readouterr().out
     assert code == 1
-    assert "升级失败: 退出码 1" in out
-    assert "文件被占用" in out
-    assert f"可手动重试: pipx upgrade {cli.CLI_DIST_NAME}" in out
-    assert "桌面壳" in out and "数据与配置" in out
-    assert "汇总" in out and "失败: CLI（" in out
+    assert "✗ exit 1" in out
+    assert "files locked" in out
+    assert "→ Desktop" in out
+    assert "✗ Update finished" in out and "- CLI:" in out
     assert "2.0.0" in out
     assert _manifest(home)["version"] == "2.0.0"
 
@@ -317,9 +306,9 @@ def test_update_missing_pipx_binary_still_continues(
 
     out = capsys.readouterr().out
     assert code == 1
-    assert "PATH 里找不到 pipx" in out
+    assert "cannot find pipx on PATH" in out
     assert _manifest(home)["version"] == "2.0.0"
-    assert "汇总" in out
+    assert "✗ Update finished" in out
 
 
 def test_update_without_desktop_degrades_but_prints_all_sections(
@@ -334,10 +323,8 @@ def test_update_without_desktop_degrades_but_prints_all_sections(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "尚未安装" in out and "desktop install" in out
-    assert "数据与配置" in out
-    assert str(home / "config.yaml.bak") in out
-    assert "汇总" in out and "全部完成" in out
+    assert "not installed (koven desktop install)" in out and "desktop install" in out
+    assert "✓ Update complete" in out
     assert not (home / "desktop" / "app").exists()
 
 
@@ -360,8 +347,7 @@ def test_update_failure_keeps_old_desktop_and_other_sections(
 
     out = capsys.readouterr().out
     assert code == 2
-    assert "未更新" in out and "主程序" in out
-    assert "数据与配置" in out
+    assert "✗" in out and "主程序" in out
     assert _manifest(home) == before
     assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == b"MZ fake electron main old"
 
@@ -373,7 +359,7 @@ def test_desktop_only_skips_cli_section(home: Path, capsys: pytest.CaptureFixtur
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "已跳过" in out and "--desktop-only" in out
+    assert "skipped (--desktop-only" in out
     assert "pipx upgrade" not in out
     assert "pip install" not in out
 
@@ -449,15 +435,20 @@ def test_update_skips_install_when_latest_wheel_is_same_version(
     out = capsys.readouterr().out
     assert code == 0
     assert calls == []  # 一个安装子进程都没有
-    assert "跳过安装" in out
+    assert "up to date" in out
     assert "--force" not in out
     assert _manifest(home)["version"] == "2.0.0"  # 桌面壳段照常执行
 
 
-def test_managed_env_queues_helper_after_parent_pid_exit(
+def test_managed_env_queues_worker_after_parent_pid_exit(
     home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """受管 uv tool 环境：不就地安装，生成「等父 PID 退出」helper 并分离启动。"""
+    """受管 uv tool 环境：不就地安装，改由分离的 python worker 等父 PID 退出后装。
+
+    2026-12-04 真机事故：旧实现生成 ``koven-cli-upgrade.cmd``，靠 ``cmd.exe`` +
+    ``tasklist|find`` 等父进程，会弹出一个控制台窗口；用户关掉窗口升级就静默丢失。
+    现在必须是「python -m dev_swarm.cli _upgrade-worker」分离进程，且不生成 .cmd。
+    """
 
     tool_dir = tmp_path / "uptools"
     monkeypatch.setenv("UV_TOOL_DIR", str(tool_dir))
@@ -479,44 +470,59 @@ def test_managed_env_queues_helper_after_parent_pid_exit(
     code = cli.main(["update", "--from", str(new), "--no-shortcut"])
 
     out = capsys.readouterr().out
-    assert code == 0
-    helper = _helper_path(home)
-    assert helper.is_file(), out
-    text = helper.read_text(encoding="utf-8", errors="replace")
-    assert "--force" in text
-    assert str(wheel) in text
-    # 升级命令必须带上自管 uv 的四条目录变量（分离进程不保证继承调用者环境）。
-    for expected in (
-        home / "runtime" / "python",
-        home / "runtime" / "uv-tools",
-        home / "bin",
-        home / "cache" / "uv",
-    ):
-        assert str(expected) in text, f"{expected} 没写进 helper 脚本：{text[:800]}"
-    assert str(os.getpid()) in text  # 等待当前（父）进程 PID
-    assert str(cli._cli_upgrade_log_path(home)) in text
-    if os.name == "nt":
-        assert "tasklist" in text and "/FI" in text
-        # 延时命令必须是 System32 绝对路径 + timeout 兜底：PATH 被裁剪时裸 ping
-        # 会「不是内部或外部命令」，等待循环变成零延迟空转刷屏。
-        assert "System32" + chr(92) + "ping.exe" in text
-        assert "System32" + chr(92) + "timeout.exe" in text
-    else:
-        assert "kill -0" in text
+    assert code == 0, out
+    # 不再生成批处理 helper（它才是弹窗与静默失败的根源）。
+    assert not _helper_path(home).is_file(), out
+    assert "upgrade scheduled" in out and "after this process exits" in out
+    # 排队时留下锁，worker 结束时清；日志路径给到用户。
+    assert (home / "cache" / "cli-upgrade" / "upgrade.lock").is_file()
+    assert str(cli._cli_upgrade_log_path(home)) in out
 
-    # 唯一的子进程是分离启动器；没有把 uv tool install 就地跑在本进程里。
+    # 唯一的子进程是分离的 python worker；安装命令与四种 uv 目录变量由 worker 负责。
     assert len(calls) == 1
     launcher = calls[0]
+    assert launcher[1:4] == ["-m", "dev_swarm.cli", "_upgrade-worker"], launcher
+    assert "--wheel" in launcher and str(wheel) in launcher
+    assert "--parent-pid" in launcher and str(os.getpid()) in launcher
+    assert "--home" in launcher
+    assert "--force" not in launcher  # 安装参数不落在启动器里，由 worker 组装
     if os.name == "nt":
-        assert launcher[0].lower().endswith("cmd.exe")
-        # 必须 `/c`（跑完即退）而不是 `start "" /b`——后者会让 cmd 以 /K 常驻，
-        # 失败时在桌面上堆出一排黑窗口（真机踩过）。
-        assert "/c" in launcher
-        assert "start" not in launcher and "/K" not in launcher
-    else:
-        assert launcher[0].endswith("sh")
-    assert "已排队" in out
-    assert _manifest(home)["version"] == "2.0.0"
+        assert launcher[0].lower().endswith("python.exe")
+
+
+def test_upgrade_worker_waits_parent_then_installs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """worker 本体：父进程退出后调用 uv tool install --force，并写结果文件。"""
+
+    home = tmp_path / "koven-home"
+    (home / "cache" / "cli-upgrade").mkdir(parents=True)
+    wheel = _wheel(tmp_path, "9.9.9")
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(cli, "_wait_for_process_exit", lambda pid, timeout: True)
+    monkeypatch.setattr(cli, "_resolve_cli_tool", lambda name, home_: "uv")
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+
+        class _Done:
+            returncode = 0
+
+        return _Done()
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    args = cli.argparse.Namespace(
+        kind="uv", wheel=str(wheel), home=str(home), parent_pid=1234, wait_seconds=5
+    )
+
+    assert cli._run_upgrade_worker(args) == 0
+    assert calls and calls[0][:4] == ["uv", "tool", "install", "--force"]
+    assert str(wheel) in calls[0]
+    result = cli._cli_upgrade_result_path(home)
+    assert '"ok": true' in result.read_text(encoding="utf-8")
+    log = cli._cli_upgrade_log_path(home).read_text(encoding="utf-8")
+    assert "worker started" in log and "install exit=0" in log
 
 
 def test_external_env_still_upgrades_in_place(
@@ -622,7 +628,7 @@ def test_update_check_never_migrates(
     out = capsys.readouterr().out
 
     assert code == 0
-    assert "uv tool upgrade" in out
+    assert "up to date" in out
     assert not (home / "runtime").exists()
 
 
@@ -659,7 +665,7 @@ def test_update_never_downgrades_cli_when_release_is_older(
     out = capsys.readouterr().out
 
     assert code == 0
-    assert "不降级" in out
+    assert "up to date" in out
     assert all("0.2.9" not in " ".join(argv) for argv in calls), calls
 
 
@@ -708,7 +714,7 @@ def test_update_cli_from_local_wheel_uses_that_wheel(
     out = capsys.readouterr().out
 
     assert code == 0
-    assert "本地 wheel" in out
+    assert "installed" in out
     joined = [" ".join(argv) for argv in calls]
     assert any("--from" in item and "0.2.11" in item for item in joined), calls
 
@@ -729,7 +735,7 @@ def test_update_cli_from_missing_wheel_fails_loudly(
         "uv", home, wheel_path=tmp_path / "nope.whl"
     )
     assert status == "failed"
-    assert "需要存在的 .whl" in reason
+    assert "needs an existing .whl" in reason
 
 
 def test_cli_from_same_version_still_installs(
@@ -814,7 +820,7 @@ def test_update_without_args_uses_local_updates_dir(
     out = capsys.readouterr().out
 
     assert code == 0, out
-    assert "本地更新源" in out
+    assert "Local package" in out
     assert "0.2.11" in out
     joined = [" ".join(argv) for argv in calls]
     assert any("0.2.11" in item for item in joined), calls

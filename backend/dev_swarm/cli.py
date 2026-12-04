@@ -72,6 +72,8 @@ import argparse
 import asyncio
 import hashlib
 import ipaddress
+import contextlib
+import io
 import json
 import os
 import platform
@@ -79,6 +81,7 @@ import re
 import shutil
 import socket
 import subprocess
+import time
 import sys
 import tarfile
 import tempfile
@@ -4419,56 +4422,173 @@ def _queue_cli_upgrade_after_exit(
     tool = _resolve_cli_tool(tool_name, home)
     if tool is None:
         return False, f"PATH 里找不到 {tool_name}，无法排队升级"
-    argv = _forced_cli_install_argv(kind, Path(wheel), tool)
     pid = int(parent_pid if parent_pid is not None else os.getpid())
-    helper = work / ("koven-cli-upgrade.cmd" if os.name == "nt" else "koven-cli-upgrade.sh")
-    text = _cli_upgrade_helper_script(
-        argv,
-        log=log,
-        parent_pid=pid,
-        env_vars=managed_uv_env(home) if kind == "uv" else None,
-        result=_cli_upgrade_result_path(home),
-    )
+    argv = _forced_cli_install_argv(kind, Path(wheel), tool)
+    lock = _cli_upgrade_lock_path(home)
     try:
-        _write_helper_script(helper, text)
-        lock = _cli_upgrade_lock_path(home)
         lock.write_text(str(os.getpid()), encoding="utf-8")
     except OSError as exc:
-        return False, f"写入升级脚本失败：{helper}（{exc}）"
+        return False, f"写入升级锁失败：{exc}"
 
+    # 旧版本留下的 .cmd helper：靠 cmd.exe + tasklist|find 工作，会弹控制台窗口，
+    # 关掉窗口等于取消升级、失败时什么都不留。这里直接删掉，不再生成。
+    for stale in (work / "koven-cli-upgrade.cmd", work / "koven-cli-upgrade.sh"):
+        try:
+            stale.unlink()
+        except OSError:
+            pass
+
+    env = dict(os.environ)
+    if kind == "uv":
+        env.update(managed_uv_env(home))
+    worker_argv = [
+        sys.executable,
+        "-m",
+        "dev_swarm.cli",
+        _UPGRADE_WORKER_COMMAND,
+        "--kind",
+        kind,
+        "--wheel",
+        str(wheel),
+        "--home",
+        str(home),
+        "--parent-pid",
+        str(pid),
+    ]
+    if os.name == "nt":
+        flags = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+        popen_kwargs: dict[str, object] = {"creationflags": flags}
+    else:
+        popen_kwargs = {"start_new_session": True}
     try:
-        if os.name == "nt":
-            # 分离进程：DETACHED_PROCESS 让 helper 不占控制台；用 `/c` 而不是
-            # `start "" /b <cmd 文件>`——后者会让 cmd 以 `/K` 打开一个常驻控制台窗口
-            # （实测一次失败就会在桌面上堆出十几个黑窗口）。
-            subprocess.Popen(
-                ["cmd.exe", "/d", "/c", "call", str(helper)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=(getattr(subprocess, "DETACHED_PROCESS", 0)
-                | getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-                close_fds=True,
-            )
-        else:
-            # start_new_session 在子进程里 setsid：脱离当前终端的进程组/SIGHUP。
-            subprocess.Popen(
-                ["/bin/sh", str(helper)],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-                close_fds=True,
-            )
+        subprocess.Popen(
+            worker_argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+            close_fds=True,
+            cwd=str(home),
+            **popen_kwargs,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
-        return False, f"启动后台升级进程失败：{type(exc).__name__}: {exc}"
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+        return False, f"启动后台升级失败：{type(exc).__name__}: {exc}"
 
-    print(f"  已排队: 退出 koven 后由后台进程安装（脚本：{helper}）")
-    print(f"  日志: {log}（安装成败与真实原因都在这里）")
-    print("  说明: 当前进程跑在受管的 uv tool / pipx 环境内，就地 --force 会写坏环境；"
-          "请先退出其它 koven 进程。")
+    print("  CLI 升级已安排：本进程退出后自动完成")
+    print(f"  日志: {log}")
     return True, ""
+
+
+#: 隐藏子命令名：只由 ``koven update`` 自己拉起，不写进帮助。
+_UPGRADE_WORKER_COMMAND = "_upgrade-worker"
+
+
+def _wait_for_process_exit(pid: int, timeout_seconds: int) -> bool:
+    """等 ``pid`` 退出；超时返回 ``False``。不启动任何子进程（无窗口）。"""
+
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x00100000, False, int(pid))  # SYNCHRONIZE
+        if not handle:
+            return True  # 进程已不存在
+        try:
+            return kernel32.WaitForSingleObject(handle, int(timeout_seconds) * 1000) == 0
+        finally:
+            kernel32.CloseHandle(handle)
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _run_upgrade_worker(args: argparse.Namespace) -> int:
+    """后台升级 worker：等父进程退出 → 强制安装 wheel → 写结果文件。
+
+    由 ``koven update`` 以分离进程拉起（``DETACHED_PROCESS``），自身没有控制台，
+    也不经过 ``cmd.exe`` 批处理，所以不会弹窗；日志与结果都落盘。
+    """
+
+    home = _home(args)
+    kind = str(args.kind)
+    wheel = Path(args.wheel).expanduser()
+    log = _cli_upgrade_log_path(home)
+    result = _cli_upgrade_result_path(home)
+    lock = _cli_upgrade_lock_path(home)
+    log.parent.mkdir(parents=True, exist_ok=True)
+    result.parent.mkdir(parents=True, exist_ok=True)
+
+    def note(message: str) -> None:
+        line = f"[koven] {time.strftime('%H:%M:%S')} {message}"
+        try:
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+        except OSError:
+            pass
+
+    note(f"worker started (waiting for pid {args.parent_pid}, wheel={wheel.name})")
+    if not _wait_for_process_exit(int(args.parent_pid or 0), int(args.wait_seconds)):
+        note("parent process still running; abort")
+        result.write_text(
+            json.dumps({"ok": False, "reason": "parent process still running", "log": str(log)}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        return 1
+
+    tool = _resolve_cli_tool("uv" if kind == "uv" else "pipx", home)
+    if tool is None:
+        note("uv/pipx not found; cannot install")
+        result.write_text(
+            json.dumps({"ok": False, "reason": "uv/pipx not found", "log": str(log)}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        return 1
+    argv = _forced_cli_install_argv(kind, wheel, tool)
+    env = dict(os.environ)
+    if kind == "uv":
+        env.update(managed_uv_env(home))
+    note("running: " + " ".join(argv))
+    try:
+        with log.open("a", encoding="utf-8") as handle:
+            completed = subprocess.run(
+                argv,
+                stdout=handle,
+                stderr=subprocess.STDOUT,
+                env=env,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        code = int(completed.returncode)
+    except OSError as exc:
+        note(f"failed to start installer: {exc}")
+        code = 1
+    note(f"install exit={code}")
+    result.write_text(
+        json.dumps(
+            {"ok": code == 0, "reason": "" if code == 0 else f"uv exit {code}", "log": str(log)},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    try:
+        lock.unlink()
+    except OSError:
+        pass
+    return code
 
 
 #: Windows 上文件被占用时 pip/uv 的典型输出（用户正开着 koven 或桌面壳）。
@@ -4517,7 +4637,7 @@ def _run_cli_upgrade_flow(
         if wheel_path is not None:
             wheel = Path(wheel_path).expanduser()
             if wheel.suffix.lower() != ".whl" or not wheel.is_file():
-                return "failed", f"--cli-from 需要存在的 .whl 文件：{wheel_path}"
+                return "failed", f"--cli-from needs an existing .whl: {wheel_path}"
         else:
             wheel = _download_latest_cli_wheel(work)
 
@@ -4526,23 +4646,23 @@ def _run_cli_upgrade_flow(
         print("  提示: 取不到 Release 最新 wheel，回退为普通升级")
     elif wheel_path is not None:
         # 显式指定本地 wheel = 明确的安装意图：不做 Release 版本比较，也不因同版本跳过。
-        print(f"  来源: {wheel.name}（本地 wheel，按指定安装）")
+        print(f"  source: {wheel.name} (local wheel)")
         if _in_managed_cli_env(kind):
             ok, reason = _queue_cli_upgrade_after_exit(kind, wheel, home)
             return ("queued", "") if ok else ("failed", reason)
         argv = _forced_cli_install_argv(kind, wheel, argv[0])
     else:
-        print(f"  来源: {wheel.name}（GitHub Release 最新版）")
+        print(f"  source: {wheel.name} (latest release)")
         latest = _wheel_version_from_filename(wheel.name)
         current = _current_cli_version()
         if _same_cli_version(current, latest):
             # 同版本绝不 --force：重装正在使用的环境没有任何收益，只会命中文件占用。
-            print(f"  已是最新: {current}（与 latest wheel 同版本，跳过安装）")
+            print(f"  = up to date: {current}")
             return "up-to-date", ""
         order = _compare_versions(latest, current)
         if order is not None and order < 0:
             # 本地版本比 Release 新（例如刚打了未发布的包）：降级是纯粹的破坏。
-            print(f"  已是最新: 当前 {current} 高于 Release 的 {latest}（不降级，跳过安装）")
+            print(f"  = up to date: {current} > release {latest}; not downgrading")
             return "up-to-date", ""
         if _in_managed_cli_env(kind):
             ok, reason = _queue_cli_upgrade_after_exit(kind, wheel, home)
@@ -4552,7 +4672,7 @@ def _run_cli_upgrade_flow(
 
     exe = _resolve_cli_tool(argv[0], home)
     if exe is None:
-        return "failed", f"PATH 里找不到 {argv[0]}，无法自动升级"
+        return "failed", f"cannot find {argv[0]} on PATH"
     ok, reason = _spawn_cli_upgrade(exe, argv, home)
     return ("done", "") if ok else ("failed", reason)
 
@@ -4576,7 +4696,7 @@ def _spawn_cli_upgrade(exe: str, argv: Sequence[str], home: Optional[Path] = Non
     if home is not None:
         env.update(managed_uv_env(home))
 
-    print(f"  执行: {' '.join([exe, *list(argv)[1:]])}")
+    print(f"  run: {' '.join([exe, *list(argv)[1:]])}")
     sys.stdout.flush()
     try:
         process = subprocess.Popen(
@@ -4625,12 +4745,12 @@ def _spawn_cli_upgrade(exe: str, argv: Sequence[str], home: Optional[Path] = Non
         raise
     pump.join(timeout=5)
     if code != 0:
-        detail = f"退出码 {code}"
+        detail = f"exit {code}"
         output = "\n".join(tail[-5:])
         if _WINDOWS_LOCK_PATTERN.search(output):
-            detail += "；疑似文件被占用，先退出 koven/桌面壳再重试"
+            detail += " (files locked; quit koven / desktop app and retry)"
         elif os.name == "nt":
-            detail += "；若提示文件占用，请先退出正在运行的 koven/桌面壳"
+            detail += " (if files are locked, quit the running koven / desktop app)"
         return False, detail
     return True, ""
 
@@ -4826,133 +4946,179 @@ def _report_upgrade_outcome(home: Path) -> None:
         print("  重试：koven update", file=sys.stderr)
 
 
-def _cmd_update(args: argparse.Namespace) -> int:
-    """``koven update``：CLI 自动升级 → 桌面壳换版 → 数据/备份说明。
+def _version_from_artifact(path: Path) -> tuple[int, ...] | None:
+    """从 wheel / zip 文件名里取版本号。"""
 
-    原则：**任何一段失败都不吞掉其余输出**——CLI 升级失败照样继续更新桌面壳，
-    末尾统一汇总失败项，用退出码表达结果。``--check`` 恒零副作用、exit 0。
+    name = path.name
+    if name.endswith(".whl"):
+        return _parse_version_tuple(_wheel_version_from_filename(name))
+    match = re.search(r"-(\d+(?:\.\d+)*)[-.](?:win|linux|mac|py)", name)
+    if match is None:
+        match = re.search(r"-(\d+(?:\.\d+)*)", name)
+    return _parse_version_tuple(match.group(1)) if match else None
+
+
+def _apply_local_update_source(home: Path, args: argparse.Namespace) -> None:
+    """无参数 ``koven update`` 时，只有本地包**比已装版本新**才采用。
+
+    历史坑：``<home>/updates`` 留着旧产物时，旧逻辑无条件优先本地，于是桌面壳被
+    「更新」成更旧的版本、CLI 又被排队装旧 wheel（实测 0.2.13 被装成 0.2.11）。
+    这里按版本比较，本地旧包直接忽略，让后续流程去取 Release。
+    """
+
+    local_wheel, local_zip, _desc = _latest_local_update_artifacts(home)
+    if local_wheel is None and local_zip is None:
+        return
+    installed_cli = _parse_version_tuple(_current_cli_version())
+    manifest, _error = _read_desktop_manifest(_desktop_root(home))
+    installed_desktop = _parse_version_tuple(
+        _installed_desktop_version(_desktop_app_dir(home), manifest)
+    )
+    adopted: list[str] = []
+    stale: list[str] = []
+    for path, installed, label, attr in (
+        (local_wheel, installed_cli, "CLI", "cli_from"),
+        (local_zip, installed_desktop, "桌面", "from_source"),
+    ):
+        if path is None:
+            continue
+        version = _version_from_artifact(path)
+        if version is None:
+            continue
+        text = ".".join(map(str, version))
+        if installed is not None and version <= installed:
+            stale.append(f"{label} {text}")
+            continue
+        setattr(args, attr, str(path))
+        adopted.append(f"{label} {text}")
+    if adopted:
+        print(f"→ Local package: {', '.join(adopted)} (newer than installed)")
+    if stale:
+        print(f"→ Ignored stale local package: {', '.join(stale)} (not newer than installed)")
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    """``koven update``：CLI 自升级 + 桌面壳换版，输出保持英文、单行一件事。
+
+    输出风格对齐 Hermes：``→`` 表示阶段，``✓`` / ``✗`` 表示结果，失败不影响其余段，
+    末尾一行汇总并给出退出码。子流程自己的详细输出被收起来，只在失败时回放尾部。
     """
 
     home = _home(args)
     check = bool(getattr(args, "check", False))
     desktop_only = bool(getattr(args, "desktop_only", False))
 
-    # 无参数 `koven update`：先看本地更新目录（离线/私有仓库也能用），
-    # 再把找到的产物当成显式来源，避免回落到只能联网的 Release 分支。
     if not check:
         build_from = str(getattr(args, "build_from", "") or "").strip()
         if build_from:
             wheel, zip_path, desc = _build_release_from_source(Path(build_from).expanduser(), home)
             if wheel is None and zip_path is None:
-                print(f"构建未产出可安装产物: {desc}")
+                print(f"✗ build produced no installable artifact: {desc}")
                 return 1
-            print(f"构建完成: {desc}")
             args.cli_from = str(wheel) if wheel is not None else ""
             args.from_source = str(zip_path) if zip_path is not None else ""
         elif not str(getattr(args, "cli_from", "") or "").strip():
             if not str(getattr(args, "from_source", "") or "").strip():
-                local_wheel, local_zip, local_desc = _latest_local_update_artifacts(home)
-                if local_wheel is not None or local_zip is not None:
-                    print(f"本地更新源: {local_desc}")
-                    if local_wheel is not None:
-                        args.cli_from = str(local_wheel)
-                    if local_zip is not None:
-                        args.from_source = str(local_zip)
-    failures: list[str] = []
-    print("Koven 更新检查（--check：只检查，不执行）" if check else "Koven 更新")
+                _apply_local_update_source(home, args)
 
-    # 第 1 段：CLI 自身（pipx / uv tool 直接升级，不询问确认）。
+    print("Koven update (check only)" if check else "Koven update")
+    failures: list[str] = []
+
+    # ---- CLI ----
+    current_cli = _current_cli_version()
     if desktop_only:
-        print("CLI")
-        print("  已跳过（--desktop-only：只处理桌面壳）")
+        print("→ CLI: skipped (--desktop-only)")
     else:
-        kind, detail = _detect_cli_install()
-        print("CLI")
-        print(f"  当前版本: {__version__}（{detail}）")
-        hint = _cli_upgrade_hint(kind)
+        kind, _detail = _detect_cli_install()
+        where = "uv tool" if kind == "uv" else ("pipx" if kind == "pipx" else "external")
+        print(f"→ CLI: {current_cli} ({where})")
         if check:
-            print(f"  建议升级: {hint}")
-            current = _current_cli_version()
             try:
                 _tag, asset = _latest_cli_wheel_asset()
-                latest = _wheel_version_from_filename(str(asset.get("name") or ""))
-                if not latest:
-                    latest, _tag2 = _release_tag_via_http()
+                latest = _wheel_version_from_filename(str(asset.get("name") or "")) or _release_tag_via_http()[0]
             except (CliUsageError, OSError, ValueError) as exc:
-                print(f"  Release: 未取到最新版本（{exc}）")
+                print(f"  ! release: {exc}")
             else:
-                order = _compare_versions(latest, current)
-                if order is None:
-                    print(f"  Release: {latest or '未知'}（无法与当前版本比较）")
-                elif order > 0:
-                    print(f"  Release: {latest}（可升级：{current} → {latest}）")
+                order = _compare_versions(latest, current_cli)
+                if order is not None and order > 0:
+                    print(f"  ↑ {latest} available")
                 else:
-                    print(f"  Release: {latest}（不高于当前 {current}，无需升级）")
-            print("  说明: 检查模式只打印建议，不自动执行 pip/pipx/uv。")
+                    print("  ✓ up to date")
         elif _cli_upgrade_argv(kind) is None:
-            print(f"  未自动升级（{kind} 安装）。请手动执行: {hint}")
+            print(f"  ! not managed here; run: {_cli_upgrade_hint(kind)}")
         else:
             cli_from = str(getattr(args, "cli_from", "") or "").strip()
-            status, reason = _run_cli_upgrade_flow(
-                kind, home, wheel_path=Path(cli_from) if cli_from else None
-            )
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                status, reason = _run_cli_upgrade_flow(
+                    kind, home, wheel_path=Path(cli_from) if cli_from else None
+                )
             if status == "done":
-                for line in _cli_upgrade_result_lines(__version__):
-                    print(line)
+                if "= up to date" in buffer.getvalue():
+                    print("  ✓ up to date")
+                else:
+                    after = _installed_cli_version()
+                    print(f"  ✓ installed {after or 'latest'} (restart koven to use)")
             elif status == "up-to-date":
-                # 同版本跳过：上面已打印「已是最新」，不需要再讲「重启生效」。
-                pass
+                print("  ✓ up to date")
             elif status == "queued":
-                # 受管环境：安装已排到本进程退出后，当前进程不做任何改动。
-                pass
+                print("  ✓ upgrade scheduled after this process exits")
+                print(f"    log: {_cli_upgrade_log_path(home)}")
             else:
-                print(f"  升级失败: {reason}")
-                print(f"  可手动重试: {hint}")
-                failures.append(f"CLI（{reason}）")
+                print(f"  ✗ {reason}")
+                failures.append(f"CLI: {reason}")
 
-    # 第 2 段：桌面壳——CLI 段失败也要跑到这里。
-    desktop_code = 0
+    # ---- Desktop ----
+    app_dir = _desktop_app_dir(home)
     if check:
-        for line in _format_desktop_check_section(home):
-            print(line)
-    else:
-        print("桌面壳")
-        if not _desktop_app_dir(home).is_dir():
-            # 只装 CLI 的机器：桌面一段跳过，不算失败。
-            print("  尚未安装桌面壳（只装 CLI；要装桌面运行 koven desktop install）")
+        if app_dir.is_dir():
+            manifest, _ = _read_desktop_manifest(_desktop_root(home))
+            print(f"→ Desktop: {_installed_desktop_version(app_dir, manifest)}")
         else:
-            try:
-                # 复用 desktop update：校验→暂存→原子换版→写 desktop.json，失败保留旧版。
+            print("→ Desktop: not installed")
+    elif not app_dir.is_dir():
+        print("→ Desktop: not installed (koven desktop install)")
+    else:
+        manifest, _ = _read_desktop_manifest(_desktop_root(home))
+        before = _installed_desktop_version(app_dir, manifest)
+        print(f"→ Desktop: {before}")
+        buffer = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buffer):
                 desktop_code = _install_or_update_desktop(args, home, updating=True)
-            except CliUsageError as exc:
-                print(f"  未更新: {exc}")
-                desktop_code = 2
-                failures.append(f"桌面壳（{exc}）")
-            except KeyboardInterrupt:
-                raise
-            except (OSError, RuntimeError, ValueError) as exc:
-                print(f"  更新失败: {type(exc).__name__}: {exc}")
-                desktop_code = 1
-                failures.append(f"桌面壳（{type(exc).__name__}: {exc}）")
+        except CliUsageError as exc:
+            print(f"  ✗ {exc}")
+            failures.append(f"Desktop: {exc}")
+            desktop_code = 2
+        except KeyboardInterrupt:
+            raise
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"  ✗ {type(exc).__name__}: {exc}")
+            failures.append(f"Desktop: {type(exc).__name__}")
+            desktop_code = 1
+        else:
+            manifest, _ = _read_desktop_manifest(_desktop_root(home))
+            after = _installed_desktop_version(app_dir, manifest)
+            if desktop_code != 0:
+                tail = buffer.getvalue().strip().splitlines()[-3:]
+                for line in tail:
+                    print(f"  {line}")
+                failures.append(f"Desktop: exit {desktop_code}")
+            elif after and after != before:
+                print(f"  ✓ updated {before} → {after}")
             else:
-                if desktop_code != 0:
-                    failures.append(f"桌面壳（未完成，exit {desktop_code}）")
-
-    # 第 3 段：数据与配置（永远只读，失败也照常打印）。
-    for line in _format_data_update_section(home):
-        print(line)
+                print("  ✓ up to date")
 
     if check:
         return 0
 
-    print("汇总")
     if failures:
+        print(f"✗ Update finished with {len(failures)} problem(s)")
         for item in failures:
-            print(f"  失败: {item}")
-        print("  其余段已按顺序执行；修复上面的问题后重跑 koven update。")
-    else:
-        print("  全部完成")
-    return desktop_code or (1 if failures else 0)
+            print(f"  - {item}")
+        return (desktop_code or 1)
+    print("✓ Update complete")
+    return 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -4980,6 +5146,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "update",
     }
     probe = list(argv) if argv is not None else sys.argv[1:]
+    # 隐藏的升级 worker：由 `koven update` 以分离进程拉起，不走守卫/播种，也不进帮助。
+    if probe and probe[0] == _UPGRADE_WORKER_COMMAND:
+        worker_parser = argparse.ArgumentParser(prog="koven _upgrade-worker")
+        worker_parser.add_argument("--kind", default="uv")
+        worker_parser.add_argument("--wheel", required=True)
+        worker_parser.add_argument("--home", default="")
+        worker_parser.add_argument("--parent-pid", type=int, default=0)
+        worker_parser.add_argument("--wait-seconds", type=int, default=CLI_UPGRADE_WAIT_TIMEOUT)
+        return _run_upgrade_worker(worker_parser.parse_args(probe[1:]))
     if probe and not probe[0].startswith("-") and probe[0] not in known:
         sys.stdout.write(f"[koven] 未知命令：{probe[0]}\n用法：koven <{'|'.join(sorted(known))}>\n")
         sys.stdout.flush()
