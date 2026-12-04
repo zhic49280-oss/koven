@@ -99,7 +99,6 @@ describe('配置中心 · Provider 卡', () => {
     const html = render(
       <ProviderCard
         provider={leaked}
-        test={null}
         testing={false}
         toggling={false}
         onTest={() => undefined}
@@ -116,7 +115,6 @@ describe('配置中心 · Provider 卡', () => {
     const html = render(
       <ProviderCard
         provider={PROVIDERS[0]}
-        test={null}
         testing={false}
         toggling={false}
         onTest={() => undefined}
@@ -156,6 +154,7 @@ describe('配置中心 · 角色卡', () => {
         saving={false}
         notice={null}
         onModelChange={() => undefined}
+        onReasoningChange={() => undefined}
         onToggleTool={() => undefined}
         onSaveInstructions={() => undefined}
       />
@@ -175,12 +174,47 @@ describe('配置中心 · 角色卡', () => {
         saving={false}
         notice={null}
         onModelChange={() => undefined}
+        onReasoningChange={() => undefined}
         onToggleTool={() => undefined}
         onSaveInstructions={() => undefined}
       />
     )
     expect(html).toContain('<textarea')
     expect(html).toContain('前端')
+  })
+
+  it('列出提供方全部模型，非默认模型可选，并带思考强度下拉', () => {
+    const multi: ProviderRecord = {
+      ...PROVIDERS[0],
+      id: 'xiaomi',
+      name: '小米',
+      default_model: 'mimo-v2-flash',
+      models: ['mimo-v2-flash', 'mimo-v2-pro', 'mimo-v2-max'],
+    }
+    const profile = roleProfile('frontend', {
+      provider_id: 'xiaomi',
+      model: 'mimo-v2-max',
+      reasoning_effort: 'high',
+    })
+    const html = render(
+      <RoleCard
+        profile={profile}
+        providers={[multi]}
+        revision={undefined}
+        saving={false}
+        notice={null}
+        onModelChange={() => undefined}
+        onReasoningChange={() => undefined}
+        onToggleTool={() => undefined}
+        onSaveInstructions={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="role-model-frontend"')
+    expect(html).toContain('<option value="mimo-v2-max" selected=""')
+    expect(html).toContain('<option value="mimo-v2-pro"')
+    expect(html).toContain('跟随主模型')
+    expect(html).toContain('data-testid="role-reasoning-frontend"')
+    expect(html).toMatch(/<option value="high" selected=""/)
   })
 })
 

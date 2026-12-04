@@ -1,13 +1,11 @@
 /**
- * 输入区模型选择（Koven）：
- * - `/providers` 响应收窄与两种包装形状；
- * - 默认选中第一条启用供应商的 default_model；
- * - 加载失败 / 空列表时下拉置灰并带 title 说明。
+ * Composer model picker: provider parsing, enabled filtering and the
+ * two-level selects delegated to the shared `settings/ModelPicker`.
  */
 
 import { describe, expect, it, vi } from 'vitest'
 import { renderMarkup } from '@/test/render'
-import ModelPicker, { buildModelOptions, defaultModelOption } from './ModelPicker'
+import ModelPicker, { usableProviders } from './ModelPicker'
 import { fetchProviders, parseProviders } from './chatApi'
 import type { ProviderSummary } from './chatApi'
 
@@ -35,6 +33,24 @@ const PROVIDERS: ProviderSummary[] = [
   },
 ]
 
+const XIAOMI_MODELS = [
+  'mimo-v2-flash',
+  'mimo-v2-pro',
+  'mimo-v2-max',
+  'mimo-v2.5',
+  'mimo-v2.5-pro',
+  'mi-lm-7b',
+  'mi-lm-13b',
+]
+
+const XIAOMI: ProviderSummary = {
+  id: 'xiaomi',
+  name: '小米',
+  default_model: 'mimo-v2-flash',
+  models: XIAOMI_MODELS,
+  enabled: true,
+}
+
 describe('模型下拉数据', () => {
   it('兼容数组与 { providers } 包装，并跳过非法条目', () => {
     expect(parseProviders(PROVIDERS)).toHaveLength(3)
@@ -49,45 +65,37 @@ describe('模型下拉数据', () => {
     expect(get).toHaveBeenCalledWith('/providers', undefined)
   })
 
-  it('只保留启用供应商，默认模型排最前且去重', () => {
-    const options = buildModelOptions(PROVIDERS)
-    expect(options.map((option) => option.key)).toEqual([
-      'p1::gpt-4',
-      'p1::gpt-4o',
-      'p2::claude-3',
-    ])
-    expect(options.some((option) => option.providerId === 'off')).toBe(false)
-    expect(defaultModelOption(options)).toMatchObject({
-      providerId: 'p1',
-      providerName: 'Alpha',
-      model: 'gpt-4',
-    })
-  })
-
-  it('default_model 不在 models 里时仍作为默认项补进来', () => {
-    const options = buildModelOptions([
-      {
-        id: 'p3',
-        name: 'Gamma',
-        default_model: 'only-default',
-        models: ['other', 'only-default', 'other'],
-        enabled: true,
-      },
-    ])
-    expect(options.map((option) => option.model)).toEqual(['only-default', 'other'])
-    expect(defaultModelOption(options)?.model).toBe('only-default')
+  it('只保留启用且至少有一个模型的供应商', () => {
+    expect(usableProviders(PROVIDERS).map((provider) => provider.id)).toEqual(['p1', 'p2'])
+    expect(
+      usableProviders([
+        { id: 'x', name: 'X', default_model: '', models: [], enabled: true },
+      ])
+    ).toEqual([])
   })
 })
 
 describe('ModelPicker 渲染', () => {
-  it('展示供应商 + 模型组合，并默认选中第一家的默认模型', () => {
+  it('提供方与模型分成两个下拉，默认选中第一家的默认模型', () => {
     const html = renderMarkup(<ModelPicker initialProviders={PROVIDERS} />)
     expect(html).toContain('data-testid="composer-model-picker"')
-    expect(html).toContain('Alpha · gpt-4')
-    expect(html).toContain('Beta · claude-3')
+    expect(html).toContain('data-testid="composer-model-provider"')
+    expect(html).toContain('data-testid="composer-model-model"')
+    expect(html).toContain('Alpha')
+    expect(html).toContain('Beta')
     expect(html).not.toContain('Disabled Co')
-    expect(html).toMatch(/value="p1::gpt-4" selected=""/)
+    expect(html).toContain('<option value="gpt-4" selected=""')
+    expect(html).toContain('<option value="gpt-4o"')
     expect(html).not.toContain('disabled=""')
+  })
+
+  it('小米 7 个模型全部出现在模型下拉里', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={[XIAOMI]} />)
+    for (const model of XIAOMI_MODELS) {
+      expect(html).toContain(`<option value="${model}"`)
+    }
+    // The old flat select only rendered one combined option per provider.
+    expect(html).not.toContain('小米 ·')
   })
 
   it('加载失败时下拉置灰，title 保留真实原因', () => {

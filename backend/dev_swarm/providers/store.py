@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import time
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -34,6 +36,22 @@ PROVIDER_TYPES = (
 #: 需要 ``cli_id`` 的本机 CLI 类型。
 _CLI_PROVIDER_TYPES = ("cli_agent", "cli_worker")
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+#: ``record_test`` 的进程内写锁：REST 每个请求都新建 ``ProviderStore``（各自一把
+#: ``ConfigStore`` 锁），只有模块级锁能让并发的「读-改-写」互斥。
+_TEST_WRITE_LOCK = threading.Lock()
+
+#: 改动这些字段后，上一次连接测试的结论就不再可信，``update`` 会清掉 ``last_test``。
+_TEST_INVALIDATING_FIELDS = (
+    "type",
+    "base_url",
+    "default_model",
+    "models",
+    "extra_headers",
+    "credential_kind",
+    "credential_ref",
+    "cli_id",
+)
 
 
 def _unset_env_file_var(path: Path, name: str) -> bool:
@@ -215,6 +233,11 @@ class ProviderStore:
                     continue
                 merged[key] = value
         record = self._validate(merged, existing=provider_id)
+        if current.last_test is not None and all(
+            getattr(current, field) == record.get(field) for field in _TEST_INVALIDATING_FIELDS
+        ):
+            # 只改了名称/启用状态等：连接参数没变，旧测试结论仍有效，保留。
+            record["last_test"] = dict(current.last_test)
         new_ref = self._record_ref(record)
         if api_key:
             self.vault.set(new_ref, api_key)
@@ -264,6 +287,49 @@ class ProviderStore:
         except Exception:
             pass
         return True
+
+    def record_test(
+        self,
+        provider_id: str,
+        *,
+        ok: bool,
+        latency_ms: int,
+        code: str = "",
+        model: str = "",
+    ) -> dict[str, Any]:
+        """把一次真实连接测试的结论写进 ``providers.json`` 对应记录。
+
+        只在目标记录上追加/覆盖 ``last_test``，其它字段与顺序原样保留；写入走
+        ``ConfigStore.update``（锁内读-改-写 + 原子替换），不会留下半截 JSON。
+        记录不存在时抛 ``PROVIDER_NOT_FOUND``（与 :meth:`get` 一致）。
+
+        返回写入的 ``last_test`` 结构（**不含任何密钥**）。
+        """
+
+        entry: dict[str, Any] = {
+            "at": int(time.time()),
+            "latency_ms": max(0, int(latency_ms)),
+            "ok": bool(ok),
+            "code": str(code or ""),
+            "model": str(model or ""),
+        }
+
+        def mutate(raw: dict[str, Any]) -> dict[str, Any]:
+            items = raw.get("providers")
+            if not isinstance(items, list):
+                raise ProviderStoreError(
+                    "PROVIDER_NOT_FOUND", f"供应商 {provider_id} 不存在", 404
+                )
+            for item in items:
+                if isinstance(item, dict) and str(item.get("id")) == provider_id:
+                    # 追加在末尾：既有键的顺序不动。
+                    item["last_test"] = dict(entry)
+                    return raw
+            raise ProviderStoreError("PROVIDER_NOT_FOUND", f"供应商 {provider_id} 不存在", 404)
+
+        with _TEST_WRITE_LOCK:
+            self.config.update(self.filename, mutate)
+        return dict(entry)
 
     def public(self, record: Mapping[str, Any]) -> dict[str, Any]:
         provider_id = str(record.get("id") or "")

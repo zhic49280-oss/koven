@@ -12,10 +12,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '@/i18n'
 import { zhCN } from '@/i18n/locales/zh-CN'
 import {
-  ConnectionTestPanel,
+  lastTestFromResult,
   PRESET_NOTICE_MS,
   PresetPanel,
   ProviderTable,
+  relativeAgo,
   scheduleNoticeClear,
 } from './ModelsTab'
 import { ProviderLogo } from './ProviderLogo'
@@ -228,7 +229,6 @@ describe('模型页 · 保存后列表 / 连接测试', () => {
     const html = render(
       <ProviderTable
         providers={merged}
-        tests={{}}
         testingId={null}
         togglingId={null}
         onTest={() => undefined}
@@ -242,61 +242,126 @@ describe('模型页 · 保存后列表 / 连接测试', () => {
     expect(html).toContain('Anthropic')
   })
 
-  it('连接测试卡：未测试不点亮，真实失败显示 status_code 与 error_code', () => {
-    const idle = render(
-      <ConnectionTestPanel
-        providers={PROVIDERS}
-        tests={{}}
+  it('状态列落行内：未测试 / 成功 · 412ms · 3 分钟前 / 失败 · 错误码 · 2 小时前', () => {
+    const now = Date.now()
+    const providers: ProviderRecord[] = [
+      PROVIDERS[0],
+      {
+        ...PROVIDERS[0],
+        id: 'glm',
+        name: 'GLM',
+        last_test: {
+          at: new Date(now - 3 * 60_000).toISOString(),
+          latency_ms: 412,
+          ok: true,
+          code: '',
+          model: 'glm-4.6',
+        },
+      },
+      {
+        ...PROVIDERS[0],
+        id: 'broken',
+        name: 'Broken',
+        last_test: {
+          at: new Date(now - 2 * 60 * 60_000).toISOString(),
+          latency_ms: 0,
+          ok: false,
+          code: 'AUTH_FAILED',
+          model: 'broken-model',
+        },
+      },
+    ]
+    const html = render(
+      <ProviderTable
+        providers={providers}
         testingId={null}
+        togglingId={null}
         onTest={() => undefined}
+        onToggle={() => undefined}
       />
     )
-    expect(idle).toContain('ds-cfg-diag-card is-idle')
-    expect(idle).toContain('未测试')
-    expect(idle).not.toContain('HTTP ')
+    expect(html).toContain('未测试')
+    expect(html).toContain('成功 · 412ms · 3 分钟前')
+    expect(html).toContain('失败 · AUTH_FAILED · 2 小时前')
+    expect(html).toContain('data-provider-last-test="ok"')
+    expect(html).toContain('data-provider-last-test="fail"')
+    // 一次性占位按钮与底部重复诊断卡都已删除，状态只在行内。
+    expect(html).not.toContain('设为默认')
+    expect(html).not.toContain('ds-cfg-diag-card')
+  })
 
-    const failed = render(
-      <ConnectionTestPanel
+  it('测试中：状态列显示「测试中」，按钮禁用', () => {
+    const html = render(
+      <ProviderTable
         providers={PROVIDERS}
-        tests={{
-          deepseek: {
-            ok: false,
-            provider_id: 'deepseek',
-            model: 'deepseek-chat',
-            latency_ms: 88,
-            status_code: 401,
-            error_code: 'AUTH_FAILED',
-            message: 'invalid api key',
-          },
-        }}
-        testingId={null}
+        testingId="deepseek"
+        togglingId={null}
         onTest={() => undefined}
+        onToggle={() => undefined}
       />
     )
-    expect(failed).toContain('ds-cfg-diag-card is-fail')
-    expect(failed).toContain('HTTP 401 · AUTH_FAILED')
-    expect(failed).toContain('invalid api key')
+    expect(html).toContain('data-provider-last-test="testing"')
+    expect(html).toContain('测试中…')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>测试中…<\/button>/)
+  })
+})
 
-    const ok = render(
-      <ConnectionTestPanel
-        providers={PROVIDERS}
-        tests={{
-          deepseek: {
-            ok: true,
-            provider_id: 'deepseek',
-            model: 'deepseek-chat',
-            latency_ms: 342,
-            status_code: 200,
-            error_code: '',
-            message: 'ok',
-          },
-        }}
-        testingId={null}
-        onTest={() => undefined}
-      />
+describe('模型页 · 相对时间与测试结果落盘', () => {
+  const NOW = Date.parse('2026-12-04T12:00:00.000Z')
+
+  it('60 秒内「刚刚」，往上依次分钟 / 小时 / 天，非法时间返回 null', () => {
+    expect(relativeAgo(new Date(NOW - 30_000).toISOString(), NOW)).toEqual({
+      key: 'settings.provider.agoJustNow',
+      count: 30,
+    })
+    expect(relativeAgo(new Date(NOW - 3 * 60_000).toISOString(), NOW)).toEqual({
+      key: 'settings.provider.agoMinutes',
+      count: 3,
+    })
+    expect(relativeAgo(new Date(NOW - 5 * 3_600_000).toISOString(), NOW)).toEqual({
+      key: 'settings.provider.agoHours',
+      count: 5,
+    })
+    expect(relativeAgo(new Date(NOW - 48 * 3_600_000).toISOString(), NOW)).toEqual({
+      key: 'settings.provider.agoDays',
+      count: 2,
+    })
+    expect(relativeAgo('not-a-date', NOW)).toBeNull()
+  })
+
+  it('测试响应落成行内记录：无 error_code 时失败码用 HTTP_401，成功时 code 为空', () => {
+    const failed = lastTestFromResult(
+      {
+        ok: false,
+        provider_id: 'deepseek',
+        model: 'deepseek-chat',
+        latency_ms: 0,
+        status_code: 401,
+        error_code: '',
+        message: 'unauthorized',
+      },
+      '2026-12-04T12:00:00.000Z'
     )
-    expect(ok).toContain('ds-cfg-diag-card is-ok')
-    expect(ok).toContain('342ms')
+    expect(failed).toEqual({
+      at: '2026-12-04T12:00:00.000Z',
+      latency_ms: 0,
+      ok: false,
+      code: 'HTTP_401',
+      model: 'deepseek-chat',
+    })
+
+    const ok = lastTestFromResult({
+      ok: true,
+      provider_id: 'deepseek',
+      model: 'deepseek-chat',
+      latency_ms: 412,
+      status_code: 200,
+      error_code: '',
+      message: 'ok',
+    })
+    expect(ok.ok).toBe(true)
+    expect(ok.code).toBe('')
+    expect(ok.latency_ms).toBe(412)
   })
 })
 
@@ -411,7 +476,6 @@ describe('模型页 · 计费形态与品牌图标', () => {
     const table = render(
       <ProviderTable
         providers={PROVIDERS}
-        tests={{}}
         testingId={null}
         togglingId={null}
         onTest={() => undefined}

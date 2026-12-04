@@ -350,7 +350,13 @@ describe('ModelConfigView', () => {
   })
 
   it('英文界面不混中文', () => {
-    const html = renderView(serverConfig(), {}, 'en-US')
+    const html = renderView(
+      serverConfig({
+        values: { 'model.provider': null, 'model.model': null, 'model.reasoning_effort': null },
+      }),
+      {},
+      'en-US'
+    )
     expect(html).toContain('Team default model')
     expect(html).toContain('Not set')
     expect(html).not.toContain('未设置')

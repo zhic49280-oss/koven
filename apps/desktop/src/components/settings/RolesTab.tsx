@@ -29,6 +29,7 @@ import {
 import type { Capability, MatrixState } from './settingsModel'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
+import SharedModelPicker from './ModelPicker'
 
 const CARD_CAPABILITIES: readonly Capability[] = ['read', 'write', 'exec', 'search']
 
@@ -47,6 +48,7 @@ export interface RoleCardProps {
   saving: boolean
   notice: { tone: 'ok' | 'fail'; text: string; code?: string } | null
   onModelChange: (providerId: string, model: string) => void
+  onReasoningChange: (effort: RoleProfileRecord['reasoning_effort']) => void
   onToggleTool: (capability: Capability, next: boolean) => void
   onSaveInstructions: (text: string) => void
 }
@@ -58,12 +60,12 @@ export function RoleCard({
   saving,
   notice,
   onModelChange,
+  onReasoningChange,
   onToggleTool,
   onSaveInstructions,
 }: RoleCardProps): JSX.Element {
   const t = useT()
   const [draft, setDraft] = useState(profile.custom_instructions)
-  const selected = profile.provider_id ? `${profile.provider_id}|${profile.model}` : ''
   const dirty = draft !== profile.custom_instructions
 
   return (
@@ -90,26 +92,34 @@ export function RoleCard({
           <label className="sr-only" htmlFor={`model-${profile.role}`}>
             {t('settings.roles.model')}
           </label>
+          <SharedModelPicker
+            providers={providers}
+            value={{ providerId: profile.provider_id, model: profile.model }}
+            followMain
+            providerClassName="ds-cfg-select"
+            modelClassName="ds-cfg-select"
+            providerTestId={`role-provider-${profile.role}`}
+            modelTestId={`role-model-${profile.role}`}
+            modelAttrs={{ id: `model-${profile.role}` }}
+            onChange={(next) => onModelChange(next.providerId, next.model)}
+          />
+          <label className="sr-only" htmlFor={`reasoning-${profile.role}`}>
+            {t('settings.roles.reasoning')}
+          </label>
           <select
-            id={`model-${profile.role}`}
-            value={selected}
-            aria-label={t('settings.roles.model')}
-            onChange={(event) => {
-              const value = event.target.value
-              if (value === '') {
-                onModelChange('', '')
-                return
-              }
-              const [providerId, model] = value.split('|')
-              onModelChange(providerId, model)
-            }}
+            id={`reasoning-${profile.role}`}
+            className="ds-cfg-select"
+            value={profile.reasoning_effort}
+            aria-label={t('settings.roles.reasoning')}
+            title={t('settings.roles.reasoningHint')}
+            data-testid={`role-reasoning-${profile.role}`}
+            onChange={(event) =>
+              onReasoningChange(event.target.value as RoleProfileRecord['reasoning_effort'])
+            }
           >
-            <option value="">{t('settings.roles.followMain')}</option>
-            {providers.map((provider) => (
-              <option key={provider.id} value={`${provider.id}|${provider.default_model}`}>
-                {provider.name} · {provider.default_model}
-              </option>
-            ))}
+            <option value="low">{t('composer.reasoning.low')}</option>
+            <option value="medium">{t('composer.reasoning.medium')}</option>
+            <option value="high">{t('composer.reasoning.high')}</option>
           </select>
         </div>
       </div>
@@ -351,6 +361,24 @@ export default function RolesTab(): JSX.Element {
     }
   }
 
+  const handleReasoning = async (
+    role: RoleId,
+    effort: RoleProfileRecord['reasoning_effort']
+  ): Promise<void> => {
+    setSavingRole(role)
+    setNotice(role, undefined)
+    try {
+      mergeRole(await updateRole(role, { reasoning_effort: effort }))
+      setNotice(role, { tone: 'ok', text: t('settings.roles.saved') })
+      await refreshRevisions()
+    } catch (caught) {
+      const ui = toUiError(caught)
+      setNotice(role, { tone: 'fail', text: ui.message, code: ui.code })
+    } finally {
+      setSavingRole(null)
+    }
+  }
+
   const handleTool = async (profile: RoleProfileRecord, capability: Capability, next: boolean): Promise<void> => {
     if (isCapabilityLocked(profile.role, capability)) {
       return
@@ -501,6 +529,7 @@ export default function RolesTab(): JSX.Element {
             saving={savingRole === profile.role}
             notice={notices[profile.role] ?? null}
             onModelChange={(providerId, model) => void handleModel(profile.role, providerId, model)}
+            onReasoningChange={(effort) => void handleReasoning(profile.role, effort)}
             onToggleTool={(capability, next) => void handleTool(profile, capability, next)}
             onSaveInstructions={(text) => void handleInstructions(profile, text)}
           />

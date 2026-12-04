@@ -40,6 +40,7 @@ import asyncio
 import os
 import logging
 import time
+from pathlib import Path
 from typing import Any, AsyncIterator, Mapping, Sequence, cast
 
 from dev_swarm.core.db import SwarmDB
@@ -73,7 +74,14 @@ from dev_swarm.storage.paths import AppPaths
 from dev_swarm.tools import builtin_tools, swarm_tools, web_tools
 from dev_swarm.tools.base import ComposedExecutor
 
-__all__ = ["GatewayBrain", "ServiceError", "SwarmService"]
+__all__ = [
+    "GatewayBrain",
+    "ServiceError",
+    "SwarmService",
+    "build_chat_system_prompt",
+    "compose_chat_system_prompt",
+    "read_agents_md",
+]
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -91,6 +99,24 @@ CHAT_MAX_TURNS = 8
 CHAT_TOOL_TIMEOUT_S = 900.0
 #: chat 模式单轮成本上限（美元）。
 CHAT_MAX_COST_USD = 5.0
+
+#: 家目录 / 工作区 AGENTS.md 的读取上限：先按字节截断，再按字符截断给模型。
+AGENTS_MD_READ_BYTES = 32 * 1024
+#: 家目录 AGENTS.md 进入 system prompt 的最大字符数（超出截断，不报错）。
+CHAT_IDENTITY_MAX_CHARS = 8_000
+#: 工作区 AGENTS.md 的字符上限；比身份段更小，避免两份规则挤掉对话预算。
+CHAT_PROJECT_MAX_CHARS = 4_000
+#: 两个 AGENTS.md 都缺失/不可读时的内置最小提示词（不含角色人格）。
+CHAT_MINIMAL_PROMPT = "你是 Koven 桌面端的普通聊天助手。先直接回答用户问题；需要看代码时用只读工具，改文件前先读。"
+
+#: 固定行为约束：与身份内容无关，任何情况下都追加。
+CHAT_BEHAVIOR_RULES = (
+    "## 行为约束\n"
+    "- 用中文回答，结论先写，再给依据。\n"
+    "- 不伪造未实际执行的结果：没跑的测试/命令直说没跑。\n"
+    "- 改文件前先读原文件，不凭印象改。\n"
+    "- 遇到可独立完成、耗时较长的调研/审查，可调用 devswarm_delegate 派给子代理（默认只读），不要自己逐文件穷举。"
+)
 
 #: 显式指定这些 mode 时继续走旧 ControllerLoop（有 Run 的协作路径）。
 _LEGACY_MODES = frozenset({"collab", "audit", "goal", "batch"})
@@ -485,6 +511,79 @@ def _applied_defaults(name: str, data: Mapping[str, Any], defaults: Mapping[str,
         ):
             return ["ownership"]
     return []
+
+
+# ---------------------------------------------------------------- chat 提示词
+def read_agents_md(path: str | os.PathLike[str] | None, limit: int) -> str:
+    """安全读取一份 ``AGENTS.md``：缺失/目录/无权限/编码坏都返回空串，绝不抛异常。
+
+    先按 ``AGENTS_MD_READ_BYTES`` 字节截断再解码（UTF-8，坏字节替换掉），
+    最后按 ``limit`` 字符截断并加标记——避免一个超大文件把整轮上下文挤爆。
+    """
+
+    if path is None:
+        return ""
+    try:
+        target = Path(path)
+        if not target.is_file():
+            return ""
+        raw = target.read_bytes()[:AGENTS_MD_READ_BYTES]
+    except (OSError, ValueError, TypeError):
+        return ""
+    text = raw.decode("utf-8-sig", errors="replace").strip()
+    if not text:
+        return ""
+    cap = max(0, int(limit))
+    if cap and len(text) > cap:
+        return text[:cap].rstrip() + "\n…（已截断）"
+    return text
+
+
+def compose_chat_system_prompt(identity: str, project: str = "") -> str:
+    """纯拼装：全局身份 → 项目约定 → 固定行为约束。
+
+    不做任何 IO，方便单测；身份为空时退回 :data:`CHAT_MINIMAL_PROMPT`。
+    """
+
+    parts: list[str] = []
+    identity_text = str(identity or "").strip()
+    if identity_text:
+        parts.append("## 全局身份（来自家目录 AGENTS.md）\n" + identity_text)
+    else:
+        parts.append("## 全局身份\n" + CHAT_MINIMAL_PROMPT)
+    project_text = str(project or "").strip()
+    if project_text:
+        parts.append("## 项目约定（来自会话工作区 AGENTS.md）\n" + project_text)
+    parts.append(CHAT_BEHAVIOR_RULES)
+    return "\n\n".join(parts)
+
+
+def build_chat_system_prompt(
+    home_root: str | os.PathLike[str] | None = None,
+    workspace_path: str | os.PathLike[str] | None = None,
+) -> str:
+    """chat 的系统提示词：``<home>/AGENTS.md`` + 可选 ``<workspace>/AGENTS.md``。
+
+    ``home_root`` 为 Koven 家目录（``AppPaths.root``）；``workspace_path`` 是会话
+    工作区。任一文件缺失或不可读都只是少一段，不影响聊天；两者都缺时用
+    :data:`CHAT_MINIMAL_PROMPT`。
+    """
+
+    identity = ""
+    if home_root:
+        try:
+            identity = read_agents_md(Path(home_root) / "AGENTS.md", CHAT_IDENTITY_MAX_CHARS)
+        except (OSError, ValueError, TypeError):
+            identity = ""
+    project = ""
+    if workspace_path:
+        try:
+            project = read_agents_md(
+                Path(str(workspace_path)) / "AGENTS.md", CHAT_PROJECT_MAX_CHARS
+            )
+        except (OSError, ValueError, TypeError):
+            project = ""
+    return compose_chat_system_prompt(identity, project)
 
 
 class _DefaultsControllerLoop(ControllerLoop):
@@ -995,7 +1094,12 @@ class SwarmService:
         )
 
     def _chat_policy(self, session: Mapping[str, Any]) -> RunPolicy:
-        """chat 的 RunPolicy：角色 ``main``（全量内置工具）、写权限限于会话工作区。"""
+        """chat 的 RunPolicy：角色 ``main``（全量内置工具）、写权限限于会话工作区。
+
+        system prompt 的「身份」来自家目录 ``AGENTS.md``，「项目约定」来自会话
+        工作区 ``AGENTS.md``（都是可选叠加），末尾始终追加固定行为约束——见
+        :func:`build_chat_system_prompt`。
+        """
 
         _provider, model = self._default_route()
         return RunPolicy(
@@ -1007,12 +1111,9 @@ class SwarmService:
             # ``**`` = 会话工作区内任意相对路径；守卫仍会拦绝对路径/危险命令。
             ownership=("**",),
             model=model,
-            system_prompt=(
-                "你是 Koven 桌面端的普通聊天助手：先直接回答用户问题，"
-                "需要看代码时用只读工具，改文件前先读。\n"
-                "遇到可独立完成、耗时较长的调研/审查，可调用 devswarm_delegate "
-                "派给子代理（默认只读），不要自己逐文件穷举。\n"
-                "用中文回答，结论先写，不伪造未实际执行的结果。"
+            system_prompt=build_chat_system_prompt(
+                home_root=self.paths.root,
+                workspace_path=str(session.get("workspace_path") or "").strip() or None,
             ),
         )
 

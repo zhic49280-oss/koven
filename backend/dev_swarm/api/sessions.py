@@ -122,8 +122,12 @@ class SessionCreate(BaseModel):
 
     title: str = Field(default="新 Swarm 对话", max_length=200)
     workspace_mode: str = Field(
-        default="isolated_worktree",
-        description="isolated_worktree（Git 写）/ readonly_head（只读）/ direct_workspace（plain 写）",
+        default="",
+        description=(
+            "isolated_worktree（Git 写）/ readonly_head（只读）/ direct_workspace（非 Git 写）；"
+            "留空时由后端按项目类型自动选择：Git 仓库用 isolated_worktree，"
+            "非 Git 文件夹用 direct_workspace"
+        ),
     )
     agent_mode: Literal["chat", "collab"] = Field(
         default="chat",

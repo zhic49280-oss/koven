@@ -43,24 +43,23 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** 纯函数：附件只保留引用元数据，杜绝 `data:` / Base64 混入消息文本。 */
-export function buildTurnBody(content: string, attachments: AttachmentRef[], mode?: string): TurnBody & {
-  mode?: string
-} {
-  const body: TurnBody & { mode?: string } = {
+/**
+ * 纯函数：附件只保留引用元数据，杜绝 `data:` / Base64 混入消息文本。
+ *
+ * 不再携带 `mode`：旧 ControllerLoop 的 collab/goal 入口由后端按会话的
+ * `agent_mode` 决定，桌面端每条消息硬塞 mode 会把普通聊天误路由到旧循环。
+ */
+export function buildTurnBody(content: string, attachments: AttachmentRef[]): TurnBody {
+  return {
     content,
     attachments: attachments.map((item) => ({ id: item.id, mime: item.mime })),
   }
-  if (mode !== undefined) {
-    body.mode = mode
-  }
-  return body
 }
 
 /** `POST /sessions/{id}/turns`：把文本 + 附件引用交给总控。 */
 export async function sendTurn(
   sessionId: string,
-  body: TurnBody & { mode?: string },
+  body: TurnBody,
   post: PostJson = postJson
 ): Promise<unknown> {
   return post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/turns`, body)

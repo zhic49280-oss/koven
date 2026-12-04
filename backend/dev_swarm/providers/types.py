@@ -32,6 +32,7 @@ __all__ = [
     "ToolCall",
     "merge_tool_calls",
     "normalize_credential_kind",
+    "normalize_last_test",
 ]
 
 ChunkKind = Literal["text", "reasoning", "tool_call_delta", "usage", "done"]
@@ -45,6 +46,29 @@ def normalize_credential_kind(value: object) -> str:
 
     kind = str(value or "").strip().lower()
     return kind if kind in CREDENTIAL_KINDS else "api_key"
+
+
+def normalize_last_test(value: object) -> dict[str, Any] | None:
+    """把 ``last_test`` 归一化成固定形状；缺失/损坏一律 ``None``（不抛错）。
+
+    只认 ``{at: int 秒, latency_ms: int, ok: bool, code: str, model: str}``；
+    多余字段丢弃，非 Mapping 或时间/延迟不是数字时视为「没有测试记录」。
+    """
+
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        at = int(value.get("at"))  # type: ignore[arg-type]
+        latency_ms = int(value.get("latency_ms") or 0)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return {
+        "at": at,
+        "latency_ms": max(0, latency_ms),
+        "ok": bool(value.get("ok")),
+        "code": str(value.get("code") or ""),
+        "model": str(value.get("model") or ""),
+    }
 
 
 CHUNK_TEXT: Final[ChunkKind] = "text"
@@ -199,6 +223,9 @@ class ProviderConfig:
     credential_ref: str = ""
     #: ``type="cli_agent"`` 时指向本机 CLI（hermes/codex/...）；其它类型恒为空。
     cli_id: str = ""
+    #: 上一次真实连接测试的结果：``{at, latency_ms, ok, code, model}``；
+    #: 从未测试过 / 老配置无此字段 / 字段损坏时一律 ``None``（向后兼容）。
+    last_test: dict[str, Any] | None = None
 
     @property
     def vault_ref(self) -> str:
@@ -240,6 +267,7 @@ class ProviderConfig:
             credential_kind=normalize_credential_kind(raw.get("credential_kind")),
             credential_ref=str(raw.get("credential_ref") or "").strip(),
             cli_id=str(raw.get("cli_id") or "").strip().lower(),
+            last_test=normalize_last_test(raw.get("last_test")),
         )
 
     def as_public_dict(self) -> dict[str, Any]:
@@ -259,4 +287,5 @@ class ProviderConfig:
             "credential_kind": self.credential_kind,
             "credential_ref": self.credential_ref,
             "cli_id": self.cli_id,
+            "last_test": dict(self.last_test) if self.last_test is not None else None,
         }

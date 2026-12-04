@@ -206,10 +206,36 @@ describe('配置卡片 · 渲染', () => {
     const html = renderView(serverConfig())
 
     expect(html).toMatch(/data-config-input="agent\.allow_writes"><button[^>]*role="switch"/)
-    expect(html).toContain('data-config-input="model.reasoning_effort"')
+    expect(html).toContain('data-config-input="web.search.primary"')
     expect(html).toContain('<select')
     expect(html).toMatch(/data-config-input="agent\.max_turns"[^>]*type="number"/)
-    expect(html).toMatch(/data-config-input="model\.provider"[^>]*type="text"/)
+    expect(html).toMatch(/data-config-input="gateway\.host"[^>]*type="text"/)
+  })
+
+  it('model.* 归「设置→模型」管，不在这张卡重复渲染（后端仍照旧返回）', () => {
+    const config = serverConfig()
+    // Backend contract unchanged: these keys stay writable, the UI just owns them elsewhere.
+    expect(config.writable_keys).toEqual(
+      expect.arrayContaining(['model.provider', 'model.model', 'model.reasoning_effort'])
+    )
+
+    const html = renderView(config)
+
+    for (const key of ['model.provider', 'model.model', 'model.reasoning_effort']) {
+      expect(html).not.toContain(`data-config-row="${key}"`)
+    }
+    expect(html).not.toContain('默认供应商')
+    expect(html).not.toContain('默认模型')
+    expect(html).not.toContain('思考等级')
+  })
+
+  it('不渲染后端的机制说明（limits）与 config.yaml 路径行', () => {
+    const html = renderView(serverConfig())
+
+    expect(html).not.toContain('data-config-limits')
+    expect(html).not.toContain('written via structure rewrite')
+    expect(html).not.toContain('data-config-file')
+    expect(html).not.toContain('C:/Users/me/.koven/config.yaml')
   })
 
   it('后端多给的未知可写键仍然渲染（不静默丢失）', () => {

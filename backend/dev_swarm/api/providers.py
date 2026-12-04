@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -76,6 +77,8 @@ class ProviderOut(BaseModel):
     credential_kind: str = "api_key"
     credential_ref: str = ""
     cli_id: str = ""
+    #: 上一次真实连接测试的持久化结论；从未测试/老配置为 None。
+    last_test: dict[str, Any] | None = None
     has_key: bool
 
 
@@ -285,6 +288,24 @@ async def _with_store(action):
     def work():
         return action(_store())
     return await asyncio.to_thread(work)
+
+
+async def _persist_test_result(store: ProviderStore, result: Mapping[str, Any]) -> None:
+    """把一次探测结论落盘（成功/失败都写）；任何写盘异常都吞掉，不影响响应。"""
+
+    def work() -> None:
+        try:
+            store.record_test(
+                str(result.get("provider_id") or ""),
+                ok=bool(result.get("ok")),
+                latency_ms=int(result.get("latency_ms") or 0),
+                code=str(result.get("error_code") or ""),
+                model=str(result.get("model") or ""),
+            )
+        except Exception:  # noqa: BLE001 - 历史记录只是附属信息，写失败必须不报错
+            pass
+
+    await asyncio.to_thread(work)
 
 
 @router.get("/providers", response_model=list[ProviderOut])
@@ -593,6 +614,7 @@ async def test_provider(provider_id: str, model: str = "") -> ProviderTestOut:
         result = await gateway.probe(provider_id, model)
     finally:
         await gateway.aclose()
+    await _persist_test_result(store, result)
     return ProviderTestOut(**result)
 
 

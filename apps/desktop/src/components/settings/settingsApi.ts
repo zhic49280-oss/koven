@@ -18,6 +18,8 @@ export interface ProviderRecord {
   enabled: boolean
   has_key: boolean
   timeout_s: number
+  /** 上次测试结果；旧后端或从未测试时为 null/缺省。 */
+  last_test?: ProviderLastTest | null
 }
 
 export interface ProviderTestResult {
@@ -28,6 +30,18 @@ export interface ProviderTestResult {
   status_code: number | null
   error_code: string
   message: string
+}
+
+/**
+ * 上次连接测试的落盘结果（后端随 Provider 记录返回）。
+ * `at` 是 ISO 时间；没有这个字段就是从未测试过，界面显示「未测试」。
+ */
+export interface ProviderLastTest {
+  at: string
+  latency_ms: number
+  ok: boolean
+  code: string
+  model: string
 }
 
 /** 一种计费形态（按量付费 / 订阅）；同一厂商两 variant 的 base_url 不同。 */
@@ -171,6 +185,24 @@ function asStringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
+/** 只认带 `at` 的完整记录；缺字段按「没测过」处理，不用 0 冒充结果。 */
+export function toLastTest(value: unknown): ProviderLastTest | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const at = asString(value.at)
+  if (at === '') {
+    return null
+  }
+  return {
+    at,
+    latency_ms: typeof value.latency_ms === 'number' ? value.latency_ms : 0,
+    ok: value.ok === true,
+    code: asString(value.code),
+    model: asString(value.model),
+  }
+}
+
 export function toProviders(payload: unknown): ProviderRecord[] {
   if (!Array.isArray(payload)) {
     return []
@@ -185,6 +217,7 @@ export function toProviders(payload: unknown): ProviderRecord[] {
     enabled: row.enabled !== false,
     has_key: asBoolean(row.has_key),
     timeout_s: typeof row.timeout_s === 'number' ? row.timeout_s : 120,
+    last_test: toLastTest(row.last_test),
   }))
 }
 

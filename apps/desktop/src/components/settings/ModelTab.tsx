@@ -15,6 +15,7 @@ import { ApiError } from '@/api/client'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { settingsStore } from '@/stores/settingsStore'
+import SharedModelPicker from './ModelPicker'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 import {
@@ -192,11 +193,6 @@ export interface ModelConfigViewProps {
   onGotoProviders: () => void
 }
 
-function modelOptions(provider: ProviderRecord | undefined, current: string): string[] {
-  const options = provider?.models ?? []
-  return current !== '' && !options.includes(current) ? [current, ...options] : [...options]
-}
-
 export function ModelConfigView({
   providers,
   config,
@@ -214,25 +210,6 @@ export function ModelConfigView({
   onGotoProviders,
 }: ModelConfigViewProps): JSX.Element {
   const t = useT()
-  const selectedProvider = providers.find((item) => item.id === draft.provider)
-  const providerIds = providers.map((item) => item.id)
-  const providerChoices =
-    draft.provider !== '' && !providerIds.includes(draft.provider)
-      ? [
-          ...providers,
-          {
-            id: draft.provider,
-            name: draft.provider,
-            type: 'openai_compatible',
-            base_url: '',
-            default_model: '',
-            models: [],
-            enabled: true,
-            has_key: false,
-            timeout_s: 120,
-          } as ProviderRecord,
-        ]
-      : providers
   const changes = config === null ? [] : collectModelChanges(config, draft)
   const canSave = config !== null && !saving && changes.length > 0 && draftError === null
   const noProviders = providers.length === 0
@@ -277,45 +254,20 @@ export function ModelConfigView({
 
             <div className="ds-cfg-row" data-model-field={MODEL_PROVIDER_KEY}>
               <div>
-                <p className="ds-cfg-row__label">{t('settings.model.provider')}</p>
-                <p className="ds-cfg-hint">{t('settings.model.providerHint')}</p>
-              </div>
-              <select
-                className="ds-cfg-select"
-                aria-label={t('settings.model.provider')}
-                value={draft.provider}
-                disabled={noProviders}
-                data-model-input={MODEL_PROVIDER_KEY}
-                onChange={(event) => onDraft({ provider: event.target.value })}
-              >
-                <option value="">{t('settings.model.unset')}</option>
-                {providerChoices.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {item.id}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="ds-cfg-row" data-model-field={MODEL_MODEL_KEY}>
-              <div>
-                <p className="ds-cfg-row__label">{t('settings.model.model')}</p>
+                <p className="ds-cfg-row__label">
+                  {t('settings.model.provider')} / {t('settings.model.model')}
+                </p>
                 <p className="ds-cfg-hint">{t('settings.model.modelHint')}</p>
               </div>
-              <input
-                className="ds-cfg-input ds-cfg-input--mono"
-                list="model-name-options"
-                aria-label={t('settings.model.model')}
-                placeholder={t('settings.model.modelPlaceholder')}
-                value={draft.model}
-                data-model-input={MODEL_MODEL_KEY}
-                onChange={(event) => onDraft({ model: event.target.value })}
+              <SharedModelPicker
+                providers={providers}
+                value={{ providerId: draft.provider, model: draft.model }}
+                onChange={(next) => onDraft({ provider: next.providerId, model: next.model })}
+                providerAttrs={{ 'data-model-input': MODEL_PROVIDER_KEY }}
+                modelAttrs={{ 'data-model-input': MODEL_MODEL_KEY }}
+                providerTestId="settings-model-provider"
+                modelTestId="settings-model-model"
               />
-              <datalist id="model-name-options">
-                {modelOptions(selectedProvider, draft.model).map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
             </div>
 
             <div className="ds-cfg-row" data-model-field={MODEL_REASONING_KEY}>

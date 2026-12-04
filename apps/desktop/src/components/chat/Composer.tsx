@@ -37,7 +37,7 @@ interface Draft {
 export interface ComposerProps {
   projectId: string | null
   sessionId: string | null
-  /** 当前 run 是否在跑：为真时发送键变「停止」，且允许继续发消息作为引导。 */
+  /** 当前 run 是否在跑：为真时只显示「停止」；Enter 仍可向当前轮发引导。 */
   runActive?: boolean
   onSent: () => void
   onError: (message: string) => void
@@ -59,16 +59,8 @@ export interface ComposerProps {
   files?: (projectId: string, query: string, signal?: AbortSignal) => Promise<string[]>
 }
 
-/**
- * 运行方式：只影响「怎么跑」。
- * 会话级只读 / 自动分支已移除（后端默认 chat），因此这里不再有 audit 兜底。
- */
-const RUN_MODES: ReadonlyArray<{ id: 'collab' | 'goal'; labelKey: MessageKey }> = [
-  { id: 'collab', labelKey: 'composer.mode.collab' },
-  { id: 'goal', labelKey: 'composer.mode.goal' },
-]
-
-type RunMode = (typeof RUN_MODES)[number]['id']
+// Run-mode pills (collab / goal) were removed: the backend picks the loop from
+// the session's agent_mode, so the composer no longer sends `mode`.
 
 /** 思考等级与后端 reasoning_effort 的取值保持一致。 */
 export type ReasoningLevel = 'low' | 'medium' | 'high'
@@ -184,7 +176,6 @@ export default function Composer({
 }: ComposerProps): JSX.Element {
   const t = useT()
   const [text, setText] = useState('')
-  const [runMode, setRunMode] = useState<RunMode>('collab')
   // 思考等级是输入区偏好，默认 medium 与后端角色配置默认值一致。
   const [reasoning, setReasoning] = useState<ReasoningLevel>('medium')
   const [drafts, setDrafts] = useState<Draft[]>([])
@@ -477,12 +468,10 @@ export default function Composer({
     if (!canSend || sessionId === null) {
       return
     }
+    // 运行中唯一可见按钮是「停止」，发送按钮不渲染；键盘 Enter 仍复用
+    // 下面的 steer 分支向当前这轮补充引导，不新开一轮。
     const payload = text.trim()
-    const body = buildTurnBody(
-      payload,
-      drafts.map((draft) => draft.ref),
-      runMode
-    )
+    const body = buildTurnBody(payload, drafts.map((draft) => draft.ref))
     const pendingDrafts = drafts
     setSending(true)
     // 先把输入区的状态清掉并上屏，再发请求：慢的时候用户也能看到自己发出去了。
@@ -544,22 +533,8 @@ export default function Composer({
 
   return (
     <div className="ds-composer" data-testid="composer">
-      {/* row 1: run mode + attach menu (session-level read-only badge removed) */}
+      {/* row 1: attach menu only — run-mode pills removed, backend picks per session */}
       <div className="ds-composer-modes">
-        <span className="ds-composer-label">{t('composer.runModeLabel')}</span>
-        {RUN_MODES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`ds-mode-pill${runMode === item.id ? ' is-active' : ''}`}
-            onClick={() => {
-              setRunMode(item.id)
-            }}
-            aria-pressed={runMode === item.id}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))}
         <span ref={menuRoot} style={{ position: 'relative', display: 'inline-flex' }}>
           <button
             type="button"
@@ -777,28 +752,39 @@ export default function Composer({
           ) : null}
         </div>
 
-        {runActive && onStop !== undefined ? (
+        {/*
+          Exactly one action button. While a run is active it is the stop button;
+          the send button is hidden instead of relabelled, so two buttons never
+          sit side by side with unclear meaning. Steering during a run is still
+          reachable with Enter (submit's steer branch) and keeps its steer
+          semantics.
+        */}
+        {runActive ? (
           <button
             type="button"
             className="ds-send ds-send--stop"
-            onClick={onStop}
+            onClick={() => {
+              onStop?.()
+            }}
+            disabled={onStop === undefined}
             aria-label={t('composer.stop')}
             title={t('composer.stopHint')}
             data-testid="composer-stop"
           >
             ■
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="ds-send"
-          onClick={submit}
-          disabled={!canSend}
-          aria-label={runActive ? t('composer.steer') : t('composer.send')}
-          data-testid="composer-send"
-        >
-          {sending ? '…' : '➤'}
-        </button>
+        ) : (
+          <button
+            type="button"
+            className="ds-send"
+            onClick={submit}
+            disabled={!canSend}
+            aria-label={t('composer.send')}
+            data-testid="composer-send"
+          >
+            {sending ? '…' : '➤'}
+          </button>
+        )}
       </div>
 
       <div className="ds-composer-modes" data-testid="composer-footer">

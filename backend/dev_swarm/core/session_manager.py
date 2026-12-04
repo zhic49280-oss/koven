@@ -3,6 +3,8 @@
 本模块把三件事编排在一起，API 层只做 HTTP 映射：
 
 1. **按 ``workspace_mode`` 分流创建**（02 §2.2 会话隔离）：
+   - 未显式指定时按项目类型决定：Git 仓库用 ``isolated_worktree``，非 Git
+     文件夹用 ``direct_workspace``（普通聊天不要求 Git）；
    - ``readonly_head``：只读 HEAD，无需加锁，可无限并行；
    - ``isolated_worktree``：Git 项目创建短路径 Worktree + junction 复用依赖，
      再加 ``isolated_worktree`` 锁（同 card 双写冲突）；
@@ -224,7 +226,7 @@ class SessionManager:
         project_id: str,
         *,
         title: str = "新 Swarm 对话",
-        workspace_mode: str = "isolated_worktree",
+        workspace_mode: str = "",
         agent_mode: str = "chat",
         workspace_path: str = "",
         base_branch: str = "",
@@ -241,12 +243,25 @@ class SessionManager:
     ) -> dict[str, Any]:
         """按工作模式创建会话；``direct_workspace`` 冲突时抛 ``LockConflict``。
 
+        ``workspace_mode`` 留空（``""``/``None``）表示由后端按项目类型决定：
+        Git 仓库用 ``isolated_worktree``，非 Git 文件夹用 ``direct_workspace``，
+        普通聊天因此不要求文件夹是 Git 仓库。显式传入的值原样遵守（例如在非 Git
+        项目上显式要求 ``isolated_worktree`` 仍然报错）。
+
         ``agent_mode`` 只接受 chat / collab（缺省 chat）；``workspace_path`` 缺省为
         ``<Koven 家目录>/workspaces/<session_id>``，目录不存在立即创建。新建会话
         **不会**执行 ``git init``——工作区只是一个普通目录，Git 隔离仍走 Worktree。
         """
         project = self._require_project(project_id)
-        mode = str(workspace_mode or "isolated_worktree").strip()
+        mode = str(workspace_mode or "").strip()
+        if not mode:
+            # 未显式指定：按项目类型自动选择。普通模式（chat）在非 Git 文件夹里
+            # 直接使用该文件夹，不再要求 Git，也不会报 WORKTREE_UNSUPPORTED。
+            mode = (
+                "isolated_worktree"
+                if str(project.get("vcs_type")) == "git"
+                else "direct_workspace"
+            )
         if mode not in _WORKSPACE_MODES:
             raise SessionError(
                 "SESSION_MODE_INVALID",

@@ -36,19 +36,6 @@ export interface ConfigFieldSpec {
  * `writable_keys` are rendered; this table just decides the label/input shape.
  */
 export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
-  { key: 'model.provider', kind: 'str', labelKey: 'settings.configFile.field.modelProvider' },
-  { key: 'model.model', kind: 'str', labelKey: 'settings.configFile.field.modelModel' },
-  {
-    key: 'model.reasoning_effort',
-    kind: 'enum',
-    labelKey: 'settings.configFile.field.reasoningEffort',
-    options: ['low', 'medium', 'high'],
-    optionKeys: {
-      low: 'composer.reasoning.low',
-      medium: 'composer.reasoning.medium',
-      high: 'composer.reasoning.high',
-    },
-  },
   { key: 'agent.max_turns', kind: 'int', labelKey: 'settings.configFile.field.maxTurns' },
   { key: 'agent.allow_writes', kind: 'bool', labelKey: 'settings.configFile.field.allowWrites' },
   {
@@ -65,6 +52,17 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
   { key: 'gateway.port', kind: 'int', labelKey: 'settings.configFile.field.gatewayPort' },
 ]
 
+/**
+ * Keys edited on another settings surface (Settings -> Model). The backend still
+ * lists them in `writable_keys`, so they must be filtered explicitly; otherwise
+ * the "unknown writable key" fallback would render them here a second time.
+ */
+export const CONFIG_KEYS_ELSEWHERE: readonly string[] = [
+  'model.provider',
+  'model.model',
+  'model.reasoning_effort',
+]
+
 export function configFieldSpec(key: string): ConfigFieldSpec | undefined {
   return CONFIG_FIELDS.find((field) => field.key === key)
 }
@@ -72,13 +70,17 @@ export function configFieldSpec(key: string): ConfigFieldSpec | undefined {
 /**
  * Render order: known whitelist keys in the table's semantic order, then any
  * extra key the backend writes but this build does not know (as plain text).
+ * Keys owned by another settings surface are never rendered here.
  */
 export function configRenderKeys(config: SystemConfigRecord): string[] {
   const writable = new Set(config.writable_keys)
-  const keys = CONFIG_FIELDS.filter((field) => writable.has(field.key)).map((field) => field.key)
+  const elsewhere = new Set(CONFIG_KEYS_ELSEWHERE)
+  const keys = CONFIG_FIELDS.filter(
+    (field) => writable.has(field.key) && !elsewhere.has(field.key)
+  ).map((field) => field.key)
   const known = new Set(keys)
   for (const key of config.writable_keys) {
-    if (!known.has(key)) {
+    if (!known.has(key) && !elsewhere.has(key)) {
       keys.push(key)
     }
   }
@@ -371,13 +373,6 @@ export function ConfigFilesView({
           </>
         }
       />
-      {config.config_file !== '' ? (
-        <p className="ds-cfg-hint" data-config-file>
-          <code className="ds-cfg-table__url" title={config.config_file}>
-            {config.config_file}
-          </code>
-        </p>
-      ) : null}
       {!config.exists ? (
         <p className="ds-cfg-hint" data-config-missing>
           {t('settings.configFile.missing')}
@@ -452,11 +447,6 @@ export function ConfigFilesView({
           )
         })
       )}
-      {config.limits.length > 0 ? (
-        <p className="ds-cfg-sec__foot" data-config-limits>
-          {config.limits.join(' · ')}
-        </p>
-      ) : null}
     </section>
   )
 }

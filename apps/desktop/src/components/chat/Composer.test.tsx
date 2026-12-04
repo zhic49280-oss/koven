@@ -52,6 +52,52 @@ describe('Composer', () => {
   })
 })
 
+describe('输入框动作按钮与运行方式', () => {
+  it('空闲时只有发送、没有停止，且不再渲染「运行方式 / 协作 / 自动」', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        onSent={() => undefined}
+        onError={() => undefined}
+        onStop={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="composer-send"')
+    expect(html).not.toContain('data-testid="composer-stop"')
+    expect(html).not.toContain('运行方式')
+    expect(html).not.toContain('协作')
+    expect(html).not.toContain('自动')
+  })
+
+  it('runActive 时只有停止，发送按钮不渲染（两者不同时出现）', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        runActive
+        onSent={() => undefined}
+        onError={() => undefined}
+        onStop={() => undefined}
+      />
+    )
+    expect(html).toContain('data-testid="composer-stop"')
+    expect(html).not.toContain('data-testid="composer-send"')
+    expect(html).toContain('aria-label="停止"')
+  })
+
+  it('buildTurnBody 不含 mode 字段（后端按会话 agent_mode 决定）', () => {
+    const body = buildTurnBody('你好', [{ id: 'att-1', mime: 'image/png' }])
+    expect(Object.keys(body).sort()).toEqual(['attachments', 'content'])
+    expect('mode' in body).toBe(false)
+    expect(JSON.stringify(body)).not.toContain('"mode"')
+    expect(body).toEqual({
+      content: '你好',
+      attachments: [{ id: 'att-1', mime: 'image/png' }],
+    })
+  })
+})
+
 describe('粘贴图片上传', () => {
   it('只挑图片文件并逐张调用 upload', async () => {
     const picked = imageFilesFromList([PNG, TXT])

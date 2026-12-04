@@ -35,6 +35,7 @@ from dev_swarm.core.plugins import PluginManager, create_skills_manager
 from dev_swarm.integrations.mcp_catalog import CATALOG, catalog_payload
 from dev_swarm.integrations.mcp_client import load_servers, public_record
 from dev_swarm.storage import node_runtime
+from dev_swarm.storage.paths import default_home
 
 __all__ = ["router", "builtin_probe_snapshot"]
 
@@ -168,7 +169,10 @@ CODE_PROBE_FAILED: Final[str] = "PROBE_FAILED"
 #: Playwright 自管浏览器的可执行文件相对路径（不同平台/版本各取其一即可）。
 _PLAYWRIGHT_BROWSER_EXES: Final[tuple[str, ...]] = (
     "chrome-win/chrome.exe",
+    "chrome-win/chrome-headless-shell.exe",
     "chrome-win64/chrome.exe",
+    "chrome-win64/chrome-headless-shell.exe",
+    "chrome-headless-shell-win64/chrome-headless-shell.exe",
     "chrome-linux/chrome",
     "chrome-linux/headless_shell",
     "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
@@ -205,12 +209,19 @@ def _module_available(name: str) -> bool:
 
 
 def _playwright_browsers_root() -> list[Path]:
-    """Playwright 浏览器缓存目录候选（按平台差异逐个尝试，存在的才返回）。"""
+    """Playwright 浏览器缓存目录候选，按优先级返回（存在性交给扫描方判断）。"""
     roots: list[Path] = []
     env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
     # Playwright 约定 "0"/"1" 表示「用默认位置」，不是真实路径。
     if env and env not in {"0", "1"}:
         roots.append(Path(env))
+    # 应用托管的浏览器：`koven setup-browser` 把 Chromium 装进
+    # ``<home>/runtime/browser``（见 ``cli._browser_paths``），不在 Playwright
+    # 默认缓存里。不把这个根算进来，界面就会把已装好的浏览器报成缺失。
+    try:
+        roots.append(default_home() / "runtime" / "browser")
+    except (OSError, RuntimeError):  # pragma: no cover - 家目录解析失败按未安装处理
+        pass
     local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app_data:
         roots.append(Path(local_app_data) / "ms-playwright")

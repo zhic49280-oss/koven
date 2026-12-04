@@ -20,10 +20,12 @@ import {
 import type {
   ImportSource,
   PresetCreateResult,
+  ProviderLastTest,
   ProviderPresetRecord,
   ProviderRecord,
   ProviderTestResult,
 } from './settingsApi'
+import type { MessageKey, MessageVars } from '@/i18n/types'
 import {
   applyPresetVariant,
   clearAddedPresetKeys,
@@ -33,8 +35,6 @@ import {
   presetAlreadyAdded,
   presetBlockReason,
   protocolLabelKey,
-  providerHost,
-  providerTestBadge,
   sortPresetsForUi,
   summarizeImportSources,
 } from './settingsModel'
@@ -54,14 +54,73 @@ export function scheduleNoticeClear(dismiss: () => void, ms = PRESET_NOTICE_MS):
   return () => clearTimeout(timer)
 }
 
+/** 与 useT() 同形的翻译函数；抽成类型便于纯函数单测。 */
+export type Translate = (key: MessageKey, vars?: MessageVars) => string
+
+export interface RelativeAgo {
+  key: MessageKey
+  count: number
+}
+
+/**
+ * 状态列的相对时间自己算：60 秒内「刚刚」，往上依次分钟 / 小时 / 天。
+ * 不引日期库，也不用 Intl.RelativeTimeFormat（不同 Node 版本文案不一致）。
+ */
+export function relativeAgo(at: string, nowMs: number = Date.now()): RelativeAgo | null {
+  const then = Date.parse(at)
+  if (!Number.isFinite(then)) {
+    return null
+  }
+  const seconds = Math.max(0, Math.floor((nowMs - then) / 1000))
+  if (seconds < 60) {
+    return { key: 'settings.provider.agoJustNow', count: seconds }
+  }
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) {
+    return { key: 'settings.provider.agoMinutes', count: minutes }
+  }
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) {
+    return { key: 'settings.provider.agoHours', count: hours }
+  }
+  return { key: 'settings.provider.agoDays', count: Math.floor(hours / 24) }
+}
+
+/** 「成功 · 412ms · 3 分钟前」/「失败 · AUTH_FAILED · 3 分钟前」。 */
+export function lastTestText(
+  last: ProviderLastTest,
+  t: Translate,
+  nowMs: number = Date.now()
+): string {
+  const main = last.ok
+    ? t('settings.provider.lastTestOk', { ms: last.latency_ms })
+    : t('settings.provider.lastTestFail', { code: last.code || 'FAILED' })
+  const ago = relativeAgo(last.at, nowMs)
+  return ago === null ? main : `${main} · ${t(ago.key, { count: ago.count })}`
+}
+
+/** 把一次测试响应落成行内记录；at 取本地完成时刻，后端落盘后以记录为准。 */
+export function lastTestFromResult(
+  result: ProviderTestResult,
+  at: string = new Date().toISOString()
+): ProviderLastTest {
+  const code =
+    result.error_code || (result.status_code === null ? 'FAILED' : `HTTP_${result.status_code}`)
+  return {
+    at,
+    latency_ms: result.latency_ms,
+    ok: result.ok,
+    code: result.ok ? '' : code,
+    model: result.model,
+  }
+}
+
 export interface ProviderCardProps {
   provider: ProviderRecord
-  test: ProviderTestResult | null
   testing: boolean
   toggling: boolean
   onTest: () => void
   onToggle: (next: boolean) => void
-  onSetDefault?: () => void
   onSaveKey?: (provider: ProviderRecord, apiKey: string) => void
   onDelete?: (provider: ProviderRecord) => void
   onClearKey?: (provider: ProviderRecord) => void
@@ -71,15 +130,13 @@ export interface ProviderCardProps {
   modelsBusy?: boolean
 }
 
-/** 一行 Provider：名称/协议 · Base URL · 模型数 · 密钥掩码 · 状态点 · 操作。 */
+/** 一行 Provider：名称/协议 · Base URL · 模型数 · 密钥掩码 · 上次测试 · 操作。 */
 export function ProviderCard({
   provider,
-  test,
   testing,
   toggling,
   onTest,
   onToggle,
-  onSetDefault,
   onSaveKey,
   onDelete,
   onClearKey,
@@ -93,8 +150,13 @@ export function ProviderCard({
   const [keyDraft, setKeyDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
-  const badge = providerTestBadge(test)
-  const statusKey = testing ? 'settings.provider.testing' : badge.statusKey
+  const last = provider.last_test ?? null
+  const tone = testing || last === null ? 'idle' : last.ok ? 'ok' : 'fail'
+  const statusText = testing
+    ? t('settings.provider.testing')
+    : last === null
+      ? t('settings.provider.untested')
+      : lastTestText(last, t)
   return (
     <article className="ds-cfg-table__row" role="row" data-provider-id={provider.id}>
       <div className="ds-cfg-table__id" role="cell">
@@ -171,23 +233,16 @@ export function ProviderCard({
         )}
       </div>
       <div className="ds-cfg-table__status" role="cell">
-        <span className={`ds-cfg-status ds-cfg-status--${testing ? 'idle' : badge.tone}`}>
-          {t(statusKey as never)}
-          {badge.tone !== 'idle' && !testing ? ` · ${badge.detail}` : ''}
+        <span
+          className={`ds-cfg-status ds-cfg-status--${tone}`}
+          data-provider-last-test={testing ? 'testing' : last === null ? 'none' : last.ok ? 'ok' : 'fail'}
+        >
+          {statusText}
         </span>
       </div>
       <div className="ds-cfg-table__acts" role="cell">
         <button type="button" className="ds-cfg-btn" onClick={onTest} disabled={testing}>
           {testing ? t('settings.provider.testing') : t('settings.provider.test')}
-        </button>
-        <button
-          type="button"
-          className="ds-cfg-btn"
-          disabled
-          title={t('settings.provider.setDefaultUnavailable')}
-          onClick={onSetDefault}
-        >
-          {t('settings.provider.setDefault')}
         </button>
         {onDelete === undefined ? null : (
           <button
@@ -256,12 +311,10 @@ export function ProviderCard({
 
 export interface ProviderTableProps {
   providers: readonly ProviderRecord[]
-  tests: Record<string, ProviderTestResult | null>
   testingId: string | null
   togglingId: string | null
   onTest: (provider: ProviderRecord) => void
   onToggle: (provider: ProviderRecord, next: boolean) => void
-  onSetDefault?: (provider: ProviderRecord) => void
   onSaveKey?: (provider: ProviderRecord, apiKey: string) => void
   onDelete?: (provider: ProviderRecord) => void
   onClearKey?: (provider: ProviderRecord) => void
@@ -273,12 +326,10 @@ export interface ProviderTableProps {
 
 export function ProviderTable({
   providers,
-  tests,
   testingId,
   togglingId,
   onTest,
   onToggle,
-  onSetDefault,
   onSaveKey,
   onDelete,
   onClearKey,
@@ -303,12 +354,10 @@ export function ProviderTable({
         <ProviderCard
           key={provider.id}
           provider={provider}
-          test={tests[provider.id] ?? null}
           testing={testingId === provider.id}
           toggling={togglingId === provider.id}
           onTest={() => onTest(provider)}
           onToggle={(next) => onToggle(provider, next)}
-          onSetDefault={onSetDefault === undefined ? undefined : () => onSetDefault(provider)}
           onSaveKey={onSaveKey}
           onDelete={onDelete}
           onClearKey={onClearKey}
@@ -660,128 +709,6 @@ export function ProviderToolRow({
   )
 }
 
-export interface ConnectionTestPanelProps {
-  providers: readonly ProviderRecord[]
-  tests: Record<string, ProviderTestResult | null>
-  testingId: string | null
-  onTest: (provider: ProviderRecord) => void
-}
-
-/** 连接测试：成功卡只看真实 latency_ms，失败卡原样显示 status_code / error_code。 */
-export function ConnectionTestPanel({
-  providers,
-  tests,
-  testingId,
-  onTest,
-}: ConnectionTestPanelProps): JSX.Element {
-  const t = useT()
-  return (
-    <section className="ds-cfg-sec ds-cfg-sec--diag" aria-label={t('settings.provider.diag')}>
-      <SectionHead
-        eyebrow={t('settings.provider.eyebrow')}
-        title={t('settings.provider.diag')}
-        hint={t('settings.provider.diagHint')}
-      />
-      <div className="ds-cfg-diag-grid">
-        {providers.length === 0 ? (
-          <p className="ds-cfg-empty">{t('settings.provider.diagNone')}</p>
-        ) : null}
-        {providers.map((provider) => {
-          const result = tests[provider.id] ?? null
-          const tone = result === null ? 'idle' : result.ok ? 'ok' : 'fail'
-          const failureCode =
-            result === null
-              ? ''
-              : result.error_code ||
-                (result.status_code === null ? 'FAILED' : `HTTP_${result.status_code}`)
-          return (
-            <article
-              key={provider.id}
-              className={`ds-cfg-diag-card is-${tone}`}
-              data-diag-provider={provider.id}
-            >
-              <header className="ds-cfg-diag-card__head">
-                <span className={`ds-cfg-diag-card__ico is-${tone}`} aria-hidden="true">
-                  <ProviderLogo id={provider.id} size={18} />
-                </span>
-                <div className="ds-cfg-diag-card__titles">
-                  <b>
-                    {result === null
-                      ? t('settings.provider.untested')
-                      : result.ok
-                        ? t('settings.provider.diagOkTitle', { ms: result.latency_ms })
-                        : t('settings.provider.diagFailTitle', {
-                            status: result.status_code ?? 0,
-                          })}
-                  </b>
-                  <span>
-                    {provider.name} · {providerHost(provider.base_url)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="ds-cfg-btn"
-                  disabled={testingId === provider.id}
-                  onClick={() => onTest(provider)}
-                >
-                  {testingId === provider.id
-                    ? t('settings.provider.testing')
-                    : t('settings.provider.retest')}
-                </button>
-              </header>
-              <div className="ds-cfg-diag-card__body">
-                {result === null ? (
-                  <p className="ds-cfg-preset-note">{t('settings.provider.diagNever')}</p>
-                ) : result.ok ? (
-                  <>
-                    <div className="ds-cfg-diag-row">
-                      <span className="ds-cfg-diag-row__k">
-                        {t('settings.provider.diagAvailable')}
-                      </span>
-                      <span className="ds-cfg-diag-row__v">
-                        {t('settings.provider.diagModels', { count: provider.models.length })}
-                      </span>
-                    </div>
-                    <div className="ds-cfg-diag-row">
-                      <span className="ds-cfg-diag-row__k">{t('settings.provider.diagProbe')}</span>
-                      <span className="ds-cfg-diag-row__v">
-                        {result.model || provider.default_model}
-                      </span>
-                    </div>
-                    <div className="ds-cfg-diag-row">
-                      <span className="ds-cfg-diag-row__k">
-                        {t('settings.provider.diagProtocol')}
-                      </span>
-                      <span className="ds-cfg-diag-row__v">
-                        {t(protocolLabelKey(provider.type) as never)}
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="ds-cfg-diag-row">
-                      <span className="ds-cfg-diag-row__k">
-                        {t('settings.provider.diagResponse')}
-                      </span>
-                      <span className="ds-cfg-diag-row__v">
-                        {`HTTP ${result.status_code ?? '—'} · ${failureCode}`}
-                      </span>
-                    </div>
-                    <div className="ds-cfg-diag-row">
-                      <span className="ds-cfg-diag-row__k">{t('settings.provider.diagVerdict')}</span>
-                      <span className="ds-cfg-diag-row__v is-wrap">{result.message}</span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </article>
-          )
-        })}
-      </div>
-    </section>
-  )
-}
-
 export interface ImportPanelProps {
   sources: readonly ImportSource[]
   busy: string | null
@@ -879,7 +806,6 @@ export function ImportPanel({
 export default function ModelsTab(): JSX.Element {
   const t = useT()
   const [providers, setProviders] = useState<ProviderRecord[] | null>(null)
-  const [tests, setTests] = useState<Record<string, ProviderTestResult | null>>({})
   const [testingId, setTestingId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [keyBusyId, setKeyBusyId] = useState<string | null>(null)
@@ -943,16 +869,24 @@ export default function ModelsTab(): JSX.Element {
     })
   }, [presetNotice])
 
+  const applyLastTest = (providerId: string, last: ProviderLastTest): void => {
+    setProviders((current) =>
+      current === null
+        ? current
+        : current.map((item) => (item.id === providerId ? { ...item, last_test: last } : item))
+    )
+  }
+
   const handleTest = async (provider: ProviderRecord): Promise<void> => {
     setTestingId(provider.id)
     try {
       const result = await testProvider(provider.id)
-      setTests((current) => ({ ...current, [provider.id]: result }))
+      applyLastTest(provider.id, lastTestFromResult(result))
     } catch (caught) {
       const ui = toUiError(caught)
-      setTests((current) => ({
-        ...current,
-        [provider.id]: {
+      applyLastTest(
+        provider.id,
+        lastTestFromResult({
           ok: false,
           provider_id: provider.id,
           model: provider.default_model,
@@ -960,8 +894,8 @@ export default function ModelsTab(): JSX.Element {
           status_code: ui.status || null,
           error_code: ui.code,
           message: ui.message,
-        },
-      }))
+        })
+      )
     } finally {
       setTestingId(null)
     }
@@ -972,7 +906,13 @@ export default function ModelsTab(): JSX.Element {
     try {
       const updated = await updateProvider(provider, next)
       setProviders((current) =>
-        current === null ? current : current.map((item) => (item.id === updated.id ? updated : item))
+        current === null
+          ? current
+          : current.map((item) =>
+              item.id === updated.id
+                ? { ...updated, last_test: updated.last_test ?? item.last_test }
+                : item
+            )
       )
     } catch (caught) {
       setError(toUiError(caught))
@@ -990,9 +930,12 @@ export default function ModelsTab(): JSX.Element {
     try {
       const updated = await saveProviderKey(provider, apiKey)
       setProviders((current) =>
-        current === null ? current : current.map((item) => (item.id === updated.id ? updated : item))
+        current === null
+          ? current
+          : current.map((item) =>
+              item.id === updated.id ? { ...updated, last_test: null } : item
+            )
       )
-      setTests((current) => ({ ...current, [updated.id]: null }))
     } catch (caught) {
       setError(toUiError(caught))
     } finally {
@@ -1006,11 +949,6 @@ export default function ModelsTab(): JSX.Element {
     try {
       await deleteProvider(provider.id)
       setProviders((current) => (current === null ? current : current.filter((item) => item.id !== provider.id)))
-      setTests((current) => {
-        const next = { ...current }
-        delete next[provider.id]
-        return next
-      })
     } catch (caught) {
       setError(toUiError(caught))
     } finally {
@@ -1026,9 +964,10 @@ export default function ModelsTab(): JSX.Element {
       setProviders((current) =>
         current === null
           ? current
-          : current.map((item) => (item.id === provider.id ? { ...item, has_key: false } : item))
+          : current.map((item) =>
+              item.id === provider.id ? { ...item, has_key: false, last_test: null } : item
+            )
       )
-      setTests((current) => ({ ...current, [provider.id]: null }))
     } catch (caught) {
       setError(toUiError(caught))
     } finally {
@@ -1047,7 +986,13 @@ export default function ModelsTab(): JSX.Element {
       }
       const updated = await saveProviderModels(provider, models)
       setProviders((current) =>
-        current === null ? current : current.map((item) => (item.id === updated.id ? updated : item))
+        current === null
+          ? current
+          : current.map((item) =>
+              item.id === updated.id
+                ? { ...updated, last_test: updated.last_test ?? item.last_test }
+                : item
+            )
       )
     } catch (caught) {
       setError(toUiError(caught))
@@ -1073,8 +1018,12 @@ export default function ModelsTab(): JSX.Element {
         name: preset.group === 'custom' ? draft.name.trim() : undefined,
         protocol: preset.group === 'custom' ? draft.protocol : undefined,
       })
-      setProviders((current) => mergeProvider(current ?? [], created.provider))
-      setTests((current) => ({ ...current, [created.provider.id]: created.test }))
+      setProviders((current) =>
+        mergeProvider(current ?? [], {
+          ...created.provider,
+          last_test: created.provider.last_test ?? lastTestFromResult(created.test),
+        })
+      )
       setPresetNotice(t('settings.preset.addedNotice', { name: created.provider.name }))
     } catch (caught) {
       // 401 / 400 / 404 一律原样展示后端 detail.code / message，不做乐观成功。
@@ -1136,12 +1085,10 @@ export default function ModelsTab(): JSX.Element {
         <ErrorBanner error={error} />
         <ProviderTable
           providers={list}
-          tests={tests}
           testingId={testingId}
           togglingId={togglingId}
           onTest={(provider) => void handleTest(provider)}
           onToggle={(provider, next) => void handleToggle(provider, next)}
-          onSetDefault={() => undefined}
           onSaveKey={(provider, apiKey) => void handleSaveKey(provider, apiKey)}
           onDelete={(provider) => void handleDelete(provider)}
           onClearKey={(provider) => void handleClearKey(provider)}
@@ -1151,13 +1098,6 @@ export default function ModelsTab(): JSX.Element {
           modelsBusyId={modelsBusyId}
         />
       </section>
-
-      <ConnectionTestPanel
-        providers={list}
-        tests={tests}
-        testingId={testingId}
-        onTest={(provider) => void handleTest(provider)}
-      />
 
       {importOpen ? (
         <ImportPanel

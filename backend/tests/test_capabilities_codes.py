@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import types
+from pathlib import Path
 
 import pytest
 
@@ -46,6 +47,67 @@ def test_browser_reports_binary_missing_only(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_browser_healthy_has_no_code(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_browser(monkeypatch, playwright=True, browser="C:/browsers/chrome.exe")
+
+    result = caps._probe_browser()
+
+    assert result == {"available": True, "degraded": False, "code": "", "codes": [], "reason": ""}
+
+
+def _isolate_browser_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """把数据根与 Playwright 默认缓存全指到 tmp，避免读到开发机上的真实浏览器。"""
+    home = tmp_path / "home"
+    monkeypatch.setenv("DEV_SWARM_HOME", str(home))
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+    monkeypatch.setenv("HOME", str(tmp_path / "user"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "user"))
+    return home
+
+
+def test_browser_roots_include_app_managed_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    home = _isolate_browser_home(monkeypatch, tmp_path)
+
+    assert home / "runtime" / "browser" in caps._playwright_browsers_root()
+
+
+def test_find_playwright_browser_reads_app_managed_runtime(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home = _isolate_browser_home(monkeypatch, tmp_path)
+    executable = home / "runtime" / "browser" / "chromium-1255" / "chrome-win64" / "chrome.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"")
+
+    assert caps._find_playwright_browser() == str(executable)
+
+
+def test_find_playwright_browser_reads_headless_shell_layout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home = _isolate_browser_home(monkeypatch, tmp_path)
+    executable = (
+        home
+        / "runtime"
+        / "browser"
+        / "chromium_headless_shell-1255"
+        / "chrome-headless-shell-win64"
+        / "chrome-headless-shell.exe"
+    )
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"")
+
+    assert caps._find_playwright_browser() == str(executable)
+
+
+def test_probe_browser_available_from_app_managed_runtime(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    home = _isolate_browser_home(monkeypatch, tmp_path)
+    executable = home / "runtime" / "browser" / "chromium-1255" / "chrome-win64" / "chrome.exe"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"")
+    monkeypatch.setattr(caps, "_module_available", lambda name: name == "playwright")
+    monkeypatch.setattr(caps, "_find_system_browser", lambda: "")
 
     result = caps._probe_browser()
 
