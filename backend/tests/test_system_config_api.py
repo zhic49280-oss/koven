@@ -202,7 +202,7 @@ def test_put_rejects_secret_like_keys(client: Any, home: Path, key: str) -> None
     assert response.status_code == 403, response.text
     detail = response.json()["detail"]
     assert detail["code"] == "SECRET_KEY_FORBIDDEN"
-    assert ".env" in detail["message"]
+    assert "密钥" in detail["message"] and "提供方" in detail["message"]
     assert "sk-should-not-be-stored" not in response.text
     # 密钥值不能落进 config.yaml。
     assert not config_path(_paths(home)).exists()

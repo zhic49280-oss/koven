@@ -77,17 +77,14 @@ WHITELIST: Final[dict[str, FieldSpec]] = {
 
 #: 密钥类键的识别词（大小写/分隔符不敏感：``api_key``、``api-key``、``apiKey`` 都命中）。
 _SECRET_MARKERS: Final[tuple[str, ...]] = ("key", "token", "secret", "password")
-_SECRET_MESSAGE: Final = (
-    "配置接口不保存密钥类配置；请改用 .env（例如 DEV_SWARM__MODEL__API_KEY=...），"
-    "密钥不会经文件配置接口读写。"
-)
+_SECRET_MESSAGE: Final = "密钥不在这里保存，请到提供方或工具页面填写。"
 _NON_WHITELIST_MESSAGE: Final = "该配置键不在可写白名单内；请从 writable_keys 中选择。"
 
 #: 局限说明，随 GET/PUT 响应返回，前端可直接展示给用户。
 LIMITS: Final[tuple[str, ...]] = (
-    "写入会按结构重排 config.yaml 并丢失原注释；写前自动备份为 config.yaml.bak。",
-    "GET 只反映 config.yaml 文件内容，不含 DEV_SWARM__* 环境变量覆盖；缺失即 null。",
-    "密钥类键（key/token/secret/password）一律拒绝，请使用 .env。",
+    "保存后会按当前设置重写配置文件，原文件已自动备份。",
+    "这里显示配置文件里的值；没写过的项显示「未设置」。",
+    "密钥不在这里保存，请到提供方或工具页面填写。",
 )
 
 #: 同一进程内串行化「读-改-写」，避免并发 PUT 互相覆盖（Sidecar 是单实例）。
