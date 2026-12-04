@@ -7,9 +7,10 @@
  * （由 App 注入的 `onQuickCreateSession` 负责发请求并把新会话切到前台）。
  *
  * 两种工作模式（普通 / 开发）：
- * - 普通：固定使用项目 `default`，不弹文件夹选择、没有「添加文件夹」入口；
- *   默认项目缺失时显示「默认工作区未就绪」+ 重试（不偷选其他项目）；
- * - 开发：保留项目列表 / 添加文件夹 / 高级新建，新建会话走团队协作。
+ * - 普通：不显示项目列表，也不把 `default` 工作区当成项目卡片；固定使用项目
+ *   `default`，默认项目缺失时只显示「默认工作区未就绪」+ 重试（不偷选其他项目）；
+ * - 开发：显示用户项目列表（`default` 工作区永远不出现）/ 添加文件夹 / 高级新建，
+ *   新建会话走团队协作。
  * 切换模式只影响**新建**；已有会话由用户点「对话」标题行的模式 chip 手动 PATCH。
  *
  * 本组件不直接发请求（除模式 chip 也由 App 回调执行）：所有写操作由 App 注入，
@@ -24,7 +25,12 @@ import ModeSwitch from './ModeSwitch'
 import NewSessionDialog from './NewSessionDialog'
 import ProjectSwitcher from './ProjectSwitcher'
 import SessionList from './SessionList'
-import { agentModeForWorkMode, defaultProjectOf, type WorkMode } from './workMode'
+import {
+  DEFAULT_PROJECT_ID,
+  agentModeForWorkMode,
+  defaultProjectOf,
+  type WorkMode,
+} from './workMode'
 import { sessionAgentMode } from './sidebarApi'
 
 export interface SidebarProps {
@@ -62,24 +68,6 @@ export interface SidebarProps {
   onError: (message: string) => void
 }
 
-/** 普通模式展示的默认工作区卡片（只读展示，不提供切换项目）。 */
-function DefaultWorkspaceCard({ project }: { project: Project }): JSX.Element {
-  const t = useT()
-  return (
-    <div className="ds-project is-active" title={project.root_path} data-testid="default-workspace-card">
-      <span className="ds-project-icon" aria-hidden="true">
-        {project.name.trim().slice(0, 2).toUpperCase() || '?'}
-      </span>
-      <span className="ds-project-body">
-        <span className="ds-project-name">{project.name}</span>
-        <span className="ds-project-meta">
-          <span className="ds-plain-badge">{t('titlebar.folder')}</span>
-        </span>
-      </span>
-    </div>
-  )
-}
-
 export default function Sidebar({
   projects,
   activeProjectId,
@@ -112,11 +100,24 @@ export default function Sidebar({
   const isNormal = workMode === 'normal'
   const defaultProject = defaultProjectOf(projects)
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
+  // Dev never exposes the default workspace as a project, neither as a picker row
+  // nor as the "current project" fallback.
+  const devProjects = projects.filter((project) => project.id !== DEFAULT_PROJECT_ID)
   // Normal mode always talks to the default workspace; dev keeps the current pick.
   const effectiveProject = isNormal ? defaultProject : activeProject
+  // Dev with no locked project shows the "pick a project" hint and no session rows
+  // (stale rows from a previous project must not leak into the empty state).
+  const showSessions = isNormal || activeProject !== null
+  const sessionRows = showSessions ? sessions : []
+  const archivedRows = showSessions ? archivedSessions : []
+  const emptyHint = isNormal
+    ? t('sidebar.empty.noSessions')
+    : activeProject === null
+      ? t('sidebar.empty.pickProject')
+      : t('sidebar.empty.projectSessions')
   const activeSession =
-    sessions.find((session) => session.id === activeSessionId) ??
-    archivedSessions.find((session) => session.id === activeSessionId) ??
+    sessionRows.find((session) => session.id === activeSessionId) ??
+    archivedRows.find((session) => session.id === activeSessionId) ??
     null
   const activeAgentMode = activeSession === null ? null : sessionAgentMode(activeSession)
 
@@ -150,12 +151,9 @@ export default function Sidebar({
       <ModeSwitch mode={workMode} onChange={onWorkModeChange} />
 
       {isNormal ? (
-        <section className="ds-left-section" data-testid="default-workspace">
-          <div className="ds-sec-label">
-            <span>{t('mode.defaultWorkspace')}</span>
-          </div>
-          {defaultProject === null ? (
-            <div className="ds-empty" data-testid="default-workspace-empty">
+        defaultProject === null ? (
+          <section className="ds-left-section" data-testid="default-workspace-empty">
+            <div className="ds-empty">
               <span className="ds-empty-title">{t('mode.defaultMissing')}</span>
               <span className="ds-empty-text">{t('mode.defaultMissingHint')}</span>
               <button
@@ -168,16 +166,14 @@ export default function Sidebar({
                 {retryingProjects || loadingProjects ? t('mode.retrying') : t('mode.retry')}
               </button>
             </div>
-          ) : (
-            <DefaultWorkspaceCard project={defaultProject} />
-          )}
-        </section>
+          </section>
+        ) : null
       ) : (
         <ProjectSwitcher
-          projects={projects}
+          projects={devProjects}
           activeProjectId={activeProjectId}
           gitStatus={gitStatus}
-          sessionCount={sessions.length}
+          sessionCount={sessionRows.length}
           adding={addingProject || loadingProjects}
           onSelect={onSelectProject}
           onAddProject={onAddProject}
@@ -202,13 +198,15 @@ export default function Sidebar({
       />
 
       <SessionList
-        sessions={sessions}
-        archivedSessions={archivedSessions}
+        sessions={sessionRows}
+        archivedSessions={archivedRows}
         activeSessionId={activeSessionId}
         loading={loadingSessions}
         creating={creatingSession}
         newSessionDisabled={effectiveProject === null}
+        newSessionNeedsFolder={isNormal ? defaultProject === null : devProjects.length === 0}
         activeAgentMode={activeAgentMode}
+        emptyHint={emptyHint}
         onToggleAgentMode={onToggleActiveSessionMode}
         onSelect={onSelectSession}
         onFork={onForkSession}

@@ -130,11 +130,9 @@ describe('模式 → 项目选择', () => {
     expect(projectIdForMode([], 'normal', null)).toBeNull()
   })
 
-  it('开发模式不改当前选择', () => {
+  it('开发模式不改当前选择，但绝不把 default 当项目', () => {
     expect(projectIdForMode([OTHER, DEFAULT_PROJECT], 'dev', 'proj-2')).toBe('proj-2')
-    expect(projectIdForMode([OTHER, DEFAULT_PROJECT], 'dev', DEFAULT_PROJECT_ID)).toBe(
-      DEFAULT_PROJECT_ID
-    )
+    expect(projectIdForMode([OTHER, DEFAULT_PROJECT], 'dev', DEFAULT_PROJECT_ID)).toBeNull()
     expect(projectIdForMode([OTHER], 'dev', null)).toBeNull()
   })
 })

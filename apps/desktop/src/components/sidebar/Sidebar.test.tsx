@@ -80,12 +80,12 @@ function renderSidebar(
 }
 
 describe('Sidebar 普通模式', () => {
-  it('默认普通：显示模式切换与默认工作区，不显示项目列表/添加文件夹', () => {
+  it('普通模式：显示模式切换，不显示项目列表，也不把默认工作区当项目卡片', () => {
     const html = renderSidebar('normal')
     expect(html).toContain('data-testid="mode-switch"')
     expect(html).toContain('aria-pressed="true" data-testid="mode-option-normal"')
-    expect(html).toContain('data-testid="default-workspace-card"')
-    expect(html).toContain('默认工作区')
+    expect(html).not.toContain('data-testid="default-workspace"')
+    expect(html).not.toContain('data-testid="default-workspace-card"')
     expect(html).not.toContain('data-testid="project-switcher"')
     expect(html).not.toContain('data-testid="project-row"')
     expect(html).not.toContain('data-testid="add-project"')
@@ -112,17 +112,58 @@ describe('Sidebar 普通模式', () => {
     expect(html).toContain('正在重试…')
     expect(html).toContain('aria-pressed="true" data-testid="mode-option-normal"')
   })
+
+  it('普通模式没有会话时给「还没有对话。」', () => {
+    const html = renderSidebar('normal', { sessions: [], activeSessionId: null })
+    expect(html).toContain('<span class="ds-empty-title">还没有对话。</span>')
+  })
 })
 
 describe('Sidebar 开发模式', () => {
-  it('保留项目列表与「添加文件夹」，没有默认工作区空态', () => {
+  it('只列用户项目（默认工作区不出现），保留「添加文件夹」', () => {
     const html = renderSidebar('dev')
     expect(html).toContain('aria-pressed="true" data-testid="mode-option-dev"')
     expect(html).toContain('data-testid="project-switcher"')
     expect(html).toContain('data-testid="add-project"')
-    expect((html.match(/data-testid="project-row"/g) ?? []).length).toBe(2)
-    expect(html).not.toContain('data-testid="default-workspace"')
+    // DEFAULT_PROJECT must never show up as a project in dev mode.
+    expect((html.match(/data-testid="project-row"/g) ?? []).length).toBe(1)
+    expect(html).not.toContain('默认工作区')
     expect(html).not.toContain('data-testid="default-workspace-empty"')
+  })
+
+  it('没有用户项目时给「还没有项目。添加一个文件夹。」', () => {
+    const html = renderSidebar('dev', { projects: [DEFAULT_PROJECT], activeProjectId: null })
+    expect(html).toContain('<span class="ds-empty-title">还没有项目。添加一个文件夹。</span>')
+  })
+
+  it('未选项目时不显示会话行，只给「选一个项目看它的对话。」', () => {
+    const html = renderSidebar('dev', {
+      sessions: [session()],
+      activeSessionId: 's1',
+      activeProjectId: null,
+    })
+    expect(html).toContain('<span class="ds-empty-title">选一个项目看它的对话。</span>')
+    expect(html).not.toContain('data-testid="session-row"')
+  })
+
+  it('选中项目但没有会话时给「这个项目还没有对话。」', () => {
+    const html = renderSidebar('dev', { sessions: [], activeProjectId: 'p1' })
+    expect(html).toContain('<span class="ds-empty-title">这个项目还没有对话。</span>')
+  })
+})
+
+describe('Sidebar 不再渲染状态筛选行', () => {
+  it('没有「全部 / 进行中 / 阻塞」筛选 chip', () => {
+    const html = renderSidebar('dev', {
+      sessions: [session({ id: 's1', status: 'live' })],
+      activeSessionId: 's1',
+    })
+    expect(html).not.toContain('data-testid="session-filters"')
+    expect(html).not.toContain('进行中')
+    expect(html).not.toContain('阻塞<b>')
+    // 状态徽章仍在会话行上。
+    expect(html).toContain('data-testid="session-row"')
+    expect(html).toContain('data-status="live"')
   })
 })
 

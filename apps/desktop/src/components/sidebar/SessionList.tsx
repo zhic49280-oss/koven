@@ -1,10 +1,10 @@
 /**
  * 同项目多 Swarm 会话列表（03 §2.2-2）：
- * 新建大按钮 + 全部/进行中/阻塞筛选行 + 状态徽章 + `wt:`/`ro:` 分支标签 +
- * 归档折叠 + 每行 Fork 入口。
+ * 新建大按钮 + 状态徽章 + `wt:`/`ro:` 分支标签 + 归档折叠 + 每行 Fork 入口。
  *
  * 只读 `sessions` 真实字段；归档折叠默认收起，避免活跃列表被历史淹没。
- * 筛选计数与列表都由 `sessionFilter` 从真实会话状态算出，不补占位数字。
+ * 空态文案由父组件通过 `emptyHint` 给出（普通 / 开发两种模式说法不同），
+ * 组件本身不判断模式，也不提供状态筛选（状态徽章保留在会话行上）。
  */
 
 import { useState } from 'react'
@@ -12,12 +12,6 @@ import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import type { SwarmSession } from '@/types/swarm'
 import { sessionBranchChip, sessionStatus, useRelativeLabel } from './format'
-import {
-  SESSION_FILTERS,
-  applySessionFilter,
-  sessionFilterCounts,
-  type SessionFilter,
-} from './sessionFilter'
 
 export interface SessionListProps {
   sessions: SwarmSession[]
@@ -34,13 +28,14 @@ export interface SessionListProps {
   onNewSessionAdvanced?: () => void
   /** 没有项目时新建入口置灰（弹窗无项目可用）。 */
   newSessionDisabled?: boolean
+  /** 连一个项目都没有（不是「未选中」）：新建入口直接提示先添加文件夹。 */
+  newSessionNeedsFolder?: boolean
   /** 当前会话的 agent_mode：非 null 时在「对话」标题行显示模式 chip。 */
   activeAgentMode?: 'chat' | 'collab' | null
   /** 点击模式 chip：对当前会话 PATCH 到另一模式（不自动改其他会话）。 */
   onToggleAgentMode?: () => void
-  /** 受控筛选：传了就以它为准，否则用组件内部状态。 */
-  filter?: SessionFilter
-  onFilterChange?: (filter: SessionFilter) => void
+  /** 空列表提示：由父组件按工作模式给出；缺省回落到通用「还没有对话」。 */
+  emptyHint?: string
 }
 
 function SessionRow({
@@ -129,25 +124,16 @@ export default function SessionList({
   onNewSession,
   onNewSessionAdvanced,
   newSessionDisabled = false,
+  newSessionNeedsFolder = false,
   activeAgentMode = null,
   onToggleAgentMode,
-  filter,
-  onFilterChange,
+  emptyHint,
 }: SessionListProps): JSX.Element {
   const t = useT()
   const [archivedOpen, setArchivedOpen] = useState(false)
-  const [innerFilter, setInnerFilter] = useState<SessionFilter>('all')
-  const activeFilter = filter ?? innerFilter
-  const changeFilter = (next: SessionFilter): void => {
-    if (filter === undefined) {
-      setInnerFilter(next)
-    }
-    onFilterChange?.(next)
-  }
-  const counts = sessionFilterCounts(sessions)
-  const visibleSessions = applySessionFilter(sessions, activeFilter)
   // 大按钮走「高级新建」弹窗；没注入弹窗回调时才退回到点一下即建。
   const openNewDialog = onNewSessionAdvanced ?? onNewSession
+  const newSessionLabel = newSessionNeedsFolder ? t('sidebar.newChatNeedsFolder') : t('empty.newChat')
 
   return (
     <section className="ds-left-section ds-left-grow" data-testid="session-list">
@@ -161,36 +147,13 @@ export default function SessionList({
         <span className="ds-new-session-lg-plus" aria-hidden="true">
           +
         </span>
-        {t('empty.newChat')}
+        {newSessionLabel}
       </button>
-
-      <div
-        className="ds-session-filters"
-        role="group"
-        aria-label={t('sidebar.filter.label')}
-        data-testid="session-filters"
-      >
-        {SESSION_FILTERS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className="ds-filter-chip"
-            aria-pressed={activeFilter === id}
-            onClick={() => {
-              changeFilter(id)
-            }}
-            data-testid={`session-filter-${id}`}
-          >
-            {t(`sidebar.filter.${id}`)}
-            <b>{counts[id]}</b>
-          </button>
-        ))}
-      </div>
 
       <div className="ds-sec-label">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
           <span>
-            {t('nav.chats')} <b>{visibleSessions.length}</b>
+            {t('nav.chats')} <b>{sessions.length}</b>
           </span>
           {activeAgentMode !== null ? (
             <button
@@ -210,7 +173,7 @@ export default function SessionList({
           type="button"
           className="ds-new-session"
           onClick={onNewSession}
-          disabled={creating}
+          disabled={creating || newSessionDisabled}
           title={t('newsession.advancedShortcut')}
           onContextMenu={(event) => {
             // Right click = advanced new session, so mouse users can find it too.
@@ -228,32 +191,21 @@ export default function SessionList({
       {loading ? <p className="ds-muted">{t('sidebar.readingChats')}</p> : null}
 
       {!loading && sessions.length === 0 ? (
-        <div className="ds-empty">
-          <span className="ds-empty-title">{t('empty.noChats')}</span>
-          <button type="button" className="ds-btn-primary ds-btn-sm" onClick={onNewSession}>
-            {t('empty.newChat')}
-          </button>
-        </div>
-      ) : null}
-
-      {!loading && sessions.length > 0 && visibleSessions.length === 0 ? (
-        <div className="ds-empty" data-testid="filter-empty">
-          <span className="ds-empty-title">{t('sidebar.filter.empty')}</span>
+        <div className="ds-empty" data-testid="session-empty">
+          <span className="ds-empty-title">{emptyHint ?? t('empty.noChats')}</span>
           <button
             type="button"
             className="ds-btn-primary ds-btn-sm"
-            onClick={() => {
-              changeFilter('all')
-            }}
-            data-testid="filter-reset"
+            onClick={onNewSession}
+            disabled={creating || newSessionDisabled}
           >
-            {t('sidebar.filter.reset')}
+            {newSessionLabel}
           </button>
         </div>
       ) : null}
 
       <div className="ds-session-list" role="list">
-        {visibleSessions.map((session) => (
+        {sessions.map((session) => (
           <SessionRow
             key={session.id}
             session={session}

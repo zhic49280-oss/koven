@@ -83,4 +83,20 @@ describe('ProjectSwitcher', () => {
     expect(html).toContain('disabled=""')
     expect(html).toContain('data-testid="add-project"')
   })
+
+  it('没有项目时显示「还没有项目。添加一个文件夹。」', () => {
+    const html = renderMarkup(
+      <ProjectSwitcher
+        projects={[]}
+        activeProjectId={null}
+        gitStatus={null}
+        adding={false}
+        onSelect={() => undefined}
+        onAddProject={() => undefined}
+      />
+    )
+    expect(html).toContain('<span class="ds-empty-title">还没有项目。添加一个文件夹。</span>')
+    expect(html).toContain('data-testid="projects-empty"')
+    expect(html).toContain('data-testid="add-project"')
+  })
 })

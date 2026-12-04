@@ -118,7 +118,8 @@ export function defaultProjectOf(projects: Project[]): Project | null {
  * 模式切换后应选中的项目：
  * - 普通 → 永远落到 `default`；缺失时返回 null（调用方显示「默认工作区未就绪」，
  *   不许偷选第一个项目，否则用户会以为自己在默认工作区里）；
- * - 开发 → 保持当前选择不动（切换本身不打断用户正在看的项目）。
+ * - 开发 → 保持当前选择不动；但 `default` 不是用户项目，绝不作为开发模式的选中项，
+ *   落在它上面时返回 null（调用方显示「选一个项目看它的对话」）。
  */
 export function projectIdForMode(
   projects: Project[],
@@ -126,7 +127,7 @@ export function projectIdForMode(
   currentProjectId: string | null
 ): string | null {
   if (mode === 'dev') {
-    return currentProjectId
+    return currentProjectId === DEFAULT_PROJECT_ID ? null : currentProjectId
   }
   return defaultProjectOf(projects)?.id ?? null
 }
