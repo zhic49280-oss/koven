@@ -52,6 +52,8 @@ TOOL_ACTIVITY: dict[str, str] = {
     "edit_file": "writing",
     "delete_file": "writing",
     "run_command": "running_cmd",
+    # 跨会话记忆：写 MEMORY.md / USER.md（见 tools/memory_tools.py）。
+    "memory": "thinking",
     "devswarm_pin_memory": "thinking",
     "devswarm_submit_card_result": "thinking",
     # ``devswarm_delegate``（chat 模式的子代理委派）在此**唯一登记**；任何工具模块

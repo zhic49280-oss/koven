@@ -4,7 +4,8 @@
 
 - ``tools test`` 是「功能真的能用」的最短证据路径（impl-spec §8），CLI 只负责
   参数解析与输出，装配/分发逻辑放这里，``cli.py`` 不被工具实现细节污染；
-- 工具注册表分散在 ``builtin_tools`` / ``web_tools`` / ``swarm_tools`` 三个模块，
+- 工具注册表分散在 ``builtin_tools`` / ``web_tools`` / ``swarm_tools`` /
+  ``memory_tools`` 四个模块，
   每个模块只对 ``SPECS`` 里的名字负责，所以这里做一次合并 + 重名检测；
 - **绝不走** ``LLMGateway``：没有 provider / 没有模型 Key 也必须能验工具本身。
 
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from dev_swarm.runtime.interfaces import ToolExecutionResult
-from dev_swarm.tools import builtin_tools, swarm_tools, web_tools
+from dev_swarm.tools import builtin_tools, memory_tools, swarm_tools, web_tools
 from dev_swarm.tools.base import ToolContext, ToolError, ToolSpec
 
 __all__ = [
@@ -33,8 +34,9 @@ __all__ = [
     "run_tool",
 ]
 
-#: 装配顺序与 API 组合根（``ComposedExecutor``）保持一致，避免两处行为漂移。
-MODULES = (builtin_tools, web_tools, swarm_tools)
+#: 装配顺序与 API 组合根的前三个模块保持一致；``memory_tools`` 追加在末尾
+#: （worker 的 ``ComposedExecutor`` 尚未挂它，chat/harness 走本注册表）。
+MODULES = (builtin_tools, web_tools, swarm_tools, memory_tools)
 
 
 @dataclass(frozen=True)

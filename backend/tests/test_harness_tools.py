@@ -32,7 +32,7 @@ def _ok(call: ToolCall, content: str = "") -> ToolExecutionResult:
 # ---------------------------------------------------------------------------
 
 
-def test_registry_merges_three_modules() -> None:
+def test_registry_merges_all_tool_modules() -> None:
     expected = {
         "read_file",
         "write_file",
@@ -44,6 +44,7 @@ def test_registry_merges_three_modules() -> None:
         "git_inspect",
         "web_search",
         "web_extract",
+        "memory",
         "devswarm_pin_memory",
         "devswarm_submit_card_result",
         "devswarm_delegate",

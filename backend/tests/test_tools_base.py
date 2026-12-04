@@ -99,7 +99,7 @@ def test_duplicate_tool_names_are_rejected_at_assembly() -> None:
 # ---------------------------------------------------------------------------
 
 _BACKEND = Path(__file__).resolve().parents[1]
-_REGISTRY_MODULES = ("builtin_tools", "swarm_tools", "web_tools")
+_REGISTRY_MODULES = ("builtin_tools", "swarm_tools", "web_tools", "memory_tools")
 
 
 def _run_fresh_import(code: str) -> subprocess.CompletedProcess[str]:

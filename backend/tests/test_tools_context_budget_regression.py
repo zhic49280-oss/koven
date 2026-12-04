@@ -101,7 +101,7 @@ def _seed_turns(env: SimpleNamespace, count: int) -> None:
 
 def test_registry_has_no_web_fetch_alias_and_chat_tools_are_complete() -> None:
     names = set(harness_tools.REGISTRY)
-    assert len(names) == 20, f"注册表数量变了：{len(names)}"
+    assert len(names) == 21, f"注册表数量变了：{len(names)}"
     assert "web_fetch" not in names
     assert all(spec.name != "web_fetch" for spec in harness_tools.all_specs())
     # 旧别名只在 web_tools.execute 的入参分派里兼容，不进任何映射表。
@@ -112,6 +112,7 @@ def test_registry_has_no_web_fetch_alias_and_chat_tools_are_complete() -> None:
     assert chat_names, "chat 策略下发工具集为空"
     assert {"read_file", "list_dir", "search_code", "run_command"} <= chat_names
     assert {"web_search", "web_extract"} <= chat_names
+    assert "memory" in chat_names
     assert "devswarm_delegate" in chat_names
 
     # 每个下发工具都能生成 OpenAI schema，且动画类型来自唯一映射表。

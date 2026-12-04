@@ -1,6 +1,6 @@
 """Harness 统一工具注册表（规格 §4.3 的输入面）。
 
-把现有三个工具模块的 ``SPECS`` 合并成一张 ``name -> ToolBinding`` 表：
+把现有四个工具模块的 ``SPECS`` 合并成一张 ``name -> ToolBinding`` 表：
 
 - ``spec``：模型可见的声明（description / parameters / write / roles）；
 - ``handler``：真正的执行函数 ``handler(ctx, args)``，内部转调模块的
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from dev_swarm.roles.registry import WRITE_FORBIDDEN_ROLE_IDS
-from dev_swarm.tools import builtin_tools, swarm_tools, web_tools
+from dev_swarm.tools import builtin_tools, memory_tools, swarm_tools, web_tools
 from dev_swarm.tools.base import ToolContext, ToolSpec
 
 __all__ = [
@@ -40,7 +40,7 @@ __all__ = [
 ]
 
 #: 参与合并的工具模块；顺序即注册顺序，重复名会直接抛错而不是后者覆盖前者。
-MODULES: tuple[Any, ...] = (builtin_tools, web_tools, swarm_tools)
+MODULES: tuple[Any, ...] = (builtin_tools, web_tools, swarm_tools, memory_tools)
 
 #: 规格 §4.1 的 RunPolicy.mode 全集。
 MODES: frozenset[str] = frozenset({"chat", "audit", "collab", "goal", "batch"})

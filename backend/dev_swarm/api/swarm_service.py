@@ -67,6 +67,7 @@ from dev_swarm.runtime.controller_loop import (
 )
 from dev_swarm.runtime.event_bus import EVENT_BUS
 from dev_swarm.runtime.interfaces import SteerPayload, WorkerTaskSpec
+from dev_swarm.runtime.memory_store import load_memory
 from dev_swarm.runtime.tool_sandbox import ToolSandbox
 from dev_swarm.runtime.verifier_flow import VerifierFlow
 from dev_swarm.schemas import WsEventEnvelope, WsEventType
@@ -1262,6 +1263,9 @@ class SwarmService:
 
         started = time.perf_counter()
         run_before = self._latest_run_id(session_id)
+        # 长期记忆：每轮重读 <home>/memories 下的 MEMORY.md / USER.md；开关关、
+        # 仅模板或两者都空时给 None，避免向提示词里塞空标题。
+        memory_payload = load_memory(self.paths, self.config).as_prompt_payload()
         async with self.run_lock(session_id):
             messages = self._chat_history(session_id)
             turn = await run_harness_turn(
@@ -1272,7 +1276,7 @@ class SwarmService:
                 executor=executor,
                 guardrails=guardrails,
                 events=events,
-                memory=None,
+                memory=memory_payload,
             )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         # chat 本身不建 Run；但模型可能通过 devswarm_init_run 工具建了新的 Run，
