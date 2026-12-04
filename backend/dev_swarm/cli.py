@@ -3007,8 +3007,12 @@ def _windows_cli_upgrade_script(
         "if errorlevel 1 goto koven_install",
         "set /a KOVEN_WAIT+=1",
         "if %KOVEN_WAIT% GEQ %KOVEN_WAIT_LIMIT% goto koven_timeout",
-        # ping 代替 timeout：脱离控制台（DETACHED_PROCESS）时 timeout 会因输入句柄失效而报错。
-        "ping -n 2 127.0.0.1 >NUL",
+        # 等 2 秒。必须用 System32 绝对路径 + 备用 timeout：
+        # 子进程的 PATH 可能被裁剪（实测只剩 System32 之外的东西 / PATHEXT 坏掉），
+        # 裸 `ping` 会报「不是内部或外部命令」，循环就变成**零延迟空转 + 满屏报错**。
+        '"%SystemRoot%\\System32\\ping.exe" -n 2 127.0.0.1 >NUL 2>&1 || '
+        '"%SystemRoot%\\System32\\timeout.exe" /t 2 /nobreak >NUL 2>&1 || '
+        '"%SystemRoot%\\System32\\ping.exe" -n 2 127.0.0.1 >NUL 2>&1',
         "goto koven_wait_parent",
         ":koven_timeout",
         # 只用 %TIME%（纯数字，不受中文 %DATE% 的 OEM 编码影响）；排队时间先嵌进脚本。
@@ -3130,9 +3134,11 @@ def _queue_cli_upgrade_after_exit(
 
     try:
         if os.name == "nt":
-            # 分离进程：cmd → `start "" /b <helper>`，父进程退出后 helper 继续跑。
+            # 分离进程：DETACHED_PROCESS 让 helper 不占控制台；用 `/c` 而不是
+            # `start "" /b <cmd 文件>`——后者会让 cmd 以 `/K` 打开一个常驻控制台窗口
+            # （实测一次失败就会在桌面上堆出十几个黑窗口）。
             subprocess.Popen(
-                ["cmd.exe", "/c", "start", "", "/b", str(helper)],
+                ["cmd.exe", "/d", "/c", "call", str(helper)],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,

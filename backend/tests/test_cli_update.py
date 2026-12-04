@@ -477,7 +477,11 @@ def test_managed_env_queues_helper_after_parent_pid_exit(
     assert str(os.getpid()) in text  # 等待当前（父）进程 PID
     assert str(cli._cli_upgrade_log_path(home)) in text
     if os.name == "nt":
-        assert "tasklist" in text and "/FI" in text and "start" not in text
+        assert "tasklist" in text and "/FI" in text
+        # 延时命令必须是 System32 绝对路径 + timeout 兜底：PATH 被裁剪时裸 ping
+        # 会「不是内部或外部命令」，等待循环变成零延迟空转刷屏。
+        assert "System32" + chr(92) + "ping.exe" in text
+        assert "System32" + chr(92) + "timeout.exe" in text
     else:
         assert "kill -0" in text
 
@@ -486,7 +490,10 @@ def test_managed_env_queues_helper_after_parent_pid_exit(
     launcher = calls[0]
     if os.name == "nt":
         assert launcher[0].lower().endswith("cmd.exe")
-        assert "start" in launcher and "/b" in launcher
+        # 必须 `/c`（跑完即退）而不是 `start "" /b`——后者会让 cmd 以 /K 常驻，
+        # 失败时在桌面上堆出一排黑窗口（真机踩过）。
+        assert "/c" in launcher
+        assert "start" not in launcher and "/K" not in launcher
     else:
         assert launcher[0].endswith("sh")
     assert "已排队" in out
