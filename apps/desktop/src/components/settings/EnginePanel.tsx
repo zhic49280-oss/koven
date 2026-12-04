@@ -16,6 +16,7 @@ import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import {
   DEFAULT_ENGINE_CONFIG,
+  probeOutcome,
 } from '../../../shared/engine'
 import type {
   EngineConfig,
@@ -70,6 +71,15 @@ export function EnginePanel({
       : status.connected
         ? t(status.mode === 'remote' ? 'engine.activeRemote' : 'engine.activeLocal')
         : t('engine.activeDown')
+
+  // 三种探测结论各有中文提示：连不上 / 未鉴权（401/403） / 鉴权通过。
+  const testOutcome = testResult === null ? null : probeOutcome(testResult)
+  const testLabel =
+    testOutcome === 'ok'
+      ? t('engine.testOk')
+      : testOutcome === 'unauthorized'
+        ? t('engine.testUnauthorized')
+        : t('engine.testUnreachable')
 
   return (
     <section className="ds-cfg-sec" data-engine-mode={config.mode}>
@@ -198,17 +208,17 @@ export function EnginePanel({
         <p
           className={testResult.ok ? 'ds-cfg-notice' : 'ds-cfg-error'}
           role="status"
-          data-engine-test={testResult.ok ? 'ok' : 'fail'}
+          data-engine-test={testOutcome ?? 'unknown'}
         >
-          <span>{testResult.ok ? t('engine.testOk') : t('engine.testFail')}</span>
+          <span>{testLabel}</span>
           <span className="ds-cfg-engine__latency">
             {testResult.status === null
               ? t('engine.msNoStatus', { ms: testResult.latencyMs })
               : t('engine.httpStatus', { status: testResult.status, ms: testResult.latencyMs })}
           </span>
-          {testResult.ok || testResult.status !== null ? null : (
+          {testOutcome === 'unreachable' && testResult.message.length > 0 ? (
             <span className="ds-cfg-engine__reason">{testResult.message}</span>
-          )}
+          ) : null}
         </p>
       ) : null}
 

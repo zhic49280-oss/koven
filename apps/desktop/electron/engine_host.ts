@@ -13,7 +13,7 @@
  * 本模块不 import electron，主进程只在 main.ts 里注入 `startSidecar`。
  */
 
-import { engineConfigProblem, probeEngine } from '../shared/engine'
+import { engineConfigProblem, probeEngine, probeOutcome } from '../shared/engine'
 import type {
   EngineApplyResult,
   EngineConfig,
@@ -165,9 +165,19 @@ export class EngineHost {
       }
       const probe = this.options.probe ?? ((input) => probeEngine(input))
       const result = await probe({ url: config.url, token: config.token })
-      if (!result.ok) {
+      const outcome = probeOutcome(result)
+      if (outcome === 'unauthorized') {
+        // 服务活着、令牌不对：这条要单独归类，别让用户去查网络/端口。
+        this.options.log?.(`remote engine unauthorized: HTTP ${result.status ?? 'unknown'}`)
+        return this.fail(
+          'remote',
+          'ENGINE_UNAUTHORIZED',
+          '远程服务可达，但访问令牌无效或缺失（HTTP 401/403）。请核对引擎设置里的访问令牌。'
+        )
+      }
+      if (outcome !== 'ok') {
         this.options.log?.(`remote engine unreachable: ${result.message}`)
-        return this.fail('remote', 'ENGINE_UNREACHABLE', `remote engine unreachable: ${result.message}`)
+        return this.fail('remote', 'ENGINE_UNREACHABLE', `连不上远程服务：${result.message}`)
       }
       this.runtime = { baseUrl: config.url, token: config.token, mode: 'remote' }
       this.status = {

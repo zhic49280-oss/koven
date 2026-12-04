@@ -463,6 +463,8 @@ export const enUS: Record<MessageKey, string> = {
   'engine.problem.url_required': 'Enter the remote server address.',
   'engine.problem.url_invalid': 'The address must be a full http:// or https:// URL.',
   'engine.problem.token_required': 'Remote mode requires an access token.',
+  'engine.testUnauthorized': 'Server reachable, but the access token is missing or invalid.',
+  'engine.testUnreachable': 'Cannot reach the server. Check the address, port and network.',
 
   'settings.provider.eyebrow': 'Providers',
   'settings.provider.title': 'Models and providers',

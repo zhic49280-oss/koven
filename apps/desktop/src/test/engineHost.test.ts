@@ -20,12 +20,26 @@ const REMOTE: EngineConfig = {
   token: 'remote-secret-token',
 }
 
-const OK_PROBE: EngineTestResult = { ok: true, status: 200, latencyMs: 9, message: 'status=ok' }
+const OK_PROBE: EngineTestResult = {
+  ok: true,
+  outcome: 'ok',
+  status: 200,
+  latencyMs: 9,
+  message: 'status=ok',
+}
 const FAIL_PROBE: EngineTestResult = {
   ok: false,
+  outcome: 'unreachable',
   status: null,
   latencyMs: 4000,
   message: 'timeout after 5000ms',
+}
+const AUTH_PROBE: EngineTestResult = {
+  ok: false,
+  outcome: 'unauthorized',
+  status: 401,
+  latencyMs: 7,
+  message: 'unauthorized (HTTP 401)',
 }
 
 let tempDirs: string[] = []
@@ -137,6 +151,26 @@ describe('EngineHost · 远程模式', () => {
     expect(status.connected).toBe(false)
     expect(status.errorCode).toBe('ENGINE_UNREACHABLE')
     expect(status.error).toContain('timeout')
+    expect(status.error).not.toContain(REMOTE.token)
+    expect(host.getRuntime()).toBeNull()
+  })
+
+  it('远程 401：归类为 ENGINE_UNAUTHORIZED，提示令牌问题且不含 token', async () => {
+    const { file } = tempConfigPath()
+    writeFileSync(file, JSON.stringify(REMOTE), 'utf8')
+    const startSidecar = vi.fn(async () => fakeHandle())
+    const host = new EngineHost({
+      configPath: file,
+      startSidecar,
+      probe: vi.fn(async () => AUTH_PROBE),
+    })
+
+    const status = await host.start()
+
+    expect(startSidecar).not.toHaveBeenCalled()
+    expect(status.connected).toBe(false)
+    expect(status.errorCode).toBe('ENGINE_UNAUTHORIZED')
+    expect(status.error).toContain('访问令牌')
     expect(status.error).not.toContain(REMOTE.token)
     expect(host.getRuntime()).toBeNull()
   })

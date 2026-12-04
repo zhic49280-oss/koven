@@ -85,18 +85,41 @@ describe('GeneralTab · 引擎区块', () => {
     expect(html.match(/disabled=""/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
   })
 
-  it('真实状态码与耗时按结果渲染，失败不伪装成可用', () => {
-    const failed: EngineTestResult = {
+  it('真实状态码与耗时按结果渲染：401 走「未鉴权」提示，不伪装成可用', () => {
+    const unauthorized: EngineTestResult = {
       ok: false,
+      outcome: 'unauthorized',
       status: 401,
       latencyMs: 12,
-      message: 'HTTP 401',
+      message: 'unauthorized (HTTP 401)',
     }
-    const html = renderPanel(REMOTE, { testResult: failed })
-    expect(html).toContain('连接失败')
+    const html = renderPanel(REMOTE, { testResult: unauthorized })
+    expect(html).toContain('服务可达，但访问令牌无效或缺失。')
     expect(html).toContain('HTTP 401')
     expect(html).toContain('12 ms')
     expect(html).not.toContain('连接正常')
+    expect(html).toContain('data-engine-test="unauthorized"')
+  })
+
+  it('三种探测结论渲染三种中文提示，且不回显 token', () => {
+    const ok = renderPanel(REMOTE, {
+      testResult: { ok: true, outcome: 'ok', status: 200, latencyMs: 8, message: 'status=ok' },
+    })
+    expect(ok).toContain('连接正常')
+    expect(ok).toContain('data-engine-test="ok"')
+
+    const unreachable = renderPanel(REMOTE, {
+      testResult: {
+        ok: false,
+        outcome: 'unreachable',
+        status: null,
+        latencyMs: 4000,
+        message: 'connect ECONNREFUSED 10.0.0.5:8000',
+      },
+    })
+    expect(unreachable).toContain('连不上服务，请检查地址、端口与网络。')
+    expect(unreachable).toContain('connect ECONNREFUSED')
+    expect(unreachable).toContain('data-engine-test="unreachable"')
   })
 })
 
@@ -172,49 +195,111 @@ describe('设置页桥调用', () => {
   })
 })
 
-describe('probeEngine · 真实状态码与耗时', () => {
-  it('200 返回 ok + 真实耗时，请求带 Bearer 与 health 路径', async () => {
-    const fetchImpl = vi.fn(async () =>
-      new Response(JSON.stringify({ status: 'ok' }), {
+describe('probeEngine · 两段式鉴权探测', () => {
+  /** 按顺序返回响应/抛错的 fetch 替身，记录每次调用的 URL 与 headers。 */
+  function sequenceFetch(
+    steps: Array<Response | Error>
+  ): { fetchImpl: typeof fetch; calls: Array<[string, RequestInit]> } {
+    const calls: Array<[string, RequestInit]> = []
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push([String(url), init])
+      const step = steps.shift()
+      if (step === undefined) {
+        throw new Error('unexpected extra fetch')
+      }
+      if (step instanceof Error) {
+        throw step
+      }
+      return step
+    }) as unknown as typeof fetch
+    return { fetchImpl, calls }
+  }
+
+  const healthOk = (): Response =>
+    new Response(JSON.stringify({ status: 'ok' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+
+  it('鉴权通过：先匿名探 health，再带 Bearer 探 system/ping', async () => {
+    const { fetchImpl, calls } = sequenceFetch([
+      healthOk(),
+      new Response(JSON.stringify({ ok: true, status: 'ok' }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
-      })
-    ) as unknown as typeof fetch
+      }),
+    ])
     const times = [1000, 1042]
     const result = await probeEngine(
       { url: 'http://10.0.0.5:8000/', token: 'secret-token' },
       { fetchImpl, now: () => times.shift() ?? 1042 }
     )
 
-    expect(result).toEqual({ ok: true, status: 200, latencyMs: 42, message: 'status=ok' })
-    const [url, init] = (fetchImpl as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0]
-    expect(url).toBe('http://10.0.0.5:8000/api/v1/system/ping')
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer secret-token')
+    expect(result).toEqual({
+      ok: true,
+      outcome: 'ok',
+      status: 200,
+      latencyMs: 42,
+      message: 'status=ok',
+    })
+    expect(calls).toHaveLength(2)
+    expect(calls[0][0]).toBe('http://10.0.0.5:8000/api/v1/health')
+    expect((calls[0][1].headers as Record<string, string>).Authorization).toBeUndefined()
+    expect(calls[1][0]).toBe('http://10.0.0.5:8000/api/v1/system/ping')
+    expect((calls[1][1].headers as Record<string, string>).Authorization).toBe(
+      'Bearer secret-token'
+    )
   })
 
-  it('401 如实返回失败状态码，不当成已连接', async () => {
-    const fetchImpl = vi.fn(async () => new Response('unauthorized', { status: 401 })) as unknown as typeof fetch
+  it('未鉴权：health 200 但需鉴权端点 401，结论是 unauthorized 而不是连不上', async () => {
+    const { fetchImpl, calls } = sequenceFetch([
+      healthOk(),
+      new Response('unauthorized', { status: 401 }),
+    ])
     const result = await probeEngine(
-      { url: 'http://10.0.0.5:8000', token: 'secret-token' },
+      { url: 'http://10.0.0.5:8000', token: 'wrong-token' },
       { fetchImpl, now: () => 10 }
     )
-    expect(result.ok).toBe(false)
-    expect(result.status).toBe(401)
-    expect(result.latencyMs).toBe(0)
+
+    expect(calls).toHaveLength(2)
+    expect(result).toMatchObject({ ok: false, outcome: 'unauthorized', status: 401, latencyMs: 0 })
+    expect(result.message).toContain('401')
+    expect(result.message).not.toContain('wrong-token')
   })
 
-  it('网络失败 status 为 null，错误消息不含 token', async () => {
+  it('连不上：health 阶段网络失败，status 为 null 且消息不含 token', async () => {
     const token = 'super-secret-token'
-    const fetchImpl = vi.fn(async () => {
-      throw new Error('connect ECONNREFUSED 10.0.0.5:8000')
-    }) as unknown as typeof fetch
+    const { fetchImpl, calls } = sequenceFetch([
+      new Error('connect ECONNREFUSED 10.0.0.5:8000'),
+    ])
     const result = await probeEngine(
       { url: 'http://10.0.0.5:8000', token },
       { fetchImpl, now: () => 5 }
     )
-    expect(result.status).toBeNull()
-    expect(result.ok).toBe(false)
+
+    expect(calls).toHaveLength(1)
+    expect(result).toMatchObject({ ok: false, outcome: 'unreachable', status: null })
     expect(result.message).toContain('ECONNREFUSED')
     expect(result.message).not.toContain(token)
+  })
+
+  it('health 非 2xx（地址上不是 Koven）也算 unreachable，并如实带状态码', async () => {
+    const { fetchImpl } = sequenceFetch([new Response('not found', { status: 404 })])
+    const result = await probeEngine(
+      { url: 'http://10.0.0.5:8000', token: 't' },
+      { fetchImpl, now: () => 1 }
+    )
+
+    expect(result).toMatchObject({ ok: false, outcome: 'unreachable', status: 404 })
+    expect(result.message).toContain('404')
+  })
+
+  it('鉴权端点 403 也归为 unauthorized（令牌被拒）', async () => {
+    const { fetchImpl } = sequenceFetch([healthOk(), new Response('forbidden', { status: 403 })])
+    const result = await probeEngine(
+      { url: 'http://10.0.0.5:8000', token: 't' },
+      { fetchImpl, now: () => 1 }
+    )
+    expect(result).toMatchObject({ ok: false, outcome: 'unauthorized', status: 403 })
   })
 })

@@ -25,12 +25,39 @@ export interface EngineConfig {
 
 export type EngineConfigProblem = 'url_required' | 'url_invalid' | 'token_required'
 
+/**
+ * 远程探测的三种结论（外加本地配置非法）：
+ * - `ok`            服务可达且 Bearer 通过；
+ * - `unauthorized`  服务可达（health 200），但需鉴权的端点回 401/403 → 令牌错/缺失；
+ * - `unreachable`   地址上没拿到可用响应（网络错误/超时/非 2xx 的 health）。
+ */
+export type EngineProbeOutcome = 'ok' | 'unauthorized' | 'unreachable' | 'invalid_url'
+
 /** 健康探测结果：status 为 null 表示没拿到 HTTP 响应（网络错误/超时）。 */
 export interface EngineTestResult {
   ok: boolean
+  /** 机器可读结论；旧调用方不填时用 `probeOutcome()` 按 status 兜底推断。 */
+  outcome?: EngineProbeOutcome
   status: number | null
   latencyMs: number
   message: string
+}
+
+/**
+ * 取探测结论：优先用 `outcome`，否则按 HTTP 状态推断（兼容不填 outcome 的旧结果 /
+ * 测试替身）。401/403 一律视为令牌问题，而不是「连不上」。
+ */
+export function probeOutcome(result: EngineTestResult): EngineProbeOutcome {
+  if (result.outcome !== undefined) {
+    return result.outcome
+  }
+  if (result.ok) {
+    return 'ok'
+  }
+  if (result.status === 401 || result.status === 403) {
+    return 'unauthorized'
+  }
+  return 'unreachable'
 }
 
 /** 当前生效的引擎状态；**不包含 token**，可安全回传渲染层做展示。 */
@@ -179,8 +206,9 @@ export function engineHealthUrl(baseUrl: string): string {
 /**
  * 带鉴权的探测 URL。
  *
- * 不能用 `/health`：那条路径在服务端永久豁免 Bearer，错 Token 也会 200，
- * 「测试连接」永远测不出 Key 错。`/system/ping` 走正常校验。
+ * 不能用 `/health`：那条路径在服务端永久豁免 Bearer，错 Token 也会 200。
+ * `/system/ping` 走正常校验且开销极小（`/capabilities` 是重聚合，探测别用它），
+ * 「测试连接」据此区分 401 与「连不上」。
  */
 export function engineProbeUrl(baseUrl: string): string {
   return `${baseUrl.trim().replace(/\/+$/, '')}/api/v1/system/ping`
@@ -194,11 +222,22 @@ export interface EngineProbeOptions {
   now?: () => number
 }
 
+function probeErrorMessage(error: unknown, timeoutMs: number): string {
+  const timedOut =
+    error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+  const reason = error instanceof Error ? error.message : String(error)
+  return timedOut ? `timeout after ${timeoutMs}ms` : reason
+}
+
 /**
- * 探测远程引擎：`GET {url}/api/v1/health`，带 Bearer。
+ * 两段式探测远程引擎（每段独立超时，错误消息绝不含 token）：
  *
- * 返回**真实** HTTP 状态码与耗时；401/500 不会被伪装成成功，网络失败 status 为 null。
- * 错误消息只含状态码或网络错误文本，不含 token。
+ * 1. `GET {url}/api/v1/health`（匿名，服务端豁免 Bearer）——先确认这个地址上
+ *    真的是 Koven 且在响应。拿不到响应 / 非 2xx → `unreachable`；
+ * 2. `GET {url}/api/v1/system/ping`（带 Bearer，走正常鉴权）——401/403 →
+ *    `unauthorized`（地址对、令牌错），2xx → `ok`，其余 → `unreachable`。
+ *
+ * 返回**真实** HTTP 状态码与两段合计耗时；任何失败都不会被伪装成成功。
  */
 export async function probeEngine(
   input: { url: string; token: string },
@@ -207,40 +246,87 @@ export async function probeEngine(
   const fetchImpl = options.fetchImpl ?? fetch
   const now = options.now ?? ((): number => Date.now())
   const timeoutMs = options.timeoutMs ?? ENGINE_PROBE_TIMEOUT_MS
-  const url = engineProbeUrl(input.url)
   if (!isValidEngineUrl(input.url)) {
-    return { ok: false, status: null, latencyMs: 0, message: 'invalid_url' }
+    return { ok: false, outcome: 'invalid_url', status: null, latencyMs: 0, message: 'invalid_url' }
   }
 
   const started = now()
-  let response: Response
+  const elapsed = (): number => Math.max(0, Math.round(now() - started))
+  const signal = (): AbortSignal => AbortSignal.timeout(timeoutMs)
+
+  // 第一段：匿名健康检查，只判断「地址上有没有活着的 Koven」。
+  let health: Response
   try {
-    response = await fetchImpl(url, {
+    health = await fetchImpl(engineHealthUrl(input.url), {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: signal(),
+    })
+  } catch (error) {
+    return {
+      ok: false,
+      outcome: 'unreachable',
+      status: null,
+      latencyMs: elapsed(),
+      message: probeErrorMessage(error, timeoutMs),
+    }
+  }
+  if (!health.ok) {
+    return {
+      ok: false,
+      outcome: 'unreachable',
+      status: health.status,
+      latencyMs: elapsed(),
+      message: `health HTTP ${health.status}`,
+    }
+  }
+
+  // 第二段：带 Bearer 的端点，401/403 才能说明令牌问题。
+  let ping: Response
+  try {
+    ping = await fetchImpl(engineProbeUrl(input.url), {
       method: 'GET',
       headers: {
         Accept: 'application/json',
         Authorization: `Bearer ${input.token}`,
       },
       cache: 'no-store',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal(),
     })
   } catch (error) {
-    const latencyMs = Math.max(0, Math.round(now() - started))
-    const timedOut =
-      error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
-    const reason = error instanceof Error ? error.message : String(error)
     return {
       ok: false,
+      outcome: 'unreachable',
       status: null,
-      latencyMs,
-      message: timedOut ? `timeout after ${timeoutMs}ms` : reason,
+      latencyMs: elapsed(),
+      message: probeErrorMessage(error, timeoutMs),
     }
   }
 
-  const latencyMs = Math.max(0, Math.round(now() - started))
+  const latencyMs = elapsed()
+  if (ping.status === 401 || ping.status === 403) {
+    return {
+      ok: false,
+      outcome: 'unauthorized',
+      status: ping.status,
+      latencyMs,
+      message: `unauthorized (HTTP ${ping.status})`,
+    }
+  }
+  if (!ping.ok) {
+    return {
+      ok: false,
+      outcome: 'unreachable',
+      status: ping.status,
+      latencyMs,
+      message: `HTTP ${ping.status}`,
+    }
+  }
+
   let bodyStatus = ''
   try {
-    const payload: unknown = await response.json()
+    const payload: unknown = await ping.json()
     if (typeof payload === 'object' && payload !== null && !Array.isArray(payload)) {
       const status = (payload as Record<string, unknown>).status
       bodyStatus = typeof status === 'string' ? status : ''
@@ -250,9 +336,10 @@ export async function probeEngine(
   }
 
   return {
-    ok: response.ok,
-    status: response.status,
+    ok: true,
+    outcome: 'ok',
+    status: ping.status,
     latencyMs,
-    message: response.ok ? (bodyStatus.length > 0 ? `status=${bodyStatus}` : 'ok') : `HTTP ${response.status}`,
+    message: bodyStatus.length > 0 ? `status=${bodyStatus}` : 'ok',
   }
 }

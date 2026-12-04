@@ -463,6 +463,8 @@ export const zhCN = {
   'engine.problem.url_required': '请填写远程服务地址。',
   'engine.problem.url_invalid': '地址必须是 http:// 或 https:// 开头的完整 URL。',
   'engine.problem.token_required': '远程模式必须填写访问令牌。',
+  'engine.testUnauthorized': '服务可达，但访问令牌无效或缺失。',
+  'engine.testUnreachable': '连不上服务，请检查地址、端口与网络。',
 
   'settings.provider.eyebrow': '供应商',
   'settings.provider.title': '模型与供应商',
