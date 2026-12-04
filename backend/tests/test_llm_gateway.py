@@ -201,7 +201,7 @@ async def test_429_backoff_then_success_records_two_rows(db: SwarmDB) -> None:
     gateway = LLMGateway([provider()], http_client=client, recorder=db.add_llm_request, sleep=fake_sleep)
     chunks = await collect(gateway)
     assert "".join(chunk.text for chunk in chunks if chunk.kind == "text") == "pong"
-    assert delays == [0.5]
+    assert len(delays) == 1 and delays[0] == pytest.approx(0.5, rel=0.2)
     rows = db.list_llm_requests(SESSION)
     assert len(rows) == 2
     assert [row["error_code"] for row in rows] == ["RATE_LIMITED", ""]

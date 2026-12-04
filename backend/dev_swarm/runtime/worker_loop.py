@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, cast
 
 from dev_swarm.core.token_meter import TokenMeasurement, TokenMeter, estimate_message
+from dev_swarm.providers.errors import LLMError
 from dev_swarm.providers.types import NormalizedChunk, TokenUsage, ToolCall, merge_tool_calls
 from dev_swarm.schemas import WsEventEnvelope, WsEventType
 from dev_swarm.runtime.interfaces import (
@@ -51,10 +52,12 @@ __all__ = [
     "ARCHIVED_TEMPLATE",
     "DEFAULT_CONTEXT_WINDOW",
     "DEFAULT_PRESSURE_THRESHOLD",
+    "MAX_TOOL_CALL_CORRECTIONS",
     "CompactionOutcome",
     "CompactionPolicy",
     "LocalWorkerLoop",
     "ProcessRegistry",
+    "ToolCallFormatError",
     "WorkerBudget",
     "cleanup_worktree_processes",
     "reap_orphan_compaction_runs",
@@ -85,6 +88,25 @@ FOLD_KEEP_RECENT_MESSAGES = 10
 
 #: 单条工具输出超过该字符数才值得剪（短输出剪了反而丢信息）。
 DEFAULT_PRUNE_MIN_CHARS = 1_200
+
+#: 工具调用参数非法 JSON 时最多纠错多少次；仍失败则整轮标记 MALFORMED_TOOL_CALL。
+MAX_TOOL_CALL_CORRECTIONS = 2
+
+#: 纠错提示：要求模型重发同一调用，参数必须是单个合法 JSON 对象。
+TOOL_CALL_CORRECTION_PROMPT = (
+    "Your previous tool call was rejected: {error}. "
+    "Resend the tool call with `arguments` as a single valid JSON object "
+    "(no markdown fences, no trailing text). If the task cannot be expressed "
+    "as a valid tool call, answer with plain text instead. "
+    "This is correction attempt {attempt}/{limit}."
+)
+
+
+class ToolCallFormatError(RuntimeError):
+    """工具调用参数非法 JSON 且纠错次数耗尽（worker 终态 error_code 用）。"""
+
+    code = "MALFORMED_TOOL_CALL"
+
 
 
 # ---------------------------------------------------------------------------
@@ -363,6 +385,7 @@ class LocalWorkerLoop:
         self.handoff_calls = 0
         self.turns = 0
         self.attachment_errors: list[str] = []
+        self.tool_call_corrections = 0
         self.last_output = ""
         self.last_measurement: Optional[TokenMeasurement] = None
         self.token_usage_total = 0
@@ -370,6 +393,7 @@ class LocalWorkerLoop:
         self._surface = _SurfaceTurns()
         self._meter = TokenMeter(cast(Any, self._surface))
         self._usage_anchor = None
+        self._overflow_compacted = False
         self._open_run_id: Optional[int] = None
         self._compaction_seq = 0
         self._closed = False
@@ -518,33 +542,43 @@ class LocalWorkerLoop:
         sent_seq = self._surface.max_seq
         tool_definitions = self._tool_definitions()
 
-        text_parts: list[str] = []
-        tool_chunks: list[NormalizedChunk] = []
-        usage = TokenUsage()
-        async for chunk in self._gateway.stream_chat(
-            request_messages,
-            tool_definitions or None,
-            provider_id=self.spec.provider_id,
-            model=self.spec.model,
-            purpose="chat",
-            session_id=self.spec.session_id,
-            run_id=self.spec.run_id,
-            card_id=self.spec.card_id,
-            temperature=None,
-        ):
-            if chunk.kind == "text" and chunk.text:
-                text_parts.append(chunk.text)
-            elif chunk.kind == "usage" and chunk.usage is not None:
-                usage = chunk.usage
-            elif chunk.kind == "tool_call_delta":
-                tool_chunks.append(chunk)
+        corrections = 0
+        while True:
+            text, tool_chunks, usage, compacted = await self._stream_once(
+                request_messages, tool_definitions
+            )
+            try:
+                tool_calls = merge_tool_calls(tool_chunks)
+                break
+            except ValueError as exc:
+                # 非法 JSON 不猜、不修补：把错误回灌给模型，最多纠错 2 次。
+                corrections += 1
+                if corrections > MAX_TOOL_CALL_CORRECTIONS:
+                    raise ToolCallFormatError(
+                        f"MALFORMED_TOOL_CALL: {exc} "
+                        f"(after {MAX_TOOL_CALL_CORRECTIONS} corrections)"
+                    ) from exc
+                self.tool_call_corrections += 1
+                self.messages.append({"role": "assistant", "content": text})
+                self.messages.append(
+                    {
+                        "role": "user",
+                        "content": TOOL_CALL_CORRECTION_PROMPT.format(
+                            error=str(exc)[:300],
+                            attempt=corrections,
+                            limit=MAX_TOOL_CALL_CORRECTIONS,
+                        ),
+                    }
+                )
+                self._sync_surface()
+                request_messages = copy.deepcopy(self.messages)
+                self.requests.append(request_messages)
+                sent_seq = self._surface.max_seq
+                continue
 
-        try:
-            tool_calls = merge_tool_calls(tool_chunks)
-        except ValueError as exc:
-            raise RuntimeError(f"MALFORMED_TOOL_CALL: {exc}") from exc
-
-        text = "".join(text_parts)
+        if compacted:
+            # 压缩重发后 surface 已换，旧 usage 锚点不再对应当前消息。
+            sent_seq = self._surface.max_seq
         if usage.prompt_tokens > 0:
             self._usage_anchor = {
                 "prompt_tokens": int(usage.prompt_tokens),
@@ -583,6 +617,49 @@ class LocalWorkerLoop:
         self._sync_surface()
         self._refresh_measurement()
         return _TurnOutcome(finished=False, text=text)
+
+    async def _stream_once(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        tool_definitions: Sequence[Mapping[str, Any]],
+    ) -> tuple[str, list[NormalizedChunk], TokenUsage, bool]:
+        """发一次流式请求并收齐 text/tool 增量；超窗时由网关回调强制压缩后重发。"""
+        text_parts: list[str] = []
+        tool_chunks: list[NormalizedChunk] = []
+        usage = TokenUsage()
+        self._overflow_compacted = False
+        async for chunk in self._gateway.stream_chat(
+            messages,
+            tool_definitions or None,
+            provider_id=self.spec.provider_id,
+            model=self.spec.model,
+            purpose="chat",
+            session_id=self.spec.session_id,
+            run_id=self.spec.run_id,
+            card_id=self.spec.card_id,
+            temperature=None,
+            on_context_overflow=self._compact_for_overflow,
+        ):
+            if chunk.kind == "text" and chunk.text:
+                text_parts.append(chunk.text)
+            elif chunk.kind == "usage" and chunk.usage is not None:
+                usage = chunk.usage
+            elif chunk.kind == "tool_call_delta":
+                tool_chunks.append(chunk)
+        return "".join(text_parts), tool_chunks, usage, self._overflow_compacted
+
+    async def _compact_for_overflow(
+        self, messages: Sequence[Mapping[str, Any]], error: LLMError
+    ) -> Sequence[Mapping[str, Any]]:
+        """网关超窗回调：强制走一次压缩管线，返回压缩后的完整历史。
+
+        压缩失败不吞：网关会把它变成 ``UNKNOWN``；压缩后仍超窗由网关负责
+        「只重试一次」的上限，不会形成压缩死循环。
+        """
+        await self.guard_context(force=True, reason="overflow")
+        self._overflow_compacted = True
+        self.requests.append(copy.deepcopy(self.messages))
+        return copy.deepcopy(self.messages)
 
     def _tool_definitions(self) -> list[Mapping[str, Any]]:
         if self._tool_executor is None:
@@ -664,17 +741,22 @@ class LocalWorkerLoop:
         )
         return int(measurement.surface_tokens)
 
-    async def guard_context(self) -> Optional[CompactionOutcome]:
-        """A-009 压缩管线；未达阈值直接返回 ``None``（零压缩、零模型调用）。"""
+    async def guard_context(self, *, force: bool = False, reason: str = "pressure") -> Optional[CompactionOutcome]:
+        """A-009 压缩管线；未达阈值直接返回 ``None``（零压缩、零模型调用）。
+
+        ``force=True`` 用于供应商回报超窗（估算器可能低估）：跳过阈值直接压缩，
+        但 handoff/hard-trim 仍只在真正 >= 阈值时执行。
+        """
         pressure_before = self.pressure
-        if pressure_before < self.budget.pressure_threshold:
+        threshold = 0.0 if force else self.budget.pressure_threshold
+        if not force and pressure_before < threshold:
             return None
 
         self._compaction_seq += 1
         snapshot = copy.deepcopy(self.messages)
         before_tokens = self._estimated_tokens()
         stage_log: list[str] = ["started"]
-        run_id = await self._start_compaction_run(pressure_before, before_tokens)
+        run_id = await self._start_compaction_run(pressure_before, before_tokens, reason=reason)
         self._open_run_id = run_id
         folded_messages = 0
         handoff_called = False
@@ -707,7 +789,7 @@ class LocalWorkerLoop:
             await self._notify_stage("pruned", {"pressure": pressure_pruned, "freed_tokens": freed})
 
             # ② 重新计量后仍超阈值 → ③ 确定性折叠早期 turn（仍然零模型调用）。
-            if pressure_pruned >= self.budget.pressure_threshold:
+            if pressure_pruned >= threshold:
                 folded_messages, fold_freed, fold_from, fold_to = self._fold_early_turns()
                 self._sync_surface()
                 pressure_folded = self.pressure
@@ -766,7 +848,7 @@ class LocalWorkerLoop:
             self._usage_anchor = None
             outcome = CompactionOutcome(
                 triggered=True,
-                reason="pressure",
+                reason=reason,
                 run_id=run_id,
                 stages=tuple(stage_log),
                 pressure_before=pressure_before,
@@ -899,7 +981,9 @@ class LocalWorkerLoop:
 
     # ---- compaction_runs 写前日志 --------------------------------------
 
-    async def _start_compaction_run(self, pressure: float, before_tokens: int) -> Optional[int]:
+    async def _start_compaction_run(
+        self, pressure: float, before_tokens: int, *, reason: str = "pressure"
+    ) -> Optional[int]:
         if self._db is None:
             return None
         return await asyncio.to_thread(
@@ -907,7 +991,7 @@ class LocalWorkerLoop:
             session_id=self.spec.session_id,
             run_id=self.spec.run_id,
             wave_no=0,
-            reason="pressure",
+            reason=reason,
             meta={
                 "worker_id": self.worker_id,
                 "card_id": self.spec.card_id,

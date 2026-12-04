@@ -1,19 +1,24 @@
 """多模型供应商网关（05 P3-02 + A-010）。
 
 - 路由：按 provider_id / 默认首个启用供应商选择适配器；
-- 退避：429 / 5xx / 超时按 0.5s、1s、2s 指数退避，最多 3 次；
+- 退避：429 / 5xx / 超时按 0.5s、1s、2s 指数退避（±20% jitter），最多 3 次；
+- 超窗：``CONTEXT_WINDOW_EXCEEDED`` 可注入 ``on_context_overflow`` 钩子，压缩后
+  重试一次；没有钩子时立即失败（重试同一份超长请求只会继续烧配额）；
 - 降级：重试耗尽后切 fallback_provider_id + fallback_model，并发 llm.fallback.used；
-- 记账：每次 HTTP 调用（含失败）回调 recorder 写一行 llm_requests；
+- 记账：每次 HTTP 调用（含失败）回调 recorder 写一行 llm_requests（token/耗时）；
 - 成本：成功调用按单价回调 cost_sink（生产接 SwarmDB.add_cost_entry）。
 
-本层是第 1 层，禁止 import core/runtime/api：落库与事件通过注入的回调完成。
+本层是第 1 层，禁止 import core/runtime/api：落库、事件与压缩都通过注入的
+回调完成（``on_context_overflow`` 由 runtime 层绑定到自己的 compactor）。
 """
 
 from __future__ import annotations
 
 import asyncio
+import inspect
+import random
 import time
-from typing import Any, AsyncIterator, Callable, Mapping, Protocol, Sequence, runtime_checkable
+from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Protocol, Sequence, runtime_checkable
 
 import httpx
 
@@ -28,9 +33,18 @@ from .vault import SecretVault
 #: 传输层错误：重试前必须换新连接，否则会一直打在同一条死 keep-alive 上。
 _TRANSPORT_CODES = frozenset({LLMErrorCode.NETWORK_TIMEOUT})
 
-__all__ = ["LLMGateway", "LLMRequestSink", "DEFAULT_BACKOFF_S"]
+__all__ = ["LLMGateway", "LLMRequestSink", "ContextOverflowHook", "DEFAULT_BACKOFF_S", "DEFAULT_JITTER_RATIO"]
 
 DEFAULT_BACKOFF_S = (0.5, 1.0, 2.0)
+#: 退避抖动幅度：``delay * (1 ± ratio)``。防止多 worker 同一秒一起重试（thundering herd）。
+DEFAULT_JITTER_RATIO = 0.2
+
+#: 超窗压缩钩子签名：``(messages, error) -> 压缩后的 messages``（可为 awaitable）。
+ContextOverflowHook = Callable[
+    [Sequence[Mapping[str, Any]], "LLMError"],
+    Any | Awaitable[Sequence[Mapping[str, Any]]],
+]
+
 
 
 @runtime_checkable
@@ -54,6 +68,10 @@ class LLMGateway:
         sleep: Callable[[float], Any] | None = None,
         backoff_s: Sequence[float] = DEFAULT_BACKOFF_S,
         max_attempts: int = 3,
+        jitter_ratio: float = DEFAULT_JITTER_RATIO,
+        rng: Callable[[], float] | None = None,
+        on_context_overflow: ContextOverflowHook | None = None,
+        max_context_compactions: int = 1,
     ) -> None:
         self._providers = [p for p in providers if p.id]
         self._vault = vault
@@ -67,6 +85,10 @@ class LLMGateway:
         self._sleep = sleep or asyncio.sleep
         self._backoff = tuple(float(x) for x in backoff_s) or DEFAULT_BACKOFF_S
         self._max_attempts = max(1, int(max_attempts))
+        self._jitter_ratio = min(1.0, max(0.0, float(jitter_ratio)))
+        self._rng = rng or random.random
+        self._on_context_overflow = on_context_overflow
+        self._max_context_compactions = max(0, int(max_context_compactions))
     # ---- 配置与解析 -------------------------------------------------
     def providers(self) -> list[ProviderConfig]:
         return list(self._providers)
@@ -185,6 +207,18 @@ class LLMGateway:
         except Exception:
             return
 
+    def _retry_delay(self, attempt: int) -> float:
+        """第 ``attempt`` 次失败后的退避秒数（指数底 + 有界抖动）。
+
+        抖动只影响等待时长，不影响次数上限：429 打满 3 次仍然失败，不会因为
+        jitter 变成第 4 次。
+        """
+        base = self._backoff[min(attempt - 1, len(self._backoff) - 1)]
+        if self._jitter_ratio <= 0:
+            return base
+        factor = 1.0 + self._jitter_ratio * (2.0 * float(self._rng()) - 1.0)
+        return max(0.0, base * factor)
+
     async def stream_chat(
         self,
         messages: Sequence[Mapping[str, Any]],
@@ -199,14 +233,18 @@ class LLMGateway:
         max_tokens: int | None = None,
         temperature: float | None = None,
         allow_fallback: bool = True,
+        on_context_overflow: ContextOverflowHook | None = None,
     ) -> AsyncIterator[NormalizedChunk]:
         provider = self.provider(provider_id)
         cfg = self._cfg(provider, model, max_tokens, temperature)
         last_error: LLMError | None = None
         fallback_used = False
+        compactions = 0
+        hook = on_context_overflow or self._on_context_overflow
         while True:
-            produced = False
-            for attempt in range(1, self._max_attempts + 1):
+            attempt = 1
+            while attempt <= self._max_attempts:
+                produced = False
                 # 每次 attempt 重新取 adapter：传输层错误会丢弃连接池，
                 # 旧 adapter 持有的 client 已被关闭，复用会直接报
                 # RuntimeError("Cannot send a request, as the client has been closed.")
@@ -257,13 +295,47 @@ class LLMGateway:
                         model=str(cfg.get("model") or ""),
                         attempt_no=attempt, body_excerpt=exc.body_excerpt,
                     )
+                    # 超窗不是「等一等就好」：同一份请求重试只会继续 400。
+                    # 压缩一次后重发；压缩后的请求仍超窗才失败（不循环压缩）。
+                    if (
+                        exc.code is LLMErrorCode.CONTEXT_WINDOW_EXCEEDED
+                        and not produced
+                        and hook is not None
+                        and compactions < self._max_context_compactions
+                    ):
+                        compactions += 1
+                        try:
+                            replacement = hook(messages, last_error)
+                            if inspect.isawaitable(replacement):
+                                replacement = await replacement
+                            messages = list(replacement)
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as hook_exc:  # noqa: BLE001 - 压缩失败必须显式失败
+                            raise LLMError(
+                                LLMErrorCode.UNKNOWN,
+                                f"上下文压缩失败：{type(hook_exc).__name__}: {hook_exc}"[:400],
+                                provider=str(cfg.get("provider") or ""),
+                                model=str(cfg.get("model") or ""),
+                            ) from hook_exc
+                        self._emit_event("llm.context.compacted", {
+                            "session_id": session_id,
+                            "run_id": run_id,
+                            "card_id": card_id,
+                            "provider": str(cfg.get("provider") or ""),
+                            "model": str(cfg.get("model") or ""),
+                            "status_code": exc.status_code,
+                            "compaction_no": compactions,
+                        })
+                        attempt = 1
+                        continue
                     if produced or exc.code not in RETRYABLE_CODES:
                         raise last_error from exc
                     if attempt < self._max_attempts:
                         if exc.code in _TRANSPORT_CODES:
                             await self._reset_http()
-                        delay = self._backoff[min(attempt - 1, len(self._backoff) - 1)]
-                        await self._sleep(delay)
+                        await self._sleep(self._retry_delay(attempt))
+                    attempt += 1
                     continue
                 except Exception as exc:
                     latency_ms = int((time.perf_counter() - started) * 1000)

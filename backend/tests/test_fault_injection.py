@@ -563,7 +563,7 @@ async def test_llm_429_is_rate_limited_bounded_and_recovers(
 
     # 有界：恰好 3 次 HTTP 尝试、2 次退避；绝不无限重试。
     assert len(calls) == 3
-    assert delays == [0.01, 0.02]
+    assert len(delays) == 2 and delays == pytest.approx([0.01, 0.02], rel=0.2)
     rows = env.db.list_llm_requests(ctx.session_id)
     assert [row["error_code"] for row in rows] == ["RATE_LIMITED"] * 3
     assert [int(row["attempt_no"]) for row in rows] == [1, 2, 3]
@@ -608,7 +608,7 @@ async def test_llm_timeout_is_bounded_and_maps_to_llm_timeout(
     # 卡片的 LLM_TIMEOUT 在代码里叫 NETWORK_TIMEOUT；两者必须是同一枚举。
     assert LLM_TIMEOUT is LLMErrorCode.NETWORK_TIMEOUT
     assert caught.value.code is LLM_TIMEOUT
-    assert len(calls) == 3 and delays == [0.01, 0.02]
+    assert len(calls) == 3 and delays == pytest.approx([0.01, 0.02], rel=0.2)
     rows = env.db.list_llm_requests(ctx.session_id)
     assert [row["error_code"] for row in rows] == ["NETWORK_TIMEOUT"] * 3
 
