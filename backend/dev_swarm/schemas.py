@@ -322,6 +322,8 @@ class ChatTurn(BaseModel):
     content: str
     attachments_json: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls_json: list[dict[str, Any]] = Field(default_factory=list)
+    #: v11 有序片段（正文/工具真实顺序）；空列表 = 旧数据，前端回退旧渲染。
+    segments_json: list[dict[str, Any]] = Field(default_factory=list)
     token_count: int = 0
     is_compacted: int = 0
     compacted_group_id: str = ""

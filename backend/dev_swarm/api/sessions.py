@@ -167,21 +167,28 @@ class SessionDeleteOut(BaseModel):
     worktree_path: str = ""
 
 
-class ChatTurnOut(BaseModel):
-    """``snapshot.messages`` 单条：``chat_turns`` **全文**（前端 ``ChatTurn`` 形状）。
+class SnapshotMessageOut(BaseModel):
+    """``snapshot.messages`` 单条契约：``chat_turns`` **全文**，不再是 board 行。
 
-    与 ``turns``（P2-07 的 ≤120 字摘要）不同：这里给中栏对话流渲染用，必须是
-    ``role`` / ``content`` 正文 + ``attachments_json`` / ``tool_calls_json``。
+    最小契约（前端直接渲染，**不做字段改名**）：``id`` / ``role`` / ``content`` /
+    ``created_at``。这四项必须存在；board 的 ``author`` / ``body`` 形状不得出现。
+
+    其余字段是同一行 ``chat_turns`` 的渲染载荷（工具调用、有序片段、折叠标记），
+    由后端 ``session_manager._snapshot_message_payload`` 统一收窄后输出，前端不再
+    维护兼容层。
     """
 
     model_config = ConfigDict(extra="forbid")
 
+    # --- 最小契约 ---------------------------------------------------------
     id: str
-    session_id: str
-    run_id: str = ""
-    seq: int = 0
     role: str = ""
     content: str = ""
+    created_at: float = 0.0
+    # --- 同一行的渲染载荷 -------------------------------------------------
+    session_id: str = ""
+    run_id: str = ""
+    seq: int = 0
     attachments_json: list[dict[str, Any]] = Field(default_factory=list)
     tool_calls_json: list[dict[str, Any]] = Field(default_factory=list)
     #: v11 有序片段（正文/工具按真实顺序）；空列表 = 旧数据，前端回退旧渲染。
@@ -222,7 +229,7 @@ class SessionSnapshotOut(BaseModel):
     session: dict[str, Any]
     runs: list[dict[str, Any]]
     # 对话历史：chat_turns 全文（不是 board_messages，也不是 turns 摘要）。
-    messages: list[ChatTurnOut] = Field(default_factory=list)
+    messages: list[SnapshotMessageOut] = Field(default_factory=list)
     # 协作板：board_messages 增量（原 messages 的内容，供团队面板）；可选是为了
     # 兼容只认 messages 的旧调用方。
     board: list[BoardMessageOut] = Field(default_factory=list)

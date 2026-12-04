@@ -443,7 +443,8 @@ class SessionManager:
         字段语义（两张表不能混用）：
 
         - ``messages``：``chat_turns`` 的**全文**对话流（user/architect/system），
-          前端中栏直接按它渲染，字段保持 ``ChatTurn`` 形状；
+          前端中栏直接按它渲染；每条至少含 ``id`` / ``role`` / ``content`` /
+          ``created_at``，**不是** board_messages 的 ``author`` / ``body`` 形状；
         - ``board``：``board_messages`` 的协作板消息（团队面板用），受 ``since_seq``
           增量过滤；
         - ``turns``：P2-07 的摘要化视图（seq / 角色 / ≤120 字），**不是**对话流，
@@ -498,9 +499,10 @@ class SessionManager:
         summary_groups: set[str] = set()
         messages: list[dict[str, Any]] = []
         for row in self._db.list_turns(session_id, limit=SNAPSHOT_TURN_LIMIT):
-            payload = self._chat_turn_payload(row)
+            # B-B3：messages 是 chat_turns 契约（id/role/content/created_at），不再返回 board 形状。
+            payload = self._snapshot_message_payload(row)
             group_id = str(payload.get("compacted_group_id") or "")
-            # 摘要只挂在组首轮：同一段索引不按轮重复塞进快照。
+            # B-A2：摘要只挂在组首轮，同一段索引不按轮重复塞进快照。
             if group_id and group_id not in summary_groups:
                 summary = summaries.get(group_id)
                 if summary:
@@ -554,12 +556,15 @@ class SessionManager:
         }
 
     @staticmethod
-    def _chat_turn_payload(turn: dict[str, Any]) -> dict[str, Any]:
-        """``chat_turns`` 行 → 前端 ``ChatTurn`` 形状（字段名带 ``_json`` 后缀）。
+    def _snapshot_message_payload(turn: dict[str, Any]) -> dict[str, Any]:
+        """``chat_turns`` 行 → ``snapshot.messages`` 契约（前端直接渲染，不改名）。
 
-        ``db.list_turns`` 已把 ``attachments_json``/``tool_calls_json`` 解析成
-        ``attachments``/``tool_calls`` 列表，这里还原成前端契约里的键名；两种来源
-        都接受，避免调用方拿到的形状随 DB 层实现变化。
+        最小契约：``id`` / ``role`` / ``content`` / ``created_at`` 必须出现；board 的
+        ``author`` / ``body`` 永不出现在这里（两张表语义不同）。
+
+        ``db.list_turns`` 已把 ``attachments_json``/``tool_calls_json``/``segments_json``
+        解析成 ``attachments``/``tool_calls``/``segments`` 列表，这里统一还原成契约
+        键名；两种来源都接受，字段形状不随 DB 层实现漂移。
         """
         return {
             "id": str(turn.get("id") or ""),

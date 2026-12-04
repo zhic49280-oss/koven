@@ -290,26 +290,34 @@ export type ChatTurnSegment =
   | { kind: 'text'; text: string }
   | { kind: 'tool'; name: string; call_id?: string }
 
+/**
+ * ``snapshot.messages`` 单条：后端 `SnapshotMessageOut` 契约的 TS 镜像。
+ *
+ * 最小契约 `id` / `role` / `content` / `created_at` 由后端保证；前端直接渲染，
+ * **不做 author→role / body→content 改名**。`*_json` 字段是同一行的渲染载荷。
+ */
 export interface ChatTurn {
   id: string
+  role: string
+  content: string
+  created_at: number
   session_id: string
   run_id?: string
   seq: number
-  role: string
-  content: string
   attachments_json?: Array<Record<string, unknown>>
   tool_calls_json?: Array<Record<string, unknown>>
+  /** v11 有序片段；空数组/缺失 = 旧数据，渲染层回退旧格式。 */
+  segments_json?: ChatTurnSegment[] | string
   token_count?: number
   is_compacted?: number
   compacted_group_id?: string
   /** 折叠摘要（可选）：空/缺失表示没有可展开内容，分隔行只显示轮数。 */
   compacted_summary?: string
-  created_at: number
 }
 
 /**
- * 读边界追加到 `ChatTurn` 上的有序片段（不改变 Pydantic `ChatTurn` 契约）。
- * 后端可能给已解析数组，旧直出路径也可能给 JSON 字符串；缺失/空串表示旧行。
+ * 读边界追加在 `ChatTurn` 上的有序片段别名（DB 直出时叫 `segments`）。
+ * 缺失/空串表示旧行；后端契约里对应字段名固定为 `segments_json`。
  */
 export interface ChatTurnSegments {
   segments_json?: ChatTurnSegment[] | string

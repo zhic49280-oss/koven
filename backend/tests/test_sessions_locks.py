@@ -587,6 +587,15 @@ async def test_session_snapshot_returns_full_tree(
             body="Wave 1 开始",
             run_id=run["id"],
         )
+        # 对话流来自 chat_turns（不是 board_messages），契约字段 id/role/content/created_at。
+        db.add_chat_turn(
+            session_id=session["id"],
+            role="user",
+            content="请开始 Wave 1",
+            run_id=run["id"],
+            tool_calls=[{"name": "read_file", "status": "ok"}],
+            segments=[{"kind": "text", "text": "请开始 Wave 1"}],
+        )
         expected_seq = db.max_board_seq(session["id"])
 
     tree = await client.get(f"/api/v1/sessions/{session['id']}/snapshot")
@@ -599,14 +608,32 @@ async def test_session_snapshot_returns_full_tree(
     waves = payload["runs"][0]["waves"]
     assert waves[0]["wave"] == 1
     assert waves[0]["cards"][0]["id"] == card["id"]
+
+    # messages = chat_turns 全文契约：id/role/content/created_at 必备，无 board 的
+    # author/body 形状（B-B3：兼容层已上移到后端，前端不再改名）。
+    messages = payload["messages"]
+    assert len(messages) == 1
+    message = messages[0]
+    for field in ("id", "role", "content", "created_at"):
+        assert field in message, f"snapshot.messages 缺契约字段 {field}: {message}"
+        assert message[field] is not None
+    assert message["role"] == "user"
+    assert message["content"] == "请开始 Wave 1"
+    assert isinstance(message["created_at"], float)
+    assert message["tool_calls_json"] == [{"name": "read_file", "status": "ok"}]
+    assert message["segments_json"] == [{"kind": "text", "text": "请开始 Wave 1"}]
+    assert "author" not in message and "body" not in message
+    # board 仍是 board_messages 形状（author/body），与 messages 分开取。
+    assert payload["board"][0]["author"] == "architect"
     assert payload["board"][0]["body"] == "Wave 1 开始"
-    # messages 已是 chat_turns 全文契约（B-B3），board 消息只走 board 通道。
 
     filtered = await client.get(
         f"/api/v1/sessions/{session['id']}/snapshot", params={"since_seq": expected_seq}
     )
     assert filtered.status_code == 200, filtered.text
+    # since_seq 只过滤 board 增量；对话历史每次全量返回。
     assert filtered.json()["board"] == []
+    assert filtered.json()["messages"] == messages
     assert filtered.json()["since_seq"] == expected_seq
 
     assert (await _delete(client, session["id"])).status_code == 200

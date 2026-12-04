@@ -21,7 +21,6 @@ import type {
   Run,
   SwarmSession,
 } from '@/types/swarm'
-import { toChatTurnsFromTurns } from './messageCompat'
 
 export const API_PREFIX = '/api/v1'
 
@@ -331,7 +330,13 @@ export interface SnapshotRun extends Run {
   waves: SnapshotWave[]
 }
 
-/** `GET /api/v1/sessions/{id}/snapshot`（schemas.SessionSnapshotOut 的 TS 镜像）。 */
+/**
+ * `GET /api/v1/sessions/{id}/snapshot` 的 TS 镜像（`schemas_api.SessionSnapshotOut`）。
+ *
+ * `messages` 是后端契约 `SnapshotMessageOut`：至少含 `id` / `role` / `content` /
+ * `created_at`，不再有 board 行的 `author` / `body` 形状。前端**不再做改名**，
+ * 只兜底缺失字段（旧后端没有 `board`）。
+ */
 export interface SessionSnapshot {
   project: Project
   session: SwarmSession
@@ -365,8 +370,9 @@ export function fetchSessionSnapshot(
   const path = `/sessions/${encodeURIComponent(sessionId)}/snapshot${query.length > 0 ? `?${query}` : ''}`
   return getJson<SessionSnapshot>(path, signal).then((snapshot) => ({
     ...snapshot,
-    // 读边界收窄：messages 是 chat_turns 全文（role/content/...），直接按 ChatTurn 映射。
-    messages: toChatTurnsFromTurns(snapshot.messages),
+    // 后端契约直接透传：messages 已是 chat_turns 全文（id/role/content/created_at），
+    // 前端不做字段改名。只兜底旧后端缺失/非数组的情况。
+    messages: Array.isArray(snapshot.messages) ? snapshot.messages : [],
     // board 是独立的协作板数据，原样透传，不与对话流混用。
     board: Array.isArray(snapshot.board) ? snapshot.board : [],
     // B-A4：旧后端没有 rejections 字段，按空数组处理，前端不渲染空卡。
