@@ -224,6 +224,10 @@ export interface Run {
   max_card_rejections?: number
   max_run_cost_usd?: number
   estimated_cost_usd?: number
+  /** v8 收口摘要（`runs.summary_json` 拍平；未收口的 Run 三项为空，不渲染）。 */
+  summary?: string
+  files?: string[]
+  error_code?: string
   created_at: number
   updated_at: number
 }

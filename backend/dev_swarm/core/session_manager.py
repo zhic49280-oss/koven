@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 import uuid
@@ -63,6 +64,50 @@ TURN_EXCERPT_CHARS = 120
 #: 快照里对话历史 / 协作板单次返回的条数上限（防止超长会话把包撑爆）。
 SNAPSHOT_TURN_LIMIT = 500
 SNAPSHOT_BOARD_LIMIT = 500
+
+#: Run 收口摘要字段（``runs.summary_json``，v8）。未收口的 Run 该列只承载
+#: ``{"idempotency_key": ...}``，不能当摘要返回给前端。
+RUN_SUMMARY_FIELDS: tuple[str, ...] = ("summary", "files", "error_code")
+
+
+def _parse_summary_json(value: Any) -> dict[str, Any]:
+    """把 ``runs.summary_json``（JSON 文本或已解出的 dict）解成 dict；坏值返回空。"""
+
+    if isinstance(value, dict):
+        return dict(value)
+    if not isinstance(value, str) or not value.strip():
+        return {}
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return {}
+    return dict(parsed) if isinstance(parsed, dict) else {}
+
+
+def _closeout_summary(run: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """解析 ``runs.summary_json`` 里的**已收口**摘要（v8）。
+
+    只有出现 ``summary`` / ``files`` / ``error_code`` 任一字段才算收口；未收口的
+    Run 只写了幂等键（``{"idempotency_key": ...}``），或坏 JSON / 全空，一律返回
+    ``None``，让调用方保持空值而不是渲染一张假摘要卡。
+    """
+
+    data = _parse_summary_json(run.get("summary_json"))
+    if not any(key in data for key in RUN_SUMMARY_FIELDS):
+        return None
+    summary = str(data.get("summary") or "").strip()
+    files: list[str] = []
+    raw_files = data.get("files")
+    if isinstance(raw_files, list):
+        for item in raw_files:
+            text = str(item).strip()
+            if text and text not in files:
+                files.append(text)
+    error_code = str(data.get("error_code") or "").strip()
+    if not summary and not files and not error_code:
+        return None
+    return {"summary": summary, "files": files, "error_code": error_code}
+
 
 
 class SessionError(RuntimeError):
@@ -453,6 +498,10 @@ class SessionManager:
         另带 ``session.cards = {done,total}``（B-A3）：一次 ``GROUP BY`` 聚合出会话
         任务进度，供左栏会话卡显示「3/7 任务」；空会话是真实的 ``0/0``。
 
+        Run 行另回填 v8 收口摘要：``summary`` / ``files`` / ``error_code`` 从
+        ``runs.summary_json`` 解出。未收口的 Run 该列只有幂等键，字段保持空值，
+        前端据此显示「本次没有生成总结」而不是把幂等键当摘要。
+
         ``since_seq`` 只对 ``board`` 生效：``chat_turns`` 的 ``seq`` 是会话内从 1
         递增的轮次号，没有 ``board_messages`` 那种全局自增游标，因此对话历史忽略
         ``since_seq``、每次返回全量（上限 :data:`SNAPSHOT_TURN_LIMIT` 条）。
@@ -492,6 +541,12 @@ class SessionManager:
                     }
                 )
             run_payload = dict(run)
+            # v8 收口摘要回填：``summary_json`` 是 JSON 文本，前端不该自己解析；
+            # 未收口的 Run（只有幂等键）解析结果为 None，字段保持空值。
+            closeout = _closeout_summary(run)
+            run_payload["summary"] = str(closeout["summary"]) if closeout else ""
+            run_payload["files"] = list(closeout["files"]) if closeout else []
+            run_payload["error_code"] = str(closeout["error_code"]) if closeout else ""
             run_payload["waves"] = waves
             runs.append(run_payload)
         # 对话历史：chat_turns 全文（前端中栏的对话流），忽略 since_seq（见 docstring）。

@@ -247,6 +247,11 @@ class Run(BaseModel):
     max_card_rejections: int = 4
     max_run_cost_usd: float = 5.0
     estimated_cost_usd: float = 0.0
+    #: v8 收口摘要（``runs.summary_json`` 解析后的拍平视图，snapshot 回填）。
+    #: 未收口的 Run 三项都是空值，前端不得当成摘要渲染。
+    summary: str = ""
+    files: list[str] = Field(default_factory=list)
+    error_code: str = ""
     created_at: float
     updated_at: float
 

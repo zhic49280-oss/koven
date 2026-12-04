@@ -133,6 +133,45 @@ describe('summarizeRun（只汇总快照里真实存在的字段）', () => {
     const data = summarizeRun(makeRun({ summary_json: '{not-json' }))
     expect(data?.conclusion).toBeNull()
   })
+
+  it('snapshot 拍平的 summary/files/error_code 直接可用（v8 读侧回填）', () => {
+    const data = summarizeRun(
+      makeRun({
+        phase: 'blocked',
+        summary: '验收卡在证据门禁',
+        files: ['backend/app.py', 'apps/desktop/src/auth.ts'],
+        error_code: 'BLOCKED',
+      })
+    )
+    expect(data?.conclusion).toBe('验收卡在证据门禁')
+    expect(data?.files).toEqual(['backend/app.py', 'apps/desktop/src/auth.ts'])
+    expect(data?.errorCode).toBe('BLOCKED')
+  })
+
+  it('旧后端只给 summary_json 时，文件与错误码也能读出', () => {
+    const data = summarizeRun(
+      makeRun({
+        phase: 'failed',
+        summary_json: JSON.stringify({
+          summary: '两条测试补齐后仍失败',
+          files: ['backend/tests/test_a.py'],
+          error_code: 'TEST_FAILED',
+        }),
+      })
+    )
+    expect(data?.conclusion).toBe('两条测试补齐后仍失败')
+    expect(data?.files).toEqual(['backend/tests/test_a.py'])
+    expect(data?.errorCode).toBe('TEST_FAILED')
+  })
+
+  it('未收口 Run（summary_json 只有幂等键）不当摘要：三项为空', () => {
+    const data = summarizeRun(
+      makeRun({ summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })
+    )
+    expect(data?.conclusion).toBeNull()
+    expect(data?.files).toEqual([])
+    expect(data?.errorCode).toBeNull()
+  })
 })
 
 describe('RunSummary 渲染', () => {
@@ -180,6 +219,46 @@ describe('RunSummary 渲染', () => {
     expect(html).toContain('data-testid="run-summary-error"')
     expect(html).toContain('EVIDENCE_GATE')
     expect(html).toContain('缺少 DoD 命令实测记录')
+  })
+
+  it('snapshot 回填的 summary/files/error_code 渲染文件列表与错误码', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({
+          phase: 'blocked',
+          summary: '三条测试已补，仍卡在验收门禁',
+          files: ['backend/app.py', 'apps/desktop/src/auth.ts'],
+          error_code: 'BLOCKED',
+        })}
+      />
+    )
+    expect(html).toContain('三条测试已补，仍卡在验收门禁')
+    expect(html).toContain('2 个文件')
+    expect(html).toContain('backend/app.py')
+    expect(html).toContain('apps/desktop/src/auth.ts')
+    expect(html).toContain('data-testid="run-summary-error"')
+    expect(html).toContain('BLOCKED')
+  })
+
+  it('未收口 Run 不放摘要内容：只有幂等键时写「没有」且无错误行', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({ summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })}
+      />
+    )
+    expect(html).toContain('本次没有生成总结')
+    expect(html).toContain('没有文件改动')
+    expect(html).not.toContain('abc123')
+    expect(html).not.toContain('data-testid="run-summary-error"')
+  })
+
+  it('未收口且还在跑的 Run 不渲染结果卡（不占位空卡）', () => {
+    const html = renderMarkup(
+      <RunSummary
+        run={makeRun({ phase: 'planning', summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })}
+      />
+    )
+    expect(html).toBe('')
   })
 
   it('failed：标题为失败；原因缺失时退回卡片 blocked_reason', () => {

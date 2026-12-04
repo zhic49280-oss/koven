@@ -33,6 +33,8 @@ const PHASE_KEYS: Record<TerminalPhase, MessageKey> = {
 type UnknownRecord = Record<string, unknown>
 
 const FILE_KEYS = ['changed_files', 'files_touched'] as const
+/** run 行上 v8 收口摘要拍平后的文件字段名（`files`）；卡片仍只认 FILE_KEYS。 */
+const RUN_FILE_KEYS = [...FILE_KEYS, 'files'] as const
 const SUMMARY_KEYS = ['summary', 'final_summary', 'result_summary', 'outcome_summary'] as const
 
 function asRecord(value: unknown): UnknownRecord | null {
@@ -152,10 +154,15 @@ function parseJsonRecord(value: unknown): UnknownRecord | null {
   }
 }
 
+function summaryRecordOf(run: SnapshotRun): UnknownRecord | null {
+  // 后端 snapshot 现在会拍平 `summary/files/error_code`；`summary_json` 仅作旧后端兜底。
+  return parseJsonRecord((run as unknown as UnknownRecord).summary_json)
+}
+
 function runConclusion(run: SnapshotRun): string | null {
   const record = run as unknown as UnknownRecord
-  // 后端 `list_runs` 返回的是 `summary_json`（JSON 文本）：不解析的话结论行永远是空的。
-  const summary = parseJsonRecord(record.summary_json)
+  // 后端 `list_runs` 返回的是 `summary_json`（JSON 文本）：旧后端也要能读出结论。
+  const summary = summaryRecordOf(run)
   const direct = readText(record, SUMMARY_KEYS) ?? readText(summary, SUMMARY_KEYS)
   if (direct !== null) {
     return direct
@@ -164,13 +171,24 @@ function runConclusion(run: SnapshotRun): string | null {
   return readText(asRecord(record.result), ['summary', 'message', 'conclusion'])
 }
 
+function runFiles(run: SnapshotRun, cards: readonly Card[]): string[] {
+  const record = run as unknown as UnknownRecord
+  const summary = summaryRecordOf(run)
+  return uniqueFiles([
+    readStringList(record, RUN_FILE_KEYS),
+    readStringList(summary, RUN_FILE_KEYS),
+    ...cards.map(cardFiles),
+  ])
+}
+
 function runError(
   run: SnapshotRun,
   cards: readonly Card[]
 ): { code: string | null; reason: string | null } {
   const record = run as unknown as UnknownRecord
+  const summary = summaryRecordOf(run)
   const errorRecord = asRecord(record.error)
-  let code = readText(record, ['error_code', 'failure_code', 'blocked_code'])
+  let code = readText(record, ['error_code', 'failure_code', 'blocked_code']) ?? readText(summary, ['error_code'])
   let reason = readText(record, ['error_message', 'blocked_reason', 'failure_reason', 'error'])
   if (errorRecord !== null) {
     code = code ?? readText(errorRecord, ['code', 'error_code'])
@@ -255,13 +273,12 @@ export function summarizeRun(run: SnapshotRun): RunSummaryData | null {
     return null
   }
   const cards = cardsOf(run)
-  const record = run as unknown as UnknownRecord
   const evidenceCount = cards.reduce((sum, card) => sum + cardEvidenceCount(card), 0)
   const failure = phase === 'completed' ? { code: null, reason: null } : runError(run, cards)
   return {
     phase,
     conclusion: runConclusion(run),
-    files: uniqueFiles([readStringList(record, FILE_KEYS), ...cards.map(cardFiles)]),
+    files: runFiles(run, cards),
     evidenceCount,
     errorCode: failure.code,
     errorReason: failure.reason,
