@@ -2783,6 +2783,76 @@ def _installed_cli_version() -> str:
         return ""
 
 
+def _latest_cli_wheel_asset() -> tuple[str, dict[str, Any]]:
+    """取 latest Release 里的 CLI wheel（``(tag, asset)``）。
+
+    优先级：``gh release view --json``（本机登录，private 仓库可用）→ 匿名 API。
+    两条都不通就抛 ``CliUsageError``，调用方退回 `pipx/uv upgrade`。
+    """
+
+    base = f"https://api.github.com/repos/{DESKTOP_REPO_OWNER}/{DESKTOP_REPO_NAME}"
+    release: Any = None
+    if shutil.which("gh"):
+        try:
+            completed = _run_gh(
+                ["release", "view", "--json", "tagName,assets"],
+                timeout=30,
+                what="gh release view",
+            )
+        except CliUsageError:
+            completed = None  # type: ignore[assignment]
+        if completed is not None and completed.returncode == 0 and completed.stdout.strip():
+            try:
+                release = json.loads(completed.stdout)
+            except ValueError:
+                release = None
+    if not isinstance(release, dict):
+        release = _github_json(None, f"{base}/releases/latest")
+    if not isinstance(release, dict):
+        raise CliUsageError("GitHub latest release 响应格式异常（不是对象）")
+
+    tag = str(release.get("tag_name") or release.get("tagName") or "").strip()
+    assets = release.get("assets") or []
+    if not isinstance(assets, list):
+        raise CliUsageError("Release assets 响应格式异常（不是数组）")
+    for asset in assets:
+        if isinstance(asset, dict) and str(asset.get("name") or "").endswith(".whl"):
+            return tag, asset
+    raise CliUsageError(f"Release {tag or '(latest)'} 里没有 .whl 资产")
+
+
+def _download_latest_cli_wheel(work: Path) -> Optional[Path]:
+    """下载 latest Release 的 CLI wheel 到 ``work``；任何一步失败返回 None（不阻断更新）。"""
+
+    try:
+        tag, asset = _latest_cli_wheel_asset()
+    except CliUsageError:
+        return None
+    name = str(asset.get("name") or "dev_swarm_backend-latest-py3-none-any.whl")
+    dest = work / name
+    # ① 本机 gh 登录（private 仓库最可靠）
+    if shutil.which("gh"):
+        try:
+            completed = _run_gh(
+                ["release", "download", tag, "--pattern", name, "--dir", str(work), "--clobber"],
+                timeout=300,
+                what=f"gh release download {tag}",
+            )
+            if completed.returncode == 0 and dest.is_file():
+                return dest
+        except CliUsageError:
+            pass
+    # ② 匿名 / GITHUB_TOKEN
+    for token in (None, os.environ.get("GITHUB_TOKEN", "").strip() or None):
+        try:
+            _download_release_asset(token, asset, dest)
+        except CliUsageError:
+            continue
+        if dest.is_file():
+            return dest
+    return None
+
+
 #: Windows 上文件被占用时 pip/uv 的典型输出（用户正开着 koven 或桌面壳）。
 _WINDOWS_LOCK_PATTERN = re.compile(
     r"WinError 32|另一个程序正在使用此文件|being used by another process|"
@@ -2801,10 +2871,29 @@ def _run_cli_upgrade(kind: str) -> tuple[bool, str]:
     argv = _cli_upgrade_argv(kind)
     if argv is None:
         return True, ""
-    exe = shutil.which(argv[0])
-    if exe is None:
-        return False, f"PATH 里找不到 {argv[0]}，无法自动升级"
+    # ``pipx/uv upgrade`` 只会按「当初记录的来源」重装：如果当初装的是某个固定版本的
+    # wheel（Release 资产名带版本号），升级时会报 Nothing to upgrade，CLI 永远停在旧版。
+    # 所以先去 Release 取最新 wheel，再按本地文件强制安装。
+    with tempfile.TemporaryDirectory(prefix="koven-cli-upgrade-") as tmp:
+        wheel = _download_latest_cli_wheel(Path(tmp))
+        if wheel is not None:
+            if kind == "uv":
+                argv = ["uv", "tool", "install", "--force", "--from", str(wheel), CLI_DIST_NAME]
+            else:
+                argv = ["pipx", "install", "--force", str(wheel)]
+            print(f"  来源: {wheel.name}（GitHub Release 最新版）")
+        else:
+            print("  提示: 取不到 Release 最新 wheel，回退为普通升级")
 
+        exe = shutil.which(argv[0])
+        if exe is None:
+            return False, f"PATH 里找不到 {argv[0]}，无法自动升级"
+
+        return _spawn_cli_upgrade(exe, argv)
+
+
+def _spawn_cli_upgrade(exe: str, argv: Sequence[str]) -> tuple[bool, str]:
+    """真正跑升级子进程（流式回显 + 超时 + Windows 占用提示）。"""
     # 子进程统一按 UTF-8 输出，避免中文 Windows 上 cp936 与 utf-8 混用导致乱码。
     env = dict(os.environ)
     env.setdefault("PYTHONUTF8", "1")

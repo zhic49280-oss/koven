@@ -83,6 +83,9 @@ def _install_fake_popen(
             self.killed = True
             self._code = -9
 
+    # 升级前的「取 Release 最新 wheel」会走 subprocess.run（内部用 Popen），
+    # 与替身冲突；升级命令本身的断言不需要真实下载，统一 stub 成「取不到」。
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: None)
     monkeypatch.setattr(cli.subprocess, "Popen", _FakeProcess)
     return calls
 
@@ -370,3 +373,25 @@ def test_detect_cli_install_kinds(tmp_path: Path) -> None:
     assert cli._detect_cli_install(str(pipx_python), environ={})[0] == "pipx"
     assert cli._detect_cli_install(str(uv_python), environ={})[0] == "uv"
     assert cli._detect_cli_install(str(pip_python), environ={})[0] == "pip"
+
+
+def test_update_installs_latest_release_wheel_instead_of_plain_upgrade(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``pipx/uv upgrade`` 只会按老来源重装（Nothing to upgrade）；拿到最新 wheel 必须强制安装。"""
+
+    _accept_pipx_and_uv(monkeypatch)
+    wheel = tmp_path / "dev_swarm_backend-9.9.9-py3-none-any.whl"
+    wheel.write_text("x", encoding="utf-8")
+    calls = _install_fake_popen(monkeypatch)
+    # 必须在 _install_fake_popen 之后覆盖：那个 fixture 默认把下载 stub 成 None。
+    monkeypatch.setattr(cli, "_download_latest_cli_wheel", lambda _work: wheel)
+
+    ok, reason = cli._run_cli_upgrade("uv")
+
+    assert ok is True, reason
+    assert calls and calls[0][0].endswith("uv.exe") or calls[0][0].endswith("uv")
+    argv = calls[0]
+    assert argv[1:4] == ["tool", "install", "--force"]
+    assert str(wheel) in argv
+    assert "upgrade" not in argv
