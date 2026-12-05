@@ -1,0 +1,150 @@
+"""提供方目录（**唯一事实源**）：OAuth 订阅 / 官方 CLI / API Key 三类入口由这里派生。
+
+为什么要有这个模块（真机 2026-12-05）：
+
+同一条 Codex 在三个页面出现三种状态——「提供方」查不到、「登录与订阅」显示已连接、
+「工具与密钥 → 订阅提供」里又有一条。根因不是某个组件写错，而是**三处各有一份清单**：
+
+- `providers/oauth/registry.py`：OAuth 订阅（nous / xai / minimax / openrouter …）
+- `secrets/cli_import.py`：官方 CLI 登录（codex / qwen / anthropic …）
+- `config/provider_presets.json` + `config/secrets_catalog.json`：API Key 与"订阅提供"卡片
+
+本模块把三者**读成一份** ``ProviderEntry`` 列表，API 只下发这一份；前端不允许再写清单。
+优先级（同一 id 出现在多处时）：oauth > cli > subscription > api_key ——
+登录方式越"官方"，越应该作为该 provider 的主入口。
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Final, Iterable
+
+from .oauth.registry import PROVIDER_SPECS
+
+__all__ = ["ProviderEntry", "build_catalog", "catalog_ids"]
+
+#: ``auth_kind`` 取值（前端按它分组，不再自己判断）。
+AUTH_KINDS: Final[tuple[str, ...]] = ("oauth", "cli", "subscription", "api_key", "local")
+
+#: 登录方式优先级：小 = 更"官方"，同一 id 只保留最高优先级那条。
+_RANK: Final[dict[str, int]] = {"oauth": 0, "cli": 1, "subscription": 2, "api_key": 3, "local": 4}
+
+#: 内置配置目录（两份副本必须逐字节一致，见 docs/packaging.md §4）。
+_CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderEntry:
+    """一个提供方在 UI 上的唯一表示。"""
+
+    id: str
+    label: str
+    logo_id: str
+    auth_kind: str
+    #: OAuth provider id（``auth_kind == "oauth"``）。
+    oauth_provider: str = ""
+    #: CLI 源 id（``auth_kind == "cli"``）。
+    cli_source: str = ""
+    #: provider_presets.json 里的 preset id（``auth_kind`` 为 api_key/local）。
+    preset_id: str = ""
+    #: False = 官方明确不支持第三方接入：**不进入任何可登录列表**，只用于解释。
+    supported: bool = True
+    #: 一句话说明（"先在终端运行 codex login" 之类），由各来源提供。
+    how_to: str = ""
+
+    def public(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "label": self.label,
+            "logo_id": self.logo_id,
+            "auth_kind": self.auth_kind,
+            "oauth_provider": self.oauth_provider,
+            "cli_source": self.cli_source,
+            "preset_id": self.preset_id,
+            "supported": self.supported,
+            "how_to": self.how_to,
+        }
+
+
+def _oauth_entries() -> Iterable[ProviderEntry]:
+    for name, spec in PROVIDER_SPECS.items():
+        if spec.flow == "unsupported":
+            # 不支持的 OAuth provider 不进目录：列表里出现不可点的行等于制造信息。
+            continue
+        yield ProviderEntry(
+            id=name,
+            label=spec.label,
+            logo_id=name,
+            auth_kind="oauth",
+            oauth_provider=name,
+            supported=True,
+            how_to="点登录后在浏览器完成授权",
+        )
+
+
+def _cli_entries() -> Iterable[ProviderEntry]:
+    """官方 CLI 登录源。
+
+    直接读 ``secrets.cli_import.CLI_SOURCES`` 会跨层（secrets 与 providers 同层，
+    但语义上 providers 不该 import secrets），所以这里只保留 catalog 需要的最小
+    元数据，由 :func:`build_catalog` 与真实源做一致性校验（见 tests）。
+    """
+
+    # 与 secrets/cli_import.py 的源表一一对应；不支持的源直接不给 entry。
+    rows = (
+        ("codex", "Codex CLI", "openai", "先在终端运行 codex login"),
+        ("qwen", "Qwen Code", "dashscope-qwen", "先在终端运行 qwen login"),
+        ("anthropic", "Claude Code", "anthropic", "先在终端运行 claude setup-token"),
+    )
+    for source, label, logo_id, how_to in rows:
+        yield ProviderEntry(
+            id=source,
+            label=label,
+            logo_id=logo_id,
+            auth_kind="cli",
+            cli_source=source,
+            supported=True,
+            how_to=how_to,
+        )
+
+
+def _preset_entries() -> Iterable[ProviderEntry]:
+    path = _CONFIG_DIR / "provider_presets.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # pragma: no cover - 配置缺失时退回空表
+        return
+    for preset in payload.get("presets") or ():
+        preset_id = str(preset.get("id") or "").strip()
+        if not preset_id:
+            continue
+        yield ProviderEntry(
+            id=preset_id,
+            label=str(preset.get("label") or preset_id),
+            logo_id=preset_id,
+            auth_kind="api_key",
+            preset_id=preset_id,
+            supported=True,
+            how_to="填 API Key",
+        )
+
+
+def build_catalog() -> tuple[ProviderEntry, ...]:
+    """合并三类来源，按 :data:`_RANK` 去重，返回稳定排序的目录。"""
+
+    best: dict[str, ProviderEntry] = {}
+    for entry in (*_oauth_entries(), *_cli_entries(), *_preset_entries()):
+        current = best.get(entry.id)
+        if current is None or _RANK[entry.auth_kind] < _RANK[current.auth_kind]:
+            best[entry.id] = entry
+    return tuple(sorted(best.values(), key=lambda item: (item.auth_kind, item.id)))
+
+
+@lru_cache(maxsize=1)
+def catalog_ids() -> frozenset[str]:
+    """全部 provider id（契约测试用）。"""
+
+    return frozenset(entry.id for entry in build_catalog())

@@ -21,6 +21,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from koven.providers.catalog import build_catalog
 from koven.providers.oauth import PROVIDER_SPECS, flows
 from koven.providers.oauth import service
 
@@ -184,6 +185,18 @@ def status_out(payload: dict[str, Any]) -> OAuthStatusOut:
         reason=payload.get("reason", ""),
         risk_note=payload.get("risk_note", ""),
     )
+
+
+@router.get("/providers/catalog")
+async def list_provider_catalog() -> list[dict[str, Any]]:
+    """**唯一事实源**：提供方 / 官方 CLI / API Key 的统一目录。
+
+    前端三个页面（提供方、登录与订阅、工具与密钥的订阅组）都只渲染这一份，
+    不再各自维护清单——真机 2026-12-05：同一 Codex 在三处三种状态。
+    ``supported=false`` 的条目**不会出现**在这里（列表里不可点的行等于制造信息）。
+    """
+
+    return [entry.public() for entry in build_catalog()]
 
 
 @router.get("/oauth/providers", response_model=list[ProviderCatalogOut])
