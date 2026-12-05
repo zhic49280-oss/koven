@@ -15,7 +15,6 @@ import RoleAvatar from '@/components/sprites/RoleAvatar'
 import { ROLE_IDS } from '@/types/swarm'
 import type { RoleId } from '@/types/swarm'
 import { useT } from '@/i18n'
-import type { MessageKey } from '@/i18n/types'
 import SteerComposer from './SteerComposer'
 import type { SteerPayload } from './steerTypes'
 import {
@@ -33,17 +32,7 @@ import {
   useTeam,
 } from '@/stores/teamStore'
 import type { TeamCardView, ToolLogView } from '@/stores/teamStore'
-
-const READ_STATUS_KEY: Record<string, MessageKey> = {
-  fresh: 'team.read.fresh',
-  stale: 'team.read.stale',
-  missing: 'team.read.missing',
-  unknown: 'team.read.unknown',
-}
-
-function readStatusKey(status: string): MessageKey {
-  return READ_STATUS_KEY[status] ?? 'team.read.unknown'
-}
+import { evidenceStatusKey } from './evidenceStatus'
 
 function shortSha(sha: string | null): string {
   return sha === null ? '—' : sha.slice(0, 8)
@@ -186,7 +175,7 @@ function CardRunDetails({ card, logs }: { card: TeamCardView; logs: ToolLogView[
       <div className="ds-sec-label">{t('team.readStatus')}</div>
       <div className="ds-anchor-row">
         <span className={`ds-anchor-dot ds-anchor-${card.evidenceStatus}`} aria-hidden="true" />
-        <span>{t('team.readValue', { value: t(readStatusKey(card.evidenceStatus)) })}</span>
+        <span>{t('team.readValue', { value: t(evidenceStatusKey(card.evidenceStatus)) })}</span>
         <span className="ds-anchor-sha">
           base {shortSha(card.baseCommit)} → head {shortSha(card.headCommit)}
         </span>
