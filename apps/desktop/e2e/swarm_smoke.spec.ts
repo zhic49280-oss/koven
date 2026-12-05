@@ -241,7 +241,18 @@ test('offline swarm smoke: onboarding → swarm run → merge → drawers → fo
     // 2. 配置 Provider：自定义端点指向本机 mock
     await page.getByTestId('onboarding-open-settings').click()
     await expect(page.locator('[data-settings-tab="models"]')).toBeVisible({ timeout: 30_000 })
-    await page.locator('[data-action="toggle-presets"]').click()
+    // 模型页 config 是异步加载的：先等任一入口出现，再决定走哪条路径
+    await expect(
+      page
+        .locator('[data-model-goto-providers], [data-action="toggle-presets"], [data-provider-add="1"]')
+        .first()
+    ).toBeVisible({ timeout: 60_000 })
+    const gotoProviders = page.locator('[data-model-goto-providers]')
+    if ((await gotoProviders.count()) > 0) {
+      await gotoProviders.click()
+      await expect(page.locator('[data-settings-tab="providers"]')).toBeVisible({ timeout: 30_000 })
+    }
+    await page.locator('[data-action="toggle-presets"], [data-provider-add="1"]').first().click()
     await page.locator('[data-preset-id="custom"] .ds-cfg-preset-row__head').click()
     await page.locator('[data-preset-base-url="custom"]').fill(`${mock.baseUrl}/v1`)
     await page.locator('[data-preset-model="custom"]').fill(MODEL)
@@ -256,16 +267,19 @@ test('offline swarm smoke: onboarding → swarm run → merge → drawers → fo
     await expect(page.locator('.ds-settings-scrim')).toHaveCount(0, { timeout: 30_000 })
     await expect(page.locator('.ds-workbench')).toBeVisible({ timeout: 60_000 })
 
-    // 3. 新建 isolated_worktree 会话（真 git worktree）
+    // 3. 新建会话（UX-08 之后点击即建，不再弹标题/模式对话框）
     await page.getByTestId('new-session').click()
-    await page.getByTestId('new-session-title').fill('P5-02 offline smoke')
-    await page.getByTestId('new-session-mode').selectOption('isolated_worktree')
-    await page.getByTestId('new-session-submit').click()
-    await expect(page.getByTestId('session-row')).toHaveCount(1, { timeout: 60_000 })
+    await expect(page.getByTestId('session-row').first()).toBeVisible({ timeout: 60_000 })
     const panel = page.locator('[data-team-panel]')
     await expect(panel).toHaveAttribute('data-session-id', /.+/, { timeout: 60_000 })
     const sessionId = (await panel.getAttribute('data-session-id')) as string
     expect(sessionId.length).toBeGreaterThan(0)
+    // UX-08 之后新建会话不再选模式（默认 agent_mode=chat）；协作模式改用 PATCH 切过去。
+    await apiOk(page, `/sessions/${sessionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ agent_mode: 'collab' }),
+      headers: { 'Content-Type': 'application/json' },
+    })
 
     // 4. 发任务 → 架构师真实拆卡
     await expect(page.getByTestId('composer-input')).toBeEnabled({ timeout: 30_000 })
@@ -362,6 +376,8 @@ test('offline swarm smoke: onboarding → swarm run → merge → drawers → fo
     await shoot(page, 'e2e-tool-logs.png')
     await page.getByTestId('close-tool-logs').click()
 
+    // 健康条详情默认折叠：先展开，再点记忆入口
+    await page.getByTestId('context-details-toggle').click()
     await page.getByTestId('health-pill').click()
     await expect(page.getByTestId('memory-drawer')).toBeVisible({ timeout: 30_000 })
     await shoot(page, 'e2e-memory-drawer.png')

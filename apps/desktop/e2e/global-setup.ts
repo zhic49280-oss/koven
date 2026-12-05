@@ -18,7 +18,7 @@ export default function globalSetup(): void {
   const options: ExecSyncOptions = {
     cwd: appDir,
     stdio: 'inherit',
-    shell: process.platform === 'win32' ? 'cmd.exe' : '/bin/bash',
+    shell: process.platform === 'win32' ? (process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe') : '/bin/bash',
     encoding: 'utf8',
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '' },
   }
