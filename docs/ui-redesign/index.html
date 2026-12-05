@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Koven · 重构原型</title>
+<link rel="stylesheet" href="assets/fonts/fonts.css" />
+<style>
+  :root{
+    --bg:oklch(16.8% .016 261.5);
+    --surface:oklch(20.4% .024 262.3);
+    --surface-2:oklch(23% .027 262.5);
+    --fg:oklch(94.4% .015 257.2);
+    --muted:oklch(67.3% .033 258.9);
+    --border:oklch(29.2% .03 260.5);
+    --border-soft:oklch(25.2% .026 261);
+    --accent:oklch(78.5% .133 181.9);
+    --accent-ink:oklch(21% .04 195);
+    --role-architect:oklch(66.6% .157 58.3);
+    --role-researcher:oklch(70% .14 242);
+    --role-frontend:oklch(70% .19 .6);
+    --role-backend:oklch(70.9% .159 293.5);
+    --role-security:oklch(77.3% .153 163.2);
+    --role-docs:oklch(71.4% .143 254.6);
+    --role-verifier:oklch(71.1% .166 22.2);
+    --font-display:"Space Grotesk","Microsoft YaHei",sans-serif;
+    --font-body:"IBM Plex Sans","Microsoft YaHei","PingFang SC",sans-serif;
+    --font-mono:"JetBrains Mono","Microsoft YaHei",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100dvh;background:
+      radial-gradient(1100px 520px at 78% -8%,oklch(30% .05 190/.28),transparent 62%),
+      radial-gradient(900px 420px at 6% 104%,oklch(24% .03 262/.5),transparent 60%),
+      var(--bg);
+    color:var(--fg);font:400 13px/1.6 var(--font-body);-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1120px;margin:0 auto;padding:36px clamp(20px,4vw,56px) 40px;min-height:100dvh;display:flex;flex-direction:column;gap:34px}
+  .top{display:flex;align-items:center;gap:10px;font:600 11px/1 var(--font-display);letter-spacing:.16em;color:oklch(80% .02 258)}
+  .mark{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
+    background:linear-gradient(150deg,oklch(30% .04 200),oklch(21% .03 260));border:1px solid oklch(38% .05 195)}
+  .mark i{display:block;width:10px;height:10px;border:1.6px solid var(--accent);border-right-color:transparent;
+    border-bottom-color:transparent;border-radius:2px;transform:rotate(45deg) translate(-1px,1px)}
+  .top .tag{margin-left:auto;font:400 10.5px var(--font-mono);letter-spacing:0;color:var(--muted);border:1px solid var(--border-soft);
+    border-radius:99px;padding:4px 9px}
+  .hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,4vw,56px);align-items:center}
+  .eyebrow{font:500 10px var(--font-mono);letter-spacing:.12em;color:oklch(62% .04 190);text-transform:uppercase}
+  h1{font:600 clamp(28px,3.7vw,44px)/1.16 var(--font-display);letter-spacing:-.02em;margin:10px 0 16px;padding-top:2px}
+  h1 em{font-style:normal;color:oklch(88% .06 185)}
+  .lede{font-size:14px;line-height:1.8;color:oklch(78% .02 258);max-width:520px}
+  .lede b{color:var(--fg);font-weight:500}
+  .links{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+  .enter{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 16px;border-radius:10px;
+    background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:13px;transition:.12s}
+  .enter:hover{background:oklch(83% .13 181.9)}
+  .enter svg{width:15px;height:15px}
+  .enter.sec{background:transparent;color:var(--fg);border:1px solid var(--border);font-weight:500}
+  .enter.sec:hover{background:var(--surface-2);border-color:oklch(38% .03 262);color:#fff}
+  .crew{border:1px solid var(--border-soft);border-radius:16px;background:oklch(19% .022 261/.85);
+    padding:16px;box-shadow:0 24px 60px rgb(0 0 0/.35)}
+  .crew-head{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin-bottom:12px}
+  .crew-head b{color:var(--fg);font-weight:500}
+  .crew-head .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px oklch(78.5% .133 181.9/.14)}
+  .crew-head .mono{margin-left:auto;font:400 10px var(--font-mono);color:oklch(58% .02 258)}
+  .faces{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .face{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .face .pt-frame{width:52px;height:52px}
+  .face span{font-size:10px;color:oklch(66% .02 258)}
+  .face:last-child{opacity:.55}
+  .faces-note{margin-top:12px;padding-top:11px;border-top:1px solid var(--border-soft);font-size:10.5px;color:oklch(60% .02 258);line-height:1.55}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .cards.two{grid-template-columns:repeat(2,1fr)}
+  .card{display:flex;flex-direction:column;gap:7px;border:1px solid var(--border-soft);border-radius:14px;
+    background:oklch(19.6% .023 261);padding:16px;transition:.14s;position:relative;overflow:hidden}
+  .card:hover{background:oklch(22.5% .026 262);border-color:oklch(36% .03 261);transform:translateY(-1px)}
+  .card .k{font:500 9.5px var(--font-mono);letter-spacing:.08em;color:oklch(58% .03 190);text-transform:uppercase}
+  .card h2{font:600 15px/1.35 var(--font-display);display:flex;align-items:center;gap:8px}
+  .card h2 svg{width:15px;height:15px;color:oklch(70% .03 250)}
+  .card p{font-size:11.8px;color:var(--muted);line-height:1.6}
+  .card .go{margin-top:6px;font-size:11px;color:oklch(80% .03 250);display:flex;align-items:center;gap:5px}
+  .card:hover .go{color:var(--accent)}
+  .foot{margin-top:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    border-top:1px solid var(--border-soft);padding-top:16px;font-size:10.5px;color:oklch(56% .02 258);font-family:var(--font-mono)}
+  .foot .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .foot .chips span{border:1px solid var(--border-soft);border-radius:99px;padding:2px 8px;color:oklch(70% .02 258)}
+  .foot .right{margin-left:auto}
+  .pt-frame{position:relative;border-radius:50%;background:radial-gradient(circle at 50% 18%,color-mix(in oklch,var(--role) 42%,transparent),oklch(18% .02 261) 74%);
+    box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 46%,transparent);display:grid;place-items:center;overflow:hidden}
+  .pt-frame svg{width:100%;height:100%;display:block}
+  [data-role="architect"]{--role:var(--role-architect);--pt-accent:var(--role-architect)}
+  [data-role="researcher"]{--role:var(--role-researcher);--pt-accent:var(--role-researcher)}
+  [data-role="frontend"]{--role:var(--role-frontend);--pt-accent:var(--role-frontend)}
+  [data-role="backend"]{--role:var(--role-backend);--pt-accent:var(--role-backend)}
+  [data-role="security"]{--role:var(--role-security);--pt-accent:var(--role-security)}
+  [data-role="docs"]{--role:var(--role-docs);--pt-accent:var(--role-docs)}
+  [data-role="verifier"]{--role:var(--role-verifier);--pt-accent:var(--role-verifier)}
+  @media (max-width:860px){
+    .hero{grid-template-columns:1fr}
+    .faces{grid-template-columns:repeat(4,1fr)}
+    .cards{grid-template-columns:1fr}
+    .foot .right{display:none}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="top">
+    <span class="mark" aria-hidden="true"><i></i></span>
+    KOVEN
+    <span class="tag">UI 重构 · 0.9.4 原型</span>
+  </div>
+
+  <section class="hero" data-od-id="hero">
+    <div>
+      <div class="eyebrow">一个外壳 · 两个空间</div>
+      <h1>把「工作怎么发生」<br/>画成<em>看得见</em>的现场</h1>
+      <p class="lede">日常空间只留<b>一条主线</b>：你说、队长答、每轮必须收口。工作室把团队摊开：<b>线程卡</b>装下角色之间的交接，<b>现场栏</b>只回答「谁在干什么」，看板与时间线改成全宽视图。</p>
+      <div class="links">
+        <a class="enter" href="koven-workspace.html">进入工作室
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h9M8.4 4.4 12 8l-3.6 3.6"/></svg>
+        </a>
+        <a class="enter sec" href="koven-settings.html">设置中心</a>
+      </div>
+    </div>
+
+    <aside class="crew" aria-label="团队预览">
+      <div class="crew-head"><i class="dot"></i><b>工作室</b>· 7 位成员<span class="mono">RUN 03</span></div>
+      <div class="faces">
+        <div class="face"><span class="pt-frame" data-role="architect"><svg viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span><span>架构师</span></div>
+        <div class="face"><span class="pt-frame" data-role="backend"><svg viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span>后端</span></div>
+        <div class="face"><span class="pt-frame" data-role="researcher"><svg viewBox="0 0 96 96"><use href="#pt-researcher"/></svg></span><span>侦察</span></div>
+        <div class="face"><span class="pt-frame" data-role="verifier"><svg viewBox="0 0 96 96"><use href="#pt-verifier"/></svg></span><span>验收</span></div>
+        <div class="face"><span class="pt-frame" data-role="frontend"><svg viewBox="0 0 96 96"><use href="#pt-frontend"/></svg></span><span>前端</span></div>
+        <div class="face"><span class="pt-frame" data-role="security"><svg viewBox="0 0 96 96"><use href="#pt-security"/></svg></span><span>安全</span></div>
+        <div class="face"><span class="pt-frame" data-role="docs"><svg viewBox="0 0 96 96"><use href="#pt-docs"/></svg></span><span>文档</span></div>
+        <div class="face"><span class="pt-frame" data-role="backend" style="--role:oklch(55% .02 258)"><svg viewBox="0 0 96 96" style="opacity:.35"><use href="#pt-neutral"/></svg></span><span>待定义</span></div>
+      </div>
+      <p class="faces-note">拟人半身像：8 种形态，颜色跟角色走。24px 仍在列表里认得出人，64px 用于编辑预览与成员详情。</p>
+    </aside>
+  </section>
+
+  <section class="cards" aria-label="原型入口" data-od-id="entry-cards">
+    <a class="card" href="koven-workspace.html">
+      <span class="k">Space 01 · 日常</span>
+      <h2>单 agent 的主线</h2>
+      <p>工作日志排版，不用左右气泡；工具轨迹压成一行，跑完给收口卡：结论、改动、证据、未决。</p>
+      <span class="go">打开并切到日常 →</span>
+    </a>
+    <a class="card" href="koven-workspace.html#studio">
+      <span class="k">Space 02 · 工作室</span>
+      <h2>三栏重排</h2>
+      <p>248 项目 / 760 主线 / 320 现场。线程卡折叠交接链，决策卡原地回答，看板与时间线全宽。</p>
+      <span class="go">打开工作室 →</span>
+    </a>
+    <a class="card" href="koven-settings.html">
+      <span class="k">Settings · 14 项</span>
+      <h2>重排信息架构</h2>
+      <p>模型与提供方合并为一屏，团队只出现在工作室；功能一件不丢，表单层级与错误态重做。</p>
+      <span class="go">打开设置 →</span>
+    </a>
+  </section>
+
+  <section class="cards two" aria-label="补丁与交付" data-od-id="entry-cards-2">
+    <a class="card" href="koven-states.html">
+      <span class="k">Patch · 弹窗与状态层</span>
+      <h2>九类弹窗，桌面交互 24 节</h2>
+      <p>删除要输入名字、命令审批三选项、中断留快照、合并门禁强制输入；再加首启、更新、厂商授权（设备码等待/被拒/过期/Key 401）、附件、多选、窄窗，以及右键菜单、看板拖列、改动审阅、崩溃兜底与减少动效。</p>
+      <span class="go">打开状态层 →</span>
+    </a>
+    <a class="card" href="handoff.md">
+      <span class="k">Handoff · 交给 AI</span>
+      <h2>切片与提示词</h2>
+      <p>S0–S9 任务卡、可复制的提示词、保真度分级、验收命令，以及 RoleId 契约阻塞。</p>
+      <span class="go">看交付说明 →</span>
+    </a>
+  </section>
+
+  <footer class="foot">
+    <div class="chips"><span>深色工坊</span><span>拟人半身像</span><span>三栏重排</span><span>设置重排</span><span>状态层</span><span>右键与拖列</span></div>
+    <div class="right">⌘1 日常 · ⌘2 工作室 · ⌘K 命令</div>
+  </footer>
+</main>
+<script src="assets/koven-portraits.js"></script>
+</body>
+</html>

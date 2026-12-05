@@ -1,0 +1,2236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Koven · 工作台</title>
+<link rel="stylesheet" href="assets/fonts/fonts.css" />
+<style>
+  :root{
+    --bg:oklch(16.8% .016 261.5);
+    --surface:oklch(20.4% .024 262.3);
+    --surface-2:oklch(23% .027 262.5);
+    --surface-3:oklch(26.5% .03 262);
+    --fg:oklch(94.4% .015 257.2);
+    --muted:oklch(67.3% .033 258.9);
+    --border:oklch(29.2% .03 260.5);
+    --border-soft:oklch(25.2% .026 261);
+    --accent:oklch(78.5% .133 181.9);
+    --accent-ink:oklch(21% .04 195);
+    --accent-soft:oklch(30% .05 190);
+    --amber:oklch(81.3% .145 78);
+    --danger:oklch(70% .161 24.3);
+    --ok:oklch(80% .182 151.7);
+    --role-architect:oklch(66.6% .157 58.3);
+    --role-researcher:oklch(70% .14 242);
+    --role-frontend:oklch(70% .19 .6);
+    --role-backend:oklch(70.9% .159 293.5);
+    --role-security:oklch(77.3% .153 163.2);
+    --role-docs:oklch(71.4% .143 254.6);
+    --role-verifier:oklch(71.1% .166 22.2);
+    --font-display:"Space Grotesk","Microsoft YaHei",sans-serif;
+    --font-body:"IBM Plex Sans","Microsoft YaHei","PingFang SC",sans-serif;
+    --font-mono:"JetBrains Mono","Microsoft YaHei",monospace;
+    --r-panel:14px; --r-card:12px; --r-ctl:8px; --r-chip:6px;
+    --sat:clamp(20px,2.4vw,40px);
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--fg);
+    font:400 13px/1.6 var(--font-body);
+    -webkit-font-smoothing:antialiased;overflow:hidden;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  input,textarea{font:inherit;color:inherit}
+  a{color:inherit}
+  h1,h2,h3,p,ul{margin:0}
+  ul{padding:0;list-style:none}
+  ::selection{background:oklch(45% .08 190);color:#fff}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  .mono{font-family:var(--font-mono);font-size:11px;letter-spacing:-.01em}
+  .dim{color:var(--muted)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:oklch(33% .02 261);border-radius:99px;border:3px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:oklch(40% .03 261);border:3px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* ---------- 壳 ---------- */
+  .app{height:100dvh;display:flex;flex-direction:column;min-height:0}
+  .titlebar{
+    height:52px;flex:0 0 52px;display:flex;align-items:center;gap:16px;
+    padding:0 14px;border-bottom:1px solid var(--border-soft);
+    background:linear-gradient(180deg,oklch(19.5% .026 262),var(--bg));
+    position:relative;z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:9px;padding-right:4px}
+  .brand-mark{
+    width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+    background:linear-gradient(150deg,oklch(30% .04 200),oklch(21% .03 260));
+    border:1px solid oklch(38% .05 195);
+  }
+  .brand-mark i{display:block;width:9px;height:9px;border-radius:2px;
+    border:1.6px solid var(--accent);border-right-color:transparent;border-bottom-color:transparent;
+    transform:rotate(45deg) translate(-1px,1px)}
+  .brand-name{font:600 12px/1 var(--font-display);letter-spacing:.16em}
+  .mode-switch{
+    display:flex;align-items:center;gap:2px;padding:3px;border-radius:10px;
+    background:oklch(18.5% .02 261);border:1px solid var(--border-soft);
+  }
+  .mode-switch button{
+    height:28px;padding:0 12px;border-radius:7px;color:var(--muted);
+    font-size:12.5px;display:flex;align-items:center;gap:6px;transition:background .12s,color .12s;
+  }
+  .mode-switch button:hover{color:var(--fg);background:oklch(24% .025 261)}
+  .mode-switch button[aria-selected="true"]{
+    background:oklch(27% .03 262);color:var(--fg);
+    box-shadow:inset 0 0 0 1px oklch(35% .035 262),0 1px 2px rgb(0 0 0/.35);
+  }
+  .mode-switch kbd{
+    font:500 10px var(--font-mono);color:var(--muted);
+    border:1px solid var(--border);border-radius:4px;padding:0 3px;line-height:14px;
+  }
+  .crumbs{display:flex;align-items:center;gap:8px;min-width:0;color:var(--muted);font-size:12px}
+  .crumbs .repo{display:flex;align-items:center;gap:6px;color:var(--fg);font-family:var(--font-mono);font-size:12px}
+  .crumbs .repo svg{opacity:.65}
+  .branch{font-family:var(--font-mono);font-size:11px;color:var(--accent);background:var(--accent-soft);
+    border-radius:4px;padding:1px 5px}
+  .titlebar-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .run-state{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);
+    padding:5px 9px;border:1px solid var(--border-soft);border-radius:99px;background:oklch(19% .022 261)}
+  .run-state b{color:var(--fg);font-weight:500;font-family:var(--font-mono);font-size:11px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--muted);display:inline-block;flex:0 0 auto}
+  .dot.live{background:var(--accent);box-shadow:0 0 0 3px oklch(78.5% .133 181.9/.16);animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 2px oklch(78.5% .133 181.9/.14)}50%{box-shadow:0 0 0 5px oklch(78.5% .133 181.9/.05)}}
+  .icon-btn{display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:8px;
+    color:var(--muted);border:1px solid transparent;transition:.12s}
+  .icon-btn:hover{color:var(--fg);background:oklch(24% .025 261);border-color:var(--border-soft)}
+  .icon-btn svg{width:15px;height:15px}
+  .icon-btn kbd{font:500 10px var(--font-mono);border:1px solid var(--border);border-radius:4px;padding:1px 4px;color:var(--muted)}
+
+  .space{display:none;flex:1;min-height:0}
+  .space.is-active{display:grid}
+
+  /* ---------- 工作室：左栏 ---------- */
+  #space-studio{grid-template-columns:248px minmax(0,1fr)}
+  .project-nav{
+    border-right:1px solid var(--border-soft);background:oklch(18% .022 261);
+    display:flex;flex-direction:column;min-height:0;padding:12px 10px 10px;
+  }
+  .proj-head{display:flex;align-items:center;gap:8px;padding:2px 6px 10px}
+  .proj-head .name{font-size:12.5px;font-weight:600;display:block;line-height:1.2}
+  .proj-head .path{font-family:var(--font-mono);font-size:10.5px;color:var(--muted)}
+  .proj-head .more{margin-left:auto;color:var(--muted)}
+  .nav-group{margin-top:14px}
+  .nav-label{display:flex;align-items:center;justify-content:space-between;
+    font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:oklch(55% .02 259);
+    padding:0 8px 6px;font-family:var(--font-mono)}
+  .nav-label button{font-size:10.5px;color:var(--muted);padding:0}
+  .nav-label button:hover{color:var(--fg)}
+  .sess{
+    display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;
+    width:100%;text-align:left;padding:7px 9px;border-radius:8px;color:oklch(85% .015 258);
+    border:1px solid transparent;transition:background .12s;
+  }
+  .sess:hover{background:oklch(23% .026 261)}
+  .sess .t{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sess .id{font:500 10px var(--font-mono);color:var(--muted)}
+  .sess .sub{grid-column:1 / -1;font-size:10.5px;color:var(--muted);display:flex;gap:6px;align-items:center}
+  .sess[aria-current="true"]{background:oklch(24% .028 262);border-color:oklch(33% .03 262)}
+  .sess[aria-current="true"] .t{color:#fff}
+  .nav-item{
+    display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;border-radius:8px;
+    color:oklch(80% .02 258);font-size:12.5px;text-align:left;transition:.12s;
+  }
+  .nav-item:hover{background:oklch(23% .026 261);color:var(--fg)}
+  .nav-item[aria-current="page"]{background:oklch(25% .03 262);color:#fff;box-shadow:inset 2px 0 0 var(--accent)}
+  .nav-item svg{width:15px;height:15px;opacity:.75;flex:0 0 auto}
+  .nav-item .count{margin-left:auto;font:500 10.5px var(--font-mono);color:var(--muted)}
+  .nav-item .count.hot{color:var(--amber)}
+  .new-sess{margin:4px 0 0;width:100%;height:32px;border-radius:8px;border:1px dashed oklch(33% .03 261);
+    color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:center;gap:6px;transition:.12s}
+  .new-sess:hover{color:var(--fg);border-color:oklch(42% .03 261);background:oklch(22% .025 261)}
+  .team-row{display:flex;align-items:center;gap:6px;padding:6px 9px 4px}
+  .team-row .stack{display:flex}
+  .team-row .stack .pt-frame{margin-right:-7px;box-shadow:0 0 0 2px oklch(18% .022 261)}
+  .team-row .meta{margin-left:auto;font-size:10.5px;color:var(--muted);text-align:right;line-height:1.3}
+  .team-row .meta b{display:block;color:oklch(85% .015 258);font-weight:500;font-size:11px}
+  .nav-foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--border-soft);display:flex;align-items:center;gap:8px}
+  .nav-foot .who{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:8px;width:100%;text-align:left}
+  .nav-foot .who:hover{background:oklch(23% .026 261)}
+  .nav-foot .who .name{font-size:12px;display:block;line-height:1.25}
+  .nav-foot .who .plan{font-size:10.5px;color:var(--muted)}
+  .nav-foot svg{margin-left:auto;color:var(--muted)}
+
+  /* ---------- 头像 ---------- */
+  .pt-frame{
+    position:relative;border-radius:50%;flex:0 0 auto;overflow:visible;
+    background:radial-gradient(circle at 50% 18%,color-mix(in oklch,var(--role) 42%,transparent),oklch(18% .02 261) 74%);
+    box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 46%,transparent);
+    display:grid;place-items:center;
+  }
+  .pt-frame .pt{width:100%;height:100%;display:block;border-radius:50%;overflow:hidden}
+  .pt-frame .presence{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;
+    background:var(--muted);box-shadow:0 0 0 2px oklch(18% .022 261)}
+  .pt-frame .presence.busy{background:var(--ok)}
+  .pt-frame .presence.blocked{background:var(--amber)}
+  .pt-frame .presence.idle{background:oklch(52% .02 258)}
+  [data-role="architect"]{--role:var(--role-architect);--pt-accent:var(--role-architect)}
+  [data-role="researcher"]{--role:var(--role-researcher);--pt-accent:var(--role-researcher)}
+  [data-role="frontend"]{--role:var(--role-frontend);--pt-accent:var(--role-frontend)}
+  [data-role="backend"]{--role:var(--role-backend);--pt-accent:var(--role-backend)}
+  [data-role="security"]{--role:var(--role-security);--pt-accent:var(--role-security)}
+  [data-role="docs"]{--role:var(--role-docs);--pt-accent:var(--role-docs)}
+  [data-role="verifier"]{--role:var(--role-verifier);--pt-accent:var(--role-verifier)}
+  .s24{width:24px;height:24px}.s28{width:28px;height:28px}.s32{width:32px;height:32px}
+  .s40{width:40px;height:40px}.s56{width:56px;height:56px}
+
+  /* ---------- 中栏 ---------- */
+  .studio-canvas{display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0;position:relative}
+  .stream{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+  .stream-scroll{flex:1;overflow-y:auto;padding:24px var(--sat) 8px;scroll-behavior:auto}
+  .stream-inner{max-width:780px;margin:0 auto}
+  .stream-head{display:flex;align-items:flex-start;gap:12px;padding-bottom:16px}
+  .stream-head .kicker{font:500 10.5px var(--font-mono);color:var(--muted);letter-spacing:.06em}
+  .stream-head h1{font:600 21px/1.3 var(--font-display);letter-spacing:-.01em;margin:2px 0 6px}
+  .stream-head .meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
+  .chip{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:var(--r-chip);
+    font-size:10.5px;font-weight:500;border:1px solid var(--border);color:var(--muted);background:oklch(21% .02 261)}
+  .chip-block{color:var(--amber);border-color:oklch(45% .09 78/.55);background:oklch(28% .06 78/.35)}
+  .chip-ok{color:var(--ok);border-color:oklch(45% .1 152/.5);background:oklch(27% .05 152/.3)}
+  .chip-run{color:var(--accent);border-color:oklch(45% .08 182/.5);background:var(--accent-soft)}
+  .stream-head .who{margin-left:auto;display:flex;align-items:center;gap:6px}
+  .stream-head .who .pt-frame{margin-left:-8px}
+  .stream-head .who .pt-frame:first-child{margin-left:0}
+  .ghost{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--border);color:oklch(85% .015 258);
+    font-size:11.5px;display:inline-flex;align-items:center;gap:6px;transition:.12s;background:oklch(21% .022 261)}
+  .ghost:hover{background:oklch(26% .028 262);color:#fff;border-color:oklch(38% .03 261)}
+  .ghost svg{width:13px;height:13px;opacity:.85}
+  .rail-toggle{display:none}
+
+  .msg{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;padding:16px 0;border-top:1px solid var(--border-soft)}
+  .msg-head{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+  .msg-head b{color:var(--fg);font-size:13px;font-weight:600}
+  .msg-head .who-role{display:inline-flex;align-items:center;gap:4px;font-size:10.5px}
+  .msg-head .who-role::before{content:"";width:5px;height:5px;border-radius:1px;background:var(--role,var(--muted))}
+  .msg-head time{margin-left:auto;font:400 10.5px var(--font-mono);color:oklch(52% .02 259)}
+  .msg-body{margin-top:5px;font-size:13.8px;line-height:1.78;color:oklch(90% .012 257)}
+  .msg-body p + p{margin-top:8px}
+  .msg.user .msg-body{color:oklch(94% .01 257)}
+  .msg.user{grid-template-columns:32px minmax(0,1fr)}
+  .msg .you{width:26px;height:26px;border-radius:50%;background:oklch(30% .03 262);display:grid;place-items:center;
+    font:600 10px var(--font-display);color:oklch(85% .02 258);margin-top:1px}
+
+  /* 线程卡 */
+  .thread{border:1px solid var(--border);border-radius:var(--r-card);background:oklch(19.4% .023 261);
+    margin:6px 0 18px;overflow:hidden}
+  .thread-head{display:flex;align-items:center;gap:8px;padding:11px 12px;background:oklch(21.2% .026 261);
+    border-bottom:1px solid var(--border-soft);flex-wrap:wrap}
+  .thread-head .tag{font:500 9.5px var(--font-mono);letter-spacing:.08em;color:oklch(60% .03 258);
+    border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+  .thread-head h2{font-size:12.8px;font-weight:600}
+  .thread-head .spacer{margin-left:auto}
+  .thread-body{padding:4px 12px 8px}
+  .hop{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:8px 0;position:relative}
+  .hop-rail{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .hop-rail .pt-frame{width:30px;height:30px;z-index:1;box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 55%,transparent),0 0 0 3px oklch(19.4% .023 261)}
+  .hop-line{flex:1;width:1px;background:linear-gradient(180deg,color-mix(in oklch,var(--role) 65%,transparent),oklch(36% .025 261));min-height:10px;position:relative}
+  .hop-line::after{content:"";position:absolute;left:-2px;bottom:-1px;width:5px;height:5px;border-radius:50%;background:oklch(34% .025 261);border:1px solid color-mix(in oklch,var(--role) 50%,transparent)}
+  .hop:last-child .hop-line{display:none}
+  .hop-body{min-width:0}
+  .hop-head{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
+  .hop-head b{color:oklch(92% .012 257);font-weight:600;font-size:12px}
+  .hop-head time{font:400 10px var(--font-mono);color:oklch(52% .02 259)}
+  .kind{font-size:9.5px;font-weight:500;padding:1px 5px;border-radius:4px;border:1px solid var(--border);
+    color:var(--muted);letter-spacing:.02em;background:oklch(23% .02 261)}
+  .kind-handoff{color:oklch(80% .06 242);border-color:oklch(40% .06 242/.6);background:oklch(25% .04 242/.4)}
+  .kind-question{color:var(--amber);border-color:oklch(48% .1 78/.5);background:oklch(27% .055 78/.35)}
+  .kind-review{color:var(--ok);border-color:oklch(45% .1 152/.45);background:oklch(25% .05 152/.3)}
+  .hop-body p{font-size:12.5px;line-height:1.6;color:oklch(86% .014 258);margin-top:2px}
+  .hop.extra{display:none}
+  .thread.expanded .hop.extra{display:grid}
+  .thread-foot{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--border-soft);
+    font-size:10.5px;color:var(--muted)}
+  .thread-foot .linkbtn{margin-left:auto;font-size:11px;color:oklch(80% .03 250)}
+  .thread-foot .linkbtn:hover{color:var(--accent)}
+
+  /* 决策卡 */
+  .decision{border:1px solid oklch(46% .1 78/.55);border-radius:var(--r-card);
+    background:linear-gradient(180deg,oklch(24% .045 78/.5),oklch(20.4% .028 66/.55));
+    padding:14px;margin:4px 0 18px;position:relative}
+  .decision::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:2px;border-radius:2px;background:var(--amber)}
+  .decision-head{display:flex;align-items:center;gap:8px;font-size:11.5px;color:oklch(88% .06 80)}
+  .decision-head b{font-weight:600;display:flex;align-items:center;gap:6px;font-size:12px}
+  .decision-head time{margin-left:auto;font:400 10px var(--font-mono);color:oklch(72% .06 80)}
+  .decision p.q{margin:9px 0 12px;font-size:13.6px;line-height:1.7;color:oklch(94% .012 80)}
+  .decision p.q b{font-weight:600}
+  .answers{display:flex;flex-wrap:wrap;gap:8px}
+  .btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--border);
+    background:oklch(23% .025 262);font-size:12px;color:oklch(90% .012 258);display:inline-flex;align-items:center;gap:6px;
+    transition:background .12s,border-color .12s}
+  .btn:hover{background:oklch(28% .03 262);border-color:oklch(40% .035 262);color:#fff}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  .btn-primary:hover{background:oklch(83% .13 181.9);border-color:oklch(83% .13 181.9);color:var(--accent-ink)}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn-ghost:hover{background:oklch(26% .03 262);color:var(--fg);border-color:transparent}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .decision .free{width:100%;margin-top:10px;height:34px;border-radius:8px;border:1px solid oklch(40% .05 80/.4);
+    background:oklch(18% .02 70/.6);padding:0 10px;font-size:12px;color:var(--fg)}
+  .decision .free::placeholder{color:oklch(62% .03 80)}
+  .decision.answered{border-color:oklch(40% .07 152/.5);background:oklch(21% .03 160/.4)}
+  .decision.answered::before{background:var(--ok)}
+  .decision.answered .decision-head{color:var(--ok)}
+
+  .trace{width:100%;display:flex;align-items:center;gap:9px;padding:9px 11px;margin:0 0 16px;
+    border:1px solid var(--border-soft);border-radius:9px;background:oklch(19% .022 261);
+    font-size:11px;color:var(--muted);transition:.12s;text-align:left}
+  .trace:hover{background:oklch(22% .025 261);border-color:var(--border);color:oklch(85% .015 258)}
+  .trace .lead{font-family:var(--font-mono);font-size:10px;letter-spacing:.05em;color:oklch(60% .02 258)}
+  .trace .chev{margin-left:auto;color:oklch(56% .02 258)}
+
+  /* 输入 */
+  .composer{padding:10px var(--sat) 14px;background:linear-gradient(180deg,transparent,var(--bg) 26%)}
+  .composer-inner{max-width:780px;margin:0 auto}
+  .composer-box{border:1px solid var(--border);border-radius:var(--r-panel);background:oklch(21% .024 261);
+    transition:border-color .15s,box-shadow .15s}
+  .composer-box:focus-within{border-color:oklch(45% .06 182);box-shadow:0 0 0 3px oklch(78.5% .133 181.9/.08)}
+  .composer textarea{width:100%;border:0;background:transparent;resize:none;padding:12px 14px 4px;
+    font-size:13.5px;line-height:1.6;outline:none;min-height:44px;max-height:160px}
+  .composer textarea::placeholder{color:oklch(56% .02 258)}
+  .composer-bar{display:flex;align-items:center;gap:8px;padding:4px 8px 8px 10px}
+  .model-chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 7px;border-radius:6px;
+    border:1px solid var(--border-soft);background:oklch(24% .024 261);color:oklch(80% .02 258);
+    font:400 10.5px var(--font-mono)}
+  .model-chip .dot{width:4px;height:4px;background:var(--ok)}
+  .composer-bar .hint{margin-left:auto;font-size:10px;color:oklch(50% .02 258);font-family:var(--font-mono)}
+  .send{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);
+    transition:.12s}
+  .send:hover{background:oklch(83% .13 181.9)}
+  .send svg{width:15px;height:15px}
+  .send.idle{background:oklch(27% .028 262);color:oklch(72% .02 258)}
+  .send.idle:hover{background:oklch(31% .03 262);color:#fff}
+
+  /* ---------- 右栏 ---------- */
+  .live-rail{border-left:1px solid var(--border-soft);background:oklch(18.2% .022 261);
+    display:flex;flex-direction:column;min-height:0}
+  .rail-head{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:8px;padding:0 12px;
+    border-bottom:1px solid var(--border-soft)}
+  .rail-head h2{font-size:12px;font-weight:600;letter-spacing:.02em}
+  .rail-head .live{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);margin-left:auto}
+  .rail-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:14px}
+  .rail-sec-title{display:flex;align-items:center;gap:6px;font:500 10px var(--font-mono);letter-spacing:.08em;
+    color:oklch(55% .02 258);text-transform:uppercase}
+  .rail-sec-title .count{margin-left:auto;color:oklch(60% .02 258);letter-spacing:0}
+  .work{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:9px;align-items:center;
+    padding:7px 6px;border-radius:9px;transition:background .12s;cursor:pointer}
+  .work:hover{background:oklch(22.5% .026 261)}
+  .work-meta{min-width:0}
+  .work-meta .top{display:flex;align-items:baseline;gap:6px;font-size:12px}
+  .work-meta .top b{font-weight:600}
+  .work-meta .verb{font-size:10.5px;color:var(--muted)}
+  .work-meta .what{margin-top:1px;font:400 10px var(--font-mono);color:oklch(60% .02 258);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .work-meta .bar{height:2px;border-radius:2px;background:oklch(28% .02 261);margin-top:5px;overflow:hidden}
+  .work-meta .bar i{display:block;height:100%;background:color-mix(in oklch,var(--role,var(--muted)) 70%,transparent)}
+  [data-member="architect"],[data-owner="architect"]{--role:var(--role-architect)}
+  [data-member="researcher"],[data-owner="researcher"]{--role:var(--role-researcher)}
+  [data-member="frontend"],[data-owner="frontend"]{--role:var(--role-frontend)}
+  [data-member="backend"],[data-owner="backend"]{--role:var(--role-backend)}
+  [data-member="security"],[data-owner="security"]{--role:var(--role-security)}
+  [data-member="docs"],[data-owner="docs"]{--role:var(--role-docs)}
+  [data-member="verifier"],[data-owner="verifier"]{--role:var(--role-verifier)}
+  .work .elapsed{font:400 10px var(--font-mono);color:oklch(56% .02 258)}
+  .idle-row{display:flex;align-items:center;gap:6px;padding:4px 6px;font-size:10.5px;color:oklch(55% .02 258)}
+
+  /* 交接签名 */
+  .handoff{padding:11px 10px;border:1px solid var(--border-soft);border-radius:10px;background:oklch(19.6% .023 261)}
+  .handoff-line{display:flex;align-items:center;gap:0;height:30px;position:relative;margin:2px 0 6px}
+  .handoff-line .pt-frame{width:28px;height:28px;z-index:1}
+  .handoff-line .wire{flex:1;height:2px;position:relative;margin:0 -2px;
+    background:linear-gradient(90deg,oklch(66.6% .157 58.3),oklch(70.9% .159 293.5))}
+  .handoff-line .wire i{position:absolute;top:-2px;left:0;width:6px;height:6px;border-radius:50%;
+    background:oklch(96% .03 250);box-shadow:0 0 8px 2px oklch(80% .1 250/.8);
+    animation:flow 3.6s cubic-bezier(.4,0,.5,1) infinite}
+  @keyframes flow{0%{left:-4px;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:calc(100% - 2px);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.handoff-line .wire i{animation:none;left:50%;opacity:.9}}
+  .handoff p{font-size:10.5px;color:var(--muted);text-align:center}
+  .handoff p b{color:oklch(88% .015 258);font-weight:500}
+
+  .rail-card{border:1px solid var(--border-soft);border-radius:10px;padding:11px;background:oklch(19.6% .023 261)}
+  .rail-card-head{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);margin-bottom:8px}
+  .rail-card-head .mono{margin-left:auto;color:oklch(85% .03 250)}
+  .rail-card strong{display:block;font-size:12.5px;font-weight:600;line-height:1.4;margin-bottom:8px}
+  .segments{display:flex;gap:3px;margin-bottom:7px}
+  .segments i{height:4px;border-radius:2px;flex:1;background:oklch(30% .02 261)}
+  .segments i.on{background:var(--ok)}
+  .segments i.now{background:var(--accent);box-shadow:0 0 6px oklch(78.5% .133 181.9/.5)}
+  .stat-row{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+  .stat-row b{color:oklch(92% .012 258);font-weight:500;font-family:var(--font-mono);font-size:10.5px}
+  .todo{margin-top:9px;border-top:1px solid var(--border-soft);padding-top:7px;display:flex;flex-direction:column;gap:4px}
+  .todo li{display:flex;align-items:center;gap:7px;font-size:11px;color:oklch(72% .02 258)}
+  .todo li::before{content:"";width:10px;height:10px;border-radius:3px;border:1px solid oklch(38% .025 261);flex:0 0 auto}
+  .todo li.done{color:oklch(58% .02 258);text-decoration:line-through;text-decoration-color:oklch(45% .02 261)}
+  .todo li.done::before{background:oklch(40% .06 152);border-color:oklch(50% .08 152)}
+  .todo li.now{color:#fff}
+  .todo li.now::before{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+  .rail-links{display:flex;flex-direction:column;gap:2px}
+  .rail-link{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;font-size:11.5px;
+    color:oklch(80% .02 258);text-align:left;transition:.12s}
+  .rail-link:hover{background:oklch(23% .026 261);color:#fff}
+  .rail-link svg{width:14px;height:14px;opacity:.7}
+  .rail-link .count{margin-left:auto;font:400 10px var(--font-mono);color:var(--muted)}
+  .rail-link .count.warn{color:var(--amber)}
+
+  /* 抽屉内容 */
+  .drawer-head{display:flex;align-items:center;gap:8px;padding:0 0 2px}
+  .drawer-head .back{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--muted)}
+  .drawer-head .back:hover{background:oklch(26% .028 262);color:var(--fg)}
+  .member-top{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:6px 0 10px}
+  .member-top .pt-frame{width:64px;height:64px}
+  .member-top h3{font:600 15px var(--font-display)}
+  .member-top .roles{font-size:11px;color:var(--muted)}
+  .member-top .state{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ok);
+    border:1px solid oklch(45% .1 152/.45);background:oklch(25% .05 152/.3);border-radius:99px;padding:2px 8px}
+  .kv{display:grid;grid-template-columns:58px minmax(0,1fr);gap:5px 10px;font-size:11.5px;padding:10px 0;
+    border-top:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;color:oklch(88% .014 258);font-family:var(--font-mono);font-size:11px}
+  .recent{display:flex;flex-direction:column;gap:8px}
+  .recent .r{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;font-size:11px;color:oklch(80% .018 258)}
+  .recent .r time{font-family:var(--font-mono);font-size:10px;color:oklch(56% .02 258);padding-top:1px}
+  .steer{display:flex;gap:6px;margin-top:auto;padding-top:10px}
+  .steer input{flex:1;height:32px;border-radius:8px;border:1px solid var(--border);background:oklch(20% .022 261);
+    padding:0 9px;font-size:11.5px}
+  .steer input::placeholder{color:oklch(54% .02 258)}
+  .steer button{height:32px;padding:0 10px;border-radius:8px;background:oklch(27% .03 262);border:1px solid var(--border);
+    font-size:11.5px}
+  .steer button:hover{background:oklch(31% .035 262)}
+  .log-row{display:grid;grid-template-columns:38px 56px minmax(0,1fr);gap:8px;font-size:10.5px;
+    font-family:var(--font-mono);padding:5px 4px;border-bottom:1px solid oklch(23% .02 261);color:oklch(75% .02 258)}
+  .log-row .t{color:oklch(52% .02 258)}
+  .log-row .tool{color:oklch(80% .06 242)}
+  .log-row.err .tool{color:var(--danger)}
+  .log-row .arg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:oklch(68% .02 258)}
+
+  /* ---------- 看板 / 时间线 / 合并 ---------- */
+  .wide-view{display:none;min-width:0;overflow-y:auto;padding:20px var(--sat) 28px}
+  .studio-canvas:not([data-view="chat"]) .stream,
+  .studio-canvas:not([data-view="chat"]) .live-rail{display:none}
+  .studio-canvas:not([data-view="chat"]){grid-template-columns:minmax(0,1fr)}
+  .studio-canvas[data-view="board"] #view-board,
+  .studio-canvas[data-view="timeline"] #view-timeline,
+  .studio-canvas[data-view="merge"] #view-merge,
+  .studio-canvas[data-view="diff"] #view-diff{display:block}
+  .view-head{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  .view-head .kicker{font:500 10px var(--font-mono);color:var(--muted);letter-spacing:.08em}
+  .view-head h1{font:600 19px/1.3 var(--font-display);margin-top:2px}
+  .view-head .filters{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .filter{height:26px;padding:0 9px;border-radius:99px;border:1px solid var(--border-soft);font-size:11px;
+    color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:.12s}
+  .filter:hover{color:var(--fg);border-color:var(--border)}
+  .filter[aria-pressed="true"]{background:oklch(27% .03 262);color:#fff;border-color:oklch(38% .03 262)}
+  .filter i{width:6px;height:6px;border-radius:50%}
+  .board-grid{display:grid;grid-template-columns:repeat(5,minmax(196px,1fr));gap:10px;align-items:start}
+  .col-head{display:flex;align-items:center;gap:7px;padding:0 2px 8px;border-bottom:1px solid var(--border-soft);margin-bottom:8px}
+  .col-head span{font-size:11.5px;font-weight:600;letter-spacing:.02em}
+  .col-head .n{font:500 10px var(--font-mono);color:var(--muted);border:1px solid var(--border);
+    border-radius:4px;padding:0 4px}
+  .col-head .age{margin-left:auto;font:400 9.5px var(--font-mono);color:oklch(52% .02 258)}
+  .kanban{display:flex;flex-direction:column;gap:8px;min-height:40px}
+  .kcard{border:1px solid var(--border-soft);border-radius:10px;background:oklch(20% .023 261);padding:10px;
+    display:flex;flex-direction:column;gap:7px;transition:.12s;text-align:left;width:100%}
+  .kcard:hover{background:oklch(23% .026 262);border-color:var(--border)}
+  .kcard .id{display:flex;align-items:center;gap:6px;font:500 9.5px var(--font-mono);color:oklch(58% .02 258)}
+  .kcard .id .dot{width:5px;height:5px;border-radius:1px;background:var(--role)}
+  .kcard h3{font-size:12px;font-weight:500;line-height:1.45;color:oklch(92% .012 258)}
+  .kcard .foot{display:flex;align-items:center;gap:6px;font-size:9.5px;color:oklch(58% .02 258);font-family:var(--font-mono)}
+  .kcard .foot .pt-frame{width:18px;height:18px}
+  .kcard .foot .sep{margin-left:auto}
+  .kcard.warn{border-color:oklch(45% .09 78/.45);background:oklch(22% .03 78/.35)}
+  .kcard.ok{border-color:oklch(40% .07 152/.35)}
+
+  .timeline-day{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px}
+  .timeline-rail{padding-top:2px;text-align:right;font:400 10px var(--font-mono);color:oklch(56% .02 258)}
+  .tl-group{border-left:1px solid var(--border-soft);padding:0 0 18px 16px;position:relative}
+  .tl-group::before{content:"";position:absolute;left:-3.5px;top:4px;width:6px;height:6px;border-radius:50%;
+    background:oklch(40% .03 261);box-shadow:0 0 0 3px var(--bg)}
+  .tl-group h3{font:500 10.5px var(--font-mono);color:oklch(60% .02 258);margin-bottom:7px}
+  .tl-row{display:grid;grid-template-columns:26px minmax(0,1fr);gap:9px;padding:6px 0;font-size:12px;color:oklch(84% .016 258)}
+  .tl-row .pt-frame{width:26px;height:26px}
+  .tl-row b{font-weight:600}
+  .tl-row .meta{display:block;font-size:10px;color:oklch(56% .02 258);font-family:var(--font-mono);margin-top:1px}
+
+  .merge-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;
+    padding:11px 12px;border:1px solid var(--border-soft);border-radius:10px;background:oklch(20% .023 261);margin-bottom:8px}
+  .merge-row .br{font:500 11px var(--font-mono);color:oklch(85% .03 250)}
+  .merge-row .br small{display:block;font-size:10px;color:oklch(56% .02 258);font-weight:400}
+  .merge-row .what{font-size:12px;color:oklch(88% .014 258)}
+  .merge-row .what small{display:block;font-size:10.5px;color:oklch(58% .02 258);margin-top:1px}
+  .merge-row .ver{font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:8px;font-family:var(--font-mono)}
+
+  /* ---------- 日常空间 ---------- */
+  #space-solo{grid-template-columns:64px minmax(0,1fr) 280px}
+  .rail{border-right:1px solid var(--border-soft);background:oklch(18% .022 261);
+    display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0}
+  .rail-btn{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:oklch(62% .02 258);
+    position:relative;transition:.12s}
+  .rail-btn:hover{background:oklch(24% .028 262);color:var(--fg)}
+  .rail-btn[aria-current="page"]{background:oklch(26% .03 262);color:#fff}
+  .rail-btn[aria-current="page"]::before{content:"";position:absolute;left:-13px;top:11px;bottom:11px;width:2px;border-radius:2px;background:var(--accent)}
+  .rail-btn svg{width:17px;height:17px}
+  .rail-btn .badge{position:absolute;top:6px;right:6px;width:5px;height:5px;border-radius:50%;background:var(--amber)}
+  .rail-sep{width:22px;height:1px;background:var(--border-soft);margin:6px 0}
+  .rail .me{margin-top:auto}
+
+  .solo-main{display:flex;flex-direction:column;min-height:0;min-width:0}
+  .solo-scroll{flex:1;overflow-y:auto;padding:30px var(--sat) 8px}
+  .solo-inner{max-width:720px;margin:0 auto}
+  .today{font:500 10.5px var(--font-mono);color:var(--muted);letter-spacing:.08em}
+  .solo-inner h1{font:600 26px/1.25 var(--font-display);letter-spacing:-.015em;margin:6px 0 4px}
+  .solo-inner .lede{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .sugg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
+  .sugg button{height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--border);
+    background:oklch(20.5% .022 261);font-size:12px;color:oklch(86% .014 258);transition:.12s;display:inline-flex;gap:7px;align-items:center}
+  .sugg button:hover{background:oklch(25% .028 262);color:#fff;border-color:oklch(38% .03 262)}
+  .sugg button span{color:oklch(56% .02 258);font-family:var(--font-mono);font-size:10px}
+
+  .closure{border:1px solid oklch(40% .06 182/.45);border-radius:var(--r-card);
+    background:linear-gradient(180deg,oklch(22% .03 190/.55),oklch(19.5% .024 258));padding:14px;margin:12px 0 6px}
+  .closure-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:oklch(96% .012 258)}
+  .closure-head .dot{background:var(--ok);box-shadow:0 0 0 3px oklch(80% .182 151.7/.12)}
+  .closure-head time{margin-left:auto;font:400 10.5px var(--font-mono);color:var(--muted)}
+  .crows{margin:11px 0 12px;display:grid;gap:7px}
+  .crow{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;font-size:12.3px;line-height:1.6}
+  .crow dt{color:oklch(58% .02 258);font-family:var(--font-mono);font-size:10.5px;padding-top:2px}
+  .crow dd{margin:0;color:oklch(90% .012 258)}
+  .crow dd .mono{color:oklch(78% .03 250);font-size:10.5px;background:oklch(23% .022 261);padding:1px 4px;border-radius:4px}
+  .cactions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border-soft);padding-top:10px}
+
+  .solo-side{border-left:1px solid var(--border-soft);background:oklch(18.2% .022 261);
+    padding:16px 14px;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:16px}
+  .side-head{display:flex;align-items:center;justify-content:space-between;font-size:10px;
+    letter-spacing:.08em;font-family:var(--font-mono);color:oklch(55% .02 258);text-transform:uppercase}
+  .side-head button{color:var(--muted)}
+  .side-head button:hover{color:var(--fg)}
+  .ws-path{display:flex;align-items:center;gap:7px;font-family:var(--font-mono);font-size:11px;
+    color:oklch(86% .014 258);background:oklch(21% .024 261);border:1px solid var(--border-soft);
+    border-radius:8px;padding:7px 8px}
+  .ws-path svg{width:13px;height:13px;color:var(--muted);flex:0 0 auto}
+  .file-row{display:flex;align-items:center;gap:8px;padding:5px 4px;font-size:11.5px;border-radius:6px;color:oklch(84% .014 258)}
+  .file-row:hover{background:oklch(23% .026 261)}
+  .file-row .mono{color:oklch(55% .02 258);font-size:9.5px;margin-left:auto}
+  .file-row svg{width:12px;height:12px;color:oklch(58% .03 258);flex:0 0 auto}
+  .sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sum{border:1px solid var(--border-soft);border-radius:9px;background:oklch(20% .023 261);padding:8px 9px}
+  .sum b{display:block;font:600 15px/1.2 var(--font-display);color:oklch(96% .012 258)}
+  .sum span{font-size:10px;color:oklch(56% .02 258)}
+  .mem{border-left:2px solid oklch(45% .06 250);padding:1px 0 1px 9px;font-size:11.5px;color:oklch(82% .016 258);line-height:1.55}
+  .mem time{display:block;font:400 9.5px var(--font-mono);color:oklch(52% .02 258);margin-top:2px}
+
+  /* ---------- 命令面板 ---------- */
+  .palette{position:fixed;inset:0;z-index:80;display:none;place-items:start center;padding-top:14vh;
+    background:oklch(10% .01 260/.55);backdrop-filter:blur(3px)}
+  .palette.open{display:grid}
+  .palette-box{width:min(560px,calc(100vw - 32px));border-radius:14px;border:1px solid oklch(34% .03 262);
+    background:oklch(20% .025 262);box-shadow:0 24px 64px rgb(0 0 0/.55);overflow:hidden}
+  .palette-input{display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid var(--border-soft)}
+  .palette-input svg{width:15px;height:15px;color:var(--muted)}
+  .palette-input input{flex:1;border:0;background:none;outline:none;font-size:13.5px}
+  .palette-input kbd{font:500 10px var(--font-mono);color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:1px 4px}
+  .palette-list{padding:6px;max-height:320px;overflow-y:auto}
+  .palette-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 9px;border-radius:8px;
+    font-size:12.5px;color:oklch(85% .015 258);text-align:left}
+  .palette-item:hover,.palette-item.sel{background:oklch(27% .03 262);color:#fff}
+  .palette-item svg{width:14px;height:14px;opacity:.7}
+  .palette-item .k{margin-left:auto;font:400 10px var(--font-mono);color:oklch(56% .02 258)}
+  .palette-foot{padding:7px 12px;border-top:1px solid var(--border-soft);font-size:10px;color:oklch(52% .02 258);
+    display:flex;gap:12px;font-family:var(--font-mono)}
+
+  /* ---------- 右键菜单 ---------- */
+  .ctx{position:fixed;z-index:150;min-width:214px;padding:5px;border:1px solid oklch(34% .032 262);
+    border-radius:10px;background:oklch(22% .026 262);box-shadow:0 22px 50px rgb(0 0 0/.58);
+    display:none;font-size:12px}
+  .ctx.on{display:block}
+  .ctx-hd{padding:4px 8px 6px;font:500 9.5px var(--font-mono);letter-spacing:.08em;
+    color:oklch(56% .02 258);border-bottom:1px solid var(--border-soft);margin-bottom:4px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}
+  .ctx-i{display:grid;grid-template-columns:15px minmax(0,1fr) auto;align-items:center;gap:8px;
+    width:100%;height:30px;padding:0 8px;border-radius:6px;text-align:left;color:oklch(88% .015 258)}
+  .ctx-i:hover,.ctx-i:focus-visible{background:oklch(28% .03 262);color:#fff;outline:none}
+  .ctx-i svg{width:13px;height:13px;opacity:.72}
+  .ctx-i .k{font:400 9.5px var(--font-mono);color:oklch(58% .02 258)}
+  .ctx-i:hover .k,.ctx-i:focus-visible .k{color:oklch(80% .02 258)}
+  .ctx-i.danger{color:oklch(80% .13 25)}
+  .ctx-i.danger:hover{background:oklch(31% .08 25);color:#fff}
+  .ctx-sep{height:1px;background:var(--border-soft);margin:4px 6px}
+  .ctx-target{outline:1px solid oklch(46% .055 195);outline-offset:2px}
+
+  /* ---------- 看板拖列 ---------- */
+  .kcard[draggable="true"]{cursor:grab}
+  .kcard.is-drag{opacity:.34;border-style:dashed;cursor:grabbing}
+  .kanban-col.drop-ok{background:oklch(21.5% .032 195/.5);border-radius:8px;
+    outline:1px dashed oklch(46% .08 190);outline-offset:6px}
+  .kanban-col.drop-no{background:oklch(22% .04 25/.45);border-radius:8px;
+    outline:1px dashed oklch(50% .12 25);outline-offset:6px}
+  .drag-hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:130;
+    display:none;align-items:center;gap:8px;padding:7px 13px;border-radius:99px;
+    border:1px solid oklch(36% .03 262);background:oklch(23% .026 262);
+    box-shadow:0 16px 40px rgb(0 0 0/.5);font-size:11.5px;color:oklch(86% .015 258)}
+  .drag-hint.on{display:flex}
+  .drag-hint b{font-weight:600;color:#fff}
+  .drag-hint .no{color:oklch(78% .12 25)}
+
+  /* ---------- 改动审阅 ---------- */
+  .diff-wrap{display:grid;grid-template-columns:236px minmax(0,1fr);gap:12px;align-items:start}
+  .diff-files{border:1px solid var(--border-soft);border-radius:12px;background:var(--surface);overflow:hidden}
+  .diff-files .hd{padding:9px 10px;border-bottom:1px solid var(--border-soft);
+    font:500 9.5px var(--font-mono);letter-spacing:.06em;color:oklch(58% .02 258);
+    display:flex;align-items:center;gap:6px}
+  .dfile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;width:100%;text-align:left;
+    padding:9px 10px;border-bottom:1px solid oklch(23% .022 261);color:oklch(84% .015 258);
+    font-size:11.5px;transition:background .12s}
+  .dfile:last-child{border-bottom:0}
+  .dfile:hover{background:oklch(23.5% .026 262)}
+  .dfile.on{background:oklch(24.5% .034 195);box-shadow:inset 2px 0 0 var(--accent)}
+  .dfile .p{font-family:var(--font-mono);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dfile .st{font:400 9px var(--font-mono);color:oklch(58% .02 258);margin-top:2px;display:block}
+  .dfile .num{font:400 10px var(--font-mono);white-space:nowrap}
+  .dfile .num .a{color:oklch(78% .14 152)}
+  .dfile .num .d{color:oklch(76% .12 25);margin-left:4px}
+  .dfile.done .p{color:oklch(60% .02 258)}
+  .dfile.done .st{color:oklch(74% .09 152)}
+  .diff-pane{border:1px solid var(--border-soft);border-radius:12px;background:oklch(19.5% .022 261);overflow:hidden}
+  .diff-top{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border-soft);
+    background:oklch(21.5% .026 262);flex-wrap:wrap}
+  .diff-top .path{font:500 11px var(--font-mono);color:oklch(91% .02 258)}
+  .diff-top .note{font-size:10.5px;color:oklch(62% .02 258)}
+  .diff-top .acts{margin-left:auto;display:flex;align-items:center;gap:7px}
+  .diff-body{max-height:min(52vh,470px);overflow:auto;font:400 11.5px/1.9 var(--font-mono)}
+  .dline{display:grid;grid-template-columns:36px 36px minmax(0,1fr);column-gap:0;padding-right:12px}
+  .dline>span:last-child{white-space:pre;overflow:visible}
+  .dline .ln{text-align:right;padding-right:9px;color:oklch(45% .02 258);user-select:none;font-size:10px}
+  .dline.add{background:oklch(26% .055 152/.3);color:oklch(90% .04 152)}
+  .dline.add .ln{color:oklch(62% .07 152)}
+  .dline.del{background:oklch(26% .06 25/.32);color:oklch(89% .045 28)}
+  .dline.del .ln{color:oklch(62% .08 25)}
+  .dline.hunk{color:oklch(74% .06 242);background:oklch(22.5% .03 242/.55);font-size:10.5px;padding:3px 0}
+  .dline.hunk .ln{color:transparent}
+  .dline.ctx{color:oklch(80% .014 258)}
+  .diff-foot{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--border-soft);
+    background:oklch(21% .024 262);flex-wrap:wrap}
+  .diff-foot .prog{font:400 10.5px var(--font-mono);color:oklch(70% .02 258)}
+  .diff-foot .grow{margin-left:auto}
+  .diff-foot .ghost{height:28px;padding:0 9px;border-radius:6px;font-size:11.5px;border:1px solid transparent}
+  .diff-foot .ghost:hover{background:oklch(26% .028 262)}
+  .diff-foot .pri{height:28px;padding:0 11px;border-radius:6px;font-size:11.5px;font-weight:600;
+    background:var(--accent);color:var(--accent-ink)}
+  .diff-foot .pri:hover{background:oklch(84% .12 181.9)}
+  .diff-foot .pri:disabled{opacity:.4;cursor:not-allowed;background:oklch(30% .03 262);color:oklch(66% .02 258)}
+
+  /* ---------- Toast ---------- */
+  .toast{position:fixed;left:50%;bottom:26px;z-index:150;display:flex;align-items:center;gap:9px;
+    max-width:min(560px,92vw);padding:9px 12px;border-radius:10px;border:1px solid oklch(36% .03 262);
+    background:oklch(23.5% .028 262);box-shadow:0 18px 44px rgb(0 0 0/.52);font-size:12px;
+    color:oklch(92% .014 258);opacity:0;transform:translate(-50%,12px);pointer-events:none;
+    transition:opacity .16s,transform .16s}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .toast .tag{font:500 9px var(--font-mono);letter-spacing:.06em;padding:2px 5px;border-radius:4px;
+    border:1px solid oklch(42% .06 190);color:oklch(84% .07 190);white-space:nowrap}
+  .toast.warn .tag{border-color:oklch(48% .1 78);color:var(--amber)}
+  .toast.err .tag{border-color:oklch(50% .13 25);color:oklch(84% .12 25)}
+
+  /* ---------- 减少动效 ---------- */
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;
+      transition-duration:1ms!important;scroll-behavior:auto!important}
+    .handoff-line .wire i{animation:none;left:50%;opacity:.9}
+  }
+  html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{
+    animation-duration:1ms!important;animation-iteration-count:1!important;
+    transition-duration:1ms!important;scroll-behavior:auto!important}
+  html.reduce-motion .handoff-line .wire i{animation:none;left:50%;opacity:.9}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:1240px){
+    #space-studio{grid-template-columns:220px minmax(0,1fr)}
+    #space-studio{--sat:22px}
+    .stream-inner,.composer-inner{max-width:720px}
+  }
+  @media (max-width:1120px){
+    .studio-canvas{grid-template-columns:minmax(0,1fr)}
+    .live-rail{position:absolute;inset:0 0 0 auto;width:320px;z-index:30;transform:translateX(102%);
+      transition:transform .22s ease;box-shadow:-18px 0 40px rgb(0 0 0/.4)}
+    .studio-canvas.rail-open .live-rail{transform:none}
+    .rail-toggle{display:inline-flex}
+    #space-solo{grid-template-columns:64px minmax(0,1fr)}
+    .solo-side{display:none}
+  }
+  @media (max-width:900px){
+    .board-grid{grid-template-columns:repeat(5,200px);overflow-x:auto;padding-bottom:8px}
+    .wide-view{padding-left:16px;padding-right:16px}
+  }
+  @media (max-width:820px){
+    .crumbs{display:none}
+    #space-studio{grid-template-columns:64px minmax(0,1fr)}
+    .project-nav{padding:10px 8px}
+    .proj-head .txt,.nav-label span,.sess .t,.sess .sub,.nav-item span,.nav-item .count,
+    .new-sess span,.team-row,.nav-foot .who .txt{display:none}
+    .sess{grid-template-columns:1fr;place-items:center;padding:8px 0}
+    .sess .id{font-size:9px}
+    .nav-item{justify-content:center;padding:9px 0}
+    .new-sess{padding:0}
+    .proj-head{justify-content:center;padding:2px 0 8px}
+    .titlebar{gap:8px}
+    .mode-switch kbd{display:none}
+    .run-state span{display:none}
+    .solo-inner h1{font-size:22px}
+  }
+
+  /* ---------- 更新角标 / 模型来源连接 ---------- */
+  .tb-wrap{position:relative;display:inline-flex}
+  .tb-dot{width:6px;height:6px;border-radius:50%;background:var(--amber);
+    box-shadow:0 0 0 3px oklch(81.3% .145 78/.18)}
+  .tb-pop{position:absolute;right:0;top:calc(100% + 9px);width:278px;z-index:60;padding:6px;
+    border:1px solid oklch(33% .03 262);border-radius:12px;background:oklch(21.5% .026 262);
+    box-shadow:0 24px 54px rgb(0 0 0/.55);display:none}
+  .tb-pop.on{display:block}
+  .tb-pop .hd{font:500 9.5px var(--font-mono);letter-spacing:.08em;text-transform:uppercase;
+    color:oklch(56% .02 258);padding:6px 8px 5px}
+  .tb-acct{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:9px;
+    width:100%;padding:7px 8px;border-radius:8px;text-align:left;transition:background .12s}
+  .tb-acct:hover{background:oklch(25% .028 262)}
+  .tb-acct.on{background:oklch(24% .032 195)}
+  .tb-acct.on:hover{background:oklch(27% .036 195)}
+  .tb-acct .ava{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
+    font:600 11px var(--font-body);color:oklch(96% .02 258);
+    background:color-mix(in oklch,var(--role) 34%,oklch(18% .02 261));
+    box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 50%,transparent)}
+  .tb-acct .tx{display:grid;gap:1px;min-width:0}
+  .tb-acct .tx b{font-size:12px;font-weight:500}
+  .tb-acct .tx small{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tb-acct .now{font:500 9px var(--font-mono);color:oklch(86% .08 182);
+    border:1px solid oklch(44% .07 190);border-radius:99px;padding:1px 6px}
+  .tb-note{padding:8px;border-top:1px solid var(--border-soft);font-size:10.5px;line-height:1.6;
+    color:oklch(62% .02 258);margin-top:4px}
+  .tb-note b{color:oklch(84% .02 258);font-weight:500}
+  .tb-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border-radius:8px;
+    font-size:12px;color:oklch(86% .015 258);text-align:left}
+  .tb-row:hover{background:oklch(25% .028 262)}
+  .tb-row svg{width:13px;height:13px;color:oklch(64% .02 258);flex:0 0 auto}
+  .tb-row .k{margin-left:auto;font:400 10px var(--font-mono);color:oklch(54% .02 258)}
+  .tb-user{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px 0 3px;border-radius:99px;
+    border:1px solid transparent;color:var(--fg);font-size:12px;transition:.12s}
+  .tb-user:hover{background:oklch(24% .025 261);border-color:var(--border-soft)}
+  .conn-ico{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+    background:oklch(24% .03 195);box-shadow:inset 0 0 0 1px oklch(40% .06 195/.6);color:oklch(84% .06 182)}
+  .conn-ico svg{width:13px;height:13px}
+  .conn-dot{width:5px;height:5px;border-radius:50%;background:var(--accent);margin-left:1px}
+  .tb-user .ava{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+    font:600 10px var(--font-body);color:oklch(96% .02 258);
+    background:color-mix(in oklch,var(--role) 34%,oklch(18% .02 261));
+    box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 50%,transparent)}
+
+  /* 更新浮层按钮 / 更新弹窗 */
+  .tb-act{display:flex;align-items:center;justify-content:center;width:100%;height:30px;margin-top:5px;
+    border-radius:8px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:12px;
+    transition:background .12s}
+  .tb-act:hover{background:oklch(84% .12 181.9);color:oklch(18% .04 195)}
+  dialog{border:1px solid oklch(34% .03 262);border-radius:16px;background:oklch(20.6% .024 262);
+    color:var(--fg);padding:0;width:min(520px,calc(100vw - 32px));
+    box-shadow:0 32px 90px rgb(0 0 0/.55);overflow:hidden}
+  dialog::backdrop{background:oklch(10% .02 262/.66);backdrop-filter:blur(3px)}
+  .dlg-hd{padding:16px 18px 10px;display:grid;gap:3px}
+  .dlg-hd b{font:600 15px/1.4 var(--font-display)}
+  .dlg-hd span{font-size:11.5px;color:var(--muted)}
+  .dlg-bd{padding:0 18px 14px;display:grid;gap:10px}
+  .dlg-bd ul{display:grid;gap:5px;font-size:12.5px;color:oklch(84% .018 258);padding:0;list-style:none}
+  .dlg-bd li{display:grid;grid-template-columns:5px 1fr;gap:9px;line-height:1.6;align-items:start}
+  .dlg-bd li::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--accent);margin-top:8px}
+  .dlg-bd p{font-size:12px;line-height:1.65;color:oklch(90% .05 84);background:oklch(22% .04 78);
+    border:1px solid oklch(40% .09 78);border-radius:9px;padding:9px 11px}
+  .dlg-bd p b{color:oklch(95% .04 86);font-weight:600}
+  .dlg-ft{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--border-soft);
+    background:oklch(19.5% .022 261)}
+  .dlg-ft .pri{margin-left:auto;height:32px;padding:0 14px;border-radius:8px;background:var(--accent);
+    color:var(--accent-ink);font-weight:600;font-size:12.5px;transition:.12s}
+  .dlg-ft .pri:hover{background:oklch(84% .12 181.9);color:oklch(18% .04 195)}
+  .dlg-ft .ghost{height:32px;font-size:12px}
+
+  /* 窄窗：标题栏逐级精简，先丢次要标识，不压主操作 */
+  @media (max-width:1240px){
+    .crumbs .branch{display:none}
+  }
+  @media (max-width:1120px){
+    .icon-btn kbd{display:none}
+    .tb-user .nm{display:none}
+    .tb-upd-txt{display:none}
+    .titlebar{gap:10px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="titlebar" data-od-id="titlebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <span class="brand-name">KOVEN</span>
+    </div>
+    <div class="mode-switch" role="tablist" aria-label="工作空间" data-od-id="mode-switch">
+      <button role="tab" aria-selected="false" data-space="solo" data-od-id="mode-solo">日常<kbd>⌘1</kbd></button>
+      <button role="tab" aria-selected="true" data-space="studio" data-od-id="mode-studio">工作室<kbd>⌘2</kbd></button>
+    </div>
+    <div class="crumbs">
+      <span class="repo">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.5 2.5h6l3 3v8h-9z"/><path d="M9.5 2.5v3h3"/></svg>
+        koven-agent
+      </span>
+      <span class="branch">main*</span>
+    </div>
+    <div class="titlebar-right">
+      <button class="icon-btn" data-palette aria-label="命令面板">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>
+        <kbd>⌘K</kbd>
+      </button>
+      <div class="run-state" data-od-id="run-state"><i class="dot live"></i><span>run 03</span><b>进行中</b></div>
+      <button class="icon-btn" data-od-id="open-settings" onclick="location.href='koven-settings.html'" aria-label="打开设置">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M2.4 8h1.6M12 8h1.6M3.9 3.9l1.2 1.2M10.9 10.9l1.2 1.2M12.1 3.9l-1.2 1.2M5.1 10.9l-1.2 1.2"/></svg>
+      </button>
+      <div class="tb-wrap">
+        <button class="icon-btn" id="updBtn" aria-expanded="false" aria-label="有新版本 0.3.0，已下载完成" data-od-id="update-badge">
+          <span class="tb-dot"></span><span class="tb-upd-txt">0.3.0</span>
+        </button>
+        <div class="tb-pop" id="updPop" aria-label="更新状态">
+          <div class="hd">已下载 42.1 / 48.6 MB</div>
+          <div class="tb-row">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8.5 6 11.5l7-7.5"/></svg>
+            运行中的 2 个会话不受影响
+          </div>
+          <div class="tb-row">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.4l2 1.4"/></svg>
+            后台下载，限 2 MB/s
+          </div>
+          <div class="tb-note">安装要重启应用，<b>只在你说「现在」时发生</b>。不会自动重启。</div>
+          <button class="tb-act" id="updGo">查看并安装</button>
+        </div>
+      </div>
+      <div class="tb-wrap">
+        <button class="tb-user" id="connBtn" aria-expanded="false" aria-label="已连接 6 个模型来源" data-od-id="connection-trigger">
+          <span class="conn-ico" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 1 0-3.7-3.7l-1 1"/><path d="M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.6 8.7a2.6 2.6 0 1 0 3.7 3.7l1-1"/></svg>
+          </span>
+          <span class="nm">6 源</span>
+          <span class="conn-dot" aria-hidden="true"></span>
+        </button>
+        <div class="tb-pop" id="connPop" aria-label="模型来源">
+          <div class="hd">已连接 6 个来源 · 模型 101</div>
+          <button class="tb-acct on" data-conn-row data-href="koven-settings.html#account">
+            <span class="ava" data-role="architect">N</span>
+            <span class="tx"><b>Nous Portal</b><small>订阅登录 · 已授权 2 小时前</small></span>
+            <span class="now">生图</span>
+          </button>
+          <button class="tb-acct" data-conn-row data-href="koven-settings.html#account">
+            <span class="ava" data-role="backend">C</span>
+            <span class="tx"><b>Codex CLI</b><small>官方 CLI · 令牌 41 天后轮换</small></span>
+            <span class="now">生图</span>
+          </button>
+          <button class="tb-acct" data-conn-row data-href="koven-settings.html#account">
+            <span class="ava" data-role="researcher">A</span>
+            <span class="tx"><b>Claude Code</b><small>官方 CLI · 环境变量</small></span>
+          </button>
+          <button class="tb-acct" data-conn-row data-href="koven-settings.html#account">
+            <span class="ava" data-role="docs">D</span>
+            <span class="tx"><b>DeepSeek</b><small>API Key · 探测 HTTP 200</small></span>
+          </button>
+          <div class="tb-note">这里连的是<b>厂商账号</b>。Koven 没有自己的账号，也没有云端会话；凭据只存本机。</div>
+          <button class="tb-act" id="connGo">管理连接</button>
+        </div>      </div>
+    </div>
+  </header>
+
+  <!-- ================= 日常 ================= -->
+  <section class="space" id="space-solo" aria-label="日常空间" data-od-id="solo-space">
+    <nav class="rail" aria-label="日常导航">
+      <button class="rail-btn" aria-current="page" aria-label="新对话">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 3.5v11M3.5 9h11"/></svg>
+      </button>
+      <button class="rail-btn" aria-label="历史">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="9" cy="9" r="6.2"/><path d="M9 5.4V9l2.6 1.6"/></svg>
+      </button>
+      <button class="rail-btn" aria-label="记忆"><span class="badge"></span>
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9 2.8c2 0 3 .9 3 2.2 1.4.3 2.2 1.3 2.2 2.6 0 .9-.4 1.6-1 2 .7.5 1 1.2 1 2.1 0 1.6-1.2 2.5-3 2.6-.3 1-1.1 1.5-2.2 1.5"/><path d="M9 2.8c-2 0-3 .9-3 2.2-1.4.3-2.2 1.3-2.2 2.6 0 .9.4 1.6 1 2-.7.5-1 1.2-1 2.1 0 1.6 1.2 2.5 3 2.6.3 1 1.1 1.5 2.2 1.5"/><path d="M9 2.8v12.9"/></svg>
+      </button>
+      <span class="rail-sep"></span>
+      <button class="rail-btn" aria-label="设置" onclick="location.href='koven-settings.html'">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="9" cy="9" r="2.4"/><path d="M9 2.2v1.7M9 14.1v1.7M2.2 9h1.7M14.1 9h1.7M4.3 4.3l1.2 1.2M12.5 12.5l1.2 1.2M13.7 4.3l-1.2 1.2M5.5 12.5l-1.2 1.2"/></svg>
+      </button>
+      <button class="rail-btn me" aria-label="账户">
+        <span class="pt-frame s32" data-role="architect"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></span>
+      </button>
+    </nav>
+
+    <div class="solo-main">
+      <div class="solo-scroll">
+        <div class="solo-inner">
+          <div class="today">12 月 5 日 星期五</div>
+          <h1 data-od-id="solo-heading">把 PRD 变成可以开工的任务</h1>
+          <p class="lede">我读过你最近三个会话和工作区里的 6 个文件，从上次停下的地方继续。</p>
+          <div class="sugg">
+            <button>拆解 prd.md 的开发任务 <span>⌘1</span></button>
+            <button>整理本周变更写周报</button>
+            <button>查看未合并的分支</button>
+          </div>
+
+          <article class="msg user" data-od-id="solo-user-msg">
+            <div class="you" aria-hidden="true">你</div>
+            <div>
+              <div class="msg-head"><b>你</b><time>10:02</time></div>
+              <p class="msg-body">把 prd.md 整理成开发任务，按依赖排一下；并发写那个 bug 单独放一个任务。</p>
+            </div>
+          </article>
+
+          <article class="msg" data-od-id="solo-agent-msg">
+            <div class="pt-frame s32" data-role="architect"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></div>
+            <div>
+              <div class="msg-head"><b>Koven</b><span class="who-role" data-role="architect" style="color:var(--muted)">主力 · 队长</span><time>10:02</time></div>
+              <div class="msg-body">
+                <p>拆成 5 条，其中 2 条必须先做：会话表唯一索引、写入路径收敛。其余三条可以并行。</p>
+                <p>并发写这条我移到了工作室空间，交给后端和验收，避免和文档任务抢同一个分支。</p>
+              </div>
+            </div>
+          </article>
+
+          <div class="msg" style="display:block;border-top:1px solid var(--border-soft);padding:10px 0">
+            <button class="trace" data-drawer="log">
+              <span class="lead">本轮轨迹</span>
+              6 次调用 · 读 4 写 1 跑 1 · 2 个文件 · 1m04s
+              <span class="chev">展开 →</span>
+            </button>
+          </div>
+
+          <section class="closure" data-od-id="solo-closure">
+            <div class="closure-head"><i class="dot"></i>本轮完成 <time>3 分 12 秒</time></div>
+            <dl class="crows">
+              <div class="crow"><dt>结论</dt><dd>prd.md 已拆成 5 条任务，按依赖排序并写入看板。</dd></div>
+              <div class="crow"><dt>改动</dt><dd><span class="mono">tasks.md</span> 新增 · <span class="mono">board.json</span> 更新 · 无源码改动</dd></div>
+              <div class="crow"><dt>证据</dt><dd>prd.md 12 个小节逐条覆盖 · 依赖环检查 0 冲突</dd></div>
+              <div class="crow"><dt>未决</dt><dd>并发写任务的迁移窗口需要你定</dd></div>
+            </dl>
+            <div class="cactions">
+              <button class="ghost">写入看板</button>
+              <button class="ghost">继续补验收标准</button>
+              <button class="btn btn-ghost">Fork 本轮</button>
+            </div>
+          </section>
+        </div>
+      </div>
+      <form class="composer" id="soloComposer">
+        <div class="composer-inner">
+          <div class="composer-box">
+            <textarea rows="1" placeholder="继续输入…" aria-label="消息"></textarea>
+            <div class="composer-bar">
+              <span class="model-chip"><i class="dot"></i>Opus 4.5 · high</span>
+              <span class="hint">⌘⏎ 发送</span>
+              <button class="send" type="submit" aria-label="发送"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 12.5V3.8M4.2 7.6 8 3.8l3.8 3.8"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <aside class="solo-side" aria-label="工作区侧卡">
+      <div class="side-head">工作区 <button aria-label="折叠">⟩</button></div>
+      <div class="ws-path">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 5.5h11v7h-11z"/><path d="M2.5 5.5 4 3.5h4l1.4 2"/></svg>
+        ~/koven-agent
+      </div>
+      <div>
+        <div class="side-head" style="margin-bottom:6px">最近文件 <span style="letter-spacing:0">4</span></div>
+        <div class="file-row"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>prd.md<span class="mono">2m</span></div>
+        <div class="file-row"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>tasks.md<span class="mono">刚刚</span></div>
+        <div class="file-row"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>board.json<span class="mono">刚刚</span></div>
+        <div class="file-row"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>ui-feedback.md<span class="mono">1h</span></div>
+      </div>
+      <div>
+        <div class="side-head" style="margin-bottom:6px">本轮摘要</div>
+        <div class="sum-grid">
+          <div class="sum"><b>6</b><span>次工具调用</span></div>
+          <div class="sum"><b>2</b><span>个文件</span></div>
+          <div class="sum"><b>5</b><span>条新任务</span></div>
+          <div class="sum"><b>1.0k</b><span>tokens</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="side-head" style="margin-bottom:8px">记忆 <span style="letter-spacing:0">3</span></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="mem">PRD 里的「兼容旧客户端」指 0.8 以前版本，不支持自动迁移。<time>10:03 · 来自本轮</time></div>
+          <div class="mem">并发写问题首次出现在 11 月 28 日，与 P0-06 无关。<time>昨天</time></div>
+          <div class="mem">用户偏好：任务卡不超过 5 条，超了先分组。<time>11 月 30 日</time></div>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ================= 工作室 ================= -->
+  <section class="space is-active" id="space-studio" aria-label="工作室空间" data-od-id="studio-space">
+    <nav class="project-nav" aria-label="项目导航">
+      <div class="proj-head">
+        <span class="pt-frame s28" data-role="architect" style="--role:oklch(66.6% .157 58.3)"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></span>
+        <button class="txt" style="text-align:left">
+          <span class="name">koven-agent</span>
+          <span class="path">main · 12 会话</span>
+        </button>
+        <button class="more" aria-label="项目菜单">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="13" cy="8" r="1.2"/></svg>
+        </button>
+      </div>
+
+      <div class="nav-label"><span>会话</span><button aria-label="新建会话">＋</button></div>
+      <div id="sessionList" style="display:flex;flex-direction:column;gap:1px">
+        <button class="sess" aria-current="true"><span class="t">会话存储并发写</span><span class="id">C-03</span><span class="sub"><i class="dot" style="background:var(--amber)"></i>阻塞 · 4 分钟</span></button>
+        <button class="sess"><span class="t">登录 PKCE 改造</span><span class="id">C-02</span><span class="sub"><i class="dot" style="background:var(--ok)"></i>完成 · 待合并</span></button>
+        <button class="sess"><span class="t">首次启动引导</span><span class="id">C-01</span><span class="sub"><i class="dot" style="background:var(--researcher)"></i>待审 · 1 条意见</span></button>
+        <button class="sess"><span class="t">团队预设 CRUD</span><span class="id">C-04</span><span class="sub"><i class="dot"></i>待派 · 无负责人</span></button>
+      </div>
+      <button class="new-sess" data-new-session><span>＋</span><span>新会话</span></button>
+
+      <div class="nav-group">
+        <div class="nav-label"><span>视图</span></div>
+        <button class="nav-item" aria-current="page" data-view-target="chat">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>
+          <span>主线</span><span class="count">9</span>
+        </button>
+        <button class="nav-item" data-view-target="board">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3" width="3.4" height="10" rx="1"/><rect x="6.3" y="3" width="3.4" height="6.4" rx="1"/><rect x="10.1" y="3" width="3.4" height="8.4" rx="1"/></svg>
+          <span>看板</span><span class="count">7</span>
+        </button>
+        <button class="nav-item" data-view-target="timeline">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.6V8l2.4 1.4"/></svg>
+          <span>时间线</span>
+        </button>
+        <button class="nav-item" data-view-target="merge">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4.6" cy="3.6" r="1.7"/><circle cx="4.6" cy="12.4" r="1.7"/><circle cx="11.4" cy="8" r="1.7"/><path d="M4.6 5.3v5.4M6.3 8h3.4"/></svg>
+          <span>合并队列</span><span class="count hot">2</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label"><span>团队</span><button onclick="location.href='koven-settings.html#roles'">管理</button></div>
+        <div class="team-row">
+          <div class="stack">
+            <span class="pt-frame s24" data-role="architect"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></span>
+            <span class="pt-frame s24" data-role="backend"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-backend"/></svg></span>
+            <span class="pt-frame s24" data-role="frontend"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-frontend"/></svg></span>
+            <span class="pt-frame s24" data-role="researcher"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-researcher"/></svg></span>
+          </div>
+          <div class="meta"><b>7 位成员</b>2 人待命</div>
+        </div>
+      </div>
+
+      <div class="nav-foot">
+        <button class="who">
+          <span class="pt-frame s28" data-role="architect"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></span>
+          <span class="txt"><span class="name">队长 · Koven</span><span class="plan">协作模式 · run 03</span></span>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 4 4 4-4 4"/></svg>
+        </button>
+      </div>
+    </nav>
+
+    <div class="studio-canvas" id="studioCanvas" data-view="chat">
+      <main class="stream" aria-label="主线">
+        <div class="stream-scroll" id="streamScroll">
+          <div class="stream-inner">
+            <header class="stream-head">
+              <div>
+                <div class="kicker">会话 C-03 · run 03 · 第 2 轮</div>
+                <h1 data-od-id="session-title">会话存储并发写</h1>
+                <div class="meta">
+                  <span class="chip chip-block"><i class="dot" style="background:var(--amber)"></i>阻塞 4 分钟</span>
+                  <span>架构师指派 · 3 个文件</span>
+                </div>
+              </div>
+              <div class="who" aria-label="参与成员">
+                <span class="pt-frame s28" data-role="architect" title="架构师"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span>
+                <span class="pt-frame s28" data-role="backend" title="后端"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span>
+                <span class="pt-frame s28" data-role="researcher" title="侦察"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-researcher"/></svg></span>
+                <span class="pt-frame s28" data-role="verifier" title="验收"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-verifier"/></svg></span>
+                <span class="pt-frame s28" data-role="docs" title="文档"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-docs"/></svg></span>
+                <span class="mono dim" style="margin-left:6px">+2</span>
+              </div>
+              <button class="ghost rail-toggle" data-rail-toggle style="margin-left:8px">现场</button>
+            </header>
+
+            <article class="msg user" data-od-id="studio-user-msg">
+              <div class="you" aria-hidden="true">你</div>
+              <div>
+                <div class="msg-head"><b>你</b><time>09:58</time></div>
+                <p class="msg-body">先修并发写，登录流程别动。迁移如果要锁表，先告诉我。</p>
+              </div>
+            </article>
+
+            <article class="msg">
+              <div class="pt-frame s32" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></div>
+              <div>
+                <div class="msg-head"><b>队长</b><span class="who-role" data-role="architect">编排</span><time>10:04</time></div>
+                <div class="msg-body">
+                  <p>范围收窄到 3 个文件。后端先补唯一索引，侦察确认迁移窗口是否可接受，验收在合并前跑并发写。</p>
+                  <p>登录链路本轮不动，C-02 的分支保持冻结。</p>
+                </div>
+              </div>
+            </article>
+
+            <article class="thread" id="threadCard" data-od-id="thread-card">
+              <header class="thread-head">
+                <span class="tag">线程</span>
+                <h2>会话表唯一索引</h2>
+                <span class="chip chip-block"><i class="dot" style="background:var(--amber)"></i>阻塞 4 分</span>
+                <span class="spacer"></span>
+                <button class="ghost" id="threadToggle" aria-expanded="false">展开交接链</button>
+              </header>
+              <div class="thread-body" id="chain">
+                <div class="hop extra">
+                  <div class="hop-rail"><span class="pt-frame" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span><span class="hop-line"></span></div>
+                  <div class="hop-body"><div class="hop-head"><b>架构师</b><span class="kind">决策</span><time>10:04</time></div><p>索引建在 (session_id, created_at)，迁移分批，不锁整表。</p></div>
+                </div>
+                <div class="hop extra">
+                  <div class="hop-rail"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span class="hop-line"></span></div>
+                  <div class="hop-body"><div class="hop-head"><b>后端</b><span class="kind">进度</span><time>10:05</time></div><p>读到两条写入路径：session.ts 的 upsert 与 migrations/014 的旧写入。</p></div>
+                </div>
+                <div class="hop extra">
+                  <div class="hop-rail"><span class="pt-frame" data-role="researcher"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-researcher"/></svg></span><span class="hop-line"></span></div>
+                  <div class="hop-body"><div class="hop-head"><b>侦察</b><span class="kind">证据</span><time>10:06</time></div><p>线上表 4.2 万行；锁表 90 秒以内，但会挡住登录写入。</p></div>
+                </div>
+                <div class="hop">
+                  <div class="hop-rail"><span class="pt-frame" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span><span class="hop-line"></span></div>
+                  <div class="hop-body"><div class="hop-head"><b>架构师</b><span class="kind kind-handoff">交接</span><time>10:07</time></div><p>交给后端：先补唯一索引，旧 token 的迁移策略等用户确认。</p></div>
+                </div>
+                <div class="hop">
+                  <div class="hop-rail"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span class="hop-line"></span></div>
+                  <div class="hop-body"><div class="hop-head"><b>后端</b><span class="kind">进度</span><time>10:08</time></div><p>已改 session.ts 的 upsert，迁移脚本待定；当前阻塞在旧数据。</p></div>
+                </div>
+                <div class="hop">
+                  <div class="hop-rail"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span class="hop-line"></span></div>
+                  <div class="hop-body"><div class="hop-head"><b>后端</b><span class="kind kind-question">提问</span><time>10:09</time></div><p>旧 token 需要迁移吗？清洗会锁表约 90 秒，期间登录写入会失败。</p></div>
+                </div>
+              </div>
+              <footer class="thread-foot">
+                <span>证据 3 · 文件 3 · 9 条消息</span>
+                <span class="dim">最近 4 分钟无新消息</span>
+                <button class="linkbtn" data-goto-board>在看板中打开 ↗</button>
+              </footer>
+            </article>
+
+            <section class="decision" id="decisionCard" data-od-id="decision-card">
+              <div class="decision-head">
+                <b><i class="dot" style="background:var(--amber)"></i>需要你回答 · 后端</b>
+                <time id="decisionWait">已等 1 分 12 秒</time>
+              </div>
+              <p class="q">旧 token 需要迁移吗？<b>4.2 万条</b>记录，清洗会锁表约 90 秒，期间登录写入会失败。</p>
+              <div class="answers" id="decisionAnswers">
+                <button class="btn btn-primary" data-answer="clean">先清洗，再建索引</button>
+                <button class="btn" data-answer="skip">跳过旧 token，只处理新写入</button>
+                <button class="btn btn-ghost" data-answer="captain">交给队长决定</button>
+              </div>
+              <input class="free" id="decisionFree" placeholder="或直接说明（会写回线程）" aria-label="自定义回答" />
+            </section>
+
+            <button class="trace" data-drawer="log" data-od-id="trace-line">
+              <span class="lead">本轮轨迹</span>
+              14 次调用 · 读 6 写 3 跑 2 搜 3 · 3 个文件 · 2m18s
+              <span class="chev">展开 →</span>
+            </button>
+          </div>
+        </div>
+        <form class="composer" id="studioComposer">
+          <div class="composer-inner">
+            <div class="composer-box">
+              <textarea rows="1" placeholder="发给队长…（回答上面的问题会直接写回线程）" aria-label="消息"></textarea>
+              <div class="composer-bar">
+                <span class="model-chip"><i class="dot"></i>Opus 4.5 · high</span>
+                <span class="hint">⌘⏎ 发送 · / 命令</span>
+                <button class="send idle" type="submit" aria-label="发送">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 12.5V3.8M4.2 7.6 8 3.8l3.8 3.8"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </main>
+
+      <aside class="live-rail" id="liveRail" aria-label="现场">
+        <div class="rail-head">
+          <h2>现场</h2>
+          <div class="live"><i class="dot live"></i>进行中</div>
+          <button class="icon-btn" data-rail-toggle aria-label="收起现场" style="padding:0 4px">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 4 4 4-4 4"/></svg>
+          </button>
+        </div>
+        <div class="rail-body" id="railBody">
+          <div>
+            <div class="rail-sec-title">正在工作 <span class="count">3</span></div>
+            <div class="work" data-member="backend">
+              <span class="pt-frame s32" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg><i class="presence busy"></i></span>
+              <div class="work-meta">
+                <div class="top"><b>后端</b><span class="verb">正在写</span></div>
+                <div class="what">src/api/session.ts</div>
+                <div class="bar"><i style="width:64%"></i></div>
+              </div>
+              <span class="elapsed">12s</span>
+            </div>
+            <div class="work" data-member="architect">
+              <span class="pt-frame s32" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg><i class="presence blocked"></i></span>
+              <div class="work-meta">
+                <div class="top"><b>架构师</b><span class="verb">等待你的回答</span></div>
+                <div class="what">并发写迁移窗口</div>
+                <div class="bar"><i style="width:28%;background:var(--amber)"></i></div>
+              </div>
+              <span class="elapsed">4m</span>
+            </div>
+            <div class="work" data-member="researcher">
+              <span class="pt-frame s32" data-role="researcher"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-researcher"/></svg><i class="presence busy"></i></span>
+              <div class="work-meta">
+                <div class="top"><b>侦察</b><span class="verb">正在检索</span></div>
+                <div class="what">oauth · PKCE 依赖</div>
+                <div class="bar"><i style="width:38%"></i></div>
+              </div>
+              <span class="elapsed">8s</span>
+            </div>
+            <div class="idle-row"><i class="dot"></i>前端 · 安全 · 文档 · 验收 4 人待命</div>
+          </div>
+
+          <div class="handoff" data-od-id="handoff-signature">
+            <div class="rail-sec-title" style="margin-bottom:4px">最近交接</div>
+            <div class="handoff-line">
+              <span class="pt-frame" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span>
+              <span class="wire"><i></i></span>
+              <span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span>
+            </div>
+            <p><b>架构师 → 后端</b> · 2 分钟前</p>
+          </div>
+
+          <div class="rail-card">
+            <div class="rail-card-head">当前任务 <span class="mono">C-03</span></div>
+            <strong>并发写：唯一索引与迁移</strong>
+            <div class="segments" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="now"></i><i></i><i></i></div>
+            <div class="stat-row"><span><b>3 / 7</b> 完成</span><span>已用 4m12s</span></div>
+            <ul class="todo">
+              <li class="done">确认索引字段</li>
+              <li class="done">收敛两条写入路径</li>
+              <li class="done">保留旧数据快照</li>
+              <li class="now">唯一索引迁移 · 等迁移窗口</li>
+            </ul>
+          </div>
+
+          <div class="rail-links">
+            <button class="rail-link" data-drawer="log">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m3 4 4 4-4 4M8 12h5"/></svg>
+              运行日志<span class="count">12</span>
+            </button>
+            <button class="rail-link" data-view-target="merge">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4.6" cy="3.6" r="1.5"/><circle cx="4.6" cy="12.4" r="1.5"/><circle cx="11.4" cy="8" r="1.5"/><path d="M4.6 5.1v5.8M6.1 8h3.8"/></svg>
+              合并队列<span class="count warn">2</span>
+            </button>
+            <button class="rail-link" data-view-target="board">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="3" width="3.4" height="10" rx="1"/><rect x="6.3" y="3" width="3.4" height="6.4" rx="1"/><rect x="10.1" y="3" width="3.4" height="8.4" rx="1"/></svg>
+              打开全宽看板
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 看板 -->
+      <section class="wide-view" id="view-board" aria-label="看板" data-od-id="board-view">
+        <div class="view-head">
+          <div><div class="kicker">KOVEN-AGENT · 7 张任务卡</div><h1>看板</h1></div>
+          <div class="filters" id="boardFilters">
+            <button class="filter" aria-pressed="true" data-filter="all">全部</button>
+            <button class="filter" data-filter="backend"><i style="background:var(--role-backend)"></i>后端</button>
+            <button class="filter" data-filter="architect"><i style="background:var(--role-architect)"></i>架构师</button>
+            <button class="filter" data-filter="frontend"><i style="background:var(--role-frontend)"></i>前端</button>
+            <button class="filter" data-filter="researcher"><i style="background:var(--role-researcher)"></i>侦察</button>
+            <button class="filter" data-filter="verifier"><i style="background:var(--role-verifier)"></i>验收</button>
+          </div>
+        </div>
+        <div class="board-grid">
+          <div class="kanban-col" data-col="todo">
+            <div class="col-head"><span>待办</span><span class="n">2</span><span class="age">最久 18m</span></div>
+            <div class="kanban">
+              <button class="kcard" data-owner="docs">
+                <span class="id"><i class="dot" style="background:var(--role-docs)"></i>K-412</span>
+                <h3>补并发写迁移的中文说明</h3>
+                <span class="foot"><span class="pt-frame" data-role="docs"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-docs"/></svg></span>文档<span class="sep">依赖 K-409</span></span>
+              </button>
+              <button class="kcard" data-owner="security">
+                <span class="id"><i class="dot" style="background:var(--role-security)"></i>K-415</span>
+                <h3>检查新索引是否泄露会话时序</h3>
+                <span class="foot"><span class="pt-frame" data-role="security"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-security"/></svg></span>安全<span class="sep">18m</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="kanban-col" data-col="doing">
+            <div class="col-head"><span>进行中</span><span class="n">2</span><span class="age">最久 12m</span></div>
+            <div class="kanban">
+              <button class="kcard" data-owner="backend">
+                <span class="id"><i class="dot" style="background:var(--role-backend)"></i>K-409</span>
+                <h3>唯一索引迁移与旧数据清洗</h3>
+                <span class="foot"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span>后端<span class="sep">阻塞 4m</span></span>
+              </button>
+              <button class="kcard" data-owner="researcher">
+                <span class="id"><i class="dot" style="background:var(--role-researcher)"></i>K-410</span>
+                <h3>确认 PKCE 是否需要额外依赖</h3>
+                <span class="foot"><span class="pt-frame" data-role="researcher"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-researcher"/></svg></span>侦察<span class="sep">8m</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="kanban-col" data-col="review">
+            <div class="col-head"><span>待审</span><span class="n">1</span><span class="age">最久 6m</span></div>
+            <div class="kanban">
+              <button class="kcard" data-owner="frontend">
+                <span class="id"><i class="dot" style="background:var(--role-frontend)"></i>K-407</span>
+                <h3>启动引导的空态与首次配置</h3>
+                <span class="foot"><span class="pt-frame" data-role="frontend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-frontend"/></svg></span>前端<span class="sep">证据 3</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="kanban-col" data-col="rejected">
+            <div class="col-head"><span>打回</span><span class="n">1</span><span class="age">最久 9m</span></div>
+            <div class="kanban">
+              <button class="kcard warn" data-owner="verifier">
+                <span class="id"><i class="dot" style="background:var(--role-verifier)"></i>K-405</span>
+                <h3>团队预设的冲突校验</h3>
+                <span class="foot"><span class="pt-frame" data-role="verifier"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-verifier"/></svg></span>验收<span class="sep">2 项未过</span></span>
+              </button>
+            </div>
+          </div>
+          <div class="kanban-col" data-col="done">
+            <div class="col-head"><span>完成</span><span class="n">1</span><span class="age">今天 1</span></div>
+            <div class="kanban">
+              <button class="kcard ok" data-owner="architect">
+                <span class="id"><i class="dot" style="background:var(--role-architect)"></i>K-403</span>
+                <h3>并发写的索引字段决策</h3>
+                <span class="foot"><span class="pt-frame" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span>架构师<span class="sep">10:04</span></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 时间线 -->
+      <section class="wide-view" id="view-timeline" aria-label="时间线" data-od-id="timeline-view">
+        <div class="view-head"><div><div class="kicker">今天 · 09:58 起</div><h1>时间线</h1></div></div>
+        <div class="timeline-day">
+          <div class="timeline-rail">10:04</div>
+          <div class="tl-group">
+            <h3>决策</h3>
+            <div class="tl-row"><span class="pt-frame" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span><span><b>架构师</b> 定下索引字段 (session_id, created_at)<span class="meta">K-403 → 完成</span></span></div>
+            <div class="tl-row"><span class="pt-frame" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></span><span><b>架构师</b> 把迁移交给后端，旧 token 策略挂起<span class="meta">handoff</span></span></div>
+          </div>
+          <div class="timeline-rail">10:07</div>
+          <div class="tl-group">
+            <h3>执行</h3>
+            <div class="tl-row"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span><b>后端</b> 改完 <span class="mono">session.ts</span> 的 upsert<span class="meta">write · 2 处</span></span></div>
+            <div class="tl-row"><span class="pt-frame" data-role="researcher"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-researcher"/></svg></span><span><b>侦察</b> 查清线上表 4.2 万行，锁表 90 秒<span class="meta">search · 3 次</span></span></div>
+          </div>
+          <div class="timeline-rail">10:09</div>
+          <div class="tl-group">
+            <h3>阻塞</h3>
+            <div class="tl-row"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span><b>后端</b> 提问旧 token 是否迁移，等待回答<span class="meta">question · 已等 4 分钟</span></span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 合并队列 -->
+      <section class="wide-view" id="view-merge" aria-label="合并队列" data-od-id="merge-view">
+        <div class="view-head"><div><div class="kicker">2 个分支等待合并</div><h1>合并队列</h1></div></div>
+        <div class="merge-row">
+          <div class="br">feat/session-unique<small>后端 · 3 个文件</small></div>
+          <div class="what">会话表唯一索引<small>与 main 无冲突 · 等待迁移窗口</small></div>
+          <div class="ver"><span class="chip chip-block">阻塞</span><button class="ghost" data-view-target="diff" data-diff="0">查看改动</button></div>
+        </div>
+        <div class="merge-row">
+          <div class="br">feat/login-pkce<small>侦察 · 6 个文件</small></div>
+          <div class="what">登录 PKCE 改造<small>与 main 冲突 1 个文件 · 验收已通过</small></div>
+          <div class="ver"><span class="chip chip-ok">可合并</span><button class="ghost">处理冲突</button></div>
+        </div>
+      </section>
+
+      <!-- 改动审阅 -->
+      <section class="wide-view" id="view-diff" aria-label="改动审阅" data-od-id="diff-view">
+        <div class="view-head">
+          <div>
+            <div class="kicker" id="diffKicker">feat/session-unique · 后端 · 3 个文件</div>
+            <h1>改动审阅</h1>
+          </div>
+          <div class="filters">
+            <button class="filter" data-view-target="merge">← 返回合并队列</button>
+            <span class="filter" style="cursor:default;border-style:dashed">与 main 无冲突</span>
+          </div>
+        </div>
+        <div class="diff-wrap">
+          <aside class="diff-files" aria-label="改动文件">
+            <div class="hd"><span>文件</span><span style="margin-left:auto">已读 0 / 3</span></div>
+            <div id="diffFiles"></div>
+          </aside>
+          <div class="diff-pane">
+            <div class="diff-top">
+              <div><div class="path" id="diffPath">src/db/session.ts</div>
+                <div class="note" id="diffNote">唯一索引迁移</div></div>
+              <div class="acts">
+                <span class="chip chip-run" id="diffStat">+41 −8</span>
+                <button class="ghost" id="diffFlag">请求修改</button>
+                <button class="ghost" id="diffRead">标记已读</button>
+              </div>
+            </div>
+            <div class="diff-body" id="diffBody" tabindex="0" aria-label="改动内容"></div>
+            <div class="diff-foot">
+              <span class="prog" id="diffProg">已读 0 / 3 · 读完后才能批准</span>
+              <span class="grow"></span>
+              <button class="ghost" data-view-target="merge">稍后处理</button>
+              <button class="pri" id="diffApprove" disabled>批准并合并</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </section>
+</div>
+
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="命令面板">
+  <div class="palette-box">
+    <div class="palette-input">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>
+      <input id="paletteInput" placeholder="搜索会话、视图或命令…" aria-label="搜索命令" />
+      <kbd>esc</kbd>
+    </div>
+    <div class="palette-list" id="paletteList">
+      <button class="palette-item" data-cmd="solo"><span>切换到日常空间</span><span class="k">⌘1</span></button>
+      <button class="palette-item" data-cmd="studio"><span>切换到工作室空间</span><span class="k">⌘2</span></button>
+      <button class="palette-item" data-cmd="board"><span>打开全宽看板</span><span class="k">视图</span></button>
+      <button class="palette-item" data-cmd="timeline"><span>查看时间线</span></button>
+      <button class="palette-item" data-cmd="merge"><span>打开合并队列</span></button>
+      <button class="palette-item" data-cmd="diff"><span>审阅 feat/session-unique 的改动</span><span class="k">3 文件</span></button>
+      <button class="palette-item" data-cmd="roles"><span>管理团队成员与形象</span><span class="k">设置</span></button>
+      <button class="palette-item" data-cmd="new"><span>新建会话</span><span class="k">⌘N</span></button>
+    </div>
+    <div class="palette-foot"><span>↑↓ 选择</span><span>⏎ 执行</span><span>⌘K 关闭</span></div>
+  </div>
+</div>
+
+<div class="ctx" id="ctxMenu" role="menu" aria-label="上下文菜单"></div>
+<div class="drag-hint" id="dragHint" role="status" aria-live="polite"></div>
+<div class="toast" id="toastBox" role="status" aria-live="polite"></div>
+
+<dialog id="updDlg" aria-labelledby="updDlgT">
+  <div class="dlg-hd">
+    <b id="updDlgT">0.3.0 已下载完成</b>
+    <span>当前 0.2.18 · 48.6 MB · 签名已校验</span>
+  </div>
+  <div class="dlg-bd">
+    <ul>
+      <li>主线支持按线程折叠，交接链默认收起</li>
+      <li>设置页重排为 7 组 14 入口，模型与提供方合一屏</li>
+      <li>成员形象支持自定义色相，含冲突提示</li>
+    </ul>
+    <p><b>2 个会话正在运行。</b>重启会暂停它们并写入快照，不会丢进度。也可以排到本轮结束后再装。</p>
+  </div>
+  <div class="dlg-ft">
+    <button class="ghost" data-close>稍后</button>
+    <button class="ghost" id="updLater">排到本轮结束</button>
+    <button class="pri" id="updNow">重启并安装</button>
+  </div>
+</dialog>
+
+<script src="assets/koven-portraits.js"></script>
+<script>
+(function(){
+  const $  = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const app = $('.app');
+  const studio = $('#studioCanvas');
+  const liveRail = $('#liveRail');
+  const railBody = $('#railBody');
+  const railHome = railBody.innerHTML;
+
+  /* 空间切换 */
+  function setSpace(name){
+    $$('.mode-switch button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.space === name)));
+    $$('.space').forEach(s => s.classList.toggle('is-active', s.id === 'space-' + name));
+    try { localStorage.setItem('koven-space', name); } catch(e){}
+    if (name === 'solo') { $('#soloComposer textarea').focus({preventScroll:true}); }
+  }
+  $$('.mode-switch button').forEach(b => b.addEventListener('click', () => setSpace(b.dataset.space)));
+  try { const saved = localStorage.getItem('koven-space'); if (saved === 'solo') setSpace('solo'); } catch(e){}
+
+  /* 视图切换 */
+  function setView(v){
+    studio.dataset.view = v;
+    $$('.nav-item').forEach(n => n.setAttribute('aria-current', String(n.dataset.viewTarget === v)));
+    if (v !== 'chat') { studio.classList.remove('rail-open'); }
+    try { localStorage.setItem('koven-view', v); } catch(e){}
+  }
+  $$('[data-view-target]').forEach(el => el.addEventListener('click', () => {
+    setView(el.dataset.viewTarget);
+    if (el.dataset.viewTarget === 'chat') $('#streamScroll').scrollTop = 0;
+  }));
+
+  /* 线程展开 */
+  const thread = $('#threadCard');
+  const toggle = $('#threadToggle');
+  toggle.addEventListener('click', () => {
+    const open = thread.classList.toggle('expanded');
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? '收起交接链' : '展开交接链';
+  });
+
+  /* 决策卡 */
+  const decision = $('#decisionCard');
+  const answers = $('#decisionAnswers');
+  let decisionDone = false;
+  const labels = {clean:'先清洗，再建索引', skip:'跳过旧 token，只处理新写入', captain:'交给队长决定'};
+  function answerDecision(value, viaInput){
+    if (decisionDone) return;
+    decisionDone = true;
+    const text = viaInput ? viaInput : labels[value];
+    decision.classList.add('answered');
+    decision.querySelector('.decision-head b').innerHTML = '<i class="dot" style="background:var(--ok)"></i>已回答 · 你';
+    $('#decisionWait').textContent = '10:10';
+    decision.querySelector('p.q').innerHTML = '你选择：<b>' + text + '</b>';
+    answers.innerHTML = '<span class="mono dim">已写回线程 · 后端已收到，正在继续迁移</span>';
+    $('#decisionFree').remove();
+    const hop = document.createElement('div');
+    hop.className = 'hop';
+    hop.innerHTML = '<div class="hop-rail"><span class="pt-frame" data-role="backend"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-backend"/></svg></span><span class="hop-line"></span></div>' +
+      '<div class="hop-body"><div class="hop-head"><b>后端</b><span class="kind kind-review">解除</span><time>10:10</time></div><p>收到你的决定，先清洗旧数据再建唯一索引；迁移窗口 90 秒，完成后跑并发写。</p></div>';
+    $('#chain').appendChild(hop);
+    thread.classList.add('expanded');
+    toggle.setAttribute('aria-expanded','true');
+    toggle.textContent = '收起交接链';
+    const status = thread.querySelector('.chip-block');
+    status.className = 'chip chip-ok';
+    status.innerHTML = '<i class="dot" style="background:var(--ok)"></i>已解除';
+    const headChip = document.querySelector('.stream-head .chip-block');
+    if (headChip) { headChip.className = 'chip chip-run'; headChip.innerHTML = '<i class="dot live"></i>继续执行'; }
+    // 让发送键成为唯一主操作
+    const send = $('#studioComposer .send');
+    send.classList.remove('idle');
+  }
+  answers.addEventListener('click', e => {
+    const b = e.target.closest('[data-answer]');
+    if (b) answerDecision(b.dataset.answer);
+  });
+  $('#decisionFree').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.currentTarget.value.trim()) {
+      answerDecision(null, e.currentTarget.value.trim());
+    }
+  });
+
+  /* 右栏抽屉：成员 / 日志 */
+  function openMember(id){
+    const data = {
+      architect:{name:'架构师', role:'编排 · 决策', state:'等待回答', color:'architect',
+        kv:[['当前卡','K-403'],['模型','Opus 4.5 · high'],['权限','读 · 写 · 派发'],['入队','2 条']],
+        recent:[['10:09','把迁移交给后端，挂起旧 token 策略'],['10:07','定下索引字段 (session_id, created_at)'],['10:04','收窄范围到 3 个文件']]},
+      backend:{name:'后端', role:'实现 · 迁移', state:'正在写', color:'backend',
+        kv:[['当前卡','K-409'],['模型','Sonnet 4.5 · medium'],['权限','读 · 写 · 执行'],['入队','0 条']],
+        recent:[['10:09','提问旧 token 是否迁移'],['10:08','改完 session.ts 的 upsert'],['10:05','发现两条写入路径']]},
+      researcher:{name:'侦察', role:'检索 · 证据', state:'正在检索', color:'researcher',
+        kv:[['当前卡','K-410'],['模型','Gemini 3 Pro'],['权限','读 · 检索'],['入队','1 条']],
+        recent:[['10:06','线上表 4.2 万行，锁表 90 秒'],['10:03','确认 PKCE 不需要额外依赖']]},
+      frontend:{name:'前端', role:'界面 · 引导', state:'待命', color:'frontend',
+        kv:[['当前卡','K-407'],['模型','Sonnet 4.5 · medium'],['权限','读 · 写'],['入队','0 条']], recent:[['09:41','启动引导空态交审']]},
+      verifier:{name:'验收', role:'验证 · 合并门禁', state:'待命', color:'verifier',
+        kv:[['当前卡','—'],['模型','Opus 4.5 · high'],['权限','读 · 执行'],['入队','0 条']], recent:[['09:30','打回 K-405：冲突校验缺 2 项']]},
+      security:{name:'安全', role:'风险 · 权限', state:'待命', color:'security',
+        kv:[['当前卡','K-415'],['模型','Opus 4.5 · high'],['权限','读'],['入队','0 条']], recent:[['09:12','审查新索引的时序泄露风险']]},
+      docs:{name:'文档', role:'说明 · 变更记录', state:'待命', color:'docs',
+        kv:[['当前卡','—'],['模型','Sonnet 4.5 · low'],['权限','读 · 写'],['入队','0 条']], recent:[['昨天','更新 README 的迁移说明']]}
+    }[id] || null;
+    if (!data) return;
+    const pt = window.KovenPortraits.html(data.color);
+    railBody.innerHTML = `
+      <div class="drawer-head"><button class="back" data-rail-home aria-label="返回现场">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m10 3-5 5 5 5"/></svg>
+      </button><span class="mono dim">成员详情</span></div>
+      <div class="member-top">
+        <span class="pt-frame" data-role="${data.color}" style="width:64px;height:64px">${pt}</span>
+        <h3>${data.name}</h3>
+        <span class="roles">${data.role}</span>
+        <span class="state"><i class="dot" style="background:var(--ok)"></i>${data.state}</span>
+      </div>
+      <dl class="kv">${data.kv.map(([k,v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <div>
+        <div class="rail-sec-title" style="margin-bottom:7px">最近动作</div>
+        <div class="recent">${data.recent.map(([t,x]) => `<div class="r"><time>${t}</time><span>${x}</span></div>`).join('')}</div>
+      </div>
+      <form class="steer" data-steer>
+        <input placeholder="直接交代 ${data.name}…" aria-label="直接交代" />
+        <button type="submit">交代</button>
+      </form>`;
+    studio.classList.add('rail-open');
+  }
+
+  function openLogs(){
+    const rows = [
+      ['10:09','question','board.message · to architect'],
+      ['10:08','edit_file','src/api/session.ts +18 −6'],
+      ['10:07','run_command','pnpm test session --run'],
+      ['10:07','read_file','migrations/014.sql'],
+      ['10:06','search_code','upsert session'],
+      ['10:06','web_extract','oauth.net/pkce'],
+      ['10:05','read_file','src/api/session.ts'],
+      ['10:04','run_command','pnpm test --filter session'],
+      ['10:03','write_file','src/api/session.ts'],
+      ['10:03','list_dir','src/api'],
+      ['10:02','read_file','prd.md'],
+      ['09:58','llm.delta','plan · 2.1k tokens'],
+    ];
+    railBody.innerHTML = `
+      <div class="drawer-head"><button class="back" data-rail-home aria-label="返回现场">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m10 3-5 5 5 5"/></svg>
+      </button><span class="mono dim">运行日志 · run 03</span></div>
+      <div class="rail-sec-title" style="margin:6px 0">12 条 <span class="count">仅本轮</span></div>
+      ${rows.map(([t,k,a]) => `<div class="log-row"><span class="t">${t}</span><span class="tool">${k}</span><span class="arg">${a}</span></div>`).join('')}
+      <button class="ghost" style="margin-top:12px;width:100%;justify-content:center">导出完整日志</button>`;
+    studio.classList.add('rail-open');
+  }
+
+  document.addEventListener('click', e => {
+    const card = e.target.closest('.kcard[data-owner]');
+    if (card) { openMember(card.dataset.owner); return; }
+    const tl = e.target.closest('.tl-row');
+    if (tl) { const pt = tl.querySelector('.pt-frame[data-role]'); if (pt) { openMember(pt.dataset.role); return; } }
+    const drawer = e.target.closest('[data-drawer="log"]');
+    if (drawer) { openLogs(); return; }
+    const home = e.target.closest('[data-rail-home]');
+    if (home) { railBody.innerHTML = railHome; return; }
+  });
+  // 成员行单独绑定（railBody 会被替换，用委托）
+  railBody.addEventListener('click', e => {
+    const w = e.target.closest('.work[data-member]');
+    if (w) openMember(w.dataset.member);
+  });
+  railBody.addEventListener('submit', e => {
+    const form = e.target.closest('[data-steer]');
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input');
+    const val = input.value.trim();
+    if (!val) return;
+    input.value = '';
+    input.placeholder = '已写入 steer 队列';
+    const p = document.createElement('p');
+    p.className = 'mono dim';
+    p.style.marginTop = '6px';
+    p.textContent = '已加入队列 · 主线会显示这条交代';
+    form.after(p);
+  });
+
+  function toggleRail(){ studio.classList.toggle('rail-open'); }
+  $$('[data-rail-toggle]').forEach(b => b.addEventListener('click', toggleRail));
+
+  /* 发送 */
+  function bindComposer(formId, agentName, agentRole){
+    const form = $('#' + formId);
+    const ta = form.querySelector('textarea');
+    const scroll = form.closest('.space').querySelector('.stream-scroll, .solo-scroll');
+    const inner = form.closest('.space').querySelector('.stream-inner, .solo-inner');
+    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; });
+    ta.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); }
+    });
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const text = ta.value.trim();
+      if (!text) { ta.focus(); return; }
+      ta.value = ''; ta.style.height = 'auto';
+      const now = new Date();
+      const time = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+      const msg = document.createElement('article');
+      msg.className = 'msg user';
+      msg.innerHTML = '<div class="you" aria-hidden="true">你</div><div><div class="msg-head"><b>你</b><time>' + time + '</time></div><p class="msg-body"></p></div>';
+      msg.querySelector('.msg-body').textContent = text;
+      const anchor = inner.querySelector('.trace');
+      if (anchor) anchor.before(msg); else inner.appendChild(msg);
+      const ack = document.createElement('div');
+      ack.className = 'mono dim';
+      ack.style.cssText = 'padding:8px 0 14px 44px';
+      ack.textContent = agentName + ' 已收到，正在分派给' + agentRole + '…';
+      msg.after(ack);
+      scroll.scrollTop = scroll.scrollHeight;
+      setTimeout(() => { ack.textContent = agentName + ' 已分派，过程写回线程与看板。'; }, 1800);
+    });
+  }
+  bindComposer('studioComposer','队长','后端');
+  bindComposer('soloComposer','Koven','工作室');
+
+  /* 看板筛选 */
+  const filters = $('#boardFilters');
+  filters.addEventListener('click', e => {
+    const f = e.target.closest('[data-filter]');
+    if (!f) return;
+    $$('.filter', filters).forEach(x => x.setAttribute('aria-pressed', String(x === f)));
+    const key = f.dataset.filter;
+    $$('.kcard').forEach(card => {
+      const show = key === 'all' || card.dataset.owner === key;
+      card.style.display = show ? '' : 'none';
+    });
+  });
+  $('[data-goto-board]').addEventListener('click', () => setView('board'));
+
+  /* 命令面板 */
+  const palette = $('#palette');
+  const pInput = $('#paletteInput');
+  function openPalette(){
+    palette.classList.add('open');
+    pInput.value = '';
+    $$('.palette-item', palette).forEach(i => { i.style.display = ''; i.classList.remove('sel'); });
+    pIndex = 0;
+    const first = $('.palette-item', palette); if (first) first.classList.add('sel');
+    setTimeout(() => pInput.focus(), 20);
+  }
+  function closePalette(){ palette.classList.remove('open'); }
+  $('[data-palette]').addEventListener('click', openPalette);
+  palette.addEventListener('click', e => { if (e.target === palette) closePalette(); });
+  pInput.addEventListener('input', () => {
+    const q = pInput.value.trim().toLowerCase();
+    $$('.palette-item', palette).forEach(i => {
+      i.style.display = i.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+  function runCmd(cmd){
+    if (cmd === 'solo' || cmd === 'studio') setSpace(cmd);
+    else if (cmd === 'roles') { location.href = 'koven-settings.html#roles'; return; }
+    else if (cmd === 'new') { setSpace('studio'); }
+    else if (['board','timeline','merge','chat'].includes(cmd)) { setSpace('studio'); setView(cmd); }
+    else if (cmd === 'diff') { setSpace('studio'); setView('diff'); renderDiff(0); }
+    closePalette();
+  }
+  palette.addEventListener('click', e => {
+    const item = e.target.closest('[data-cmd]');
+    if (item) runCmd(item.dataset.cmd);
+  });
+  let pIndex = 0;
+  function paintPalette(){
+    const items = $$('.palette-item', palette).filter(i => i.style.display !== 'none');
+    items.forEach((i, n) => i.classList.toggle('sel', n === pIndex));
+    return items;
+  }
+  pInput.addEventListener('input', () => { pIndex = 0; paintPalette(); });
+  pInput.addEventListener('keydown', e => {
+    const items = $$('.palette-item', palette).filter(i => i.style.display !== 'none');
+    if (e.key === 'ArrowDown') { e.preventDefault(); pIndex = Math.min(pIndex + 1, items.length - 1); paintPalette(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); pIndex = Math.max(pIndex - 1, 0); paintPalette(); }
+    if (e.key === 'Enter') {
+      const sel = items[pIndex] || items[0];
+      if (sel) runCmd(sel.dataset.cmd);
+    }
+  });
+
+  /* 标题栏浮层：更新 / 模型来源连接 */
+  const updBtn = $('#updBtn'), updPop = $('#updPop');
+  const connBtn = $('#connBtn'), connPop = $('#connPop');
+  function popSet(btn, pop, on) {
+    pop.classList.toggle('on', on);
+    btn.setAttribute('aria-expanded', String(on));
+  }
+  updBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    popSet(connBtn, connPop, false);
+    popSet(updBtn, updPop, !updPop.classList.contains('on'));
+  });
+  connBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    popSet(updBtn, updPop, false);
+    popSet(connBtn, connPop, !connPop.classList.contains('on'));
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#updPop') && !e.target.closest('#updBtn')) popSet(updBtn, updPop, false);
+    if (!e.target.closest('#connPop') && !e.target.closest('#connBtn')) popSet(connBtn, connPop, false);
+  });
+  $$('#connPop [data-conn-row]').forEach(row => row.addEventListener('click', () => {
+    popSet(connBtn, connPop, false);
+    location.href = row.dataset.href;
+  }));
+  $('#connGo').addEventListener('click', () => { location.href = 'koven-settings.html#account'; });
+
+  const updDlg = $('#updDlg');
+  $('#updGo').addEventListener('click', () => { popSet(updBtn, updPop, false); updDlg.showModal(); });
+  updDlg.addEventListener('click', e => { if (e.target === updDlg) updDlg.close(); });
+  $$('#updDlg [data-close]').forEach(b => b.addEventListener('click', () => updDlg.close()));
+  $('#updLater').addEventListener('click', () => updDlg.close());
+  $('#updNow').addEventListener('click', () => {
+    updDlg.close();
+    updBtn.disabled = true;
+    updBtn.setAttribute('aria-label', '正在安装 0.3.0');
+    updBtn.innerHTML = '<span class="tb-dot" style="background:var(--accent)"></span><span class="tb-upd-txt">安装中</span>';
+  });
+
+  /* ================= Toast ================= */
+  let toastTimer = 0;
+  function toast(kind, title, sub){
+    const box = $('#toastBox');
+    const tag = kind === 'warn' ? '注意' : kind === 'err' ? '失败' : '完成';
+    box.className = 'toast on' + (kind === 'warn' ? ' warn' : kind === 'err' ? ' err' : '');
+    box.innerHTML = '<span class="tag">' + tag + '</span><span><b style="font-weight:600">' + title + '</b>' +
+      (sub ? ' <span class="dim">· ' + sub + '</span>' : '') + '</span>';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('on'), 3400);
+  }
+
+  /* ================= 右键菜单 ================= */
+  const ctx = $('#ctxMenu');
+  const CI = {
+    open:'<path d="M1.8 8S4 4 8 4s6.2 4 6.2 4-2.2 4-6.2 4S1.8 8 1.8 8Z"/><circle cx="8" cy="8" r="1.7"/>',
+    edit:'<path d="M11.4 2.8 13.2 4.6 6.4 11.4 3.6 12l.6-2.8Z"/>',
+    copy:'<rect x="5.6" y="5.6" width="8" height="8" rx="1.6"/><path d="M10.4 5.6V3.8a1.4 1.4 0 0 0-1.4-1.4H3.8a1.4 1.4 0 0 0-1.4 1.4v5.2a1.4 1.4 0 0 0 1.4 1.4h1.8"/>',
+    branch:'<circle cx="4.6" cy="3.6" r="1.5"/><circle cx="4.6" cy="12.4" r="1.5"/><circle cx="11.4" cy="8" r="1.5"/><path d="M4.6 5.1v5.8M6.1 8h3.8"/>',
+    archive:'<rect x="2.4" y="3" width="11.2" height="3" rx="1"/><path d="M3.6 6v6.4a1 1 0 0 0 1 1h6.8a1 1 0 0 0 1-1V6M6.4 9h3.2"/>',
+    trash:'<path d="M3 4.6h10M6.4 4.6V3.2h3.2v1.4M4.8 4.6l.6 8.2h5.2l.6-8.2"/>',
+    hand:'<path d="M4.4 8.6V5a1 1 0 0 1 2 0v3M6.4 7.6V3.8a1 1 0 0 1 2 0v3.8M8.4 7.6V4.8a1 1 0 0 1 2 0v3.4M10.4 8.6V6.6a1 1 0 0 1 2 0V10a4.2 4.2 0 0 1-4.2 4.2H7A4.2 4.2 0 0 1 3.4 11l-.9-2.2"/>',
+    pause:'<path d="M5.2 3.4v9.2M10.8 3.4v9.2"/>',
+    user:'<circle cx="8" cy="5.6" r="2.4"/><path d="M3.4 13.6c.5-2.4 2.2-3.6 4.6-3.6s4.1 1.2 4.6 3.6"/>',
+    flag:'<path d="M4 13.4V2.8M4 3.6h7.2l-1 2.4 1 2.4H4"/>',
+    diff:'<rect x="2.4" y="3" width="11.2" height="10" rx="1.6"/><path d="M8 3v10"/>'
+  };
+  const cic = k => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (CI[k] || '') + '</svg>';
+  const MEMBERS = [['architect','架构师'],['frontend','前端'],['backend','后端'],['security','安全'],['verifier','验收'],['docs','文档']];
+
+  function reassignMenu(cardId){
+    return { head:'把 ' + cardId + ' 转交给…', items: MEMBERS.map(m => ({
+      ic:'user', t:m[1], run:() => toast('ok', '已转交给' + m[1], cardId + ' 的负责人已变更，交接记入时间线')
+    })) };
+  }
+
+  function ctxMenuFor(kind, el){
+    if (kind === 'session') {
+      const name = el.querySelector('.t') ? el.querySelector('.t').textContent : '会话';
+      const id = el.querySelector('.id') ? el.querySelector('.id').textContent : '';
+      return { head:'会话 · ' + id, items:[
+        { ic:'open', t:'在主线打开', k:'⏎', run:() => toast('ok', '已打开「' + name + '」', '主线滚到最后一轮，不重新加载') },
+        { ic:'edit', t:'重命名会话', k:'F2', run:() => toast('ok', '标题进入编辑', '回车保存 · Esc 取消') },
+        { ic:'copy', t:'复制会话 ID', k:'⌘⇧C', run:() => toast('ok', '已复制', id + ' · run_03') },
+        { ic:'branch', t:'从此处分叉', run:() => toast('ok', '已分叉', '沿用同一团队预设，不复制运行日志') },
+        { sep:true },
+        { ic:'archive', t:'归档', run:() => toast('ok', '已归档', '在「已归档」里可找回，不会被删除') },
+        { ic:'trash', t:'删除会话…', danger:true, run:() => toast('warn', '删除需要二次确认', '要输入 RUN 03 才能解锁，见状态页 02') }
+      ]};
+    }
+    if (kind === 'card') {
+      const id = el.querySelector('.id') ? el.querySelector('.id').textContent.trim() : '任务';
+      const title = el.querySelector('h3') ? el.querySelector('h3').textContent : '';
+      return { head:'任务 ' + id, items:[
+        { ic:'open', t:'打开任务详情', k:'⏎', run:() => toast('ok', '已打开 ' + id, title) },
+        { ic:'hand', t:'转交给…', k:'›', sub: reassignMenu(id) },
+        { ic:'diff', t:'查看这步的改动', run:() => { setSpace('studio'); setView('diff'); renderDiff(0); } },
+        { ic:'copy', t:'复制任务 ID', run:() => toast('ok', '已复制', id) },
+        { sep:true },
+        { ic:'flag', t:'标为阻塞', run:() => toast('warn', '已标为阻塞', '队长下一轮会先处理它') }
+      ]};
+    }
+    if (kind === 'member') {
+      const role = el.dataset.member;
+      const name = el.querySelector('.work-meta b') ? el.querySelector('.work-meta b').textContent : role;
+      return { head:'成员 · ' + name, items:[
+        { ic:'open', t:'查看详情与产出', run:() => openMember(role) },
+        { ic:'pause', t:'暂停接收新任务', run:() => toast('warn', name + ' 已暂停', '现有任务继续跑完，不再派新的') },
+        { ic:'hand', t:'把当前任务转给…', k:'›', sub:{ head:'转交当前任务给…', items: MEMBERS.filter(m => m[0] !== role).map(m => ({
+          ic:'user', t:m[1], run:() => toast('ok', '已转交给' + m[1], name + ' 手上的任务交接完成')
+        })) } },
+        { sep:true },
+        { ic:'user', t:'从团队移除…', danger:true, run:() => toast('warn', '移除前要先指定接管人', '未完成的任务不能无主，见状态页 02') }
+      ]};
+    }
+    if (kind === 'merge') {
+      const br = el.querySelector('.br') ? el.querySelector('.br').childNodes[0].textContent.trim() : '分支';
+      return { head:'分支 ' + br, items:[
+        { ic:'diff', t:'审阅改动', run:() => { setSpace('studio'); setView('diff'); renderDiff(0); } },
+        { ic:'branch', t:'在本地检出', run:() => toast('ok', '已检出', '工作区已切到 ' + br) },
+        { ic:'copy', t:'复制分支名', run:() => toast('ok', '已复制', br) },
+        { sep:true },
+        { ic:'trash', t:'丢弃分支…', danger:true, run:() => toast('warn', '丢弃不可恢复', '要输入分支名确认，见状态页 02') }
+      ]};
+    }
+    return { head:'时间线事件', items:[
+      { ic:'open', t:'在主线定位', run:() => { setView('chat'); toast('ok', '已定位', '主线高亮这一跳'); } },
+      { ic:'copy', t:'复制这一跳', run:() => toast('ok', '已复制', '交接记录已放到剪贴板') },
+      { ic:'flag', t:'标记为决策点', run:() => toast('ok', '已标记', '会出现在收口卡的决策清单里') }
+    ]};
+  }
+
+  let ctxTarget = null, ctxX = 0, ctxY = 0;
+
+  function ctxPlace(x, y){
+    ctxX = x; ctxY = y;
+    const r = ctx.getBoundingClientRect();
+    let px = x, py = y;
+    if (px + r.width > window.innerWidth - 8) px = Math.max(8, x - r.width);
+    if (py + r.height > window.innerHeight - 8) py = Math.max(8, y - r.height);
+    ctx.style.left = px + 'px';
+    ctx.style.top = py + 'px';
+  }
+
+  function ctxRender(menu){
+    ctx.innerHTML = '<div class="ctx-hd">' + menu.head + '</div>';
+    menu.items.forEach(it => {
+      if (it.sep) {
+        const s = document.createElement('div');
+        s.className = 'ctx-sep';
+        ctx.appendChild(s);
+        return;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ctx-i' + (it.danger ? ' danger' : '');
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = cic(it.ic) + '<span>' + it.t + '</span><span class="k">' + (it.k || '') + '</span>';
+      b.addEventListener('click', () => {
+        if (it.sub) { ctxRender(it.sub); const f = ctx.querySelector('.ctx-i'); if (f) f.focus(); }
+        else { ctxClose(false); if (it.run) it.run(); }
+      });
+      ctx.appendChild(b);
+    });
+    if (ctx.classList.contains('on')) ctxPlace(ctxX, ctxY);
+  }
+
+  function ctxOpen(menu, el, x, y){
+    ctxTarget = el || null;
+    $$('.ctx-target').forEach(n => n.classList.remove('ctx-target'));
+    if (el) el.classList.add('ctx-target');
+    ctx.classList.add('on');
+    ctxX = x; ctxY = y;
+    ctxRender(menu);
+    ctxPlace(x, y);
+    const first = ctx.querySelector('.ctx-i');
+    if (first) first.focus({ preventScroll:true });
+  }
+
+  function ctxClose(restore){
+    const wasOpen = ctx.classList.contains('on');
+    ctx.classList.remove('on');
+    if (ctxTarget) ctxTarget.classList.remove('ctx-target');
+    if (restore && wasOpen && ctxTarget) { try { ctxTarget.focus({ preventScroll:true }); } catch(e){} }
+    ctxTarget = null;
+  }
+
+  function ctxKindOf(el){
+    if (el.classList.contains('kcard')) return 'card';
+    if (el.classList.contains('sess')) return 'session';
+    if (el.classList.contains('work')) return 'member';
+    if (el.classList.contains('merge-row')) return 'merge';
+    return 'timeline';
+  }
+
+  document.addEventListener('contextmenu', e => {
+    const el = e.target.closest('.sess, .kcard, .work[data-member], .merge-row, .tl-row');
+    if (!el) { if (ctx.classList.contains('on')) ctxClose(false); return; }
+    e.preventDefault();
+    ctxOpen(ctxMenuFor(ctxKindOf(el), el), el, e.clientX, e.clientY);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+    const el = document.activeElement && document.activeElement.closest ?
+      document.activeElement.closest('.sess, .kcard, .work[data-member], .merge-row, .tl-row') : null;
+    if (!el) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    ctxOpen(ctxMenuFor(ctxKindOf(el), el), el, Math.min(r.left + 28, window.innerWidth - 240), r.top + 22);
+  });
+
+  ctx.addEventListener('keydown', e => {
+    const items = $$('.ctx-i', ctx);
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); ctxClose(true); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+  });
+  document.addEventListener('mousedown', e => {
+    if (ctx.classList.contains('on') && !e.target.closest('#ctxMenu')) ctxClose(false);
+  });
+  window.addEventListener('blur', () => ctxClose(false));
+
+  /* ================= 看板拖列 ================= */
+  const dragHint = $('#dragHint');
+  let dragCard = null;
+
+  $$('.kcard').forEach(card => {
+    card.setAttribute('draggable', 'true');
+    card.addEventListener('dragstart', e => {
+      dragCard = card;
+      card.classList.add('is-drag');
+      const id = card.querySelector('.id') ? card.querySelector('.id').textContent.trim() : '任务';
+      dragHint.innerHTML = '<b>' + id + '</b> 正在移动 · 松手放到目标列';
+      dragHint.classList.add('on');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', id); } catch(err){}
+    });
+    card.addEventListener('dragend', () => {
+      card.classList.remove('is-drag');
+      dragHint.classList.remove('on');
+      $$('.kanban-col').forEach(c => c.classList.remove('drop-ok', 'drop-no'));
+      dragCard = null;
+    });
+  });
+
+  function countCols(){
+    $$('.kanban-col').forEach(col => {
+      const n = col.querySelectorAll('.kcard').length;
+      const badge = col.querySelector('.col-head .n');
+      if (badge) badge.textContent = n;
+    });
+  }
+
+  $$('.kanban-col').forEach(col => {
+    const invalid = () => col.dataset.col === 'done' && dragCard && !dragCard.classList.contains('ok');
+    col.addEventListener('dragover', e => {
+      if (!dragCard) return;
+      e.preventDefault();
+      col.classList.toggle('drop-no', invalid());
+      col.classList.toggle('drop-ok', !invalid());
+      e.dataTransfer.dropEffect = invalid() ? 'none' : 'move';
+    });
+    col.addEventListener('dragleave', e => {
+      if (!col.contains(e.relatedTarget)) col.classList.remove('drop-ok', 'drop-no');
+    });
+    col.addEventListener('drop', e => {
+      e.preventDefault();
+      if (!dragCard) return;
+      const card = dragCard;
+      const no = invalid();
+      col.classList.remove('drop-ok', 'drop-no');
+      if (no) {
+        toast('warn', '不能直接移到「完成」', '这张卡还缺验收证据，先让验收通过');
+        return;
+      }
+      const name = col.querySelector('.col-head span').textContent;
+      col.querySelector('.kanban').appendChild(card);
+      countCols();
+      toast('ok', '已移到「' + name + '」', '负责人不变 · 状态变更记入时间线');
+    });
+  });
+
+  /* ================= 改动审阅 ================= */
+  const DIFF_FILES = [
+    {
+      path:'src/db/session.ts', note:'唯一索引迁移',
+      lines:[
+        ['h',0,0,'@@ -11,6 +11,7 @@ export type SessionRow = {'],
+        ['c',11,11,'  /** 网关侧的稳定会话 ID */'],
+        ['c',12,12,'  id: string;'],
+        ['d',13,0,'  token: string;'],
+        ['a',0,13,'  /** 只落哈希，明文令牌不进数据库 */'],
+        ['a',0,14,'  tokenHash: string;'],
+        ['c',14,15,'  createdAt: Date;'],
+        ['c',15,16,'};'],
+        ['c',16,17,''],
+        ['h',0,0,"@@ -22,6 +25,10 @@ import { db } from './client';"],
+        ['c',22,25,'export async function upsertSession(row: SessionRow) {'],
+        ['d',23,0,'  await db.query('],
+        ['d',24,0,"    'INSERT INTO sessions (id, token, created_at) VALUES ($1,$2,$3)',"],
+        ['d',25,0,'    [row.id, row.token, row.createdAt],'],
+        ['d',26,0,'  );'],
+        ['a',0,26,'  // (session_id, created_at) 唯一索引保证同一秒的重复写入幂等'],
+        ['a',0,27,'  await db.query('],
+        ['a',0,28,'    `INSERT INTO sessions (session_id, token_hash, created_at)'],
+        ['a',0,29,'       VALUES ($1, $2, $3)'],
+        ['a',0,30,'     ON CONFLICT (session_id, created_at)'],
+        ['a',0,31,'     DO UPDATE SET token_hash = EXCLUDED.token_hash`,'],
+        ['a',0,32,'    [row.id, row.tokenHash, row.createdAt],'],
+        ['a',0,33,'  );'],
+        ['c',27,34,'}']
+      ],
+      more:[
+        ['c',28,35,''],
+        ['c',29,36,'export async function readSession(id: string) {'],
+        ['c',30,37,'  return db.query('],
+        ['c',31,38,"    'SELECT id, token_hash, created_at FROM sessions WHERE session_id = $1',"],
+        ['c',32,39,'    [id],'],
+        ['c',33,40,'  );'],
+        ['c',34,41,'}']
+      ]
+    },
+    {
+      path:'migrations/0032_session_unique.sql', note:'新增迁移 · 需迁移窗口',
+      lines:[
+        ['h',0,0,'@@ -0,0 +1,17 @@'],
+        ['a',0,1,'-- 0032_session_unique.sql · 后端 · 10:07'],
+        ['a',0,2,'-- 先合并历史重复，再建唯一索引，最后升级为约束'],
+        ['a',0,3,''],
+        ['a',0,4,'CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS'],
+        ['a',0,5,'  sessions_session_id_created_at_key'],
+        ['a',0,6,'  ON sessions (session_id, created_at);'],
+        ['a',0,7,''],
+        ['a',0,8,'-- 线上 4.2 万行里有 12 条重复，保留最新的一条'],
+        ['a',0,9,'DELETE FROM sessions a'],
+        ['a',0,10,'USING sessions b'],
+        ['a',0,11,'WHERE a.session_id = b.session_id'],
+        ['a',0,12,'  AND a.created_at = b.created_at'],
+        ['a',0,13,'  AND a.ctid < b.ctid;'],
+        ['a',0,14,''],
+        ['a',0,15,'ALTER TABLE sessions'],
+        ['a',0,16,'  ADD CONSTRAINT sessions_session_id_created_at_key'],
+        ['a',0,17,'  UNIQUE USING INDEX sessions_session_id_created_at_key;']
+      ]
+    },
+    {
+      path:'tests/session.unique.test.ts', note:'回归测试 · 覆盖重复写入',
+      lines:[
+        ['h',0,0,'@@ -8,4 +8,7 @@ describe(\'upsertSession\''],
+        ['c',8,8,"  it('同一会话的两次写入返回同一行', async () => {"],
+        ['d',9,0,'    const a = await upsertSession(row);'],
+        ['d',10,0,'    expect(a.id).toBe(row.id);'],
+        ['a',0,9,'    await upsertSession(row);'],
+        ['a',0,10,'    await upsertSession({ ...row, tokenHash: \'h2\' });'],
+        ['a',0,11,"    const rows = await db.query('SELECT * FROM sessions WHERE session_id = $1', ['s1']);"],
+        ['a',0,12,'    expect(rows.length).toBe(1);'],
+        ['a',0,13,"    expect(rows[0].token_hash).toBe('h2');"],
+        ['c',11,14,'  });']
+      ],
+      more:[
+        ['c',12,15,''],
+        ['c',13,16,"  it('跨秒的写入保留两条', async () => {"],
+        ['c',14,17,'    // 时间不同即视为两次独立会话，不被唯一索引吞掉'],
+        ['c',15,18,'  });']
+      ]
+    }
+  ];
+
+  const dBody = $('#diffBody'), dPath = $('#diffPath'), dNote = $('#diffNote');
+  const dStat = $('#diffStat'), dProg = $('#diffProg'), dApprove = $('#diffApprove');
+  const dRead = DIFF_FILES.map(() => false);
+  const dFlagged = DIFF_FILES.map(() => false);
+  let dCur = 0;
+
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const statOf = f => ({
+    a: f.lines.filter(l => l[0] === 'a').length,
+    d: f.lines.filter(l => l[0] === 'd').length
+  });
+
+  function lineHtml(l){
+    const k = l[0], a = l[1], b = l[2], t = l[3];
+    const cls = k === 'a' ? 'add' : k === 'd' ? 'del' : k === 'h' ? 'hunk' : 'ctx';
+    let text = t;
+    if (cls === 'add') text = '+' + t;
+    else if (cls === 'del') text = '−' + t;
+    else if (cls === 'ctx') text = ' ' + t;
+    return '<div class="dline ' + cls + '"><span class="ln">' + (a || '') + '</span><span class="ln">' +
+      (b || '') + '</span><span>' + (text === '' ? ' ' : esc(text)) + '</span></div>';
+  }
+
+  function drawLines(f){
+    dBody.innerHTML = f.lines.map(lineHtml).join('');
+    if (f.more && f.more.length) {
+      const fold = document.createElement('button');
+      fold.type = 'button';
+      fold.className = 'dline hunk';
+      fold.style.width = '100%';
+      fold.style.textAlign = 'left';
+      fold.innerHTML = '<span class="ln"></span><span class="ln"></span><span>⋯ 还有 ' + f.more.length + ' 行未改动 · 点击展开</span>';
+      fold.addEventListener('click', () => {
+        fold.remove();
+        dBody.insertAdjacentHTML('beforeend', f.more.map(lineHtml).join(''));
+      });
+      dBody.appendChild(fold);
+    }
+  }
+
+  function renderFileList(){
+    const total = DIFF_FILES.reduce((o, f) => { const s = statOf(f); o.a += s.a; o.d += s.d; return o; }, { a:0, d:0 });
+    const hd = $('.diff-files .hd');
+    if (hd) hd.innerHTML = '<span>文件 · ' + DIFF_FILES.length + '</span><span style="margin-left:auto">+' + total.a + ' −' + total.d + '</span>';
+    const box = $('#diffFiles');
+    box.innerHTML = '';
+    DIFF_FILES.forEach((f, i) => {
+      const s = statOf(f);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'dfile' + (i === dCur ? ' on' : '') + (dRead[i] ? ' done' : '');
+      b.innerHTML = '<span><span class="p">' + f.path + '</span><span class="st">' +
+        (dRead[i] ? '已读' : (dFlagged[i] ? '已请求修改' : f.note)) + '</span></span>' +
+        '<span class="num"><span class="a">+' + s.a + '</span><span class="d">−' + s.d + '</span></span>';
+      b.addEventListener('click', () => renderDiff(i));
+      box.appendChild(b);
+    });
+  }
+
+  function syncDiff(){
+    const n = dRead.filter(Boolean).length;
+    const flagged = dFlagged.filter(Boolean).length;
+    dProg.textContent = flagged
+      ? '有 ' + flagged + ' 个文件被请求修改 · 批准已锁定'
+      : '已读 ' + n + ' / ' + dRead.length + ' · 读完后才能批准';
+    dApprove.disabled = n < dRead.length || flagged > 0;
+  }
+
+  function renderDiff(i){
+    dCur = i;
+    const f = DIFF_FILES[i];
+    dPath.textContent = f.path;
+    dNote.textContent = f.note;
+    const s = statOf(f);
+    dStat.textContent = '+' + s.a + ' −' + s.d;
+    dStat.className = 'chip ' + (dFlagged[i] ? 'chip-block' : 'chip-run');
+    drawLines(f);
+    $('#diffRead').textContent = dRead[i] ? '取消已读' : '标记已读';
+    renderFileList();
+    syncDiff();
+    dBody.scrollTop = 0;
+  }
+
+  $('#diffRead').addEventListener('click', () => {
+    dRead[dCur] = !dRead[dCur];
+    if (dRead[dCur]) dFlagged[dCur] = false;
+    toast('ok', dRead[dCur] ? '已读' : '已取消已读', DIFF_FILES[dCur].path);
+    renderDiff(dCur);
+  });
+  $('#diffFlag').addEventListener('click', () => {
+    dFlagged[dCur] = !dFlagged[dCur];
+    dRead[dCur] = false;
+    toast('warn', dFlagged[dCur] ? '已请求修改' : '已撤回修改请求', DIFF_FILES[dCur].path + ' · 会通知原负责人');
+    renderDiff(dCur);
+  });
+  $('#diffApprove').addEventListener('click', () => {
+    dApprove.disabled = true;
+    dApprove.textContent = '合并中…';
+    setTimeout(() => {
+      dApprove.textContent = '批准并合并';
+      dRead.fill(false); dFlagged.fill(false);
+      setView('merge');
+      toast('ok', '已批准', 'feat/session-unique 进入队列，等待迁移窗口');
+    }, 900);
+  });
+
+  $$('[data-diff]').forEach(b => b.addEventListener('click', () => renderDiff(Number(b.dataset.diff) || 0)));
+  renderDiff(0);
+
+  /* ================= 动效偏好 ================= */
+  try {
+    if (localStorage.getItem('koven-motion') === 'reduce') document.documentElement.classList.add('reduce-motion');
+  } catch(e){}
+
+  /* 快捷键 */
+  document.addEventListener('keydown', e => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.classList.contains('open') ? closePalette() : openPalette(); }
+    if (e.key === 'Escape') closePalette();
+    if (mod && e.key === '1') { e.preventDefault(); setSpace('solo'); }
+    if (mod && e.key === '2') { e.preventDefault(); setSpace('studio'); }
+  });
+
+  $$('.sess').forEach(s => s.addEventListener('click', () => {
+    $$('.sess').forEach(x => x.setAttribute('aria-current','false'));
+    s.setAttribute('aria-current','true');
+  }));
+  $('[data-new-session]').addEventListener('click', () => {
+    const c = $('#studioComposer textarea');
+    setView('chat'); setSpace('studio'); c.focus();
+  });
+})();
+</script>
+</body>
+</html>

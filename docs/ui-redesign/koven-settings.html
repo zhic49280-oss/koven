@@ -1,0 +1,1557 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Koven · 设置</title>
+<link rel="stylesheet" href="assets/fonts/fonts.css" />
+<style>
+  :root{
+    --bg:oklch(16.8% .016 261.5);
+    --surface:oklch(20.4% .024 262.3);
+    --surface-2:oklch(23% .027 262.5);
+    --surface-3:oklch(26.5% .03 262);
+    --fg:oklch(94.4% .015 257.2);
+    --muted:oklch(67.3% .033 258.9);
+    --border:oklch(29.2% .03 260.5);
+    --border-soft:oklch(25.2% .026 261);
+    --accent:oklch(78.5% .133 181.9);
+    --accent-ink:oklch(21% .04 195);
+    --accent-soft:oklch(30% .05 190);
+    --amber:oklch(81.3% .145 78);
+    --danger:oklch(70% .161 24.3);
+    --ok:oklch(80% .182 151.7);
+    --role-architect:oklch(66.6% .157 58.3);
+    --role-researcher:oklch(70% .14 242);
+    --role-frontend:oklch(70% .19 .6);
+    --role-backend:oklch(70.9% .159 293.5);
+    --role-security:oklch(77.3% .153 163.2);
+    --role-docs:oklch(71.4% .143 254.6);
+    --role-verifier:oklch(71.1% .166 22.2);
+    --font-display:"Space Grotesk","Microsoft YaHei",sans-serif;
+    --font-body:"IBM Plex Sans","Microsoft YaHei","PingFang SC",sans-serif;
+    --font-mono:"JetBrains Mono","Microsoft YaHei",monospace;
+    --r-panel:14px; --r-card:12px; --r-ctl:8px;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--fg);font:400 13px/1.6 var(--font-body);
+    -webkit-font-smoothing:antialiased;overflow:hidden}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  input,textarea,select{font:inherit;color:inherit}
+  h1,h2,h3,p{margin:0}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+  ::selection{background:oklch(45% .08 190);color:#fff}
+  .mono{font-family:var(--font-mono);font-size:11px}
+  .dim{color:var(--muted)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:oklch(33% .02 261);border-radius:99px;border:3px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  .app{height:100dvh;display:flex;flex-direction:column;min-height:0}
+  .titlebar{height:52px;flex:0 0 52px;display:flex;align-items:center;gap:14px;padding:0 14px;
+    border-bottom:1px solid var(--border-soft);background:linear-gradient(180deg,oklch(19.5% .026 262),var(--bg))}
+  .back{display:flex;align-items:center;gap:7px;height:32px;padding:0 10px 0 7px;border-radius:8px;
+    color:var(--muted);border:1px solid transparent;transition:.12s;font-size:12px}
+  .back:hover{color:var(--fg);background:oklch(24% .025 261);border-color:var(--border-soft)}
+  .back svg{width:15px;height:15px}
+  .tb-title{display:flex;align-items:center;gap:8px;font:600 13px/1 var(--font-display);letter-spacing:.01em}
+  .tb-title .sep{width:1px;height:14px;background:var(--border)}
+  .tb-title .dim{font:400 11px var(--font-mono)}
+  .tb-search{margin-left:auto;display:flex;align-items:center;gap:8px;width:min(300px,32vw);
+    height:32px;padding:0 10px;border:1px solid var(--border-soft);border-radius:9px;background:oklch(19% .022 261);color:var(--muted)}
+  .tb-search:focus-within{border-color:oklch(45% .05 190);box-shadow:0 0 0 3px oklch(78.5% .133 181.9/.07)}
+  .tb-search svg{width:14px;height:14px;flex:0 0 auto}
+  .tb-search input{flex:1;border:0;background:none;outline:none;font-size:12px;min-width:0}
+  .tb-search input::placeholder{color:oklch(54% .02 258)}
+  .tb-search kbd{font:500 10px var(--font-mono);border:1px solid var(--border);border-radius:4px;padding:1px 4px}
+  .save-state{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+  .save-state .dot{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+  .avatar-btn{width:30px;height:30px;border-radius:50%;overflow:hidden;border:1px solid var(--border);background:oklch(24% .03 262)}
+  .avatar-btn svg{width:100%;height:100%;display:block}
+
+  .body{flex:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:0}
+
+  /* 左导航 */
+  .nav{border-right:1px solid var(--border-soft);background:oklch(18% .022 261);
+    display:flex;flex-direction:column;min-height:0;padding:12px 10px 10px}
+  .nav-scroll{flex:1;overflow-y:auto;min-height:0}
+  .nav-group{padding:0 0 6px}
+  .nav-group + .nav-group{margin-top:8px;border-top:1px solid oklch(23.5% .02 261);padding-top:10px}
+  .nav-group h2{font:500 9.5px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;
+    color:oklch(55% .02 258);padding:0 8px 5px}
+  .nav-item{display:flex;align-items:center;gap:9px;width:100%;height:32px;padding:0 8px;border-radius:7px;
+    color:oklch(80% .02 258);font-size:12.3px;text-align:left;transition:.12s}
+  .nav-item svg{width:15px;height:15px;opacity:.7;flex:0 0 auto}
+  .nav-item:hover{background:oklch(23% .026 261);color:var(--fg)}
+  .nav-item[aria-current="page"]{background:oklch(25% .03 262);color:#fff;box-shadow:inset 2px 0 0 var(--accent)}
+  .nav-item[aria-current="page"] svg{opacity:1;color:var(--accent)}
+  .nav-item .badge{margin-left:auto;font:500 9.5px var(--font-mono);color:oklch(62% .02 258)}
+  .nav-item .badge.warn{color:var(--amber)}
+  .nav-foot{border-top:1px solid var(--border-soft);padding-top:9px;display:flex;flex-direction:column;gap:3px}
+  .nav-foot .path{font:400 9.5px var(--font-mono);color:oklch(50% .02 258);padding:0 8px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-empty{padding:24px 8px;font-size:11.5px;color:var(--muted);text-align:center;display:none}
+  .nav-empty button{display:block;margin:10px auto 0;color:var(--accent);font-size:11.5px}
+
+  /* 内容 */
+  .content{overflow-y:auto;min-width:0;padding:24px clamp(20px,3.4vw,44px) 60px}
+  .content-inner{max-width:900px;margin:0 auto}
+  .page-head{display:flex;align-items:flex-start;gap:16px;padding-bottom:18px;border-bottom:1px solid var(--border-soft);margin-bottom:18px}
+  .page-head .eyebrow{font:500 9.5px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:oklch(56% .02 258)}
+  .page-head h1{font:600 22px/1.25 var(--font-display);letter-spacing:-.015em;margin:3px 0 5px}
+  .page-head p{font-size:12.5px;color:var(--muted);max-width:600px;line-height:1.6}
+  .page-actions{margin-left:auto;display:flex;gap:8px;flex:0 0 auto}
+
+  .panel{border:1px solid var(--border-soft);border-radius:var(--r-panel);background:oklch(19.4% .023 261);
+    margin-bottom:14px;overflow:hidden}
+  .panel-head{padding:13px 16px 11px;border-bottom:1px solid var(--border-soft)}
+  .panel-head h2{font-size:12.8px;font-weight:600;display:flex;align-items:center;gap:7px}
+  .panel-head p{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.55}
+  .panel-head .tag{margin-left:auto;font:400 9.5px var(--font-mono);color:var(--muted);border:1px solid var(--border);
+    border-radius:4px;padding:0 5px}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 16px;
+    border-top:1px solid oklch(23% .02 261)}
+  .row:first-child{border-top:0}
+  .row.tall{align-items:start}
+  .row-label b{display:block;font-size:12.5px;font-weight:500;color:oklch(93% .012 258)}
+  .row-label span{display:block;font-size:11px;color:var(--muted);margin-top:2px;line-height:1.5;max-width:460px}
+  .row-ctl{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+  .row-ctl.left{justify-content:flex-start}
+  .row.stack{grid-template-columns:1fr;gap:8px;align-items:start}
+
+  .seg{display:inline-flex;padding:3px;gap:2px;border-radius:8px;background:oklch(17% .02 261);border:1px solid var(--border-soft)}
+  .seg button{height:26px;padding:0 10px;border-radius:6px;font-size:11.5px;color:var(--muted);transition:.12s;white-space:nowrap}
+  .seg button:hover{color:var(--fg);background:oklch(24% .026 261)}
+  .seg button[aria-pressed="true"]{background:oklch(29% .03 262);color:#fff;box-shadow:inset 0 0 0 1px oklch(36% .03 262)}
+  .seg.danger button[aria-pressed="true"]{background:oklch(30% .06 24/.6);color:oklch(92% .03 24);box-shadow:inset 0 0 0 1px oklch(45% .1 24/.6)}
+
+  .switch{width:36px;height:20px;border-radius:99px;background:oklch(30% .025 261);position:relative;transition:.15s;flex:0 0 auto}
+  .switch i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:oklch(78% .015 258);transition:.15s}
+  .switch[aria-checked="true"]{background:oklch(52% .1 185)}
+  .switch[aria-checked="true"] i{left:18px;background:#fff}
+  .switch:focus-visible{outline-offset:3px}
+
+  .field{height:32px;border:1px solid var(--border);border-radius:8px;background:oklch(18.5% .02 261);
+    padding:0 9px;font-size:12px;color:var(--fg);min-width:120px;outline:none}
+  .field:focus{border-color:oklch(45% .06 190);box-shadow:0 0 0 3px oklch(78.5% .133 181.9/.07)}
+  textarea.field{height:auto;min-height:76px;padding:8px 9px;line-height:1.6;resize:vertical;width:100%}
+  select.field{appearance:none;padding-right:26px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238a97ab' stroke-width='1.6'><path d='m1 1 4 4 4-4'/></svg>");
+    background-repeat:no-repeat;background-position:right 10px center}
+  .field.mono{font-family:var(--font-mono);font-size:11.5px}
+  .field.w-full{width:100%}
+
+  .btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:oklch(23% .025 262);
+    font-size:12px;display:inline-flex;align-items:center;gap:6px;transition:.12s;white-space:nowrap}
+  .btn:hover{background:oklch(28% .03 262);border-color:oklch(40% .035 262);color:#fff}
+  .btn svg{width:13px;height:13px}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  .btn-primary:hover{background:oklch(83% .13 181.9);border-color:oklch(83% .13 181.9);color:var(--accent-ink)}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn-ghost:hover{background:oklch(25% .028 262);color:var(--fg);border-color:transparent}
+  .btn-danger{color:oklch(85% .08 24);border-color:oklch(42% .09 24/.55);background:oklch(25% .05 24/.25)}
+  .btn-danger:hover{background:oklch(30% .07 24/.4);color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .chip{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 7px;border-radius:5px;
+    font-size:10px;border:1px solid var(--border);color:var(--muted);background:oklch(22% .02 261)}
+  .chip .dot{width:5px;height:5px;border-radius:50%;background:var(--muted)}
+  .chip.ok{color:var(--ok);border-color:oklch(44% .09 152/.5);background:oklch(25% .045 152/.3)}
+  .chip.ok .dot{background:var(--ok)}
+  .chip.warn{color:var(--amber);border-color:oklch(46% .09 78/.5);background:oklch(26% .05 78/.3)}
+  .chip.warn .dot{background:var(--amber)}
+
+  .pathbox{display:flex;align-items:center;gap:8px;font:400 11px var(--font-mono);color:oklch(86% .014 258);
+    background:oklch(18% .02 261);border:1px solid var(--border-soft);border-radius:7px;padding:5px 9px;max-width:320px}
+  .pathbox span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* 主题预览 */
+  .theme-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:430px}
+  .theme-card{border:1px solid var(--border);border-radius:10px;padding:7px;background:oklch(18% .02 261);text-align:left;transition:.12s}
+  .theme-card:hover{border-color:oklch(38% .03 262)}
+  .theme-card[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .theme-card .swatch{height:44px;border-radius:7px;border:1px solid oklch(32% .02 261);overflow:hidden;display:flex}
+  .theme-card .swatch .l{width:38%;height:100%}
+  .theme-card .swatch .r{flex:1;height:100%}
+  .theme-card .swatch .r i{display:block;height:7px;margin:7px 6px 0;border-radius:2px;background:oklch(70% .02 258/.35)}
+  .theme-card .swatch .r i:nth-child(2){width:64%}
+  .theme-card .swatch .r i:nth-child(3){width:80%;margin-top:5px}
+  .theme-card .lbl{display:flex;align-items:center;gap:5px;margin-top:6px;font-size:11px;color:oklch(86% .014 258)}
+  .theme-card[aria-pressed="true"] .lbl{color:#fff}
+
+  /* 表格 */
+  .table{width:100%;border-collapse:collapse}
+  .table th{text-align:left;font:500 9.5px var(--font-mono);letter-spacing:.06em;color:oklch(54% .02 258);
+    padding:7px 16px;border-bottom:1px solid var(--border-soft);text-transform:uppercase}
+  .table td{padding:9px 16px;border-bottom:1px solid oklch(22.5% .02 261);font-size:12px;vertical-align:middle}
+  .table tr:last-child td{border-bottom:0}
+  .table tr:hover td{background:oklch(21.5% .024 261)}
+  .table .num{font-family:var(--font-mono);font-size:11px;color:var(--muted)}
+  .table .name{display:flex;align-items:center;gap:8px;font-weight:500}
+  .logo{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font:600 10px var(--font-display);
+    border:1px solid oklch(36% .02 261);background:oklch(27% .025 261);color:oklch(90% .01 258);flex:0 0 auto}
+  .row-actions{display:flex;gap:6px;justify-content:flex-end}
+
+  /* 角色页 */
+  .roles-layout{display:grid;grid-template-columns:264px minmax(0,1fr);gap:14px;align-items:start}
+  .member-list{border:1px solid var(--border-soft);border-radius:var(--r-panel);background:oklch(19.4% .023 261);overflow:hidden}
+  .member-list .ml-head{display:flex;align-items:center;gap:8px;padding:11px 12px;border-bottom:1px solid var(--border-soft)}
+  .member-list .ml-head b{font-size:12px}
+  .member-list .ml-head span{margin-left:auto;font:400 10px var(--font-mono);color:var(--muted)}
+  .member{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:9px;align-items:center;width:100%;
+    padding:8px 10px;text-align:left;border-left:2px solid transparent;transition:.12s}
+  .member:hover{background:oklch(22.5% .026 261)}
+  .member[aria-current="true"]{background:oklch(24% .028 262);border-left-color:var(--role)}
+  .member .pt-frame{width:36px;height:36px;overflow:hidden}
+  .member .nm{font-size:12.3px;font-weight:500;display:flex;align-items:center;gap:5px}
+  .member .duty{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .member .color{width:7px;height:7px;border-radius:2px;background:var(--role)}
+  .member-add{padding:8px 10px;border-top:1px solid var(--border-soft)}
+  .member-add button{width:100%;height:30px;border-radius:7px;border:1px dashed oklch(33% .03 261);color:var(--muted);
+    font-size:11.5px;display:flex;align-items:center;justify-content:center;gap:6px}
+  .member-add button:hover{color:var(--fg);border-color:oklch(43% .03 261);background:oklch(22% .025 261)}
+
+  .editor{border:1px solid var(--border-soft);border-radius:var(--r-panel);background:oklch(19.4% .023 261);overflow:hidden}
+  .editor-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border-soft)}
+  .editor-head .pt-frame{width:54px;height:54px;overflow:hidden}
+  .editor-head h2{font:600 15px/1.3 var(--font-display)}
+  .editor-head .sub{font-size:11px;color:var(--muted);margin-top:2px}
+  .editor-head .actions{margin-left:auto;display:flex;gap:8px}
+  .steps{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--border-soft);background:oklch(19% .022 261)}
+  .step{height:30px;padding:0 12px;border-radius:7px 7px 0 0;font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .step .n{width:15px;height:15px;border-radius:50%;border:1px solid var(--border);display:grid;place-items:center;
+    font:500 9px var(--font-mono);color:var(--muted)}
+  .step:hover{color:var(--fg)}
+  .step[aria-selected="true"]{background:oklch(22% .024 261);color:#fff;box-shadow:inset 0 -2px 0 var(--accent)}
+  .step[aria-selected="true"] .n{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .step-body{padding:16px}
+  .step-body h3{font-size:12px;font-weight:600;margin-bottom:2px}
+  .step-body .hint{font-size:11px;color:var(--muted);margin-bottom:11px;line-height:1.55}
+
+  .preset-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:6px}
+  .preset{aspect-ratio:1;border-radius:9px;border:1px solid var(--border-soft);background:oklch(16.5% .02 261);
+    display:grid;place-items:center;transition:.12s;position:relative;overflow:hidden}
+  .preset:hover{background:oklch(22% .025 261);border-color:var(--border)}
+  .preset[aria-pressed="true"]{border-color:var(--accent);background:oklch(24% .03 190/.4)}
+  .preset svg{width:100%;height:100%;display:block}
+  .preset .tick{position:absolute;right:3px;top:3px;width:12px;height:12px;border-radius:50%;background:var(--accent);
+    color:var(--accent-ink);font-size:8px;display:none;place-items:center}
+  .preset[aria-pressed="true"] .tick{display:grid}
+  .preset-strip{display:flex;align-items:center;gap:14px;padding:10px 12px;border:1px solid var(--border-soft);
+    border-radius:9px;background:oklch(18% .02 261);margin-bottom:14px}
+  .preset-strip .sz{display:flex;flex-direction:column;align-items:center;gap:4px;font:400 9px var(--font-mono);color:oklch(52% .02 258)}
+  .preset-strip .sz .pt-frame{overflow:hidden}
+  .preset-strip .note{font-size:10.5px;color:var(--muted);line-height:1.5;margin-left:auto;max-width:230px;text-align:right}
+
+  .swatches{display:flex;gap:7px;flex-wrap:wrap}
+  .swatch-btn{width:28px;height:28px;border-radius:8px;border:1px solid oklch(45% .03 261);
+    box-shadow:inset 0 0 0 2px oklch(19.4% .023 261);transition:.12s;position:relative}
+  .swatch-btn:hover{transform:translateY(-1px)}
+  .swatch-btn[aria-pressed="true"]{box-shadow:inset 0 0 0 2px oklch(19.4% .023 261),0 0 0 2px var(--fg)}
+  .alert{display:flex;gap:9px;align-items:flex-start;border:1px solid oklch(46% .09 78/.55);
+    border-radius:9px;background:oklch(25% .05 78/.28);padding:9px 11px;margin-top:10px}
+  .alert svg{width:14px;height:14px;color:var(--amber);flex:0 0 auto;margin-top:2px}
+  .alert p{font-size:11px;color:oklch(90% .05 80);line-height:1.55}
+  .alert .act{margin-left:auto;display:flex;gap:6px;flex:0 0 auto}
+  .alert .act button{font-size:10.5px;color:var(--amber);border:1px solid oklch(50% .1 78/.45);
+    border-radius:5px;padding:2px 6px}
+  .alert .act button:hover{background:oklch(32% .07 78/.4)}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .lbl-sm{display:block;font-size:10.5px;color:var(--muted);margin-bottom:5px}
+  .cap-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid oklch(23% .02 261)}
+  .cap-row:first-child{border-top:0}
+  .cap-row .ic{width:26px;height:26px;border-radius:7px;background:oklch(24% .025 262);display:grid;place-items:center;color:var(--muted);flex:0 0 auto}
+  .cap-row .ic svg{width:13px;height:13px}
+  .cap-row .txt b{display:block;font-size:12px;font-weight:500}
+  .cap-row .txt span{font-size:10.5px;color:var(--muted)}
+  .cap-row .seg{margin-left:auto}
+
+  .model-when{margin-top:12px;padding:9px 11px;border:1px dashed oklch(32% .03 261);border-radius:8px;
+    font-size:11px;color:var(--muted);line-height:1.55}
+  .model-when b{color:oklch(88% .014 258);font-weight:500}
+  .tpresets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 16px}
+  .preset-card{border:1px solid var(--border-soft);border-radius:10px;background:oklch(20% .023 261);
+    padding:10px 11px;display:flex;flex-direction:column;text-align:left;transition:.12s}
+  .preset-card:hover{background:oklch(23% .026 262);border-color:var(--border)}
+  .preset-card[aria-pressed="true"]{border-color:oklch(45% .06 182/.55);background:oklch(22% .03 190/.35)}
+  .preset-card .pc-top{display:flex;align-items:center;gap:6px;font:500 9.5px var(--font-mono);color:var(--muted);margin-bottom:4px}
+  .preset-card h3{font-size:12.5px;font-weight:600;margin:0 0 3px}
+  .preset-card p{font-size:11px;color:var(--muted);line-height:1.5}
+  .preset-card .act{margin-top:7px;font-size:10.5px;color:oklch(78% .03 250)}
+  @media (max-width:760px){.tpresets{grid-template-columns:1fr}}
+
+  /* 记忆 / 扩展 */
+  .mem-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;
+    padding:10px 16px;border-top:1px solid oklch(23% .02 261)}
+  .mem-item:first-of-type{border-top:0}
+  .mem-item p{font-size:12px;line-height:1.55}
+  .mem-item time{display:block;font:400 9.5px var(--font-mono);color:oklch(52% .02 258);margin-top:3px}
+  .ext{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;
+    padding:12px 16px;border-top:1px solid oklch(23% .02 261)}
+  .ext:first-of-type{border-top:0}
+  .ext .ic{width:30px;height:30px;border-radius:8px;background:oklch(26% .03 262);display:grid;place-items:center;
+    font:600 11px var(--font-display);color:oklch(88% .02 258)}
+  .ext b{font-size:12.3px;font-weight:500;display:block}
+  .ext span{font-size:10.5px;color:var(--muted)}
+  .ext .r{display:flex;align-items:center;gap:10px}
+
+  .acct{display:flex;align-items:center;gap:14px;padding:16px}
+  .acct .pt-frame{width:52px;height:52px;overflow:hidden}
+  .acct h2{font:600 15px var(--font-display)}
+  .acct p{font-size:11.5px;color:var(--muted)}
+  .acct .plan{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+  .usage{width:180px;height:4px;border-radius:2px;background:oklch(30% .02 261);overflow:hidden}
+  .usage i{display:block;height:100%;background:var(--accent)}
+
+  .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:oklch(26% .03 262);
+    border:1px solid oklch(38% .03 262);border-radius:9px;padding:8px 14px;font-size:12px;
+    box-shadow:0 12px 32px rgb(0 0 0/.45);opacity:0;pointer-events:none;transition:.18s;z-index:60;display:flex;align-items:center;gap:8px}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .toast .dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+
+  dialog{border:0;padding:0;background:transparent;color:var(--fg)}
+  dialog::backdrop{background:oklch(10% .01 260/.6);backdrop-filter:blur(3px)}
+  .modal{width:min(560px,calc(100vw - 32px));border:1px solid oklch(34% .03 262);border-radius:14px;
+    background:oklch(20.2% .025 262);box-shadow:0 30px 70px rgb(0 0 0/.6);overflow:hidden}
+  .modal-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--border-soft)}
+  .modal-head h2{font:600 14px var(--font-display)}
+  .modal-head button{margin-left:auto;color:var(--muted)}
+  .modal-body{padding:16px;display:flex;flex-direction:column;gap:12px;max-height:62vh;overflow-y:auto}
+  .modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border-soft)}
+
+  @media (max-width:1080px){
+    .body{grid-template-columns:224px minmax(0,1fr)}
+    .roles-layout{grid-template-columns:1fr}
+    .member-list{display:grid;grid-template-columns:repeat(2,1fr)}
+    .member-list .ml-head,.member-add{grid-column:1/-1}
+    .preset-grid{grid-template-columns:repeat(8,1fr)}
+  }
+  @media (max-width:760px){
+    .body{grid-template-columns:64px minmax(0,1fr)}
+    .nav{padding:10px 6px}
+    .nav-group h2,.nav-item span,.nav-group .badge,.nav-foot{display:none}
+    .nav-item{justify-content:center;padding:0;height:36px}
+    .content{padding:18px 14px 40px}
+    .grid2{grid-template-columns:1fr}
+    .row{grid-template-columns:1fr;gap:8px}
+    .row-ctl{justify-content:flex-start;flex-wrap:wrap}
+    .page-head{flex-direction:column}
+    .page-actions{margin-left:0}
+    .tb-search{display:none}
+    .preset-grid{grid-template-columns:repeat(4,1fr)}
+  }
+
+
+  /* ---------- 连接与授权（没有 Koven 账号） ---------- */
+  .srcline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--border-soft);
+    border-top:1px solid var(--border-soft)}
+  .srcc{background:oklch(19.4% .023 261);padding:11px 16px;display:grid;gap:2px}
+  .srcc .k{font:400 9.5px var(--font-mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+  .srcc b{font:600 18px/1.25 var(--font-display);letter-spacing:-.01em}
+  .srcc .s{font-size:11px;color:var(--muted);line-height:1.5}
+  .riskbar{display:flex;gap:9px;align-items:flex-start;padding:11px 16px;border-top:1px solid var(--border-soft);
+    background:oklch(24% .03 78/.26);color:oklch(88% .05 82);font-size:11.5px;line-height:1.6}
+  .riskbar svg{width:14px;height:14px;flex:none;margin-top:2px;color:var(--amber)}
+  .riskbar b{color:oklch(93% .06 82);font-weight:600}
+
+  .conn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;
+    padding:12px 16px;border-top:1px solid oklch(23.5% .024 261)}
+  .conn:first-of-type{border-top:0}
+  .conn-left{display:flex;gap:10px;align-items:flex-start;min-width:0}
+  .slogo{width:27px;height:27px;flex:none;border-radius:8px;display:grid;place-items:center;
+    font:600 11.5px var(--font-body);color:oklch(80% .03 258);
+    background:oklch(24% .026 261);box-shadow:inset 0 0 0 1px var(--border)}
+  .conn-name{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-weight:500;font-size:13px}
+  .conn-name .flow{font:400 9.5px var(--font-mono);color:var(--muted);border:1px solid var(--border);
+    border-radius:4px;padding:0 5px;line-height:1.5}
+  .conn-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.55;max-width:56ch}
+  .caps{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+  .cap{font-size:9.5px;letter-spacing:.02em;border:1px solid var(--border);border-radius:4px;
+    padding:0 5px;line-height:1.7;color:var(--muted);background:oklch(22% .02 261)}
+  .cap.on{color:oklch(85% .055 182);border-color:oklch(42% .07 182/.6);background:oklch(24% .045 182/.32)}
+  .conn-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .ack{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);
+    border:1px solid var(--border);border-radius:6px;padding:3px 8px;cursor:pointer;user-select:none;
+    transition:.12s}
+  .ack:hover{color:var(--fg);border-color:oklch(40% .035 262)}
+  .ack input{appearance:none;-webkit-appearance:none;width:12px;height:12px;border:1px solid var(--border);
+    border-radius:3px;background:oklch(22% .02 261);margin:0;cursor:pointer;position:relative;flex:none}
+  .ack input:checked{background:var(--accent);border-color:var(--accent)}
+  .ack input:checked::after{content:"";position:absolute;left:2px;top:2.5px;width:6px;height:3px;
+    border-left:1.7px solid var(--accent-ink);border-bottom:1.7px solid var(--accent-ink);transform:rotate(-45deg)}
+  .ack:has(input:checked){color:oklch(85% .05 182);border-color:oklch(42% .07 182/.6);background:oklch(24% .045 182/.28)}
+  .btn:disabled,.btn[disabled]{opacity:.45;cursor:not-allowed}
+  .btn:disabled:hover{background:oklch(23% .025 262);border-color:var(--border);color:inherit}
+  .chip.bad{color:oklch(84% .09 24);border-color:oklch(44% .1 24/.55);background:oklch(25% .05 24/.3)}
+  .chip.bad .dot{background:var(--danger)}
+
+  .devbox{grid-column:1/-1;margin-top:2px;border:1px solid var(--border);border-radius:var(--r-card);
+    background:oklch(18% .02 261);padding:11px 12px;display:grid;gap:8px}
+  .step-lbl{font-size:10.5px;color:var(--muted);letter-spacing:.01em}
+  .devcode{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .devcode b{font:600 16px/1 var(--font-mono);letter-spacing:.16em;color:oklch(93% .02 200);
+    padding:8px 11px;border-radius:7px;background:oklch(23% .03 200/.45);
+    border:1px dashed oklch(46% .08 195/.75)}
+  .cd{font:400 11px var(--font-mono);color:var(--amber)}
+  .devmeta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--muted);
+    line-height:1.5}
+  .devmeta .mono{font-size:10.5px;color:oklch(76% .04 200)}
+  .poll{display:inline-flex;gap:6px;align-items:center;color:oklch(80% .05 182);font-size:11px}
+  .poll i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:connPulse 1.4s infinite}
+  @keyframes connPulse{0%,100%{opacity:.3}50%{opacity:1}}
+
+  .cap-table{display:grid;grid-template-columns:minmax(0,1fr) 150px 96px;gap:12px;align-items:center;
+    padding:11px 16px;border-top:1px solid oklch(23.5% .024 261);font-size:12.5px}
+  .cap-table:first-of-type{border-top:0}
+  .cap-table .what b{font-weight:500;display:block}
+  .cap-table .what span{display:block;font-size:11px;color:var(--muted);margin-top:1px;line-height:1.5}
+  .cap-table .where{font:400 10.5px var(--font-mono);color:oklch(80% .04 200);text-align:right}
+  .dlg-p{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 8px}
+  .dlg-p .mono{color:oklch(82% .04 200);font-size:11px}
+  @media (max-width:900px){
+    .srcline{grid-template-columns:1fr}
+    .conn{grid-template-columns:1fr;gap:10px}
+    .conn-right{justify-content:flex-start}
+    .cap-table{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+    .cap-table .what{grid-column:1/-1}
+  }
+
+  /* ---------- 减少动效 ---------- */
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;
+      transition-duration:1ms!important;scroll-behavior:auto!important}
+  }
+  html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{
+    animation-duration:1ms!important;animation-iteration-count:1!important;
+    transition-duration:1ms!important;scroll-behavior:auto!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="titlebar">
+    <a class="back" href="koven-workspace.html">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m10 3-5 5 5 5"/></svg>
+      工作台
+    </a>
+    <div class="tb-title">设置<span class="sep"></span><span class="dim">koven-agent</span></div>
+    <label class="tb-search">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>
+      <input id="navSearch" placeholder="搜索设置项…" aria-label="搜索设置项" />
+      <kbd>⌘F</kbd>
+    </label>
+    <div class="save-state"><i class="dot"></i>所有更改已保存</div>
+    <button class="avatar-btn" aria-label="账户">
+      <svg viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg>
+    </button>
+  </header>
+
+  <div class="body">
+    <nav class="nav" aria-label="设置导航">
+      <div class="nav-scroll" id="navScroll"></div>
+      <div class="nav-empty" id="navEmpty">没有匹配的设置项<button id="clearSearch">清除搜索</button></div>
+      <div class="nav-foot">
+        <div class="path">~/.koven/config.toml</div>
+        <div class="path">Koven 0.9.4 · 本地守护进程已连接</div>
+      </div>
+    </nav>
+    <main class="content" id="content">
+      <div class="content-inner" id="contentInner"></div>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast"><i class="dot"></i><span id="toastText">已保存</span></div>
+
+<dialog id="addDialog">
+  <form class="modal" method="dialog" id="addForm">
+    <div class="modal-head">
+      <h2>新建团队成员</h2>
+      <button type="button" id="addClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div>
+        <span class="lbl-sm">形态</span>
+        <div class="preset-grid" id="addPresets"></div>
+      </div>
+      <div class="grid2">
+        <div>
+          <span class="lbl-sm">名称</span>
+          <input class="field w-full" id="addName" placeholder="例如：性能工程师" />
+        </div>
+        <div>
+          <span class="lbl-sm">主色</span>
+          <div class="swatches" id="addSwatches"></div>
+        </div>
+      </div>
+      <div>
+        <span class="lbl-sm">一句话职责</span>
+        <input class="field w-full" id="addDuty" placeholder="例如：盯住每一处耗时回归" />
+      </div>
+      <div>
+        <span class="lbl-sm">能力</span>
+        <div class="seg" id="addCaps" role="group" aria-label="能力">
+          <button type="button" aria-pressed="true">读</button>
+          <button type="button" aria-pressed="true">写</button>
+          <button type="button" aria-pressed="false">执行</button>
+          <button type="button" aria-pressed="true">检索</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" type="button" id="addCancel">取消</button>
+      <button class="btn" type="button" id="addDraft">先存草稿</button>
+      <button class="btn btn-primary" type="submit">加入团队</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="connDialog">
+  <form class="modal" method="dialog">
+    <div class="modal-head">
+      <h2 id="connDlgTitle">断开连接</h2>
+      <button type="button" data-dclose aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body" id="connDlgBody"></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-dclose>取消</button>
+      <button type="button" class="btn" id="connDlgOk">确认</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="assets/koven-portraits.js"></script>
+<script>
+(function(){
+  const $ = (s,r=document) => r.querySelector(s);
+  const $$ = (s,r=document) => Array.from(r.querySelectorAll(s));
+  const P = window.KovenPortraits;
+
+  /* ---------- 动效偏好（与工作台、状态页共用同一个键） ---------- */
+  const sysRM = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function motionStored(){ try { return localStorage.getItem('koven-motion'); } catch(e){ return null; } }
+  function applyMotion(){
+    const s = motionStored();
+    document.documentElement.classList.toggle('reduce-motion', s === 'reduce' || (!s && sysRM.matches));
+  }
+  function syncMotionUI(){
+    const s = motionStored();
+    const eff = s === 'reduce' || (!s && sysRM.matches);
+    const el = $('#motionSw'), src = $('#motionSrc');
+    if (el) el.setAttribute('aria-checked', String(eff));
+    if (src) src.textContent = s === 'reduce' ? '手动开启 · 覆盖系统'
+      : s === 'full' ? '手动关闭 · 覆盖系统'
+      : ('跟随系统 · ' + (sysRM.matches ? '已开启' : '未开启'));
+  }
+  applyMotion();
+  if (sysRM.addEventListener) sysRM.addEventListener('change', () => { applyMotion(); syncMotionUI(); });
+
+  const I = {
+    general:'<path d="M3 5h10M3 11h10"/><circle cx="6" cy="5" r="1.8"/><circle cx="11" cy="11" r="1.8"/>',
+    gateway:'<path d="M5.5 3v4M10.5 3v4M3.5 7h9v2a4.5 4.5 0 0 1-9 0z"/><path d="M8 13.5v1"/>',
+    models:'<rect x="4.5" y="4.5" width="7" height="7" rx="1.5"/><path d="M6.5 1.8v2.7M9.5 1.8v2.7M6.5 11.5v2.7M9.5 11.5v2.7M1.8 6.5h2.7M1.8 9.5h2.7M11.5 6.5h2.7M11.5 9.5h2.7"/>',
+    account:'<circle cx="8" cy="5.6" r="2.6"/><path d="M3 13.4c.6-2.4 2.6-3.6 5-3.6s4.4 1.2 5 3.6"/>',
+    chat:'<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/>',
+    shield:'<path d="M8 2 3 3.8v4.4c0 3 2.2 5.2 5 6 2.8-.8 5-3 5-6V3.8z"/>',
+    memory:'<path d="M8 2.5c1.8 0 2.8.9 2.8 2.1 1.3.3 2 1.2 2 2.4 0 .8-.3 1.5-.9 1.9.6.4.9 1.1.9 1.9 0 1.5-1.1 2.3-2.8 2.4-.3.9-1 1.4-2 1.4"/><path d="M8 2.5c-1.8 0-2.8.9-2.8 2.1-1.3.3-2 1.2-2 2.4 0 .8.3 1.5.9 1.9-.6.4-.9 1.1-.9 1.9 0 1.5 1.1 2.3 2.8 2.4.3.9 1 1.4 2 1.4M8 2.5v11.7"/>',
+    roles:'<circle cx="5.6" cy="5.4" r="2.2"/><circle cx="11" cy="6.2" r="1.7"/><path d="M1.8 13.4c.4-2.2 1.9-3.3 3.8-3.3s3.4 1.1 3.8 3.3M9.4 10.2c1.7 0 3 .8 3.5 2.6"/>',
+    terminal:'<rect x="2" y="3" width="12" height="10" rx="2"/><path d="m4.8 6.6 2 1.9-2 1.9M8.6 10.4h3"/>',
+    delegate:'<circle cx="8" cy="4.4" r="2.1"/><path d="M3.4 13.6c.4-2.4 2.2-3.6 4.6-3.6s4.2 1.2 4.6 3.6"/><path d="M12 7.2l2 2-2 2"/>',
+    search:'<circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/>',
+    tools:'<path d="M9.8 2.4a3.2 3.2 0 0 0-3.4 4.9l-4 4 1.6 1.6 4-4a3.2 3.2 0 0 0 4.9-3.4l-2 2-1.6-1.6z"/>',
+    extensions:'<path d="M6 2.5h4v2.2a1.6 1.6 0 0 0 2.7 1.1l.6-.5 2 3.3-.6.5a1.6 1.6 0 0 0 .6 2.8l.7.2v3H12l-.2-.7a1.6 1.6 0 0 0-2.8-.6l-.5.6-2.6-1.5"/><path d="M2.5 6.5h3v3h-3z"/>',
+    about:'<circle cx="8" cy="8" r="6"/><path d="M8 7.2v4M8 4.8v.4"/>'
+  };
+  const icon = k => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (I[k]||I.general) + '</svg>';
+
+  const NAV = [
+    {group:'工作台', items:[
+      {id:'general', label:'通用与外观', icon:'general'},
+      {id:'gateway', label:'网关与连接', icon:'gateway', badge:'已连接'}
+    ]},
+    {group:'能力来源', items:[
+      {id:'models', label:'模型与路由', icon:'models', badge:'6'},
+      {id:'account', label:'连接与授权', icon:'account', badge:'6'}
+    ]},
+    {group:'智能体', items:[
+      {id:'chat', label:'对话与上下文', icon:'chat'},
+      {id:'permissions', label:'权限与工作区', icon:'shield'},
+      {id:'memory', label:'记忆', icon:'memory', badge:'3'}
+    ]},
+    {group:'团队', items:[
+      {id:'roles', label:'角色与预设', icon:'roles', badge:'仅工作室'}
+    ]},
+    {group:'运行环境', items:[
+      {id:'runtime', label:'终端与浏览器', icon:'terminal'},
+      {id:'delegate', label:'子代理', icon:'delegate'},
+      {id:'search', label:'搜索', icon:'search'}
+    ]},
+    {group:'工具与扩展', items:[
+      {id:'tools', label:'工具与密钥', icon:'tools', badge:'4'},
+      {id:'extensions', label:'扩展', icon:'extensions', badge:'3'}
+    ]},
+    {group:'关于', items:[
+      {id:'about', label:'关于与更新', icon:'about'}
+    ]}
+  ];
+  const ALL = NAV.flatMap(g => g.items.map(i => ({...i, group:g.group})));
+  let active = location.hash.replace('#','') || 'general';
+  if (!ALL.some(i => i.id === active)) active = 'general';
+
+  const ROLES = [
+    {id:'architect', name:'架构师', duty:'编排 · 决策'},
+    {id:'researcher', name:'侦察', duty:'检索 · 证据'},
+    {id:'frontend', name:'前端', duty:'界面 · 引导'},
+    {id:'backend', name:'后端', duty:'实现 · 迁移'},
+    {id:'security', name:'安全', duty:'风险 · 权限'},
+    {id:'docs', name:'文档', duty:'说明 · 变更记录'},
+    {id:'verifier', name:'验收', duty:'验证 · 合并门禁'}
+  ];
+  const HUE_OF = {frontend:0.6, verifier:22, architect:58, security:163, researcher:242, docs:254.6, backend:293.5};
+  const HUES = [
+    {h:0.6, c:.19, l:.70, label:'前端 品红'}, {h:22, c:.166, l:.71, label:'验收 朱红'},
+    {h:58, c:.157, l:.666, label:'架构师 琥珀'}, {h:163, c:.153, l:.773, label:'安全 青绿'},
+    {h:200, c:.13, l:.72, label:'建议 青蓝'}, {h:242, c:.14, l:.70, label:'侦察 蓝'},
+    {h:254.6, c:.143, l:.714, label:'文档 钴蓝'}, {h:293.5, c:.159, l:.709, label:'后端 紫'}
+  ];
+  const COLOR_IDX = {frontend:0, verifier:1, architect:2, security:3, researcher:5, docs:6, backend:7};
+
+  /* ---------- 控件片段 ---------- */
+  const row = (label, desc, ctl, extra='') => '<div class="row ' + extra + '"><div class="row-label"><b>' + label + '</b>' + (desc ? '<span>' + desc + '</span>' : '') + '</div><div class="row-ctl">' + ctl + '</div></div>';
+  const sw = on => '<button class="switch" role="switch" aria-checked="' + on + '" aria-label="开关"><i></i></button>';
+
+  /* ---------- 连接与授权（无账号体系，只有厂商授权） ---------- */
+  const CONN = {
+    nous:{id:'nous',kind:'sub',name:'Nous Portal',logo:'N',flow:'设备码',uri:'portal.nousresearch.com/device',
+      status:'ok',note:'已授权 · 2 小时前 · 访问令牌 12 天后到期',caps:['模型','生图'],models:24,
+      risk:'复用 Hermes 已公开的 OAuth 客户端（client_id=hermes-cli）向 Nous Portal 申请设备码；可能违反其条款，费用计入你的订阅账号。'},
+    xai:{id:'xai',kind:'sub',name:'xAI Grok',logo:'x',flow:'设备码 · OIDC',
+      status:'idle',note:'未连接',caps:['模型'],models:18,
+      risk:'用你自己的 xAI 订阅授权；access token 只有约 6 小时，后端会提前 1 小时续期。'},
+    minimax:{id:'minimax',kind:'sub',name:'MiniMax',logo:'M',flow:'验证码 · PKCE',
+      status:'expiring',note:'续期剩 3 天 · 上次续期失败过一次',caps:['模型'],models:9,
+      risk:'国内站与国际站是两个账号：Key 只能发对应域名，别混用。'},
+    codex:{id:'codex',kind:'cli',name:'Codex CLI',logo:'C',flow:'官方 CLI',
+      status:'ok',note:'已读取 · 令牌 41 天后轮换',caps:['模型','生图'],models:12,
+      how:'codex login',path:'~/.codex/auth.json',
+      risk:'读取 Codex 自己保存的凭据；令牌轮换后 Codex 会重写该文件，需要重新读取。'},
+    qwen:{id:'qwen',kind:'cli',name:'Qwen Code',logo:'Q',flow:'官方 CLI',
+      status:'missing',note:'未检测到 ~/.qwen/oauth_creds.json',caps:['模型'],models:6,
+      how:'qwen login',path:'~/.qwen/oauth_creds.json',
+      risk:'access_token 有效期短，过期后要重新读取；源文件只读。'},
+    anthropic:{id:'anthropic',kind:'cli',name:'Claude Code',logo:'A',flow:'官方 CLI',
+      status:'ok',note:'可读取 · 来自环境变量',caps:['模型'],models:6,
+      how:'claude setup-token',path:'CLAUDE_CODE_OAUTH_TOKEN',
+      risk:'推荐用 claude setup-token 生成官方令牌写入环境变量；这是 CLI 令牌，不是抓浏览器登录态。'},
+    openrouter:{id:'openrouter',kind:'key',name:'OpenRouter',logo:'O',flow:'官方授权换回 Key',
+      status:'ok',note:'已配置 · sk-or-••4f21 · 探测 200',caps:['模型'],models:48,
+      risk:'官方授权换回的仍是普通 API Key，没有 refresh_token。'},
+    deepseek:{id:'deepseek',kind:'key',name:'DeepSeek',logo:'D',flow:'API Key',
+      status:'ok',note:'已配置 · sk-••9c07 · 探测 200',caps:['模型'],models:2},
+    dashscope:{id:'dashscope',kind:'key',name:'通义千问（DashScope）',logo:'通',flow:'API Key',
+      status:'idle',note:'未配置',caps:['模型'],models:5}
+  };
+
+  const CONN_KINDS = {
+    sub:{desc:'在厂商页面完成授权；device_code 与 token 都在后端，界面只轮询状态。',
+         tag:'OAuth · 设备码 / 回环'},
+    cli:{desc:'登录由官方 CLI 自己完成，这里只读它写下的令牌：不抓浏览器登录态、不冒用 client_id、不改源文件。',
+         tag:'只读 · 官方令牌'},
+    key:{desc:'模型类 Key 放在这里；搜索与图像密钥在「工具与密钥」统一管理，不重复第二份清单。',
+         tag:'厂商官网生成'}
+  };
+  const ST_CLS = {ok:'ok',expiring:'warn',pending:'warn',idle:'',missing:'',expired:'bad',error:'bad'};
+  const stText = c => c.status === 'ok' ? (c.kind === 'cli' ? '已读取' : c.kind === 'key' ? '已配置' : '已连接')
+    : c.status === 'expiring' ? '即将过期' : c.status === 'pending' ? '等待授权'
+    : c.status === 'expired' ? '授权已过期' : c.status === 'error' ? '验证失败'
+    : c.status === 'missing' ? '未检测到' : '未连接';
+  const isOn = c => c.status === 'ok' || c.status === 'expiring';
+  const fmtLeft = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+  const connCount = kind => Object.values(CONN).filter(c => c.kind === kind && isOn(c)).length;
+  const connSources = () => Object.values(CONN).filter(isOn).length;
+  const connModels = () => Object.values(CONN).filter(isOn).reduce((n,c) => n + (c.models || 0), 0);
+
+  function connPanel(id){
+    const c = CONN[id];
+    if (c.status === 'pending') return `<div class="devbox">
+      <div class="step-lbl">第 1 步 · 在浏览器打开 <span class="mono">${c.uri || '授权页'}</span>，输入下面这串代码</div>
+      <div class="devcode"><b>${c.code}</b><button class="btn btn-ghost" data-act="copy">复制</button>
+        <span class="cd" data-cd="${id}">${fmtLeft(c.left)} 后过期</span></div>
+      <div class="devmeta"><span class="poll"><i></i>每 2 秒轮询一次，成功即自动完成</span>
+        <button class="btn btn-ghost" data-act="open">打开授权页 ↗</button>
+        <button class="btn btn-ghost" data-act="cancel">取消</button></div></div>`;
+    if (c.kind === 'cli') return `<div class="devbox">
+      <div class="step-lbl">先在终端完成官方登录</div>
+      <div class="devcode"><b style="letter-spacing:0">${c.how}</b>
+        <button class="btn btn-ghost" data-act="copycmd">复制命令</button></div>
+      <div class="devmeta"><span class="mono">${c.path}</span><span>读取后写入本机保险库；源文件只读，不改名、不备份。</span></div></div>`;
+    if (c.kind === 'sub') return `<div class="devbox">
+      <div class="step-lbl">点「登录」后会显示一串代码，在厂商页面输入即可</div>
+      <div class="devmeta"><span>${c.risk}</span></div></div>`;
+    return `<div class="devbox">
+      <div class="step-lbl">粘贴 ${c.name} 的 API Key</div>
+      <div class="devcode"><input class="field mono" id="key-${id}" placeholder="sk-..." style="flex:1;min-width:220px" />
+        <button class="btn" data-act="save">保存并验证</button>
+        <button class="btn btn-ghost" data-act="cancel">取消</button></div>
+      <div class="devmeta"><span>保存后立刻发一次 max_tokens=1 探针，只回报延迟与状态码，不回显密钥。</span></div></div>`;
+  }
+
+  function connRow(id){
+    const c = CONN[id];
+    const on = isOn(c);
+    const needAck = c.kind !== 'key' && !on;
+    let acts;
+    if (c.kind === 'key') {
+      acts = on
+        ? `<button class="btn btn-ghost" data-act="test">测试</button><button class="btn btn-ghost" data-act="disconnect">移除</button>`
+        : `<button class="btn" data-act="paste">粘贴 Key</button>`;
+    } else {
+      const label = c.kind === 'cli' ? '读取' : '登录';
+      const main = on
+        ? `<button class="btn btn-ghost" data-act="refresh">续期</button>`
+        : c.status === 'pending'
+          ? `<button class="btn" disabled>等待授权…</button>`
+          : `<button class="btn" data-act="${c.kind === 'cli' ? 'read' : 'login'}"${(needAck && !c.ack) ? ' disabled title="请先勾选风险确认"' : ''}>${label}</button>`;
+      acts = main + (on ? `<button class="btn btn-ghost" data-act="disconnect">断开</button>` : '');
+    }
+    const ack = needAck ? `<label class="ack"><input type="checkbox" data-ack="${id}"${c.ack ? ' checked' : ''}><span>确认风险</span></label>` : '';
+    return `<div class="conn" data-conn="${id}">
+      <div class="conn-left">
+        <span class="slogo">${c.logo}</span>
+        <div style="min-width:0">
+          <div class="conn-name">${c.name}<span class="flow">${c.flow}</span></div>
+          <div class="conn-sub">${c.note}</div>
+          <div class="caps">${(c.caps || []).map(x => `<span class="cap${on ? ' on' : ''}">${x}</span>`).join('')}</div>
+        </div>
+      </div>
+      <div class="conn-right">${ack}<span class="chip ${ST_CLS[c.status] || ''}"><i class="dot"></i>${stText(c)}</span>${acts}</div>
+      ${c.open ? connPanel(id) : ''}
+    </div>`;
+  }
+
+  function paintConn(id){
+    const el = document.querySelector('[data-conn="' + id + '"]');
+    if (!el) return;
+    el.outerHTML = connRow(id);
+  }
+
+  function refreshConnSummary(){
+    const set = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
+    set('[data-sum="sub"]', connCount('sub') + ' / 3');
+    set('[data-sum="cli"]', connCount('cli') + ' / 3');
+    set('[data-sum="key"]', connCount('key') + ' / 3');
+    set('[data-cap="models"]', connSources() + ' 源 · ' + connModels() + ' 个模型');
+  }
+
+  let connPending = null;
+  function openConnDialog(title, body, okLabel, fn){
+    connPending = fn;
+    document.getElementById('connDlgTitle').textContent = title;
+    document.getElementById('connDlgBody').innerHTML = body;
+    document.getElementById('connDlgOk').textContent = okLabel;
+    document.getElementById('connDialog').showModal();
+  }
+  const sel = (opts, cur) => '<select class="field">' + opts.map(o => '<option' + (o === cur ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
+
+  /* ---------- SCREENS ---------- */
+const SCREENS = {
+    general: {
+      group:'工作台', title:'通用与外观', desc:'工作台的底色、语言与启动方式。改完立即生效，不需要重启守护进程。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>外观</h2><p>深色工坊是默认；浅色为日间阅读准备。</p></div>
+          <div class="row"><div class="row-label"><b>主题</b><span>深色下角色色的分离度最好，长时间挂机更省眼。</span></div>
+            <div class="row-ctl"><div class="theme-cards">
+              <button class="theme-card" aria-pressed="true" data-theme="dark"><span class="swatch"><span class="l" style="background:#0b0f16"></span><span class="r" style="background:#111722"><i></i><i></i><i></i></span></span><span class="lbl"><i class="dot" style="background:var(--accent)"></i>深色工坊</span></button>
+              <button class="theme-card" aria-pressed="false" data-theme="light"><span class="swatch"><span class="l" style="background:#eef2f7"></span><span class="r" style="background:#fff"><i></i><i></i><i></i></span></span><span class="lbl">浅色工作室</span></button>
+              <button class="theme-card" aria-pressed="false" data-theme="system"><span class="swatch"><span class="l" style="background:#0b0f16"></span><span class="r" style="background:linear-gradient(180deg,#111722 50%,#fff 50%)"><i></i><i></i><i></i></span></span><span class="lbl">跟随系统</span></button>
+            </div></div>
+          </div>
+          ${row('正文尺寸','主线对话字号，14–15px 之间。','<div class="seg" role="group"><button aria-pressed="false">紧凑 13</button><button aria-pressed="true">标准 14</button><button aria-pressed="false">宽松 15</button></div>')}
+          ${row('界面语言','','<select class="field"><option>简体中文</option><option>English</option></select>', 'tall')}
+          ${row('减少动效','关闭交接线流动与状态脉冲，保留 120ms 淡入。','<div class="row-ctl" style="gap:9px"><span class="chip" id="motionSrc" style="font-size:9.5px">跟随系统</span><button class="switch" id="motionSw" role="switch" aria-checked="false" aria-label="减少动效"><i></i></button></div>')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>启动与更新</h2><p>工作台启动时恢复上次的空间与滚动位置。</p></div>
+          ${row('启动时恢复上次会话','日常与工作室各自记住位置。',sw(true))}
+          ${row('关闭窗口后驻留守护进程','后台任务不会被中断，再次打开恢复现场。',sw(true))}
+          ${row('更新通道','','<select class="field"><option>稳定版</option><option>预览版</option><option>跟随项目</option></select>','tall')}
+          ${row('数据目录','会话、日志与本地缓存的存放位置。','<div class="row-ctl"><div class="pathbox"><span>~/.koven/data</span></div><button class="btn">打开</button></div>')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>诊断</h2><p>遇到异常时导出，包含日志与机器信息，不包含密钥。</p></div>
+          ${row('导出诊断包','','<button class="btn">导出 zip</button>')}
+        </section>`
+    },
+
+    gateway: {
+      group:'工作台', title:'网关与连接', desc:'本地守护进程对外提供 HTTP / WebSocket，桌面端与外部 agent 都通过它连接。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>本地网关</h2><p>桌面端默认自动拉起，端口被占用时会向上寻找。</p><span class="tag">127.0.0.1:8787</span></div>
+          ${row('连接状态','HTTP 与 WebSocket 均正常。','<span class="chip ok"><i class="dot"></i>已连接 · 42ms</span>')}
+          ${row('端口','修改后需要重启守护进程。','<input class="field mono" value="8787" style="width:100px" />')}
+          ${row('随工作台自动启动','',sw(true))}
+          ${row('局域网访问','允许同一 Wi-Fi 下的手机或平板接入。',sw(false))}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>访问控制</h2><p>外部 agent 需要携带令牌，令牌只显示一次。</p></div>
+          ${row('访问令牌','','<div class="row-ctl"><div class="pathbox"><span>kov_••••••••3f7a</span></div><button class="btn">重新生成</button></div>')}
+          ${row('允许来源','每行一个，留空表示只允许本机。','<textarea class="field w-full" spellcheck="false">http://127.0.0.1:51882</textarea>','stack')}
+          ${row('连接日志','保留最近 7 天的握手记录。','<button class="btn">查看 128 条</button>')}
+        </section>`
+    },
+
+    models: {
+      group:'能力来源', title:'模型与路由',
+      desc:'模型只在已连接的来源下出现；分配决定谁干什么活，用量只报实测值，金额不在本地估算。',
+      body: () => `
+        <div class="row" style="padding:0 0 14px;border:0">
+          <div class="seg" id="modelsSwitch" role="tablist" style="margin-left:auto">
+            <button aria-pressed="true" data-pane="assign">模型分配</button>
+            <button aria-pressed="false" data-pane="providers">来源与模型</button>
+          </div>
+        </div>
+        <div id="paneAssign">
+          <section class="panel" data-od-id="settings-models-assign">
+            <div class="panel-head"><h2>谁用哪个模型</h2><p>只列已连接来源下的模型；单个角色可在「角色与预设」里覆盖。</p>
+              <span class="tag">${connSources()} 源 · ${connModels()} 模型</span></div>
+            ${row('队长 / 编排','跨轮规划、拆卡、决定何时交给人。','<div class="row-ctl">'+sel(['Nous · hermes-4-70b','xAI · grok-4','Codex · gpt-5.2-codex'],'Nous · hermes-4-70b')+sel(['high','medium','low'],'high')+'</div>')}
+            ${row('主力实现','写代码与改配置的默认模型。','<div class="row-ctl">'+sel(['Codex · gpt-5.2-codex','MiniMax · abab7','Claude · sonnet-4.5'],'Codex · gpt-5.2-codex')+sel(['medium','high','low'],'medium')+'</div>')}
+            ${row('快速任务','检索摘要、命名、格式转换。','<div class="row-ctl">'+sel(['Qwen · qwen3-coder-flash','DeepSeek · deepseek-chat'],'DeepSeek · deepseek-chat')+sel(['low','medium'],'low')+'</div>')}
+            ${row('审查与验收','只读复核，不允许改文件。','<div class="row-ctl">'+sel(['Claude · sonnet-4.5','xAI · grok-4'],'Claude · sonnet-4.5')+sel(['high','medium'],'high')+'</div>')}
+            ${row('回退模型','主模型限流或超时后自动切换，只在不新增授权的前提下推荐。','<select class="field"><option>同来源下一档</option><option>Claude · haiku-4.5</option><option>不使用回退</option></select>','tall')}
+          </section>
+          <section class="panel" data-od-id="settings-models-usage">
+            <div class="panel-head"><h2>本轮实测</h2><p>token、缓存与速度都来自真实请求；没有数据时显示「未知」，不补 0。</p>
+              <span class="tag">GET /sessions/{id}/usage</span></div>
+            ${row('上下文占用','已用 41.2k / 窗口 200k，基线取自 provider 回报的 prompt_tokens。','<div class="row-ctl"><div class="usage" style="width:180px"><i style="width:21%"></i></div><span class="mono dim">21%</span></div>')}
+            ${row('缓存命中','最近一次调用的 prompt / cached。','<span class="mono">41.2k / 12.4k · 30%</span>')}
+            ${row('生成速度','','<span class="mono">46.8 tok/s · 延迟 412ms</span>')}
+            ${row('费用','额度与账单在厂商侧；Koven 不读账单接口，也不估算金额。','<span class="chip">未接入读数</span>')}
+          </section>
+        </div>
+        <div id="paneProviders" style="display:none">
+          <section class="panel" style="overflow:hidden" data-od-id="settings-models-sources">
+            <div class="panel-head"><h2>来源与模型</h2><p>一行一个来源。状态决定模型能不能被选；测试会真发 max_tokens=1。</p>
+              <span class="tag">${connSources()} / 9</span></div>
+            <table class="table">
+              <thead><tr><th>来源</th><th>方式</th><th>状态</th><th>模型</th><th></th></tr></thead>
+              <tbody>
+                ${Object.values(CONN).map(c => {
+                  const on = isOn(c);
+                  const cls = ST_CLS[c.status] || '';
+                  return `<tr>
+                    <td><div class="name"><span class="logo">${c.logo}</span>${c.name}</div></td>
+                    <td class="num">${c.kind === 'sub' ? '订阅' : c.kind === 'cli' ? '官方 CLI' : 'API Key'}</td>
+                    <td><span class="chip ${cls}"><i class="dot"></i>${stText(c)}</span></td>
+                    <td class="num">${on ? c.models : '—'}</td>
+                    <td><div class="row-actions">${on
+                      ? '<button class="btn btn-ghost" data-act="test" data-src="' + c.id + '">测试</button>'
+                      : '<button class="btn btn-ghost" data-goto="account">去连接</button>'}</div></td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+            <div style="padding:12px 16px;border-top:1px solid var(--border-soft);display:flex;gap:8px;align-items:center">
+              <button class="btn" data-goto="account">去「连接与授权」添加来源</button>
+              <span class="hint">没有账号体系，所以「添加来源」= 连一个厂商凭据。</span>
+            </div>
+          </section>
+        </div>`
+    },
+
+    account: {
+      group:'能力来源', title:'连接与授权',
+      desc:'Koven 没有自己的账号。这里连的是厂商账号：授权一次，换来模型；有的订阅还带搜索或生图额度。凭据只写入本机保险库。',
+      body: () => `
+        <section class="panel" data-od-id="settings-account-summary">
+          <div class="panel-head">
+            <h2>三种入口，按你手上有的东西选</h2>
+            <p>有订阅就订阅登录，跑过 CLI 就读取令牌，只有 Key 就粘贴 Key。三条路最终落到同一份 <span class="mono">providers.json</span>，同一个来源不会在三个页面出现三种状态。</p>
+            <span class="tag">GET /providers/catalog</span>
+          </div>
+          <div class="srcline">
+            <div class="srcc"><span class="k">订阅登录</span><b data-sum="sub">${connCount('sub')} / 3</b><span class="s">设备码或本地回环，在厂商页面授权</span></div>
+            <div class="srcc"><span class="k">官方 CLI</span><b data-sum="cli">${connCount('cli')} / 3</b><span class="s">只读本机令牌，源文件不动</span></div>
+            <div class="srcc"><span class="k">API Key</span><b data-sum="key">${connCount('key')} / 3</b><span class="s">厂商官网生成，粘贴即用</span></div>
+          </div>
+          <div class="riskbar">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2.5 14 13H2z"/><path d="M8 6.4v3M8 11.2v.4"/></svg>
+            <span><b>复用账号凭据有条款风险。</b>订阅登录与官方 CLI 登录拿的是厂商发给你自己的凭据，第三方客户端使用可能违反其服务条款，也可能触发风控；每项都要勾选确认后才能启用，推理费用（含超额）计入该账号。API Key 与 OpenRouter 官方授权不受影响。</span>
+          </div>
+        </section>
+
+        <section class="panel" data-od-id="settings-account-sub">
+          <div class="panel-head"><h2>订阅登录</h2><p>${CONN_KINDS.sub.desc}</p><span class="tag">${CONN_KINDS.sub.tag}</span></div>
+          ${['nous','xai','minimax'].map(connRow).join('')}
+        </section>
+
+        <section class="panel" data-od-id="settings-account-cli">
+          <div class="panel-head"><h2>官方 CLI 登录</h2><p>${CONN_KINDS.cli.desc}</p><span class="tag">${CONN_KINDS.cli.tag}</span></div>
+          ${['codex','qwen','anthropic'].map(connRow).join('')}
+        </section>
+
+        <section class="panel" data-od-id="settings-account-key">
+          <div class="panel-head"><h2>API Key</h2><p>${CONN_KINDS.key.desc}</p><span class="tag">${CONN_KINDS.key.tag}</span></div>
+          ${['openrouter','deepseek','dashscope'].map(connRow).join('')}
+        </section>
+
+        <section class="panel" data-od-id="settings-account-caps">
+          <div class="panel-head"><h2>连接换来了什么</h2><p>能力不是「账号等级」给的，是凭据给的；订阅里带的额度也归到同一张表，不另开会员中心。</p></div>
+          <div class="cap-table">
+            <div class="what"><b>模型推理</b><span>只有已连接来源下的模型会出现在输入区与角色分配里</span></div>
+            <span class="where" data-cap="models">${connSources()} 源 · ${connModels()} 个模型</span>
+            <button class="btn btn-ghost" data-goto="models">看模型 →</button>
+          </div>
+          <div class="cap-table">
+            <div class="what"><b>联网搜索</b><span>Tavily / Brave / Exa / Firecrawl，Key 在「工具与密钥 › 搜索」</span></div>
+            <span class="where">1 / 4 已配置</span>
+            <button class="btn btn-ghost" data-goto="tools">去配置 →</button>
+          </div>
+          <div class="cap-table">
+            <div class="what"><b>图像生成</b><span>FLUX / gpt-image / Nano Banana；订阅自带的生图额度也归这一类</span></div>
+            <span class="where">0 / 4 已配置</span>
+            <button class="btn btn-ghost" data-goto="tools">去配置 →</button>
+          </div>
+          <div class="cap-table">
+            <div class="what"><b>代码执行</b><span>本机 shell 与工作区，不需要任何授权</span></div>
+            <span class="where">常开</span>
+            <span class="chip ok"><i class="dot"></i>可用</span>
+          </div>
+        </section>
+
+        <section class="panel" data-od-id="settings-account-quota">
+          <div class="panel-head"><h2>额度与账单不在这儿</h2><p>Koven 不代理计费也不猜金额：额度在厂商侧计量，这里只如实显示凭据状态。</p></div>
+          ${row('订阅额度（模型调用）','按账号计量，超额部分由厂商计费。','<span class="chip">未接入读数</span><button class="btn btn-ghost">厂商控制台 ↗</button>')}
+          ${row('搜索额度','Tavily / Brave / Exa 的免费额度在各自控制台；用尽后搜索自动降级到下一源。','<span class="chip">按 Key 计量</span>')}
+          ${row('图像额度','Codex / Google / Hermes 订阅自带的生图额度随账号走，用尽要换 Key 或等刷新。','<span class="chip">按账号计量</span>')}
+          ${row('本地实测用量','token、缓存命中与速度来自真实请求，在会话状态栏与「模型与路由」里看。','<button class="btn btn-ghost" data-goto="models">看实测 →</button>')}
+        </section>
+        <p class="note" style="padding:0 2px 8px">官方不提供可复用凭据的来源（Gemini CLI、GitHub Copilot）不会出现在上面：列表里只留能操作的入口。</p>`
+    },
+
+    chat: {
+      group:'智能体', title:'对话与上下文', desc:'控制主线对话如何组织上下文、何时压缩，以及流式输出的节奏。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>系统提示</h2><p>会拼接到每个空间的主 agent，角色附加提示在角色编辑里单独维护。</p></div>
+          <div class="row stack"><textarea class="field w-full" style="min-height:110px" spellcheck="false">你是 Koven，一个长期工作的工程搭档。先给结论，再给证据。改代码前先定位根因；不确定时直接说不确定。</textarea></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>上下文</h2><p>超出上限时先压缩工具轨迹，不压缩你的原话与决策卡。</p></div>
+          ${row('上下文上限','越大越贵；长会话建议 256k 以内。','<div class="row-ctl"><input class="field mono" value="256" style="width:76px" /><span class="mono dim">k tokens</span></div>')}
+          ${row('自动压缩','本轮超过上限 80% 时触发。',sw(true))}
+          ${row('注入记忆','把匹配到的记忆放进系统提示。',sw(true))}
+          ${row('流式输出','','<div class="seg" role="group"><button aria-pressed="true">逐字</button><button aria-pressed="false">按段</button><button aria-pressed="false">完成再显示</button></div>')}
+          ${row('温度','低温度更稳定，适合工程任务。','<div class="row-ctl"><input class="field mono" value="0.2" style="width:64px" /><span class="mono dim">0–1</span></div>')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>显示</h2></div>
+          ${row('工具轨迹','每轮压成一行统计，详情进右栏抽屉。','<div class="seg" role="group"><button aria-pressed="true">折叠</button><button aria-pressed="false">展开</button></div>')}
+          ${row('回复超过 6 行时折叠','收口卡与线程卡不受影响。',sw(true))}
+        </section>`
+    },
+
+    permissions: {
+      group:'智能体', title:'权限与工作区', desc:'四个能力开关决定 agent 能做什么，工作区模式决定它在哪儿做。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>能力</h2><p>「询问」会在动到文件前弹一次确认；单角色的覆盖在角色编辑里设置。</p></div>
+          ${['读文件|读取工作区与依赖目录|reading','写文件|新建、修改、删除文件|writing','执行命令|跑测试、构建与脚本|running','联网检索|搜索与抓取网页|searching'].map((c,i)=>{
+            const [t,d]=c.split('|');
+            return `<div class="row"><div class="row-label"><b>${t}</b><span>${d}</span></div><div class="row-ctl"><div class="seg" role="group">
+              <button aria-pressed="${i<2}">允许</button><button aria-pressed="${i===2}">询问</button><button aria-pressed="false">禁止</button></div></div></div>`;
+          }).join('')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>工作区模式</h2><p>开发模式下每个会话独立分支，合并前不碰 main。</p></div>
+          ${row('默认模式','','<select class="field" style="min-width:200px"><option>隔离 worktree（推荐）</option><option>直连工作区</option><option>只读 HEAD</option><option>镜像沙箱</option></select>','tall')}
+          ${row('危险命令二次确认','删除、强推、批量改写文件时暂停。',sw(true))}
+          ${row('允许目录','超出这些路径的读写会被拒绝。','<textarea class="field w-full" spellcheck="false" rows="3">~/koven-agent&#10;~/koven-agent/.worktrees</textarea>','stack')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>合并门禁</h2></div>
+          ${row('合并前必须通过验收角色','验收角色未通过时合并按钮不可用。',sw(true))}
+          ${row('冲突自动解决','只在改动不重叠时自动处理。',sw(false))}
+        </section>`
+    },
+
+    memory: {
+      group:'智能体', title:'记忆', desc:'记忆是跨会话的事实，不是聊天记录；这里可以逐条检查与删除。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>写入</h2><p>只有你明确说「记住」或反复出现的事实会被写入。</p></div>
+          ${row('启用记忆','',sw(true))}
+          ${row('自动写入','从对话中提取长期偏好与约定。',sw(true))}
+          ${row('检索条数','每轮最多注入几条相关记忆。','<input class="field mono" value="6" style="width:70px" />')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>已存记忆</h2><p>共 3 条 · 最近更新 12 月 5 日</p></div>
+          <div class="mem-item"><div><p>并发写问题首次出现在 11 月 28 日，与 P0-06 无关。</p><time>昨天 · 来自 C-03</time></div><button class="btn btn-ghost">删除</button></div>
+          <div class="mem-item"><div><p>PRD 里的「兼容旧客户端」指 0.8 以前版本，不支持自动迁移。</p><time>12 月 5 日 · 来自日常空间</time></div><button class="btn btn-ghost">删除</button></div>
+          <div class="mem-item"><div><p>任务卡不超过 5 条，超过先分组。</p><time>11 月 30 日 · 手动添加</time></div><button class="btn btn-ghost">删除</button></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>维护</h2></div>
+          ${row('导出记忆','JSON 格式，可用于迁移到另一台机器。','<button class="btn">导出</button>')}
+          ${row('清空全部记忆','不可撤销。','<button class="btn btn-danger">清空</button>')}
+        </section>`
+    },
+
+    runtime: {
+      group:'运行环境', title:'终端与浏览器', desc:'agent 执行命令、打开网页所用的真实环境。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>终端</h2><p>默认使用登录 shell，环境变量与你在终端里一致。</p></div>
+          ${row('Shell','','<select class="field" style="min-width:180px"><option>/bin/zsh -l</option><option>/bin/bash</option><option>PowerShell 7</option></select>','tall')}
+          ${row('工作目录','','<div class="pathbox"><span>~/koven-agent</span></div>')}
+          ${row('命令超时','超过后终止并回报。','<div class="row-ctl"><input class="field mono" value="300" style="width:78px" /><span class="mono dim">秒</span></div>')}
+          ${row('继承环境变量','包括代理与 PATH。',sw(true))}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>浏览器</h2><p>用于登录态页面与需要 JS 的站点。</p></div>
+          ${row('启用浏览器自动化','',sw(true))}
+          ${row('无头模式','看不到界面，速度更快；遇到验证码会失败。',sw(false))}
+          ${row('复用本机登录态','使用独立 profile，不碰你的日常浏览器。',sw(true))}
+          ${row('网络代理','','<input class="field mono w-full" value="http://127.0.0.1:7890" style="max-width:280px" />','tall')}
+        </section>`
+    },
+
+    delegate: {
+      group:'运行环境', title:'子代理', desc:'工作室里角色并行工作的上限与默认配置。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>并发</h2><p>并发越高越吃额度；超过上限的任务排队而不是失败。</p></div>
+          ${row('同时运行上限','','<div class="row-ctl"><input class="field mono" value="3" style="width:64px" /><span class="mono dim">个</span></div>')}
+          ${row('默认模型','','<select class="field"><option>Sonnet 4.5</option><option>Opus 4.5</option><option>Haiku 4.5</option></select>','tall')}
+          ${row('单任务超时','','<div class="row-ctl"><input class="field mono" value="20" style="width:64px" /><span class="mono dim">分钟</span></div>')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>边界</h2><p>子代理不能改这些之外的路径，也不能再派子代理。</p></div>
+          ${row('允许委派','关闭后所有任务由队长自己完成。',sw(true))}
+          ${row('允许子代理再派发','默认关闭，避免层级失控。',sw(false))}
+          ${row('共享工作区','关闭后每个子代理独立 worktree。',sw(true))}
+          ${row('失败自动重试','同一失败原因只重试一次。',sw(true))}
+        </section>`
+    },
+
+    search: {
+      group:'运行环境', title:'搜索', desc:'agent 检索资料时使用的通道与安全策略。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>通道</h2><p>内置通道不需要密钥，深度检索需要第三方。</p></div>
+          <div class="row"><div class="row-label"><b>检索提供方</b><span>影响结果质量与响应速度。</span></div><div class="row-ctl">
+            <div class="seg" role="group"><button aria-pressed="false">内置</button><button aria-pressed="true">Tavily</button><button aria-pressed="false">Exa</button></div></div></div>
+          ${row('密钥','保存在钥匙串。','<div class="row-ctl"><div class="pathbox"><span>tvly-••••••9b2c</span></div><button class="btn">测试</button></div>')}
+          ${row('每次条数','','<div class="row-ctl"><input class="field mono" value="8" style="width:64px" /><span class="mono dim">条</span></div>')}
+          ${row('抓取正文','检索后打开页面取全文，成本更高但证据更硬。',sw(true))}
+          ${row('安全搜索','过滤成人内容。',sw(true))}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>站点规则</h2></div>
+          ${row('总是允许','','<textarea class="field w-full" spellcheck="false" rows="3">docs.anthropic.com&#10;github.com&#10;developer.mozilla.org</textarea>','stack')}
+          ${row('禁止访问','','<textarea class="field w-full" spellcheck="false">（空）</textarea>','stack')}
+        </section>`
+    },
+
+    tools: {
+      group:'工具与扩展', title:'工具与密钥', desc:'agent 能调用的原子工具，以及它们背后的凭据。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>工具</h2><p>关闭后模型看不到这个工具，也不会尝试调用。</p><span class="tag">8 个已启用</span></div>
+          ${[['read_file','读文件','# 只读'],['write_file','写文件','# 写'],['edit_file','精确编辑','# 写'],['run_command','执行命令','# 执行'],['search_code','代码检索','# 只读'],['web_search','网页搜索','# 检索'],['web_extract','抓取正文','# 检索'],['git_inspect','Git 检查','# 只读']].map(t=>`
+            <div class="row" style="padding:9px 16px">
+              <div class="row-label"><b style="font-family:var(--font-mono);font-size:11.5px">${t[0]}</b><span>${t[1]} · ${t[2].replace('# ','')}</span></div>
+              <div class="row-ctl">${sw(true)}</div>
+            </div>`).join('')}
+        </section>
+        <section class="panel" data-od-id="settings-tools-keys">
+          <div class="panel-head"><h2>工具密钥</h2><p>只写不读，界面只显示末四位。这里的 Key 只服务工具；模型类凭据不在这——统一在「连接与授权」。</p><span class="tag">4 项</span></div>
+          ${[['Tavily','tvly-••••9b2c','已配置','搜索 · 抓取'],['Firecrawl','—','未配置','搜索 · 抓取'],['fal.ai（FLUX）','—','未配置','图像'],['GitHub','ghp-••••42da','90 天后过期','代码托管']].map(k=>`
+            <div class="row"><div class="row-label"><b>${k[0]}</b><span class="mono" style="font-size:10.5px">${k[1]==='—'?k[3]:k[1]+' · '+k[3]}</span></div>
+            <div class="row-ctl"><span class="chip ${k[2]==='已配置'?'ok':k[2]==='未配置'?'':'warn'}"><i class="dot"></i>${k[2]}</span>${k[2]==='未配置'?'<button class="btn">粘贴 Key</button>':'<button class="btn">替换</button><button class="btn btn-ghost">测试</button>'}</div></div>`).join('')}
+          <div style="padding:11px 16px;border-top:1px solid var(--border-soft)">
+            <button class="btn btn-ghost" data-goto="account">模型凭据去「连接与授权」→</button>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>命令允许名单</h2><p>名单内的命令不需要二次确认。</p></div>
+          <div class="row stack"><textarea class="field w-full" spellcheck="false">pnpm test
+pnpm lint
+git status
+git diff</textarea></div>
+        </section>`
+    },
+
+    extensions: {
+      group:'工具与扩展', title:'扩展', desc:'扩展给 agent 增加新工具；权限在安装时锁定，升级后如需扩权会重新询问。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>已安装</h2><p>共 3 个，全部为本机来源。</p></div>
+          ${[['Figma','读取设计稿与变量，导出切图','tool','读写文件'],['Notion','读写页面与数据库','N','联网'],['Playwright','浏览器自动化与截图','PW','执行命令']].map((e,i)=>`
+            <div class="ext"><span class="ic">${e[2]}</span>
+              <div><b>${e[0]}</b><span>${e[1]} · 权限：${e[3]}</span></div>
+              <div class="r"><span class="chip ${i<2?'ok':''}"><i class="dot"></i>${i<2?'已启用':'已停用'}</span>${sw(i<2)}</div>
+            </div>`).join('')}
+          <div style="padding:12px 16px;border-top:1px solid var(--border-soft);display:flex;gap:8px">
+            <button class="btn">＋ 安装本地扩展</button><button class="btn btn-ghost">打开扩展目录</button>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>安全</h2><p>扩展不能读取密钥，除非安装时单独授权。</p></div>
+          ${row('安装前显示权限清单','',sw(true))}
+          ${row('允许扩展执行命令','默认关闭。',sw(false))}
+        </section>`
+    },
+
+    about: {
+      group:'关于', title:'关于与更新', desc:'版本、更新通道与开源许可。',
+      body: () => `
+        <section class="panel">
+          <div class="panel-head"><h2>Koven 0.9.4</h2><p>构建于 2026-12-01 · Electron 34 · 守护进程 0.9.4</p></div>
+          ${row('更新通道','','<select class="field"><option>稳定版</option><option>预览版</option></select>','tall')}
+          ${row('检查更新','上次检查：今天 09:12','<button class="btn">检查</button>')}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>最近变更</h2></div>
+          <div class="mem-item"><div><p>工作室：线程卡支持展开交接链，决策卡可直接回答。</p><time>0.9.4 · 12 月 1 日</time></div></div>
+          <div class="mem-item"><div><p>角色形象切换为拟人半身像，预设库支持 8 种形态。</p><time>0.9.3 · 11 月 24 日</time></div></div>
+          <div class="mem-item"><div><p>设置：模型与提供方合并为同一屏。</p><time>0.9.3 · 11 月 24 日</time></div></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>许可与诊断</h2></div>
+          ${row('开源许可','','<button class="btn">查看第三方许可</button>')}
+          ${row('导出诊断包','不包含密钥与项目文件。','<button class="btn">导出 zip</button>')}
+          ${row('重置所有设置','回到默认值，项目数据不受影响。','<button class="btn btn-danger">重置</button>')}
+        </section>`
+    }
+  };
+
+  /* ---------- 导航 ---------- */
+  function renderNav(){
+    $('#navScroll').innerHTML = NAV.map(g => `
+      <div class="nav-group">
+        <h2>${g.group}</h2>
+        ${g.items.map(i => `<button class="nav-item" data-tab="${i.id}" aria-current="${i.id===active}">
+          ${icon(i.icon)}<span>${i.label}</span>${i.badge?`<span class="badge">${i.badge}</span>`:''}
+        </button>`).join('')}
+      </div>`).join('');
+  }
+
+  function setTab(id){
+    active = id;
+    renderNav();
+    renderScreen();
+    $('#content').scrollTop = 0;
+    history.replaceState(null, '', '#' + id);
+  }
+
+  /* ---------- 角色页 ---------- */
+  let editing = 'docs', step = 'look', preset = 'pt-docs', colorIdx = 6;
+
+  const colorCss = () => { const c = HUES[colorIdx]; return `oklch(${c.l*100}% ${c.c} ${c.h})`; };
+  function conflictWith(){
+    const me = HUES[colorIdx].h;
+    let best = null;
+    ROLES.filter(r => r.id !== editing).forEach(r => {
+      let d = Math.abs(HUE_OF[r.id] - me);
+      d = Math.min(d, 360 - d);
+      if (d < 20 && (!best || d < best.d)) best = {r, d: Math.round(d)};
+    });
+    return best;
+  }
+
+  function stepBody(cur, conflict){
+    if (step === 'look') {
+      return `
+        <h3>形象</h3><p class="hint">预设只提供形态，颜色跟角色走。同一形态换一个角色色，仍然像同一个人。</p>
+        <div class="preset-grid" id="presetGrid">
+          ${['pt-architect','pt-backend','pt-frontend','pt-researcher','pt-security','pt-docs','pt-verifier','pt-neutral'].map((p,i)=>`
+            <button class="preset" data-preset="${p}" aria-pressed="${p===preset}" aria-label="形态 ${i+1}" title="形态 ${i+1}" style="--pt-accent:${colorCss()}">
+              <svg viewBox="0 0 96 96" aria-hidden="true"><use href="#${p}"/></svg><span class="tick">✓</span>
+            </button>`).join('')}
+        </div>
+        <p class="hint" style="margin-top:8px">8 种形态 · 第 8 种是中性形态，适合新建的通用成员。</p>
+        <div class="preset-strip">
+          <div class="sz"><span class="pt-frame" style="width:24px;height:24px;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96"><use href="#${preset}"/></svg></span>24</div>
+          <div class="sz"><span class="pt-frame" style="width:40px;height:40px;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96"><use href="#${preset}"/></svg></span>40</div>
+          <div class="sz"><span class="pt-frame" style="width:64px;height:64px;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96"><use href="#${preset}"/></svg></span>64</div>
+          <p class="note">列表 24 / 卡片 40 / 编辑预览 64。小尺寸用同一形态，不缩放大图。</p>
+        </div>
+        <h3 style="margin-top:4px">主色</h3><p class="hint">与已启用角色的色相至少相差 20°，否则看板与时间线会分不清谁是谁。</p>
+        <div class="swatches" id="swatches">
+          ${HUES.map((h,i)=>`<button class="swatch-btn" data-color="${i}" aria-pressed="${i===colorIdx}" aria-label="${h.label}" title="${h.label} · ${h.h}°" style="background:oklch(${h.l*100}% ${h.c} ${h.h})"></button>`).join('')}
+        </div>
+        ${conflict ? `<div class="alert"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5 14 13H2z"/><path d="M8 6.4v3M8 11.2v.2"/></svg>
+          <p>与「${conflict.r.name}」的色相只差 ${conflict.d}°，在时间线与看板上会看混；建议改用青蓝 200°。</p>
+          <div class="act"><button data-suggest="4">用建议色</button></div></div>` : ''}`;
+    }
+    if (step === 'duty') {
+      return `
+        <h3>职责</h3><p class="hint">一句话职责会出现在成员列表、看板卡与主线里，尽量用动词。</p>
+        <div class="grid2">
+          <div><span class="lbl-sm">名称</span><input class="field w-full" value="${cur.name}" data-field="name" /></div>
+          <div><span class="lbl-sm">一句话职责</span><input class="field w-full" value="${cur.duty}" data-field="duty" /></div>
+        </div>
+        <div style="margin-top:14px">
+          <span class="lbl-sm">能力</span>
+          ${[['读','读取工作区与依赖',true],['写','改文件、建分支',true],['执行','跑测试与命令',false],['检索','搜索与抓取',true]].map(c=>`
+            <div class="cap-row"><span class="ic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span>
+              <span class="txt"><b>${c[0]}</b><span>${c[1]}</span></span>
+              <div class="seg" role="group"><button aria-pressed="${c[2]}">允许</button><button aria-pressed="false">禁止</button></div>
+            </div>`).join('')}
+        </div>
+        <div class="model-when" style="margin-top:14px"><b>高级 · 工具清单</b><br/>read_file · write_file · edit_file · search_code · web_search（在「工具与密钥」里统一管理）</div>
+        <p class="hint" style="margin-top:10px">这个角色会在「需要写说明与变更记录」时出现；合并前会自动补一条变更摘要。</p>`;
+    }
+    return `
+      <h3>模型</h3><p class="hint">默认跟随「模型分配」里的主力模型，只有需要更高判断力时才单独指定。</p>
+      <div class="grid2">
+        <div><span class="lbl-sm">提供方</span><select class="field w-full"><option>跟随全局</option><option>Anthropic</option><option>OpenAI</option><option>Google</option></select></div>
+        <div><span class="lbl-sm">模型</span><select class="field w-full"><option>跟随全局（Sonnet 4.5）</option><option>Opus 4.5</option><option>Haiku 4.5</option></select></div>
+      </div>
+      <div style="margin-top:14px"><span class="lbl-sm">思考强度</span>
+        <div class="seg" role="group"><button aria-pressed="false">low</button><button aria-pressed="true">medium</button><button aria-pressed="false">high</button></div>
+      </div>
+      <div style="margin-top:14px"><span class="lbl-sm">单任务预算上限</span>
+        <div style="display:flex;align-items:center;gap:8px"><input class="field mono" value="2.00" style="width:90px" /><span class="mono dim">USD</span></div>
+      </div>
+      <div class="model-when"><b>调用时机</b><br/>文档角色只在交付前与合并前被队长唤起，单轮通常 1–2 次，预算压力小。</div>`;
+  }
+
+  function renderRoles(){
+    const cur = ROLES.find(r => r.id === editing);
+    const conflict = conflictWith();
+    $('#contentInner').innerHTML = `
+      <div class="page-head">
+        <div><div class="eyebrow">团队 · 仅工作室</div><h1>角色与预设</h1>
+        <p>每个成员是「人」：形象、职责、模型分三步。能力与工具清单收在第二层，不需要每次改名字都跨过权限表。</p></div>
+        <div class="page-actions"><button class="btn btn-ghost" id="rolesReset">重置</button><button class="btn btn-primary" id="rolesSave">保存</button></div>
+      </div>
+      <div class="roles-layout">
+        <aside class="member-list">
+          <div class="ml-head"><b>成员</b><span>7 人 · 2 待命</span></div>
+          ${ROLES.map(r => `<button class="member" data-member="${r.id}" aria-current="${r.id===editing}" style="--role:var(--role-${r.id})">
+            <span class="pt-frame" style="--pt-accent:var(--role-${r.id})">${P.html(r.id)}</span>
+            <span><span class="nm">${r.name}<i class="color"></i></span><span class="duty">${r.duty}</span></span>
+          </button>`).join('')}
+          <div class="member-add"><button id="openAdd">＋ 添加成员</button></div>
+        </aside>
+
+        <section class="editor" style="--role:${colorCss()}">
+          <div class="editor-head">
+            <span class="pt-frame" style="width:54px;height:54px;overflow:hidden;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96" width="54" height="54"><use href="#${preset}"/></svg></span>
+            <div><h2>${cur.name}</h2><div class="sub">${cur.duty} · 主色 ${HUES[colorIdx].h}°</div></div>
+            <div class="actions"><span class="chip">内置角色</span></div>
+          </div>
+          <div class="steps" role="tablist">
+            ${[['look','1','形象'],['duty','2','职责'],['model','3','模型']].map(x => `
+              <button class="step" role="tab" aria-selected="${x[0]===step}" data-step="${x[0]}"><span class="n">${x[1]}</span>${x[2]}</button>`).join('')}
+          </div>
+          <div class="step-body" id="stepBody">${stepBody(cur, conflict)}</div>
+        </section>
+      </div>
+
+      <section class="panel" style="margin-top:14px">
+        <div class="panel-head"><h2>团队预设</h2><p>一次替换成员与分工；角色色与形象会按预设重排，当前编辑中的改动会丢失。</p><span class="tag">3 套</span></div>
+        <div class="tpresets">
+          ${[
+            ['精益三人组','队长 + 后端 + 验收，适合小改动与热修','3 人','已应用'],
+            ['完整七人','架构、侦察、前端、后端、安全、文档、验收','7 人',''],
+            ['审计模式','只读复核，不允许写文件，适合合并前终检','4 人','']
+          ].map((p,i)=>`
+            <button class="preset-card" aria-pressed="${i===0}" data-preset-card>
+              <span class="pc-top">${p[2]}${i===0?'<span class="chip ok" style="height:17px"><i class="dot"></i>当前</span>':''}</span>
+              <h3>${p[0]}</h3>
+              <p>${p[1]}</p>
+              <span class="act">${i===0?'重新应用':'应用这套预设'}</span>
+            </button>`).join('')}
+        </div>
+      </section>`;
+    bindRoles();
+  }
+
+  function bindRoles(){
+    $$('.member').forEach(b => b.addEventListener('click', () => {
+      editing = b.dataset.member;
+      step = 'look';
+      preset = 'pt-' + editing;
+      colorIdx = COLOR_IDX[editing];
+      renderRoles();
+    }));
+    $$('.step').forEach(b => b.addEventListener('click', () => { step = b.dataset.step; renderRoles(); }));
+    $$('.preset').forEach(b => b.addEventListener('click', () => { preset = b.dataset.preset; renderRoles(); }));
+    $$('.swatch-btn').forEach(b => b.addEventListener('click', () => { colorIdx = Number(b.dataset.color); renderRoles(); }));
+    const sug = $('[data-suggest]');
+    if (sug) sug.addEventListener('click', () => { colorIdx = Number(sug.dataset.suggest); renderRoles(); });
+    $('#rolesSave').addEventListener('click', () => showToast('已保存 7 位成员 · 形象与配色已更新'));
+    $('#rolesReset').addEventListener('click', () => { colorIdx = COLOR_IDX[editing]; preset = 'pt-' + editing; step='look'; renderRoles(); });
+    $('#openAdd').addEventListener('click', openAdd);
+    $$('[data-preset-card]').forEach(c => c.addEventListener('click', () => {
+      $$('[data-preset-card]').forEach(x => x.setAttribute('aria-pressed', String(x === c)));
+      showToast('已应用团队预设 · 成员与配色已重排');
+    }));
+    $$('#stepBody [data-field]').forEach(inp => inp.addEventListener('input', () => {
+      const r = ROLES.find(x => x.id === editing);
+      if (!r) return;
+      r[inp.dataset.field] = inp.value;
+      const row = $('.member[data-member="' + editing + '"]');
+      if (row) {
+        if (inp.dataset.field === 'name') row.querySelector('.nm').firstChild.textContent = inp.value;
+        if (inp.dataset.field === 'duty') row.querySelector('.duty').textContent = inp.value;
+      }
+      const head = $('.editor-head h2');
+      if (head && inp.dataset.field === 'name') head.textContent = inp.value;
+    }));
+    $$('.seg', $('#stepBody')).forEach(g => g.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      $$('button', g).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+  }
+
+  /* ---------- 新建成员 ---------- */
+  const dlg = $('#addDialog');
+  let addPreset = 'pt-neutral';
+  function openAdd(){
+    $('#addPresets').innerHTML = ['pt-architect','pt-backend','pt-frontend','pt-researcher','pt-security','pt-docs','pt-verifier','pt-neutral']
+      .map((p,i)=>`<button type="button" class="preset" data-addpreset="${p}" aria-pressed="${p===addPreset}" style="--pt-accent:oklch(78.5% .133 181.9)"><svg viewBox="0 0 96 96"><use href="#${p}"/></svg><span class="tick">✓</span></button>`).join('');
+    $('#addSwatches').innerHTML = [3,4,6,0,7].map(i => `<button type="button" class="swatch-btn" data-addcolor="${i}" aria-pressed="${i===4}" aria-label="${HUES[i].label}" style="background:oklch(${HUES[i].l*100}% ${HUES[i].c} ${HUES[i].h})"></button>`).join('');
+    $$('[data-addpreset]').forEach(b => b.addEventListener('click', () => {
+      addPreset = b.dataset.addpreset;
+      $$('[data-addpreset]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    $$('[data-addcolor]').forEach(b => b.addEventListener('click', () => {
+      $$('[data-addcolor]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    dlg.showModal();
+  }
+  $('#addClose').addEventListener('click', () => dlg.close());
+  $('#addCancel').addEventListener('click', () => dlg.close());
+  $('#addForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = ($('#addName').value || '新成员').trim();
+    const duty = ($('#addDuty').value || '待定义职责').trim();
+    const btn = document.createElement('button');
+    btn.className = 'member';
+    btn.style.setProperty('--role', 'var(--role-backend)');
+    btn.setAttribute('aria-current', 'false');
+    btn.innerHTML = `<span class="pt-frame">${P.html('neutral')}</span><span><span class="nm">${name}<i class="color"></i></span><span class="duty">${duty}</span></span>`;
+    $('.member-add').before(btn);
+    btn.addEventListener('click', () => showToast(name + ' 是本地草稿，保存后才会写入项目'));
+    dlg.close();
+    $('#addName').value = '';
+    $('#addDuty').value = '';
+    $('.ml-head span').textContent = '8 人 · 2 待命';
+    showToast(`已加入团队：${name} · 待保存到项目`);
+  });
+
+  /* ---------- 主渲染 ---------- */
+  function renderScreen(){
+    if (active === 'roles') { renderRoles(); return; }
+    const s = SCREENS[active];
+    $('#contentInner').innerHTML = `
+      <div class="page-head">
+        <div><div class="eyebrow">${s.group}</div><h1>${s.title}</h1><p>${s.desc}</p></div>
+      </div>
+      ${s.body()}`;
+    $$('.panel', $('#contentInner')).forEach((el, i) => el.setAttribute('data-od-id', 'settings-' + active + '-panel-' + i));
+    styleScreen();
+  }
+
+  function styleScreen(){
+    $$('.switch').forEach(b => {
+      if (b.id === 'motionSw') return;
+      b.addEventListener('click', () => {
+        b.setAttribute('aria-checked', b.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
+        showToast('已更新设置');
+      });
+    });
+    const mSw = $('#motionSw');
+    if (mSw) {
+      syncMotionUI();
+      mSw.addEventListener('click', () => {
+        const s = motionStored();
+        const eff = s === 'reduce' || (!s && sysRM.matches);
+        const next = eff ? 'full' : 'reduce';
+        try { localStorage.setItem('koven-motion', next); } catch(e){}
+        applyMotion();
+        syncMotionUI();
+        showToast(next === 'reduce' ? '已减少动效 · 交接线与脉冲停止' : '已恢复动效');
+      });
+    }
+    $$('.seg').forEach(g => g.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      $$('button', g).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    $$('.theme-card').forEach(c => c.addEventListener('click', () => {
+      $$('.theme-card').forEach(x => x.setAttribute('aria-pressed', String(x === c)));
+      showToast(c.dataset.theme === 'light' ? '浅色工作室将在下次启动完整生效' : '主题已切换');
+    }));
+    $$('input[type="range"]').forEach(r => r.addEventListener('input', () => {
+      const out = r.parentElement.querySelector('.mono');
+      if (out) out.textContent = r.value;
+    }));
+    const ms = $('#modelsSwitch');
+    if (ms) ms.addEventListener('click', e => {
+      const b = e.target.closest('[data-pane]'); if (!b) return;
+      $$('button', ms).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      $('#paneAssign').style.display = b.dataset.pane === 'assign' ? '' : 'none';
+      $('#paneProviders').style.display = b.dataset.pane === 'providers' ? '' : 'none';
+    });
+  }
+
+  function showToast(msg){
+    const t = $('#toast');
+    $('#toastText').textContent = msg;
+    t.classList.add('on');
+    clearTimeout(t._t);
+    t._t = setTimeout(() => t.classList.remove('on'), 2200);
+  }
+
+  /* ---------- 事件 ---------- */
+  $('#navScroll').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]');
+    if (b) setTab(b.dataset.tab);
+  });
+  $('#navSearch').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    const groups = $$('.nav-group', $('#navScroll'));
+    let shown = 0;
+    NAV.forEach((g, gi) => {
+      const el = groups[gi];
+      let any = false;
+      Array.from(el.querySelectorAll('[data-tab]')).forEach((b, bi) => {
+        const item = g.items[bi];
+        const hit = !q || item.label.toLowerCase().includes(q) || g.group.toLowerCase().includes(q);
+        b.style.display = hit ? '' : 'none';
+        if (hit) { any = true; shown++; }
+      });
+      el.querySelector('h2').style.display = any ? '' : 'none';
+      el.style.display = any ? '' : 'none';
+    });
+    $('#navEmpty').style.display = shown ? 'none' : 'block';
+  });
+  $('#clearSearch').addEventListener('click', () => {
+    $('#navSearch').value = '';
+    $('#navSearch').dispatchEvent(new Event('input'));
+  });
+  /* ---------- 连接与授权的交互 ---------- */
+  function connFinish(id, status, note){
+    const c = CONN[id];
+    if (c.timer) { clearInterval(c.timer); c.timer = null; }
+    c.status = status; c.note = note; c.open = false; c.left = 0; c.code = '';
+    paintConn(id); refreshConnSummary();
+  }
+
+  document.addEventListener('change', e => {
+    const cb = e.target.closest ? e.target.closest('[data-ack]') : null;
+    if (!cb) return;
+    CONN[cb.dataset.ack].ack = cb.checked;
+    paintConn(cb.dataset.ack);
+    const again = document.querySelector('[data-ack="' + cb.dataset.ack + '"]');
+    if (again) again.focus();
+  });
+
+  document.addEventListener('click', e => {
+    const goto = e.target.closest ? e.target.closest('[data-goto]') : null;
+    if (goto) { setTab(goto.dataset.goto); return; }
+    const a = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!a) return;
+    const box = a.closest('[data-conn]');
+    const id = box ? box.dataset.conn : a.dataset.src;
+    if (!id || !CONN[id]) return;
+    const c = CONN[id], act = a.dataset.act;
+
+    if (act === 'test') { showToast('可用 · HTTP 200 · 312ms'); return; }
+    if (act === 'copy') { showToast('已复制 ' + c.code); return; }
+    if (act === 'copycmd') { showToast('已复制：' + c.how); return; }
+    if (act === 'open') { showToast('已在浏览器打开授权页'); return; }
+    if (act === 'paste') { c.open = true; paintConn(id); return; }
+    if (act === 'cancel') {
+      c.open = false; if (c.status === 'pending') c.status = 'idle';
+      paintConn(id); return;
+    }
+    if (act === 'save') {
+      const inp = document.getElementById('key-' + id);
+      const v = inp ? inp.value.trim() : '';
+      if (!v) { showToast('先粘贴 Key'); return; }
+      connFinish(id, 'ok', '已配置 · 探测 HTTP 200 · 312ms');
+      showToast('已验证：HTTP 200 · 312ms');
+      return;
+    }
+    if (act === 'login') {
+      if (!c.ack) { showToast('请先勾选风险确认'); return; }
+      c.status = 'pending'; c.open = true; c.left = 300;
+      c.code = 'K7QF-' + String(Math.floor(Math.random() * 9000) + 1000);
+      if (c.timer) clearInterval(c.timer);
+      c.timer = setInterval(() => {
+        c.left -= 1;
+        if (c.left <= 0) { connFinish(id, 'expired', '代码已过期 · 需要重新发起授权'); return; }
+        const cd = document.querySelector('[data-cd="' + id + '"]');
+        if (cd) cd.textContent = fmtLeft(c.left) + ' 后过期';
+      }, 1000);
+      paintConn(id);
+      setTimeout(() => { if (CONN[id].status === 'pending') connFinish(id, 'ok', '已授权 · 刚刚 · 访问令牌 12 天后到期'); }, 7000);
+      return;
+    }
+    if (act === 'refresh') {
+      c.status = 'ok'; c.note = '已续期 · 访问令牌 12 天后到期';
+      paintConn(id); showToast('已续期'); return;
+    }
+    if (act === 'read') {
+      openConnDialog('读取 ' + c.name + ' 的登录令牌',
+        '<p class="dlg-p">终端里 <span class="mono">' + c.how + '</span> 生成的令牌会被复制进本机保险库。</p>' +
+        '<p class="dlg-p">源文件 <span class="mono">' + c.path + '</span> 只读：不改名、不备份、不上传。</p>' +
+        '<div class="riskbar" style="border-top:0;border-radius:8px;margin-top:6px"><span>' + c.risk + '</span></div>',
+        '读取', function(){
+          connFinish(id, 'ok', '已读取 · 刚刚 · 来源 ' + c.path);
+          showToast('已读取并写入本机保险库');
+        });
+      return;
+    }
+    if (act === 'disconnect') {
+      openConnDialog(c.kind === 'key' ? '移除 ' + c.name + ' 的 Key' : '断开 ' + c.name,
+        '<p class="dlg-p">保险库里的凭据会被删除。正在用这个来源的会话，下一轮会失败。</p>' +
+        '<p class="dlg-p">本地会话、文件与团队配置都不受影响；重新连接后可以继续用。</p>' +
+        '<p class="dlg-p">' + (c.kind === 'key' ? 'Key 要回厂商控制台重新复制。' : '重新登录要在浏览器再授权一次。') + '</p>',
+        c.kind === 'key' ? '移除' : '断开', function(){
+          c.status = 'idle'; c.ack = false; c.open = false;
+          c.note = c.kind === 'cli' ? '未检测到登录文件' : '未连接';
+          paintConn(id); refreshConnSummary(); showToast('已断开 ' + c.name);
+        });
+      return;
+    }
+  });
+
+  (function bindConnDialog(){
+    const d = document.getElementById('connDialog');
+    if (!d) return;
+    d.addEventListener('click', e => {
+      if (e.target.closest('[data-dclose]')) d.close();
+    });
+    document.getElementById('connDlgOk').addEventListener('click', () => {
+      const fn = connPending; connPending = null; d.close();
+      if (fn) fn();
+    });
+    d.addEventListener('close', () => { connPending = null; });
+  })();
+
+  document.addEventListener('keydown', e => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#navSearch').focus(); }
+    if (e.key === 'Escape') { if (dlg.open) dlg.close(); const cd = document.getElementById('connDialog'); if (cd && cd.open) cd.close(); }
+  });
+
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  renderNav();
+  renderScreen();
+  $('#content').scrollTop = 0;
+  requestAnimationFrame(() => { $('#content').scrollTop = 0; });
+})();
+
+</script>
+</body>
+</html>
