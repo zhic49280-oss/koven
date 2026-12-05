@@ -1693,4 +1693,16 @@ export const zhCN = {
   'studio.common.unknown': '未知',
   'studio.common.close': '关闭',
   'studio.common.none': '暂无',
+
+  // --- UI redesign: common ---
+  'taskStatus.todo': '待派',
+  'taskStatus.running': '进行中',
+  'taskStatus.blocked': '阻塞',
+  'taskStatus.review': '待审',
+  'taskStatus.changes': '打回',
+  'taskStatus.done': '完成',
+  'taskStatus.merged': '已合并',
+  'confirm.impact': '会发生什么',
+  'confirm.typeLabel': '输入「{text}」以确认',
+  'toast.dismiss': '关闭通知',
 } as const

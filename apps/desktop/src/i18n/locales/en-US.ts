@@ -1696,4 +1696,16 @@ export const enUS: Record<MessageKey, string> = {
   'studio.common.unknown': 'Unknown',
   'studio.common.close': 'Close',
   'studio.common.none': 'None',
+
+  // --- UI redesign: common ---
+  'taskStatus.todo': 'Queued',
+  'taskStatus.running': 'Running',
+  'taskStatus.blocked': 'Blocked',
+  'taskStatus.review': 'In review',
+  'taskStatus.changes': 'Changes requested',
+  'taskStatus.done': 'Done',
+  'taskStatus.merged': 'Merged',
+  'confirm.impact': 'What will happen',
+  'confirm.typeLabel': 'Type "{text}" to confirm',
+  'toast.dismiss': 'Dismiss notification',
 }
