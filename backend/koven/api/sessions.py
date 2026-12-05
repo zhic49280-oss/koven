@@ -226,6 +226,20 @@ class BoardMessageOut(BaseModel):
     created_at: float = 0.0
 
 
+class MemberStateOut(BaseModel):
+    """团队面板 F6：单个内置角色的 presence 快照。
+
+    ``last_active_at`` 是 epoch 秒，来自真实数据行（cards / board_messages /
+    llm_requests）；没有记录时为 ``None``，前端据此显示「未知」而不是 0 分钟前。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: str = Field(description="内置 RoleId（architect/researcher/frontend/backend/security/docs/verifier）")
+    presence: Literal["online", "offline"] = "offline"
+    last_active_at: float | None = None
+
+
 class SessionSnapshotOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -245,6 +259,8 @@ class SessionSnapshotOut(BaseModel):
     memory: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     #: B-A4：本会话打回事件（card_id / reason / at / by），中栏独立琥珀卡数据源。
     rejections: list[CardRejection] = Field(default_factory=list)
+    #: F6：7 个内置角色的 presence + 最近活动时间（旧后端没有该字段，可选）。
+    members: list[MemberStateOut] = Field(default_factory=list)
 
 
 class SessionBoardOut(BaseModel):

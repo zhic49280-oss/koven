@@ -35,6 +35,7 @@ from koven.core.lock_manager import DEFAULT_TTL_SECONDS, LockManager, LockError
 from koven.core.project_manager import probe
 from koven.core.snapshot_backup import SnapshotBackup
 from koven.core.worktree import WorktreeError, WorktreeManager
+from koven.schemas import RoleId
 from koven.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
@@ -652,7 +653,39 @@ class SessionManager:
             "anchors": anchors,
             "memory": memory,
             "rejections": rejections,
+            # F6：7 个内置角色的 presence（online/offline）+ 真实最近活动时间。
+            "members": self._member_states(session, has_run=bool(runs)),
         }
+
+    def _member_states(self, session: dict[str, Any], *, has_run: bool) -> list[dict[str, Any]]:
+        """7 个内置角色的成员状态快照（团队面板 F6）。
+
+        规则（不自行发明判定）：
+
+        - ``architect`` **恒 online**：chat 模式下用户直接对话的就是它；
+        - 其余角色：该会话有过 Run，或 ``agent_mode == 'collab'``（团队/协作
+          上下文活跃）→ online；否则 offline。找不到依据一律 offline，**不默认
+          online**；
+        - ``last_active_at`` 直接取 ``SwarmDB.member_last_active`` 的真实时间，
+          没有记录就是 ``None``（不补 0、不推算）。
+        """
+        last_active = self._db.member_last_active(str(session["id"]))
+        collab_context = str(session.get("agent_mode") or "").strip() == "collab"
+        context_active = bool(has_run) or collab_context
+        members: list[dict[str, Any]] = []
+        for role in RoleId:
+            value = role.value
+            presence = "online" if value == "architect" or context_active else "offline"
+            seen_at = last_active.get(value)
+            members.append(
+                {
+                    "role": value,
+                    "presence": presence,
+                    "last_active_at": float(seen_at) if seen_at is not None else None,
+                }
+            )
+        return members
+
 
     def board_messages(
         self, session_id: str, *, since_seq: int = 0, limit: int = SNAPSHOT_BOARD_LIMIT

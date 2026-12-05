@@ -2298,6 +2298,46 @@ class SwarmDB:
                     out[sid] = {"done": int(row["done"] or 0), "total": int(row["total"] or 0)}
         return out
 
+    # ---- 成员活跃时间（团队面板 presence / last_active_at） ----------------
+
+    _MEMBER_LAST_ACTIVE_SQL = """
+        SELECT role, MAX(ts) AS last_active_at FROM (
+            SELECT role AS role, updated_at AS ts
+              FROM cards WHERE session_id = ?
+            UNION ALL
+            SELECT author AS role, created_at AS ts
+              FROM board_messages WHERE session_id = ?
+            UNION ALL
+            SELECT 'architect' AS role, created_at AS ts
+              FROM llm_requests WHERE session_id = ? AND purpose = 'chat'
+        ) GROUP BY role
+    """
+
+    def member_last_active(self, session_id: str) -> dict[str, float]:
+        """每个角色的最近活动时间（epoch 秒）；没有真实行就不出现在结果里。
+
+        三个唯一来源（不合成、不补 0）：
+
+        - ``cards.updated_at``（按 ``cards.role``）；
+        - ``board_messages.created_at``（按 ``author``）；
+        - ``llm_requests.created_at``（``purpose = 'chat'`` 归属 ``architect``：
+          普通对话是用户与架构师的唯一链路，台账没有角色列）。
+
+        非内置角色（例如 ``system`` 作者）会原样返回，由调用方按 ``RoleId`` 过滤。
+        """
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = self._get_conn().execute(
+                self._MEMBER_LAST_ACTIVE_SQL, (sid, sid, sid)
+            ).fetchall()
+        result: dict[str, float] = {}
+        for row in rows:
+            role = str(row["role"] or "")
+            if not role:
+                continue
+            result[role] = float(row["last_active_at"])
+        return result
+
     def list_evidence(self, session_id: str, *, card_id: str = "", limit: int = 200) -> list[dict[str, Any]]:
         sid = require_session_id(session_id)
         sql = "SELECT * FROM evidence_records WHERE session_id = ?"

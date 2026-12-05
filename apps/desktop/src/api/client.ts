@@ -375,6 +375,19 @@ export interface SnapshotRun extends Run {
 }
 
 /**
+ * `GET /api/v1/sessions/{id}/snapshot` 的 `members[]` 契约（F6 团队面板）。
+ *
+ * `presence` 由后端判定：architect 恒 online，其余角色在会话有 Run 或
+ * `agent_mode=collab` 时 online；`last_active_at` 是 epoch 秒，无真实活动记录时为
+ * `null`（前端显示「未知」，不补 0）。
+ */
+export interface MemberState {
+  role: string
+  presence: 'online' | 'offline'
+  last_active_at: number | null
+}
+
+/**
  * `GET /api/v1/sessions/{id}/snapshot` 的 TS 镜像（`schemas_api.SessionSnapshotOut`）。
  *
  * `messages` 是后端契约 `SnapshotMessageOut`：至少含 `id` / `role` / `content` /
@@ -399,6 +412,8 @@ export interface SessionSnapshot {
   memory: Record<string, Array<Record<string, unknown>>>
   /** B-A4：本会话打回事件；旧后端没有该字段，缺省按空数组处理。 */
   rejections?: CardRejection[]
+  /** F6：成员 presence / last_active_at；旧后端没有该字段，缺省按空数组处理。 */
+  members?: MemberState[]
 }
 
 export function fetchSessionSnapshot(
@@ -421,6 +436,8 @@ export function fetchSessionSnapshot(
     board: Array.isArray(snapshot.board) ? snapshot.board : [],
     // B-A4：旧后端没有 rejections 字段，按空数组处理，前端不渲染空卡。
     rejections: Array.isArray(snapshot.rejections) ? snapshot.rejections : [],
+    // F6：旧后端没有 members 字段，按空数组处理，团队面板回退到本地推导。
+    members: Array.isArray(snapshot.members) ? snapshot.members : [],
   }))
 }
 
