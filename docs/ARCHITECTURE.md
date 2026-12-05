@@ -123,7 +123,7 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 - 组件**不得**直接 `fetch` 或 `new WebSocket`；一律通过 `apps/desktop/src/api/client.ts` 与 `apps/desktop/src/api/wsClient.ts`。
 - 组件**不得**跨 feature 直接 import 内部子组件（`components/team/*` 不能被 `components/sidebar/*` 引用）；共享件提升到上一层或复用已有组件，不复制一份。
 - 服务端状态归 TanStack Query，UI 状态归 Zustand；**同一份数据不得两处缓存**。
-- 颜色只允许 `var(--ds-*)` / `var(--role-*)`；`src/**` 内出现 `#rrggbb` 视为违规（`tokens.css` 与 `spriteData.ts` 除外）。
+- 颜色只允许 `var(--ds-*)` / `var(--role-*)`；`src/**` 内出现 `#rrggbb` 视为违规（`tokens.css` 除外）。
 - 所有精灵通过 `apps/desktop/src/components/sprites/RoleAvatar.tsx` 渲染，禁止在视图里手绘 SVG。
 - 提供方图标**不得**在前端手写 id → 图片映射：`providerIcons.ts` 由 `providers/catalog.py` 的 `logo_id` 生成，
   门禁见 §4.3。
