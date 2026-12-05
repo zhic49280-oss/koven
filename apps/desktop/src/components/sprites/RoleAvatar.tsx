@@ -1,35 +1,38 @@
 /**
- * 32×32 像素矢量角色精灵（P4-03）。
+ * 角色头像（P4-03）：`assets/roles/` 下的 24×24 线性 SVG。
  *
- * - body 数据来自 `spriteData.ts`（由 P0-01 的 `sprite_data.js` 逐字转写），
- *   填充全部走 `var(--sp-*)`，本组件不写任何颜色值；
- * - 24 / 32 / 48 三档：24px 自动切 compact body（All 无 compact，退回标准体）；
+ * - 7 个角色各一份 SVG，加 `all`（过滤轨「全部」徽章），用 Vite `?raw` 内联，
+ *   `stroke="currentColor"` 让颜色跟随外层 `color`；
+ * - 外层只设 `color: var(--role-<id>)`（`all` 用 `--ds-text-secondary`），
+ *   具体色值仍然只在 `theme/tokens.css` 里；
+ * - 24 / 32 / 48 只换外框尺寸：线性图标本身是矢量的，不再有 compact body；
  * - `activity` 只映射后端 `payload.activity_kind`，前端不推断状态；
- * - `theme` 显式选择 `(theme, role)` 精灵调色板，`system` 时跟随
- *   `prefers-reduced-motion` 同一套媒体查询机制；
- * - 动画全部由 `theme/tokens.css` 的 `@keyframes ds-act-*` 驱动，
- *   `prefers-reduced-motion: reduce` 时静止但仍保留可读末态。
+ *   overlay 与 `ds-act-*` 动画仍由 `theme/tokens.css` 驱动；
+ * - `offline` 时整体降低不透明度并画 Zzz；在线待命（idle）绝不睡觉。
  */
 
 import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
+import architectSvg from '@/assets/roles/architect.svg?raw'
+import researcherSvg from '@/assets/roles/researcher.svg?raw'
+import frontendSvg from '@/assets/roles/frontend.svg?raw'
+import backendSvg from '@/assets/roles/backend.svg?raw'
+import securitySvg from '@/assets/roles/security.svg?raw'
+import docsSvg from '@/assets/roles/docs.svg?raw'
+import verifierSvg from '@/assets/roles/verifier.svg?raw'
+import allSvg from '@/assets/roles/all.svg?raw'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import type { ActivityKind } from '@/types/swarm'
-import {
-  ROLE_SPRITES,
-  bodyFor,
-  hasCompactBody,
-  type SpriteRoleId,
-} from './spriteData'
+import type { ActivityKind, RoleId } from '@/types/swarm'
 
 export type SpriteSize = 24 | 32 | 48
 export type SpriteTheme = 'light' | 'dark' | 'system'
+export type SpriteRoleId = RoleId | 'all'
 
 export interface RoleAvatarProps {
   /** 7 角色之一，或 `all` 聚合徽章。 */
   role: SpriteRoleId
-  /** 24（过滤轨/compact）/ 32（Roster）/ 48（设置页）。 */
+  /** 24（过滤轨/列表）/ 32（Roster）/ 48（设置页）。 */
   size?: SpriteSize
   /** 后端 `payload.activity_kind`；缺省 `idle`。 */
   activity?: ActivityKind
@@ -41,7 +44,7 @@ export interface RoleAvatarProps {
   className?: string
 }
 
-/** 动作 → 文案 key（界面文案一律走 i18n；下面的中文表仅保留给旧测试/调试）。 */
+/** 动作 → 文案 key（界面文案一律走 i18n）。 */
 export const ACTIVITY_LABEL_KEYS: Record<ActivityKind, MessageKey> = {
   reading: 'activity.reading',
   writing: 'activity.writing',
@@ -53,7 +56,7 @@ export const ACTIVITY_LABEL_KEYS: Record<ActivityKind, MessageKey> = {
   done: 'activity.done',
 }
 
-const ROLE_KEY: Record<string, MessageKey> = {
+const ROLE_KEY: Record<SpriteRoleId, MessageKey> = {
   architect: 'roles.architect',
   researcher: 'roles.researcher',
   frontend: 'roles.frontend',
@@ -62,6 +65,39 @@ const ROLE_KEY: Record<string, MessageKey> = {
   docs: 'roles.docs',
   verifier: 'roles.verifier',
   all: 'roles.all',
+}
+
+/** 角色身份色：全部来自主题令牌，组件内不写死颜色。 */
+const ROLE_COLOR: Record<SpriteRoleId, string> = {
+  architect: 'var(--role-architect)',
+  researcher: 'var(--role-researcher)',
+  frontend: 'var(--role-frontend)',
+  backend: 'var(--role-backend)',
+  security: 'var(--role-security)',
+  docs: 'var(--role-docs)',
+  verifier: 'var(--role-verifier)',
+  all: 'var(--ds-text-secondary)',
+}
+
+/** 构建期常量：`?raw` 引进来的是整份 SVG 文本。 */
+const ROLE_SVG: Record<SpriteRoleId, string> = {
+  architect: architectSvg,
+  researcher: researcherSvg,
+  frontend: frontendSvg,
+  backend: backendSvg,
+  security: securitySvg,
+  docs: docsSvg,
+  verifier: verifierSvg,
+  all: allSvg,
+}
+
+/**
+ * 只取 `<svg>` 的内部形状：根元素由本组件渲染，viewBox / stroke / 尺寸都归一处管，
+ * 免得 8 份文件各写一遍还互相漂移。
+ */
+function innerSvg(raw: string): string {
+  const body = raw.slice(raw.indexOf('>') + 1)
+  return body.slice(0, body.lastIndexOf('</svg>'))
 }
 
 function systemTheme(): 'light' | 'dark' {
@@ -116,7 +152,6 @@ function ActivityOverlay({
   offline: boolean
 }): JSX.Element | null {
   if (offline) {
-    // 只有后端明确 offline 时才画 Zzz；在线待命（idle）绝不睡觉。
     return (
       <span className="sp-zzz" aria-hidden="true">
         <i>z</i>
@@ -148,7 +183,6 @@ function ActivityOverlay({
     case 'blocked':
       return <span className="sp-alert" aria-hidden="true" />
     case 'idle':
-      // 待命不是睡觉：presence=online 的 idle 不画任何 overlay。
       return null
     case 'done':
       return (
@@ -171,10 +205,7 @@ export default function RoleAvatar({
 }: RoleAvatarProps): JSX.Element {
   const t = useT()
   const resolvedTheme = useResolvedTheme(theme)
-  const sprite = ROLE_SPRITES[role]
-  // 24px 是唯一使用 compact body 的档位；All 没有 compact 时自动退回标准体。
-  const compact = size === 24 && hasCompactBody(role)
-  const body = bodyFor(role, { compact })
+  const raw = ROLE_SVG[role]
 
   const classes = [
     'ds-sprite',
@@ -185,10 +216,8 @@ export default function RoleAvatar({
     .filter((value) => value.length > 0)
     .join(' ')
 
-  const label =
-    sprite === undefined
-      ? t('roles.unknown')
-      : `${t(ROLE_KEY[role] ?? 'roles.unknown')} · ${t(ACTIVITY_LABEL_KEYS[activity])}`
+  const roleLabel = t(ROLE_KEY[role] ?? 'roles.unknown')
+  const activityLabel = t(ACTIVITY_LABEL_KEYS[activity])
 
   return (
     <span
@@ -197,22 +226,28 @@ export default function RoleAvatar({
       data-activity={activity}
       data-presence={offline ? 'offline' : 'online'}
       data-sprite-theme={resolvedTheme}
-      data-compact={compact ? 'true' : 'false'}
+      style={{
+        color: ROLE_COLOR[role] ?? 'currentColor',
+        opacity: offline ? 0.45 : undefined,
+      }}
       role="img"
-      aria-label={label}
-      title={
-        sprite === undefined
-          ? undefined
-          : `${t(ROLE_KEY[role] ?? 'roles.unknown')} — ${t(ACTIVITY_LABEL_KEYS[activity])}`
-      }
+      aria-label={`${roleLabel} · ${activityLabel}`}
+      title={raw === undefined ? undefined : `${roleLabel} — ${activityLabel}`}
     >
       <svg
-        viewBox="0 0 32 32"
-        shapeRendering="crispEdges"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        // `theme/tokens.css` 给旧像素精灵钉了 `shape-rendering: crispEdges`；
+        // 线性图标要用几何抗锯齿，而 theme/ 不在本卡改动范围，只能内联覆盖。
+        style={{ shapeRendering: 'geometricPrecision' }}
         aria-hidden="true"
         focusable="false"
-        // body 是构建期常量（docs/design 静态数据），不含用户输入。
-        dangerouslySetInnerHTML={{ __html: body }}
+        // 构建期常量（assets/roles/*.svg），不含用户输入。
+        dangerouslySetInnerHTML={{ __html: raw === undefined ? '' : innerSvg(raw) }}
       />
       <ActivityOverlay activity={activity} offline={offline} />
     </span>

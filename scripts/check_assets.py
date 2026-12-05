@@ -11,7 +11,11 @@ b. 没有任何两个文件内容相同（md5）——同品牌国内/国际站�
 c. 每个 catalog id 要么在 ``assets/providers`` 有图，要么在生成的
    ``PROVIDER_MONOGRAMS`` 里显式豁免（不许静默缺图）；
 d. ``providerIcons.ts`` 里生成的 ``PROVIDER_LOGO_ALIAS`` 必须与 catalog 的
-   ``logo_id`` 完全一致，monogram 只能覆盖真正缺图的 id —— 防止有人再手写一层映射。
+   ``logo_id`` 完全一致，monogram 只能覆盖真正缺图的 id —— 防止有人再手写一层映射；
+e. ``apps/desktop/src/assets/roles/`` 里每个文件名的 stem 必须是 ``RoleId``
+   （唯一事实源：``types/swarm.ts`` 的 ``ROLE_IDS``）或 ``all``，且只允许非空
+   ``.svg``；反过来每个 RoleId + ``all`` 都必须有图——缺一份就是构建期
+   ``?raw`` import 直接炸，不能静默少一个头像。
 
 用法::
 
@@ -30,6 +34,8 @@ BACKEND = ROOT / "backend"
 ASSETS = ROOT / "apps" / "desktop" / "src" / "assets"
 PROVIDERS = ASSETS / "providers"
 TOOLS = ASSETS / "tools"
+ROLES = ASSETS / "roles"
+SWARM_TYPES = ROOT / "apps" / "desktop" / "src" / "types" / "swarm.ts"
 INDEX = ROOT / "apps" / "desktop" / "src" / "components" / "settings" / "providerIcons.ts"
 
 #: 允许存在、但不是 catalog id 的图标 stem。留空是目标状态：新资源先加进 catalog。
@@ -75,6 +81,17 @@ def parse_generated(index_text: str) -> tuple[dict[str, str], set[str]]:
         for key in re.findall(r'"([^"]+)"\s*:\s*\{\s*text:', mono_block.group("body")):
             monograms.add(key)
     return aliases, monograms
+
+
+def load_role_ids() -> list[str]:
+    """RoleId 的唯一事实源是前端 ``types/swarm.ts`` 的 ``ROLE_IDS``（按文本读，不重复抄一份）。"""
+    if not SWARM_TYPES.is_file():
+        return []
+    text = SWARM_TYPES.read_text(encoding="utf-8")
+    block = re.search(r"export const ROLE_IDS\s*=\s*\[(?P<body>.*?)\]", text, re.S)
+    if block is None:
+        return []
+    return re.findall(r"'([a-z0-9_-]+)'", block.group("body"))
 
 
 def main() -> int:
@@ -143,6 +160,33 @@ def main() -> int:
         if stem not in logo_ids and stem not in catalog_ids:
             errors.append(f"[d] 图标 {stem!r} 没有任何 catalog 入口在用")
 
+    # (e) 角色头像：一角色一份线性 SVG，文件名 = RoleId / all，且不许缺
+    role_ids = load_role_ids()
+    if not role_ids:
+        errors.append("[e] 读不到 RoleId：types/swarm.ts 里的 ROLE_IDS 缺失或改名")
+    allowed_roles = [*role_ids, "all"]
+    role_files: dict[str, Path] = {}
+    if not ROLES.is_dir():
+        errors.append("[e] 缺少角色图标目录 apps/desktop/src/assets/roles/")
+    else:
+        for path in sorted(ROLES.iterdir()):
+            if not path.is_file():
+                errors.append(f"[e] roles/ 下只允许 SVG 文件：{path.name} 不是文件")
+                continue
+            if path.suffix.lower() != ".svg":
+                errors.append(f"[e] roles/ 下只允许 SVG：{path.name}")
+                continue
+            if path.stat().st_size == 0:
+                errors.append(f"[e] roles/{path.name} 是空文件")
+                continue
+            if path.stem not in allowed_roles:
+                errors.append(f"[e] 角色图标 {path.name!r} 的 stem 不是 RoleId（也不是 all）")
+                continue
+            role_files[path.stem] = path
+        for role in allowed_roles:
+            if role not in role_files:
+                errors.append(f"[e] 角色 {role!r} 缺 assets/roles/{role}.svg")
+
     if errors:
         print(f"✗ 资源目录检查失败（{len(errors)} 项）：")
         for line in errors:
@@ -151,7 +195,7 @@ def main() -> int:
 
     print(
         "✓ 资源目录一致："
-        f"providers={len(provider_files)} tools={len(tool_files)} "
+        f"providers={len(provider_files)} tools={len(tool_files)} roles={len(role_files)} "
         f"catalog={len(entries)} logos={len(logo_ids)} "
         f"monograms={len(monograms)} aliases={len(aliases)}"
     )
