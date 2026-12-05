@@ -63,4 +63,41 @@
   --st-done: var(--ds-done);
   --st-done-soft: var(--ds-done-soft);
   --st-idle-soft: var(--ds-idle-soft);
+
+  /* ---- 切换器 / 下拉 / 列表行高（docs/design/design-system.html 定稿）----
+     为什么补：这两类控件此前各只在一个组件里手写过一遍——tab 只有
+     `.ds-drawer-tabs`（11px / gap 2 / 无定高），下拉只有 `.ds-model-pop`
+     （10px 圆角 + shadow-2）。同一个「切视图」在两个面板长得不一样，
+     所以把数值收敛成唯一一组，组件只允许引用这里的令牌。 */
+
+  /* tab 型：同级视图切换（底部 2px 色条） */
+  --tabs-h: 32px;                        /* 含底边线在内的条高 */
+  --tabs-gap: var(--sp-7);               /* 20px：标签之间，不给单项左右内边距 */
+  --tabs-bar: 2px;                       /* 选中态底部色条 */
+  --tabs-fs: var(--fs-body);             /* 12.5px：12px 档不存在（阶梯只有 5 档） */
+  --tabs-fg: var(--ds-text-muted);
+  --tabs-fg-hover: var(--ds-text);
+  --tabs-fg-active: var(--ds-text);
+
+  /* 分段型：二选一的属性开关（外框 + 内嵌选中块，无阴影、无 pill） */
+  --seg-h: 28px;
+  --seg-pad: 2px;                        /* 外框与选中块之间 */
+  --seg-r: var(--ds-radius-sm);          /* 6px 外框 */
+  --seg-item-r: var(--r-xs);             /* 4px 选中块 */
+  --seg-bg: var(--ds-surface-2);
+  --seg-item-bg: var(--ds-surface-0);
+  --seg-fg: var(--ds-text-muted);
+  --seg-fg-active: var(--ds-text);
+
+  /* 下拉：trigger 与浮起一层的面板 */
+  --dd-r: var(--card-r);                 /* 10px：8px 不在圆角阶梯里（见规格页偏差登记） */
+  --dd-pad: var(--sp-2);                 /* 6px 面板内边距 */
+  --dd-gap: 1px;                         /* 选项之间 */
+  --dd-opt-h: 26px;
+  --dd-offset: var(--sp-1);              /* 4px：trigger 与面板的间距 */
+  --dd-shadow: var(--ds-shadow-1);
+
+  /* 列表行高：只允许两档，禁止逐处写 height */
+  --list-h-tight: 56px;                  /* 紧凑：单行标题 + 一行 meta */
+  --list-h-loose: 68px;                  /* 标准：标题 + meta + 证据 chip */
 }

@@ -62,7 +62,7 @@ jobs:
       - name: 单测
         working-directory: apps/desktop
         run: npm run test
-      - name: 静态门禁（i18n / 文案 / 密度 / 类名 / 重复选择器 / 资源目录 / 设置消费点）
+      - name: 静态门禁（i18n / 文案 / 密度 / 类名 / 重复选择器 / 资源目录 / 设置消费点 / 设计系统规格页）
         run: |
           uv venv .tmp/ci-venv --python 3.11
           uv pip install --python .tmp/ci-venv/Scripts/python.exe pyyaml
@@ -73,4 +73,5 @@ jobs:
           .tmp/ci-venv/Scripts/python.exe scripts/check_css_dupes.py
           .tmp/ci-venv/Scripts/python.exe scripts/check_assets.py
           .tmp/ci-venv/Scripts/python.exe scripts/check_settings_consumers.py
+          .tmp/ci-venv/Scripts/python.exe scripts/check_design_system.py
           .tmp/ci-venv/Scripts/python.exe scripts/check_doc_refs.py

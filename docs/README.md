@@ -82,6 +82,7 @@
 | [`design/08_providers_secrets_and_tools.md`](design/08_providers_secrets_and_tools.md) | 模型接入、密钥、OAuth、CLI 复用的现状与施工依据（`B-D*`） |
 | [`design/AMENDMENTS.md`](design/AMENDMENTS.md) | 设计偏离登记（`A-00x`），偏离原稿的唯一合法出口 |
 | [`design/UI_SPEC.md`](design/UI_SPEC.md) | 字号/间距/卡片/状态色令牌 + 7 张界面的验收总账 |
+| [`design/design-system.html`](design/design-system.html) | 设计系统规格页（基础层 + 组件全状态 + 对齐规则，离线单文件；`check_design_system.py` 校验它与令牌逐值一致） |
 | [`design/sprite_tokens.md`](design/sprite_tokens.md) | 7 角色像素矢量精灵与语义动效规范（角色色表的事实源） |
 | [`design/AUDIT_INVENTORY.md`](design/AUDIT_INVENTORY.md) | 能力面实现盘点（2026-12-02 只读取证） |
 | [`design/PARITY_AUDIT.md`](design/PARITY_AUDIT.md) | 与 DeepSeek Harness（dsh）的对照审计 |

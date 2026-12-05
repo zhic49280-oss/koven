@@ -1,0 +1,1226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Koven 设计系统规格页 · v1</title>
+<style>
+/* ==========================================================================
+   0. 令牌层 —— 逐值转写自 apps/desktop/src/theme/tokens.css 与 scale.css。
+      本页必须离线单文件，所以不能 @import；两份 :root 原样内嵌，
+      由 scripts/check_design_system.py 校验「每个声明与源文件逐字一致」，
+      任何一边改了值而另一边没跟，门禁变红。
+   ========================================================================== */
+:root {
+  color-scheme: light;
+
+  --ds-bg-canvas: #f2f5f9;
+  --ds-surface-0: #ffffff;
+  --ds-surface-1: #f7f9fc;
+  --ds-surface-2: #edf1f7;
+  --ds-surface-3: #e2e8f0;
+  --ds-border: #e2e8f0;
+  --ds-border-strong: #c8d3e2;
+  --ds-shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px -16px rgba(15, 23, 42, .35);
+  --ds-shadow-2: 0 12px 40px -12px rgba(15, 23, 42, .28);
+  /* 遮罩（附件预览等全屏压暗层）：浅色主题用品牌墨蓝压暗，暗色主题纯黑 */
+  --ds-scrim: rgba(15, 23, 42, .55);
+  --ds-text: #0f172a;
+  --ds-text-secondary: #3f4c60;
+  --ds-text-muted: #64748b;
+  --ds-text-inverse: #f8fafc;
+  --ds-accent: #0f766e;
+  --ds-accent-hover: #0b5d57;
+  --ds-accent-soft: #d6f1ec;
+  --ds-accent-fg: #ffffff;
+  --ds-working: #059669;
+  --ds-working-soft: #d9f4e7;
+  --ds-idle: #64748b;
+  --ds-idle-soft: #e9edf3;
+  --ds-blocked: #d97706;
+  --ds-blocked-soft: #fdf0d9;
+  --ds-danger: #dc2626;
+  --ds-danger-soft: #fde4e4;
+  --ds-done: #0d9488;
+  --ds-done-soft: #d5f2ef;
+  --ds-info: #2563eb;
+  --ds-info-soft: #e0eaff;
+  --role-architect: #d97706;
+  --role-architect-soft: #fbbf24;
+  --role-architect-deep: #78350f;
+  --role-researcher: #0284c7;
+  --role-researcher-soft: #38bdf8;
+  --role-researcher-deep: #0c4a6e;
+  --role-frontend: #db2777;
+  --role-frontend-soft: #f472b6;
+  --role-frontend-deep: #9f1239;
+  --role-backend: #6d28d9;
+  --role-backend-soft: #a78bfa;
+  --role-backend-deep: #4c1d95;
+  --role-security: #059669;
+  --role-security-soft: #34d399;
+  --role-security-deep: #064e3b;
+  --role-docs: #2563eb;
+  --role-docs-soft: #60a5fa;
+  --role-docs-deep: #1e3a8a;
+  --role-verifier: #dc2626;
+  --role-verifier-soft: #f87171;
+  --role-verifier-deep: #7f1d1d;
+  --role-all: #0f766e;
+  --role-all-soft: #5eead4;
+  --role-all-deep: #134e4a;
+  --role-silhouette: #1e293b;
+  --role-silhouette-deep: #0f172a;
+
+  /* 语义微动效的派生 token：不新增色板，只做语义别名。 */
+  --ds-beam: var(--ds-accent);
+  --ds-ring: var(--ds-accent);
+  --ds-cursor: var(--ds-accent);
+  --ds-warn: var(--ds-blocked);
+  --ds-done-fg: var(--ds-accent-fg);
+
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-sans: "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+  --ds-radius-sm: 6px;
+  --ds-radius: 10px;
+  --ds-radius-lg: 14px;
+  /* 4px 最小圆角：徽标/小方块（tag、checkbox、缩略图）统一走这一个阶梯 */
+  --r-xs: 4px;
+  --ds-titlebar-h: 36px;
+  --ds-window-controls-w: 138px;
+  --ds-z-titlebar: 60;
+  --ds-left-w: 272px;
+  --ds-right-w: 372px;
+  --ds-right-min: 22rem;
+  --ds-center-min: 420px;
+}
+:root {
+  /* 字号阶梯 */
+  --fs-eyebrow: 10px;
+  --fs-meta: 11px;
+  --fs-body: 12.5px;
+  --fs-title: 14px;
+  --fs-display: 18px;
+  --lh-meta: 1.45;
+  --lh-body: 1.6;
+  --lh-title: 1.3;
+
+  /* 间距阶梯 */
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 10px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 20px;
+  --row-h: 30px;
+
+  /* 卡片 */
+  --card-r: 10px;
+  --card-pad: var(--sp-4) var(--sp-5);
+  --card-border: 1px solid var(--ds-border);
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --r-pill: 999px;
+
+  /* 状态语义（区别于品牌色：这里只表达状态） */
+  --st-live: #16a34a;
+  --st-idle: #94a3b8;
+  --st-blocked: #d97706;
+  --st-error: #dc2626;
+  --st-review: #2563eb;
+  --st-live-soft: rgb(22 163 74 / 0.1);
+  --st-blocked-soft: rgb(217 119 6 / 0.12);
+  --st-error-soft: rgb(220 38 38 / 0.1);
+  --st-review-soft: rgb(37 99 235 / 0.1);
+
+  /* 语义类可直接用的组合 */
+  --dot-size: 6px;
+
+  /* ---- P4-04b 追加（不改上面的阶梯，只补卡片/行内卡与实心色别名）---- */
+  --card-r-sm: var(--sp-2);                 /* 6px：行内小卡（工具折叠行） */
+  --card-border-strong: 1px solid var(--ds-border-strong);
+  --card-bg: var(--ds-surface-0);
+  --card-bg-sunken: var(--ds-surface-1);
+  --card-pad-sm: var(--sp-2) var(--sp-3);   /* 6px 8px：工具折叠行/明细行 */
+  --card-pad-lg: var(--sp-4) var(--sp-5);   /* 10px 12px：引导大卡 */
+  --card-gap: var(--sp-1);                  /* 4px：同分区卡片间距 */
+  --lh-tight: var(--lh-title);
+  --lh-normal: 1.5;
+  --st-done: var(--ds-done);
+  --st-done-soft: var(--ds-done-soft);
+  --st-idle-soft: var(--ds-idle-soft);
+
+  /* ---- 切换器 / 下拉 / 列表行高（docs/design/design-system.html 定稿）----
+     为什么补：这两类控件此前各只在一个组件里手写过一遍——tab 只有
+     `.ds-drawer-tabs`（11px / gap 2 / 无定高），下拉只有 `.ds-model-pop`
+     （10px 圆角 + shadow-2）。同一个「切视图」在两个面板长得不一样，
+     所以把数值收敛成唯一一组，组件只允许引用这里的令牌。 */
+
+  /* tab 型：同级视图切换（底部 2px 色条） */
+  --tabs-h: 32px;                        /* 含底边线在内的条高 */
+  --tabs-gap: var(--sp-7);               /* 20px：标签之间，不给单项左右内边距 */
+  --tabs-bar: 2px;                       /* 选中态底部色条 */
+  --tabs-fs: var(--fs-body);             /* 12.5px：12px 档不存在（阶梯只有 5 档） */
+  --tabs-fg: var(--ds-text-muted);
+  --tabs-fg-hover: var(--ds-text);
+  --tabs-fg-active: var(--ds-text);
+
+  /* 分段型：二选一的属性开关（外框 + 内嵌选中块，无阴影、无 pill） */
+  --seg-h: 28px;
+  --seg-pad: 2px;                        /* 外框与选中块之间 */
+  --seg-r: var(--ds-radius-sm);          /* 6px 外框 */
+  --seg-item-r: var(--r-xs);             /* 4px 选中块 */
+  --seg-bg: var(--ds-surface-2);
+  --seg-item-bg: var(--ds-surface-0);
+  --seg-fg: var(--ds-text-muted);
+  --seg-fg-active: var(--ds-text);
+
+  /* 下拉：trigger 与浮起一层的面板 */
+  --dd-r: var(--card-r);                 /* 10px：8px 不在圆角阶梯里（见规格页偏差登记） */
+  --dd-pad: var(--sp-2);                 /* 6px 面板内边距 */
+  --dd-gap: 1px;                         /* 选项之间 */
+  --dd-opt-h: 26px;
+  --dd-offset: var(--sp-1);              /* 4px：trigger 与面板的间距 */
+  --dd-shadow: var(--ds-shadow-1);
+
+  /* 列表行高：只允许两档，禁止逐处写 height */
+  --list-h-tight: 56px;                  /* 紧凑：单行标题 + 一行 meta */
+  --list-h-loose: 68px;                  /* 标准：标题 + meta + 证据 chip */
+}
+
+/* ==========================================================================
+   1. 文档骨架（本页自身样式，同样只用上面的令牌，不写裸 hex）
+   ========================================================================== */
+*{box-sizing:border-box}
+html{color-scheme:light}
+body{
+  margin:0;min-width:1440px;
+  background:var(--ds-bg-canvas);color:var(--ds-text);
+  font-family:var(--font-sans);font-size:var(--fs-body);line-height:var(--lh-body);
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{width:1440px;margin:0 auto;padding:var(--sp-7) var(--sp-7) var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-6)}
+code,.mono{font-family:var(--font-mono)}
+
+/* 页头 */
+.hd{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-7);padding:var(--sp-2) var(--sp-1) 0}
+.hd-eyebrow{margin:0 0 var(--sp-1);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:700;letter-spacing:.12em;color:var(--ds-accent)}
+.hd h1{margin:0;font-family:var(--font-display);font-size:var(--fs-display);font-weight:650;line-height:var(--lh-title);letter-spacing:-.01em}
+.hd-ver{margin-left:var(--sp-2);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:400;color:var(--ds-text-muted);letter-spacing:0}
+.hd-lead{max-width:760px;margin:var(--sp-2) 0 0;color:var(--ds-text-secondary);font-size:var(--fs-meta);line-height:var(--lh-body)}
+.hd-lead code{padding:0 var(--sp-1);border-radius:var(--r-xs);background:var(--ds-surface-2);color:var(--ds-text);font-size:var(--fs-eyebrow)}
+.hd-stats{display:grid;grid-template-columns:repeat(2,auto);gap:var(--sp-2) var(--sp-6);margin:0;padding:var(--sp-3) var(--sp-5);border:1px solid var(--ds-border);border-radius:var(--card-r);background:var(--ds-surface-0)}
+.hd-stats div{display:flex;flex-direction:column;gap:0}
+.hd-stats dt{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.hd-stats dd{margin:0;font-size:var(--fs-title);font-weight:650;font-variant-numeric:tabular-nums;line-height:var(--lh-title)}
+
+/* 分区卡片 */
+.sec{padding:var(--sp-6) var(--sp-7);border:1px solid var(--ds-border);border-radius:var(--ds-radius-lg);background:var(--ds-surface-0);box-shadow:var(--ds-shadow-1)}
+.sec-h{display:flex;align-items:baseline;gap:var(--sp-3);margin:0 0 var(--sp-5);padding-bottom:var(--sp-3);border-bottom:1px solid var(--ds-border)}
+.sec-n{font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:700;letter-spacing:.1em;color:var(--ds-accent)}
+.sec-t{margin:0;font-size:var(--fs-title);font-weight:650;line-height:var(--lh-title)}
+.sec-note{margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted);text-align:right}
+.blk{margin-top:var(--sp-6)}
+.blk:first-of-type{margin-top:0}
+.blk-h{display:flex;align-items:baseline;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.blk-h h3{margin:0;font-size:var(--fs-body);font-weight:700}
+.blk-h .idx{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.blk-h .src{margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.blk-h .src code{color:var(--ds-text-secondary)}
+.sub{margin:0 0 var(--sp-3);color:var(--ds-text-muted);font-size:var(--fs-meta);line-height:var(--lh-body);max-width:980px}
+.sub b{color:var(--ds-text-secondary);font-weight:600}
+
+/* 令牌小标签 + 悬停提示 */
+.tok{display:inline-block;padding:0 var(--sp-1);border:1px solid var(--ds-border);border-radius:var(--r-xs);background:var(--ds-surface-1);color:var(--ds-text-muted);font-family:var(--font-mono);font-size:var(--fs-eyebrow);white-space:nowrap;cursor:help}
+.tok--in{border-color:var(--ds-accent);background:var(--ds-accent-soft);color:var(--ds-accent)}
+
+/* 色板 */
+.sw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-3)}
+.sw{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+.sw-chip{width:44px;height:44px;flex:none;border-radius:var(--ds-radius-sm);border:1px solid var(--ds-border)}
+.sw-body{display:flex;flex-direction:column;min-width:0}
+.sw-body code{font-size:var(--fs-eyebrow);color:var(--ds-text);overflow:hidden;text-overflow:ellipsis}
+.sw-hex{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.sw-use{font-size:var(--fs-eyebrow);color:var(--ds-text-muted);line-height:var(--lh-tight)}
+.sw-wide{grid-column:span 2}
+
+/* 字号阶梯 */
+.ty{display:flex;flex-direction:column;gap:var(--sp-2)}
+.ty-row{display:flex;align-items:baseline;gap:var(--sp-4);padding:var(--sp-2) 0;border-bottom:1px dashed var(--ds-border)}
+.ty-row:last-child{border-bottom:0}
+.ty-row .tok{width:112px;flex:none;text-align:center}
+.ty-sample{flex:none;min-width:300px;color:var(--ds-text)}
+.ty-use{font-size:var(--fs-eyebrow);color:var(--ds-text-muted);margin-left:auto;text-align:right}
+
+/* 间距 / 圆角 / 阴影 */
+.sp-list{display:flex;flex-direction:column;gap:var(--sp-2)}
+.sp-row{display:flex;align-items:center;gap:var(--sp-4)}
+.sp-row .tok{width:88px;flex:none;text-align:center}
+.sp-bar{height:14px;flex:none;border-radius:var(--r-xs);background:var(--ds-accent)}
+.sp-px{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.sp-use{font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.rd-list{display:flex;gap:var(--sp-6);align-items:flex-end}
+.rd{display:flex;flex-direction:column;align-items:center;gap:var(--sp-2)}
+.rd-box{width:72px;height:72px;background:var(--ds-surface-2);border:1px solid var(--ds-border-strong)}
+.rd-pill{width:96px;height:72px;border-radius:var(--r-pill)}
+.sh-list{display:flex;gap:var(--sp-6)}
+.sh{display:flex;flex-direction:column;gap:var(--sp-2)}
+.sh-box{display:flex;align-items:center;justify-content:center;width:220px;height:96px;border-radius:var(--card-r);background:var(--ds-surface-0);border:1px solid var(--ds-border);color:var(--ds-text-muted);font-family:var(--font-mono);font-size:var(--fs-eyebrow)}
+
+/* ==========================================================================
+   2. 组件样例（类名以 sp- 开头表示「本页复刻」，右侧注释给出真实 .ds-* 类）
+   ========================================================================== */
+.hr{height:1px;margin:var(--sp-6) 0;background:var(--ds-border);border:0}
+.demo{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-6)}
+.demo-col{display:flex;flex-direction:column;gap:var(--sp-3)}
+.cap{display:flex;flex-direction:column;gap:0;margin:0 0 var(--sp-2)}
+.cap b{font-size:var(--fs-meta);font-weight:600;color:var(--ds-text-secondary)}
+.cap span{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+
+/* 2.1 按钮 —— 复刻 index.css:1531-1574 (.ds-btn-primary/.ds-btn-quiet/.ds-btn-sm) */
+.sp-btn{
+  display:inline-flex;align-items:center;gap:var(--sp-1);
+  padding:var(--sp-1) var(--sp-3);border:1px solid transparent;border-radius:var(--card-r-sm);
+  font-family:var(--font-sans);font-size:var(--fs-body);font-weight:600;line-height:var(--lh-normal);
+  cursor:pointer;white-space:nowrap;
+}
+.sp-btn--sm{padding:2px var(--sp-3);font-size:var(--fs-eyebrow)}
+.sp-btn--primary{border-color:var(--ds-accent);background:var(--ds-accent);color:var(--ds-accent-fg)}
+.sp-btn--primary:hover,.sp-btn--primary.is-hover{border-color:var(--ds-accent-hover);background:var(--ds-accent-hover)}
+.sp-btn--primary.is-on{border-color:var(--ds-accent);background:var(--ds-accent-soft);color:var(--ds-accent)}
+.sp-btn--quiet{border-color:var(--ds-border);background:var(--card-bg);color:var(--ds-text-secondary)}
+.sp-btn--quiet:hover,.sp-btn--quiet.is-hover{border-color:var(--ds-accent);color:var(--ds-accent)}
+.sp-btn--quiet.is-on{border-color:var(--ds-accent);background:var(--ds-accent-soft);color:var(--ds-accent)}
+.sp-btn--ghost{border-color:transparent;background:transparent;color:var(--ds-text-secondary)}
+.sp-btn--ghost:hover,.sp-btn--ghost.is-hover{background:var(--ds-surface-2);color:var(--ds-text)}
+.sp-btn--ghost.is-on{border-color:var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text)}
+.sp-btn--danger{border-color:var(--ds-danger);background:transparent;color:var(--ds-danger)}
+.sp-btn--danger:hover,.sp-btn--danger.is-hover{background:var(--ds-danger-soft)}
+.sp-btn--danger.is-on{border-color:var(--ds-danger);background:var(--ds-danger-soft);color:var(--ds-danger)}
+.sp-btn:disabled{opacity:.55;cursor:not-allowed}
+.sp-btn.is-focus{outline:2px solid var(--ds-ring);outline-offset:1px}
+
+.matrix{border-collapse:separate;border-spacing:0 var(--sp-2);width:100%;table-layout:fixed}
+.matrix th{
+  padding:0 var(--sp-2);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:400;
+  color:var(--ds-text-muted);text-align:left;vertical-align:bottom;
+}
+.matrix th:first-child{width:200px}
+.matrix td{padding:0 var(--sp-2);vertical-align:middle}
+.matrix td:first-child{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-secondary)}
+.matrix tr.gap td{padding-top:var(--sp-2)}
+.st-label{display:block;margin-top:var(--sp-1);font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+
+/* 2.2 切换器 —— tab 型 */
+.sp-tabs{
+  display:flex;align-items:stretch;gap:var(--tabs-gap);height:var(--tabs-h);
+  padding:0 var(--sp-1);border-bottom:1px solid var(--ds-border);
+}
+.sp-tab{
+  position:relative;display:inline-flex;align-items:center;height:100%;padding:0;border:0;background:transparent;
+  color:var(--tabs-fg);font-family:var(--font-sans);font-size:var(--tabs-fs);font-weight:500;line-height:1;cursor:pointer;
+}
+.sp-tab:hover,.sp-tab.is-hover{color:var(--tabs-fg-hover)}
+.sp-tab.is-on{color:var(--tabs-fg-active);font-weight:600}
+.sp-tab.is-on::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:var(--tabs-bar);
+  border-radius:var(--tabs-bar) var(--tabs-bar) 0 0;background:var(--ds-accent);
+}
+.sp-tab:disabled{opacity:.45;cursor:not-allowed}
+.sp-tabs--plain{border-bottom-color:transparent}
+
+/* 2.2 切换器 —— 分段型 */
+.sp-seg{
+  display:inline-flex;align-self:flex-start;align-items:center;gap:0;height:var(--seg-h);padding:var(--seg-pad);
+  border:1px solid var(--ds-border);border-radius:var(--seg-r);background:var(--seg-bg);
+}
+.sp-segi{
+  display:inline-flex;align-items:center;height:100%;padding:0 var(--sp-3);
+  border:1px solid transparent;border-radius:var(--seg-item-r);background:transparent;
+  color:var(--seg-fg);font-family:var(--font-sans);font-size:var(--fs-meta);font-weight:500;line-height:1;cursor:pointer;white-space:nowrap;
+}
+.sp-segi:hover,.sp-segi.is-hover{color:var(--seg-fg-active)}
+.sp-segi.is-on{background:var(--seg-item-bg);border-color:var(--ds-border);color:var(--seg-fg-active);font-weight:600}
+.sp-segi:disabled{opacity:.45;cursor:not-allowed}
+.sp-seg.is-focus{outline:2px solid var(--ds-ring);outline-offset:1px}
+
+/* 2.3 下拉 */
+.sp-dd{position:relative;display:inline-flex;flex-direction:column;align-items:flex-start;gap:var(--dd-offset)}
+.sp-dd-trigger{
+  display:inline-flex;align-items:center;justify-content:space-between;gap:var(--sp-3);
+  width:260px;height:var(--seg-h);padding:0 var(--sp-3);
+  border:1px solid var(--ds-border-strong);border-radius:var(--card-r-sm);background:var(--ds-surface-0);
+  color:var(--ds-text);font-family:var(--font-sans);font-size:var(--fs-body);text-align:left;cursor:pointer;
+}
+.sp-dd-trigger:hover,.sp-dd-trigger.is-hover{border-color:var(--ds-accent)}
+.sp-dd-trigger.is-open{border-color:var(--ds-accent);color:var(--ds-text)}
+.sp-dd-trigger:disabled{border-color:var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text-muted);opacity:.7;cursor:not-allowed}
+.sp-dd-caret{color:var(--ds-text-muted);font-size:var(--fs-eyebrow);line-height:1}
+.sp-dd-panel{
+  display:flex;flex-direction:column;gap:var(--dd-gap);width:260px;padding:var(--dd-pad);
+  border:1px solid var(--ds-border);border-radius:var(--dd-r);background:var(--ds-surface-0);
+  box-shadow:var(--dd-shadow);
+}
+.sp-dd-group{padding:var(--sp-1) var(--sp-2) 0;font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted);letter-spacing:.04em}
+.sp-dd-opt{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);width:100%;
+  height:var(--dd-opt-h);padding:0 var(--sp-2);border:0;border-radius:var(--r-xs);background:transparent;
+  color:var(--ds-text-secondary);font-family:var(--font-sans);font-size:var(--fs-body);text-align:left;cursor:pointer;
+}
+.sp-dd-opt:hover,.sp-dd-opt.is-hover{background:var(--ds-surface-2);color:var(--ds-text)}
+.sp-dd-opt.is-on{background:var(--ds-accent-soft);color:var(--ds-accent);font-weight:600}
+.sp-dd-opt:disabled{background:transparent;color:var(--ds-text-muted);opacity:.5;cursor:not-allowed}
+.sp-dd-meta{flex:none;font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.sp-dd-check{flex:none;color:var(--ds-accent);font-weight:700}
+
+/* 2.4 输入 */
+.sp-field{display:flex;flex-direction:column;gap:var(--sp-1)}
+.sp-label{color:var(--ds-text-muted);font-size:var(--fs-eyebrow)}
+.sp-inp{
+  width:100%;padding:var(--sp-1) var(--sp-2);border:1px solid var(--ds-border-strong);border-radius:var(--card-r-sm);
+  background:var(--ds-surface-1);color:var(--ds-text);font-family:var(--font-sans);font-size:var(--fs-body);line-height:var(--lh-normal);
+}
+.sp-inp::placeholder{color:var(--ds-text-muted)}
+.sp-inp.is-focus{border-color:var(--ds-accent);box-shadow:0 0 0 3px color-mix(in oklab,var(--ds-accent) 18%,transparent)}
+.sp-inp.is-error{border-color:var(--ds-danger)}
+.sp-inp.is-error.is-focus{box-shadow:0 0 0 3px color-mix(in oklab,var(--ds-danger) 18%,transparent)}
+.sp-inp:disabled{border-color:var(--ds-border);background:var(--ds-surface-2);color:var(--ds-text-muted);cursor:not-allowed}
+.sp-ta{min-height:66px;max-height:160px;resize:none;display:block}
+.sp-search{position:relative;display:flex;align-items:center}
+.sp-search .sp-inp{padding-left:var(--sp-7)}
+.sp-search-ico{position:absolute;left:var(--sp-2);display:flex;color:var(--ds-text-muted);font-size:var(--fs-meta);line-height:1}
+.sp-search-clear{position:absolute;right:var(--sp-2);display:flex;color:var(--ds-text-muted);font-size:var(--fs-meta);line-height:1}
+.sp-err{color:var(--ds-danger);font-size:var(--fs-eyebrow)}
+.sp-hintline{color:var(--ds-text-muted);font-size:var(--fs-eyebrow);line-height:var(--lh-normal)}
+
+/* 2.5 卡片 */
+.sp-card{padding:var(--card-pad);border:1px solid var(--ds-border);border-radius:var(--card-r);background:var(--card-bg);box-shadow:var(--card-shadow)}
+.sp-card-t{font-size:var(--fs-body);font-weight:600}
+.sp-card-m{margin-top:var(--sp-1);font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.sp-rowcard{
+  display:flex;flex-direction:column;justify-content:center;gap:var(--sp-1);width:340px;
+  height:var(--list-h-tight);padding:0 var(--sp-5);border:1px solid var(--ds-border);border-radius:var(--card-r);
+  background:var(--card-bg);box-shadow:var(--card-shadow);
+}
+.sp-rowcard--loose{height:var(--list-h-loose)}
+.sp-rowcard.is-on{
+  border-color:color-mix(in oklab,var(--ds-accent) 42%,var(--ds-border));
+  border-left:2px solid var(--ds-accent);background:var(--ds-accent-soft);box-shadow:none;
+}
+.sp-row-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-body);font-weight:600;line-height:var(--lh-tight)}
+.sp-row-m{display:flex;align-items:center;gap:var(--sp-1);font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)}
+.sp-row-m .sp-time{margin-left:auto}
+
+/* 2.6 徽章 / 胶囊 / 色点 */
+.sp-badge{display:inline-flex;align-items:center;padding:1px var(--sp-3);border-radius:var(--r-pill);background:var(--ds-accent-soft);color:var(--ds-accent);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:600}
+.sp-chip{display:inline-flex;align-items:center;padding:0 var(--sp-1);border:1px solid var(--ds-border);border-radius:var(--r-xs);background:var(--ds-surface-2);color:var(--ds-text-secondary);font-family:var(--font-mono);font-size:var(--fs-eyebrow)}
+.sp-pill{display:inline-flex;align-items:center;gap:var(--sp-1);padding:1px var(--sp-2);border:1px solid var(--ds-border);border-radius:var(--r-pill);background:var(--card-bg);color:var(--ds-text-secondary);font-family:var(--font-mono);font-size:var(--fs-eyebrow)}
+.sp-mode{display:inline-flex;align-items:center;padding:1px var(--sp-2);border:1px solid var(--ds-border);border-radius:var(--r-pill);background:var(--card-bg);color:var(--ds-text-muted);font-family:var(--font-mono);font-size:var(--fs-eyebrow);line-height:1.7}
+.sp-mode:hover{border-color:var(--ds-border-strong);color:var(--ds-text-secondary)}
+.sp-mode.is-on{border-color:var(--ds-accent);background:var(--ds-accent-soft);color:var(--ds-accent);font-weight:600}
+.sp-sbadge{display:inline-flex;align-items:center;gap:var(--sp-1);padding:0 var(--sp-1);border:1px solid var(--ds-border);border-radius:var(--r-pill);background:var(--card-bg);color:var(--ds-text-secondary);font-family:var(--font-mono);font-size:var(--fs-eyebrow);white-space:nowrap}
+.sp-sbadge[data-st]{--s:var(--st-idle);--s-soft:var(--ds-idle-soft)}
+.sp-sbadge[data-st="live"]{--s:var(--st-live);--s-soft:var(--st-live-soft)}
+.sp-sbadge[data-st="blocked"]{--s:var(--st-blocked);--s-soft:var(--st-blocked-soft)}
+.sp-sbadge[data-st="error"]{--s:var(--st-error);--s-soft:var(--st-error-soft)}
+.sp-sbadge[data-st="review"]{--s:var(--st-review);--s-soft:var(--st-review-soft)}
+.sp-sbadge[data-st="done"]{--s:var(--st-done);--s-soft:var(--st-done-soft)}
+.sp-sbadge .dot{width:5px;height:5px;flex:none;border-radius:50%;background:var(--s)}
+.sp-sbadge[data-st="live"] .dot{box-shadow:0 0 0 3px color-mix(in oklab,var(--st-live) 18%,transparent)}
+.sp-soft{display:inline-flex;align-items:center;gap:var(--sp-1);padding:0 var(--sp-2);border:1px solid var(--s);border-radius:var(--r-xs);background:var(--s-soft);color:var(--s);font-family:var(--font-mono);font-size:var(--fs-eyebrow)}
+.sp-soft[data-st]{--s:var(--st-idle);--s-soft:var(--ds-idle-soft)}
+.sp-soft[data-st="live"]{--s:var(--st-live);--s-soft:var(--st-live-soft)}
+.sp-soft[data-st="blocked"]{--s:var(--st-blocked);--s-soft:var(--st-blocked-soft)}
+.sp-soft[data-st="error"]{--s:var(--st-error);--s-soft:var(--st-error-soft)}
+.sp-soft[data-st="review"]{--s:var(--st-review);--s-soft:var(--st-review-soft)}
+.sp-soft[data-st="done"]{--s:var(--st-done);--s-soft:var(--st-done-soft)}
+.sp-dot{display:inline-block;border-radius:50%;background:var(--st-idle)}
+.sp-dot--5{width:5px;height:5px}
+.sp-dot--6{width:6px;height:6px}
+.sp-dot[data-st="live"]{background:var(--st-live)}
+.sp-dot[data-st="blocked"]{background:var(--st-blocked)}
+.sp-dot[data-st="error"]{background:var(--st-error)}
+.sp-dot[data-st="review"]{background:var(--st-review)}
+.sp-dot[data-st="done"]{background:var(--st-done)}
+.sp-dot[data-role="architect"]{background:var(--role-architect)}
+.sp-dot[data-role="researcher"]{background:var(--role-researcher)}
+.sp-dot[data-role="frontend"]{background:var(--role-frontend)}
+.sp-dot[data-role="backend"]{background:var(--role-backend)}
+.sp-dot[data-role="security"]{background:var(--role-security)}
+.sp-dot[data-role="docs"]{background:var(--role-docs)}
+.sp-dot[data-role="verifier"]{background:var(--role-verifier)}
+.sp-dot[data-role="all"]{background:var(--role-all)}
+.st-table{border-collapse:separate;border-spacing:var(--sp-2) var(--sp-2);width:100%}
+.st-table th{padding:0 var(--sp-2);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:400;color:var(--ds-text-muted);text-align:left}
+.st-table td{padding:0 var(--sp-2);vertical-align:middle}
+
+/* 2.7 空态 / 提示 / 横幅 */
+.sp-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-1);width:420px;padding:var(--card-pad-lg);border:1px dashed var(--ds-border-strong);border-radius:var(--card-r);background:var(--ds-surface-1);text-align:center}
+.sp-empty-t{color:var(--ds-text);font-size:var(--fs-body);font-weight:700}
+.sp-empty-x{max-width:340px;color:var(--ds-text-muted);font-size:var(--fs-meta);line-height:var(--lh-body)}
+.sp-banner{display:flex;align-items:center;gap:var(--sp-3);width:640px;padding:var(--card-pad-sm);border:1px solid var(--st-blocked);border-radius:var(--card-r);background:var(--st-blocked-soft);color:var(--ds-text)}
+.sp-banner--info{border-color:var(--st-review);background:var(--st-review-soft)}
+.sp-banner-ico{display:flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;border-radius:var(--r-xs);background:var(--st-blocked);color:var(--st-blocked-soft);font-size:var(--fs-eyebrow);font-weight:700}
+.sp-banner--info .sp-banner-ico{background:var(--st-review);color:var(--st-review-soft)}
+.sp-banner-x{flex:1;font-size:var(--fs-body);word-break:break-word}
+.sp-hint{flex:1;color:var(--ds-text-muted);font-family:var(--font-mono);font-size:var(--fs-eyebrow)}
+
+/* 3. 规则 */
+.rules{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-3) var(--sp-6);margin:0;padding:0;list-style:none;counter-reset:r}
+.rules li{position:relative;padding:var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-7);border:1px solid var(--ds-border);border-radius:var(--card-r);background:var(--ds-surface-1);counter-increment:r}
+.rules li::before{content:counter(r,decimal-leading-zero);position:absolute;left:var(--sp-3);top:var(--sp-3);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:700;color:var(--ds-accent)}
+.rules b{display:block;margin-bottom:var(--sp-1);font-size:var(--fs-body);font-weight:650}
+.rules span{color:var(--ds-text-secondary);font-size:var(--fs-meta);line-height:var(--lh-body)}
+.rules .tok{margin-top:var(--sp-1)}
+.rules code{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text)}
+
+/* 4. 清单表 */
+.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-meta)}
+.tbl th{padding:var(--sp-2);border-bottom:1px solid var(--ds-border-strong);font-family:var(--font-mono);font-size:var(--fs-eyebrow);font-weight:600;color:var(--ds-text-muted);text-align:left;white-space:nowrap}
+.tbl td{padding:var(--sp-2);border-bottom:1px solid var(--ds-border);color:var(--ds-text-secondary);vertical-align:top}
+.tbl td code,.tbl th code{font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text)}
+.tbl tr:last-child td{border-bottom:0}
+.ok,.no,.part{display:inline-block;padding:0 var(--sp-1);border-radius:var(--r-xs);font-family:var(--font-mono);font-size:var(--fs-eyebrow);white-space:nowrap}
+.ok{border:1px solid var(--st-live);background:var(--st-live-soft);color:var(--st-live)}
+.part{border:1px solid var(--st-blocked);background:var(--st-blocked-soft);color:var(--st-blocked)}
+.no{border:1px solid var(--st-error);background:var(--st-error-soft);color:var(--st-error)}
+.note{margin:var(--sp-3) 0 0;padding:var(--sp-3);border:1px solid var(--ds-border);border-left:2px solid var(--ds-accent);border-radius:var(--card-r-sm);background:var(--ds-surface-1);color:var(--ds-text-secondary);font-size:var(--fs-meta);line-height:var(--lh-body)}
+.note b{color:var(--ds-text)}
+.foot{margin:0;color:var(--ds-text-muted);font-family:var(--font-mono);font-size:var(--fs-eyebrow);text-align:center}
+</style>
+</head>
+<body>
+
+<header class="hd">
+  <div>
+    <p class="hd-eyebrow">KOVEN · DESIGN SYSTEM SPEC</p>
+    <h1>设计系统规格页<span class="hd-ver">v1 · 2026-12-05</span></h1>
+    <p class="hd-lead">
+      基础层 + 组件层 + 对齐规则。每个样例旁边标的是它<b>真实使用的 CSS 变量名</b>（悬停可见完整 <code>var(...)</code>），
+      数值读自 <code>apps/desktop/src/theme/tokens.css</code>、<code>theme/scale.css</code> 与
+      <code>apps/desktop/src/index.css</code> 的现有实现，不是重新设计。本页只新增「切换器 / 下拉」两个此前没有标准的组件。
+    </p>
+  </div>
+  <dl class="hd-stats">
+    <div><dt>色值令牌</dt><dd>54</dd></div>
+    <div><dt>字号 / 间距</dt><dd>5 / 7</dd></div>
+    <div><dt>圆角</dt><dd>4 · 6 · 10 · 14</dd></div>
+    <div><dt>组件 / 清单</dt><dd>7 组 / 31 行</dd></div>
+  </dl>
+</header>
+
+<main class="wrap">
+
+<!-- ======================= 1. 基础层 ======================= -->
+<section class="sec">
+  <div class="sec-h">
+    <span class="sec-n">01</span>
+    <h2 class="sec-t">基础层 · Foundations</h2>
+    <span class="sec-note">色 / 字 / 距 / 角 / 影 —— 唯一的五条阶梯</span>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.1</span><h3>表面 / 文本 / 边框</h3><span class="src"><code>theme/tokens.css:20-33</code></span></div>
+    <p class="sub">表面四档按「离画布多远」排：<b>canvas</b> 是窗口底，<b>surface-0</b> 是内容面，<b>surface-1</b> 是分区块，
+      <b>surface-2</b> 是块内的实体（chip / 禁用底），<b>surface-3</b> 只给指示条与计数。文本三档 + 反白；边框两档。禁止再引入第五档灰。</p>
+    <div class="sw-grid">
+      <div class="sw" title="var(--ds-bg-canvas)"><div class="sw-chip" style="background:var(--ds-bg-canvas)"></div><div class="sw-body"><code>--ds-bg-canvas</code><span class="sw-hex">#f2f5f9</span><span class="sw-use">窗口画布 · 最底一层</span></div></div>
+      <div class="sw" title="var(--ds-surface-0)"><div class="sw-chip" style="background:var(--ds-surface-0)"></div><div class="sw-body"><code>--ds-surface-0</code><span class="sw-hex">#ffffff</span><span class="sw-use">内容面 · 卡片/输入底</span></div></div>
+      <div class="sw" title="var(--ds-surface-1)"><div class="sw-chip" style="background:var(--ds-surface-1)"></div><div class="sw-body"><code>--ds-surface-1</code><span class="sw-hex">#f7f9fc</span><span class="sw-use">分区块 · 对话流/空态</span></div></div>
+      <div class="sw" title="var(--ds-surface-2)"><div class="sw-chip" style="background:var(--ds-surface-2)"></div><div class="sw-body"><code>--ds-surface-2</code><span class="sw-hex">#edf1f7</span><span class="sw-use">块内实体 · chip/禁用底</span></div></div>
+      <div class="sw" title="var(--ds-surface-3)"><div class="sw-chip" style="background:var(--ds-surface-3)"></div><div class="sw-body"><code>--ds-surface-3</code><span class="sw-hex">#e2e8f0</span><span class="sw-use">指示条 / 计数底</span></div></div>
+    </div>
+    <div class="hr"></div>
+    <div class="sw-grid">
+      <div class="sw" title="var(--ds-text)"><div class="sw-chip" style="background:var(--ds-text)"></div><div class="sw-body"><code>--ds-text</code><span class="sw-hex">#0f172a</span><span class="sw-use">主文本 · 标题与正文</span></div></div>
+      <div class="sw" title="var(--ds-text-secondary)"><div class="sw-chip" style="background:var(--ds-text-secondary)"></div><div class="sw-body"><code>--ds-text-secondary</code><span class="sw-hex">#3f4c60</span><span class="sw-use">次级 · 说明与静默控件</span></div></div>
+      <div class="sw" title="var(--ds-text-muted)"><div class="sw-chip" style="background:var(--ds-text-muted)"></div><div class="sw-body"><code>--ds-text-muted</code><span class="sw-hex">#64748b</span><span class="sw-use">元信息 · 时间/分支/占位</span></div></div>
+      <div class="sw" title="var(--ds-text-inverse)"><div class="sw-chip" style="background:var(--ds-text-inverse);border-color:var(--ds-border)"></div><div class="sw-body"><code>--ds-text-inverse</code><span class="sw-hex">#f8fafc</span><span class="sw-use">反白 · accent 底上的字</span></div></div>
+    </div>
+    <div class="hr"></div>
+    <div class="sw-grid">
+      <div class="sw" title="var(--ds-border)"><div class="sw-chip" style="background:var(--ds-surface-0);border:1px solid var(--ds-border)"></div><div class="sw-body"><code>--ds-border</code><span class="sw-hex">#e2e8f0</span><span class="sw-use">常规分隔 / 卡片边（1px）</span></div></div>
+      <div class="sw" title="var(--ds-border-strong)"><div class="sw-chip" style="background:var(--ds-surface-0);border:1px solid var(--ds-border-strong)"></div><div class="sw-body"><code>--ds-border-strong</code><span class="sw-hex">#c8d3e2</span><span class="sw-use">控件描边 / 强调分隔（1px）</span></div></div>
+      <div class="sw sw-wide"><div class="sw-chip" style="background:var(--ds-surface-0);border:1px solid var(--ds-border);display:grid;place-items:center;font-family:var(--font-mono);font-size:var(--fs-eyebrow);color:var(--ds-text-muted)">1px</div><div class="sw-body"><span class="sw-use">两档都只有 1px：要更强的分隔就换档位，不许加粗边框到 2px。</span></div></div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.2</span><h3>状态色（含 soft 底）</h3><span class="src"><code>theme/scale.css:40-48</code></span></div>
+    <p class="sub">状态色只表达<b>状态</b>，角色色只表达<b>角色</b>，两者不互借。
+      注意 <code>--st-live</code>(#16a34a) 与 <code>--ds-working</code>(#059669) 是两个值：
+      状态点/精灵用 <code>--st-*</code>，按钮与图表用 <code>--ds-working</code>。已发布的 <code>paused</code> 没有独立令牌，
+      实现里映射到 <code>--st-blocked</code>（index.css:1419），本页沿用，不新造色。</p>
+    <div class="sw-grid">
+      <div class="sw" title="var(--st-live) / var(--st-live-soft)"><div class="sw-chip" style="background:var(--st-live-soft);border-color:var(--st-live);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--st-live)"></span></div><div class="sw-body"><code>--st-live</code><span class="sw-hex">#16a34a</span><span class="sw-use">运行中 / 已连接<br>soft rgb(22 163 74 / 0.1)</span></div></div>
+      <div class="sw" title="var(--st-idle) / var(--ds-idle-soft)"><div class="sw-chip" style="background:var(--ds-idle-soft);border-color:var(--st-idle);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--st-idle)"></span></div><div class="sw-body"><code>--st-idle</code><span class="sw-hex">#94a3b8</span><span class="sw-use">待办 / 空闲<br>soft #e9edf3</span></div></div>
+      <div class="sw" title="var(--st-blocked) / var(--st-blocked-soft)"><div class="sw-chip" style="background:var(--st-blocked-soft);border-color:var(--st-blocked);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--st-blocked)"></span></div><div class="sw-body"><code>--st-blocked</code><span class="sw-hex">#d97706</span><span class="sw-use">受阻 / 冲突（paused 复用此色）<br>soft rgb(217 119 6 / 0.12)</span></div></div>
+      <div class="sw" title="var(--st-error) / var(--st-error-soft)"><div class="sw-chip" style="background:var(--st-error-soft);border-color:var(--st-error);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--st-error)"></span></div><div class="sw-body"><code>--st-error</code><span class="sw-hex">#dc2626</span><span class="sw-use">失败 / 打回<br>soft rgb(220 38 38 / 0.1)</span></div></div>
+      <div class="sw" title="var(--st-review) / var(--st-review-soft)"><div class="sw-chip" style="background:var(--st-review-soft);border-color:var(--st-review);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--st-review)"></span></div><div class="sw-body"><code>--st-review</code><span class="sw-hex">#2563eb</span><span class="sw-use">待验收<br>soft rgb(37 99 235 / 0.1)</span></div></div>
+      <div class="sw" title="var(--st-done) / var(--st-done-soft)"><div class="sw-chip" style="background:var(--st-done-soft);border-color:var(--st-done);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--st-done)"></span></div><div class="sw-body"><code>--st-done</code><span class="sw-hex">#0d9488</span><span class="sw-use">完成<br>soft #d5f2ef</span></div></div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.3</span><h3>角色色 · 7 + All</h3><span class="src"><code>theme/tokens.css:51-74</code></span></div>
+    <p class="sub">每角色三档：<code>-soft</code> 做精灵高光与图标底，主值做描边/文字，<code>-deep</code> 做深色主题前景。角色色只用于身份，绝不画状态。</p>
+    <div class="sw-grid">
+      <div class="sw" title="var(--role-architect)"><div class="sw-chip" style="background:var(--role-architect)"></div><div class="sw-body"><code>--role-architect</code><span class="sw-hex">#d97706</span><span class="sw-use">架构 · soft #fbbf24 · deep #78350f</span></div></div>
+      <div class="sw" title="var(--role-researcher)"><div class="sw-chip" style="background:var(--role-researcher)"></div><div class="sw-body"><code>--role-researcher</code><span class="sw-hex">#0284c7</span><span class="sw-use">调研 · soft #38bdf8 · deep #0c4a6e</span></div></div>
+      <div class="sw" title="var(--role-frontend)"><div class="sw-chip" style="background:var(--role-frontend)"></div><div class="sw-body"><code>--role-frontend</code><span class="sw-hex">#db2777</span><span class="sw-use">前端 · soft #f472b6 · deep #9f1239</span></div></div>
+      <div class="sw" title="var(--role-backend)"><div class="sw-chip" style="background:var(--role-backend)"></div><div class="sw-body"><code>--role-backend</code><span class="sw-hex">#6d28d9</span><span class="sw-use">后端 · soft #a78bfa · deep #4c1d95</span></div></div>
+      <div class="sw" title="var(--role-security)"><div class="sw-chip" style="background:var(--role-security)"></div><div class="sw-body"><code>--role-security</code><span class="sw-hex">#059669</span><span class="sw-use">安全 · soft #34d399 · deep #064e3b</span></div></div>
+      <div class="sw" title="var(--role-docs)"><div class="sw-chip" style="background:var(--role-docs)"></div><div class="sw-body"><code>--role-docs</code><span class="sw-hex">#2563eb</span><span class="sw-use">文档 · soft #60a5fa · deep #1e3a8a</span></div></div>
+      <div class="sw" title="var(--role-verifier)"><div class="sw-chip" style="background:var(--role-verifier)"></div><div class="sw-body"><code>--role-verifier</code><span class="sw-hex">#dc2626</span><span class="sw-use">验收 · soft #f87171 · deep #7f1d1d</span></div></div>
+      <div class="sw" title="var(--role-all)"><div class="sw-chip" style="background:var(--role-all)"></div><div class="sw-body"><code>--role-all</code><span class="sw-hex">#0f766e</span><span class="sw-use">协调 / All · soft #5eead4 · deep #134e4a</span></div></div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.4</span><h3>字号阶梯 · 只有 5 档</h3><span class="src"><code>theme/scale.css:13-20</code></span></div>
+    <p class="sub">组件里出现第六个字号就是 bug。<b>12px 不存在</b>：需要「比 meta 大、比 title 小」时用 <code>--fs-body</code>(12.5)。</p>
+    <div class="ty">
+      <div class="ty-row" title="var(--fs-eyebrow)"><span class="tok">--fs-eyebrow</span><span class="ty-sample" style="font-size:var(--fs-eyebrow);font-weight:600;line-height:var(--lh-title)">RUN 进度 · LIVE ACTIVITY</span><span class="ty-use">10px / 600 / .04em · 分区 eyebrow、计数、时间、分支</span></div>
+      <div class="ty-row" title="var(--fs-meta)"><span class="tok">--fs-meta</span><span class="ty-sample" style="font-size:var(--fs-meta);font-weight:400;line-height:var(--lh-body)">密钥只写入本机 DPAPI，不进日志</span><span class="ty-use">11px · 次级说明、空态正文、字段提示</span></div>
+      <div class="ty-row" title="var(--fs-body)"><span class="tok">--fs-body</span><span class="ty-sample" style="font-size:var(--fs-body);font-weight:400;line-height:var(--lh-body)">合并被 3 个冲突挡住，需要人工选边</span><span class="ty-use">12.5px · 正文、消息、卡片标题、按钮</span></div>
+      <div class="ty-row" title="var(--fs-title)"><span class="tok">--fs-title</span><span class="ty-sample" style="font-size:var(--fs-title);font-weight:600;line-height:var(--lh-title)">重构评审链路</span><span class="ty-use">14px / 600 · 面板标题、会话名</span></div>
+      <div class="ty-row" title="var(--fs-display)"><span class="tok">--fs-display</span><span class="ty-sample" style="font-size:var(--fs-display);font-weight:600;line-height:var(--lh-title)">这个项目还没有会话</span><span class="ty-use">18px / 650 · 空态大标题、引导页</span></div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.5</span><h3>间距阶梯 · 4 → 20</h3><span class="src"><code>theme/scale.css:23-30</code></span></div>
+    <p class="sub">卡片内边距 <code>--card-pad</code>(10/12)，行内卡 <code>--card-pad-sm</code>(6/8)，分区之间 16，同级卡片 4。除 1px 描边外，不再出现裸 px。</p>
+    <div class="sp-list">
+      <div class="sp-row" title="var(--sp-1)"><span class="tok">--sp-1</span><span class="sp-bar" style="width:var(--sp-1)"></span><span class="sp-px">4px</span><span class="sp-use">行内 gap、图标与文字</span></div>
+      <div class="sp-row" title="var(--sp-2)"><span class="tok">--sp-2</span><span class="sp-bar" style="width:var(--sp-2)"></span><span class="sp-px">6px</span><span class="sp-use">卡片 gap、字段间距</span></div>
+      <div class="sp-row" title="var(--sp-3)"><span class="tok">--sp-3</span><span class="sp-bar" style="width:var(--sp-3)"></span><span class="sp-px">8px</span><span class="sp-use">卡片间距、按钮内边距</span></div>
+      <div class="sp-row" title="var(--sp-4)"><span class="tok">--sp-4</span><span class="sp-bar" style="width:var(--sp-4)"></span><span class="sp-px">10px</span><span class="sp-use">卡片内边距（纵）</span></div>
+      <div class="sp-row" title="var(--sp-5)"><span class="tok">--sp-5</span><span class="sp-bar" style="width:var(--sp-5)"></span><span class="sp-px">12px</span><span class="sp-use">卡片内边距（横）、分区内边距</span></div>
+      <div class="sp-row" title="var(--sp-6)"><span class="tok">--sp-6</span><span class="sp-bar" style="width:var(--sp-6)"></span><span class="sp-px">16px</span><span class="sp-use">分区之间、对话流留白</span></div>
+      <div class="sp-row" title="var(--sp-7)"><span class="tok">--sp-7</span><span class="sp-bar" style="width:var(--sp-7)"></span><span class="sp-px">20px</span><span class="sp-use">页面级留白、tab 间距</span></div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.6</span><h3>圆角 · 4 / 6 / 10 / 14 + pill</h3><span class="src"><code>theme/tokens.css:88-92</code></span></div>
+    <p class="sub">小方块 4（<code>--r-xs</code>：chip、缩略图、checkbox），控件 6（<code>--ds-radius-sm</code>：按钮、输入、小卡），
+      容器 10（<code>--card-r</code> / <code>--ds-radius</code>：卡片、抽屉、下拉面板），大容器 14（<code>--ds-radius-lg</code>：引导卡）。
+      pill 只给标签/徽章/胶囊。</p>
+    <div class="rd-list">
+      <div class="rd" title="var(--r-xs)"><div class="rd-box" style="border-radius:var(--r-xs)"></div><span class="tok">--r-xs</span><span class="sp-px">4px</span><span class="sp-use">4 · 小方块</span></div>
+      <div class="rd" title="var(--ds-radius-sm)"><div class="rd-box" style="border-radius:var(--ds-radius-sm)"></div><span class="tok">--ds-radius-sm</span><span class="sp-px">6px</span><span class="sp-use">6 · 控件</span></div>
+      <div class="rd" title="var(--card-r)"><div class="rd-box" style="border-radius:var(--card-r)"></div><span class="tok">--card-r</span><span class="sp-px">10px</span><span class="sp-use">10 · 容器</span></div>
+      <div class="rd" title="var(--ds-radius-lg)"><div class="rd-box" style="border-radius:var(--ds-radius-lg)"></div><span class="tok">--ds-radius-lg</span><span class="sp-px">14px</span><span class="sp-use">14 · 大容器</span></div>
+      <div class="rd" title="var(--r-pill)"><div class="rd-box rd-pill"></div><span class="tok">--r-pill</span><span class="sp-px">999px</span><span class="sp-use">pill · 只给标签/徽章/胶囊</span></div>
+    </div>
+  </div>
+
+  <div class="blk">
+    <div class="blk-h"><span class="idx">1.7</span><h3>阴影 · 只有两档</h3><span class="src"><code>theme/tokens.css:27-28</code></span></div>
+    <p class="sub"><code>--ds-shadow-1</code> 是「贴住内容面浮起一层」（卡片、下拉、tab 面板）；<code>--ds-shadow-2</code> 只给模态与抽屉这类盖住整页的层。
+      选中态一律不用阴影（见 §3 规则 02）。</p>
+    <div class="sh-list">
+      <div class="sh" title="var(--ds-shadow-1)"><div class="sh-box" style="box-shadow:var(--ds-shadow-1)">var(--ds-shadow-1)</div><span class="tok">--ds-shadow-1</span><span class="sp-use">浮起一层 · 卡片 / 下拉 / tab 面板</span></div>
+      <div class="sh" title="var(--ds-shadow-2)"><div class="sh-box" style="box-shadow:var(--ds-shadow-2)">var(--ds-shadow-2)</div><span class="tok">--ds-shadow-2</span><span class="sp-use">盖住整页 · 模态 / 抽屉</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 2. 组件层 ======================= -->
+<section class="sec">
+  <div class="sec-h">
+    <span class="sec-n">02</span>
+    <h2 class="sec-t">组件层 · Components</h2>
+    <span class="sec-note">每个组件展示全部状态；hover / 选中用静态类复现，声明与 <code>:hover</code> 一致</span>
+  </div>
+
+  <!-- 2.1 按钮 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.1</span><h3>按钮 · 主 / 次 / 幽灵 / 危险 × 两档尺寸</h3><span class="src"><code>.ds-btn-primary</code> <code>.ds-btn-quiet</code> <code>.ds-btn-sm</code> · index.css:1531-1574</span></div>
+    <p class="sub">真实实现只有 <code>.ds-btn-primary</code> 与 <code>.ds-btn-quiet</code> 两条规则 + <code>.ds-btn-sm</code> 尺寸修饰；
+      <b>没有 <code>.ds-btn</code> 基类</b>，也没有危险按钮（<code>.ds-icon-btn</code> 是 22×22 的图标幽灵按钮，不在此列）。
+      下表里幽灵 / 危险的声明是本页新定的标准：危险按钮只做「danger 边 + danger 字 + hover 加 danger-soft 底」，
+      <b>不做实心红</b>——实心红留给不可撤销确认对话框的主按钮，本期不定义。</p>
+    <table class="matrix">
+      <thead>
+        <tr><th>变体 / 尺寸</th><th>默认</th><th>hover</th><th>选中</th><th>禁用</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>主 · 标准<span class="st-label">.ds-btn-primary</span></td>
+          <td><button class="sp-btn sp-btn--primary">保存</button><span class="st-label">--ds-accent</span></td>
+          <td><button class="sp-btn sp-btn--primary is-hover">保存</button><span class="st-label">--ds-accent-hover</span></td>
+          <td><button class="sp-btn sp-btn--primary is-on">保存</button><span class="st-label">--ds-accent-soft</span></td>
+          <td><button class="sp-btn sp-btn--primary" disabled>保存</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr>
+          <td>主 · 紧凑<span class="st-label">+ .ds-btn-sm</span></td>
+          <td><button class="sp-btn sp-btn--primary sp-btn--sm">重试</button><span class="st-label">--fs-eyebrow</span></td>
+          <td><button class="sp-btn sp-btn--primary sp-btn--sm is-hover">重试</button><span class="st-label">--ds-accent-hover</span></td>
+          <td><button class="sp-btn sp-btn--primary sp-btn--sm is-on">重试</button><span class="st-label">--ds-accent-soft</span></td>
+          <td><button class="sp-btn sp-btn--primary sp-btn--sm" disabled>重试</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr class="gap">
+          <td>次 · 标准<span class="st-label">.ds-btn-quiet</span></td>
+          <td><button class="sp-btn sp-btn--quiet">取消</button><span class="st-label">--ds-border</span></td>
+          <td><button class="sp-btn sp-btn--quiet is-hover">取消</button><span class="st-label">边/字 → accent</span></td>
+          <td><button class="sp-btn sp-btn--quiet is-on">取消</button><span class="st-label">accent-soft 底</span></td>
+          <td><button class="sp-btn sp-btn--quiet" disabled>取消</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr>
+          <td>次 · 紧凑<span class="st-label">+ .ds-btn-sm</span></td>
+          <td><button class="sp-btn sp-btn--quiet sp-btn--sm">详情</button><span class="st-label">--fs-eyebrow</span></td>
+          <td><button class="sp-btn sp-btn--quiet sp-btn--sm is-hover">详情</button><span class="st-label">边/字 → accent</span></td>
+          <td><button class="sp-btn sp-btn--quiet sp-btn--sm is-on">详情</button><span class="st-label">accent-soft 底</span></td>
+          <td><button class="sp-btn sp-btn--quiet sp-btn--sm" disabled>详情</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr class="gap">
+          <td>幽灵 · 标准<span class="st-label">新增标准</span></td>
+          <td><button class="sp-btn sp-btn--ghost">跳过</button><span class="st-label">transparent</span></td>
+          <td><button class="sp-btn sp-btn--ghost is-hover">跳过</button><span class="st-label">--ds-surface-2</span></td>
+          <td><button class="sp-btn sp-btn--ghost is-on">跳过</button><span class="st-label">surface-2 + border</span></td>
+          <td><button class="sp-btn sp-btn--ghost" disabled>跳过</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr>
+          <td>幽灵 · 紧凑<span class="st-label">新增标准</span></td>
+          <td><button class="sp-btn sp-btn--ghost sp-btn--sm">展开</button><span class="st-label">--fs-eyebrow</span></td>
+          <td><button class="sp-btn sp-btn--ghost sp-btn--sm is-hover">展开</button><span class="st-label">--ds-surface-2</span></td>
+          <td><button class="sp-btn sp-btn--ghost sp-btn--sm is-on">展开</button><span class="st-label">surface-2 + border</span></td>
+          <td><button class="sp-btn sp-btn--ghost sp-btn--sm" disabled>展开</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr class="gap">
+          <td>危险 · 标准<span class="st-label">新增标准（无实现）</span></td>
+          <td><button class="sp-btn sp-btn--danger">删除</button><span class="st-label">--ds-danger</span></td>
+          <td><button class="sp-btn sp-btn--danger is-hover">删除</button><span class="st-label">--ds-danger-soft</span></td>
+          <td><button class="sp-btn sp-btn--danger is-on">删除</button><span class="st-label">danger-soft + 600</span></td>
+          <td><button class="sp-btn sp-btn--danger" disabled>删除</button><span class="st-label">opacity .55</span></td>
+        </tr>
+        <tr>
+          <td>危险 · 紧凑<span class="st-label">新增标准（无实现）</span></td>
+          <td><button class="sp-btn sp-btn--danger sp-btn--sm">移除</button><span class="st-label">--fs-eyebrow</span></td>
+          <td><button class="sp-btn sp-btn--danger sp-btn--sm is-hover">移除</button><span class="st-label">--ds-danger-soft</span></td>
+          <td><button class="sp-btn sp-btn--danger sp-btn--sm is-on">移除</button><span class="st-label">danger-soft + 600</span></td>
+          <td><button class="sp-btn sp-btn--danger sp-btn--sm" disabled>移除</button><span class="st-label">opacity .55</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="sub" style="margin-top:var(--sp-3)">
+      几何：实测高 29px（<code>--sp-1</code>×2 + 12.5×1.5 + 2px 描边），紧凑 21px；内边距 <code>--sp-1 var(--sp-3)</code>（紧凑 <code>2px var(--sp-3)</code>）；
+      圆角 <code>--card-r-sm</code>(6)；字重 600；焦点 <code>outline:2px solid var(--ds-ring)</code>。禁用只降不透明度，<b>不换色板、不加删除线</b>。
+    </p>
+  </div>
+
+  <hr class="hr">
+
+  <!-- 2.2 切换器 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.2</span><h3>切换器 · tab 型 / 分段型</h3><span class="src">现实现：<code>.ds-drawer-tabs</code> team.css:1159 · <code>.ds-settings__tab</code> settings.css:292<br>标准：<code>--tabs-*</code> / <code>--seg-*</code>（本次新增，scale.css 末尾）</span></div>
+    <p class="sub"><b>此前没有标准。</b>库里能找到的只有两处手写值：抽屉里的 <code>.ds-drawer-tabs</code>（11px 字、gap 2px、底部 2px 条、无定高）
+      和设置页的竖排 <code>.ds-settings__tab</code>（30+2px 高、3px 左侧竖条——那是导航，不是切换器）。
+      于是「切视图」在两个面板长得不一样。本页把两类分开定死，数值全部进 <code>scale.css</code>，组件只允许引用令牌。</p>
+
+    <div class="demo" style="align-items:flex-start">
+      <div class="demo-col" style="flex:1;min-width:560px">
+        <p class="cap"><b>tab 型 · 同级视图切换</b><span>底部 2px 色条；条高 --tabs-h(32)；文字 --tabs-fs(12.5≈12)；间距 --tabs-gap(20)；无底色无圆角</span></p>
+        <div class="sp-tabs">
+          <button class="sp-tab is-on" role="tab" aria-selected="true">评论</button>
+          <button class="sp-tab" role="tab" aria-selected="false">运行</button>
+          <button class="sp-tab" role="tab" aria-selected="false">证据</button>
+          <button class="sp-tab" role="tab" aria-selected="false" disabled>文件</button>
+        </div>
+        <div class="sp-tabs sp-tabs--plain" style="margin-top:var(--sp-3)">
+          <button class="sp-tab">默认<span class="tok" style="margin-left:var(--sp-1)">--tabs-fg</span></button>
+          <button class="sp-tab is-hover">hover<span class="tok" style="margin-left:var(--sp-1)">--tabs-fg-hover</span></button>
+          <button class="sp-tab is-on">选中<span class="tok" style="margin-left:var(--sp-1)">--tabs-bar</span></button>
+          <button class="sp-tab" disabled>禁用<span class="tok" style="margin-left:var(--sp-1)">opacity .45</span></button>
+        </div>
+        <p class="sub" style="margin:var(--sp-3) 0 0">
+          选中 = 文字 <code>--tabs-fg-active</code> + 600 + 底部 2px <code>--ds-accent</code> 条（条宽 = 标签宽，<code>bottom:-1px</code> 压住分隔线）。
+          条本身不许加圆角以外的装饰，不许给选中项加底色——底色会让它和分段型混淆。
+        </p>
+      </div>
+
+      <div class="demo-col" style="flex:1;min-width:520px">
+        <p class="cap"><b>分段型 · 二选一的属性开关</b><span>外框 1px + 圆角 --seg-r(6)；内高 --seg-h(28)；内衬 --seg-pad(2)；选中块 surface-0 底 + 1px 边，<b>无阴影、非 pill</b></span></p>
+        <div class="sp-seg" role="group" aria-label="协作模式">
+          <button class="sp-segi is-on">协作</button>
+          <button class="sp-segi">只读</button>
+          <button class="sp-segi">自动</button>
+        </div>
+        <div class="sp-seg" style="margin-top:var(--sp-3)" role="group" aria-label="主题">
+          <button class="sp-segi is-on">浅色</button>
+          <button class="sp-segi">深色</button>
+          <button class="sp-segi">跟随系统</button>
+        </div>
+        <div class="sp-seg" style="margin-top:var(--sp-3)" role="group" aria-label="状态示例">
+          <button class="sp-segi">默认<span class="tok" style="margin-left:var(--sp-1)">--seg-fg</span></button>
+          <button class="sp-segi is-hover">hover<span class="tok" style="margin-left:var(--sp-1)">--seg-fg-active</span></button>
+          <button class="sp-segi is-on">选中<span class="tok" style="margin-left:var(--sp-1)">--seg-item-bg</span></button>
+          <button class="sp-segi" disabled>禁用</button>
+        </div>
+        <p class="sub" style="margin:var(--sp-3) 0 0">
+          选中块 = <code>--seg-item-bg</code> 底 + <code>1px var(--ds-border)</code> 边 + <code>--seg-item-r(4)</code> 圆角 + 字重 600；
+          <b>不许</b> <code>box-shadow</code>、<b>不许</b> <code>--r-pill</code>。未选中项保留 1px 透明边，避免切换时宽度跳动。
+        </p>
+      </div>
+    </div>
+
+    <table class="tbl" style="margin-top:var(--sp-4)">
+      <thead><tr><th>什么时候用 tab（同级视图切换）</th><th>什么时候用分段（二选一的属性开关）</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>切换的是<b>同一个对象的不同视图</b>：评论 / 运行 / 证据 / 文件，概览 / 日志 / 配置。<br>切换后主体内容整块更换，标题不变，多个视图长期并存。</td>
+          <td>切换的是<b>同一个对象的某个属性取值</b>，且取值互斥：协作 / 只读 / 自动，浅色 / 深色 / 跟随系统，按天 / 按周。</td>
+        </tr>
+        <tr>
+          <td>数量 2–7 个，允许横向滚动；<b>不放图标</b>（放了就变成导航）。</td>
+          <td>数量 2–4 个，<b>宽度由内容决定</b>，超过 4 个改用下拉；可以带 10px 图标。</td>
+        </tr>
+        <tr>
+          <td>反例：放进表单行（会被读成输入控件）；给选中项加底色（会被读成分段）。</td>
+          <td>反例：拿它切视图（会让人以为是筛选条件）；用 pill 圆角 + 阴影（那是 iOS 风格，本产品不用）。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr class="hr">
+
+  <!-- 2.3 下拉 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.3</span><h3>下拉 · trigger / 面板 / 选项</h3><span class="src">现实现：<code>.ds-model-btn</code> <code>.ds-model-pop</code> <code>.ds-model-row</code> composer.css:346-445 · <code>.ds-mention-option</code> index.css:3283<br>标准：<code>--dd-*</code>（本次新增）</span></div>
+    <p class="sub">现有两处下拉各写一套：模型选择是「向上弹的 340px 面板 + shadow-2」，@file 是「贴输入框的 1px 面板 + shadow-2」。
+      本页把几何收敛到 <code>--dd-*</code>：trigger 与单行输入同盒（28 高、圆角 6、1px <code>--ds-border-strong</code>），
+      面板 1px 边 + 圆角 <code>--dd-r</code> + <code>--dd-shadow</code>，选项 26 高、4px 圆角、1px 间隙。</p>
+
+    <div class="demo">
+      <div class="demo-col">
+        <p class="cap"><b>trigger 四态</b><span>--seg-h 高 · --card-r-sm 圆角 · --dd-offset 与面板间距</span></p>
+        <div class="sp-dd-trigger">默认 <span class="sp-dd-caret">▾</span></div>
+        <div class="sp-dd-trigger is-hover">hover <span class="sp-dd-caret">▾</span></div>
+        <div class="sp-dd-trigger is-open">open <span class="sp-dd-caret">▾</span></div>
+        <div class="sp-dd-trigger" disabled>禁用 <span class="sp-dd-caret">▾</span></div>
+      </div>
+
+      <div class="demo-col">
+        <p class="cap"><b>面板 + 选项（open 展开态）</b><span>1px --ds-border · --dd-r 圆角 · --dd-shadow 阴影 · --dd-pad 内衬</span></p>
+        <div class="sp-dd">
+          <div class="sp-dd-trigger is-open">Opus 4.5 <span class="sp-dd-caret">▾</span></div>
+          <div class="sp-dd-panel">
+            <span class="sp-dd-group">推荐</span>
+            <button class="sp-dd-opt">默认选项<span class="sp-dd-meta">anthropic</span></button>
+            <button class="sp-dd-opt is-hover">hover 选项<span class="sp-dd-meta">anthropic</span></button>
+            <button class="sp-dd-opt is-on">已选中<span class="sp-dd-meta">anthropic</span><span class="sp-dd-check">✓</span></button>
+            <button class="sp-dd-opt" disabled>禁用选项<span class="sp-dd-meta">anthropic</span></button>
+            <span class="sp-dd-group">其它</span>
+            <button class="sp-dd-opt">第二组选项<span class="sp-dd-meta">openai</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo-col" style="max-width:420px">
+        <p class="cap"><b>规则</b><span>—</span></p>
+        <ul class="sub" style="margin:0;padding-left:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-1)">
+          <li><b>方向</b>：composer 内的面板<b>向上</b>弹（<code>bottom:100% + --dd-offset</code>，composer.css:384）；其它位置向下弹（<code>top:100% + --dd-offset</code>）。空间不足时朝反方向。</li>
+          <li><b>宽度</b>：≥ trigger 宽，最大 <code>90vw</code>；选项文案单行省略，不换行。</li>
+          <li><b>高度</b>：面板最高 260，超出滚动；分组标题用 <code>--fs-eyebrow</code> 等宽。</li>
+          <li><b>选中</b> = <code>--ds-accent-soft</code> 底 + <code>--ds-accent</code> 字 + 600 + 右侧 ✓；<b>hover</b> = <code>--ds-surface-2</code> 底。</li>
+          <li><b>键盘高亮</b>用 <code>--ds-surface-2</code> 底 + 左侧 2px accent；不能与「已选中」同款，否则不知道按 Enter 会选谁。</li>
+          <li><b>禁用</b>：<code>opacity:.5</code>，仍可被读屏读出，<code>aria-disabled</code> 而不只是 <code>disabled</code>（需要能被聚焦说明原因时）。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <hr class="hr">
+
+  <!-- 2.4 输入 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.4</span><h3>输入 · 单行 / 多行 / 搜索 / 错误 / 禁用</h3><span class="src"><code>.ds-input-text</code> index.css:1486 · <code>.ds-input</code> 871 · <code>.ds-input-area</code> 2706 · <code>.ds-field</code> 1478</span></div>
+    <p class="sub">现实现：单行 = 1px <code>--ds-border-strong</code> + 圆角 6 + <code>--ds-surface-1</code> 底 + 内边距 <code>--sp-1 var(--sp-2)</code>；
+      多行走 <code>.ds-input</code> 容器（无边框 textarea 包在 52 高盒子里）。<b>搜索框与错误态没有实现</b>，本页定标准。</p>
+
+    <div class="demo">
+      <div class="demo-col" style="width:300px">
+        <p class="cap"><b>单行</b><span>.ds-input-text · 高 ≈28</span></p>
+        <div class="sp-field">
+          <span class="sp-label">会话名</span>
+          <input class="sp-inp" value="重构评审链路">
+          <span class="sp-hintline">--fs-eyebrow 说明，最多一行</span>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:300px">
+        <p class="cap"><b>多行</b><span>.ds-input-area · min 66 / max 160</span></p>
+        <div class="sp-field">
+          <span class="sp-label">备注</span>
+          <textarea class="sp-inp sp-ta">三行以内不滚动，超过 max-height 内部滚动。</textarea>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:300px">
+        <p class="cap"><b>搜索</b><span>新增标准 · 左 20 内衬 + 清除</span></p>
+        <div class="sp-field">
+          <span class="sp-label">搜索设置项</span>
+          <span class="sp-search">
+            <span class="sp-search-ico">⌕</span>
+            <input class="sp-inp" value="dpapi">
+            <span class="sp-search-clear">✕</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:300px">
+        <p class="cap"><b>错误</b><span>新增标准 · --ds-danger</span></p>
+        <div class="sp-field">
+          <span class="sp-label">工作目录</span>
+          <input class="sp-inp is-error" value="E:\not-a-repo">
+          <span class="sp-err">路径不存在，或不是 git 仓库</span>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:300px">
+        <p class="cap"><b>禁用</b><span>surface-2 底 + muted 字</span></p>
+        <div class="sp-field">
+          <span class="sp-label">模型（引擎离线）</span>
+          <input class="sp-inp" value="等待连接" disabled>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:300px">
+        <p class="cap"><b>焦点态</b><span>2026-12-05 起：border + 3px 外环</span></p>
+        <div class="sp-field">
+          <span class="sp-label">焦点在输入框上</span>
+          <input class="sp-inp is-focus" value="正在编辑…">
+        </div>
+      </div>
+    </div>
+
+    <p class="note">
+      <b>focus ring 规格。</b>现实现是 <code>.ds-input-text:focus-visible{border-color:var(--ds-accent)}</code>（index.css:1497）——
+      <b>只有边框变色，没有外环</b>；深色主题下 1px 变色对键盘用户几乎不可见。
+      标准定为：<code>border-color:var(--ds-accent)</code> + <code>box-shadow:0 0 0 3px color-mix(in oklab, var(--ds-accent) 18%, transparent)</code>，
+      与状态点 live 的光圈同一配方（index.css:1411），不引入新色。错误态把 <code>--ds-accent</code> 换成 <code>--ds-danger</code>。
+      这条环<b>尚未接线到 index.css</b>，属待办，不在本页冒充已实现。
+    </p>
+  </div>
+
+  <hr class="hr">
+
+  <!-- 2.5 卡片 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.5</span><h3>卡片 · 容器 / 列表行 / 选中行</h3><span class="src"><code>.ds-newdialog</code> 1467 · <code>.ds-session-item</code> 503 · <code>.is-active</code> 523 · <code>.ds-project.is-active</code> 321/499</span></div>
+    <p class="sub">三种卡片只有两个变量：<b>内边距</b>（容器 <code>--card-pad</code> 10/12，行 <code>0 --sp-5</code> 垂直居中）与<b>行高</b>
+      （<code>--list-h-tight</code> 56 紧凑 / <code>--list-h-loose</code> 68 标准）。圆角一律 <code>--card-r</code>(10)，边框 1px，阴影 <code>--card-shadow</code>。</p>
+
+    <div class="demo">
+      <div class="demo-col" style="width:360px">
+        <p class="cap"><b>容器卡</b><span>padding --card-pad(10/12) · r --card-r(10)</span></p>
+        <div class="sp-card">
+          <div class="sp-card-t">阶段结算</div>
+          <div class="sp-card-m">完成 6 · 打回 1 · 2m18s</div>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:360px">
+        <p class="cap"><b>列表行 · 紧凑 56</b><span>height --list-h-tight · 无标题行时单行</span></p>
+        <div class="sp-rowcard">
+          <div class="sp-row-t">重构评审链路</div>
+          <div class="sp-row-m"><span class="sp-dot sp-dot--5" data-st="live"></span><span>swarm/3f8a</span><span class="sp-time">2 分钟前</span></div>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:360px">
+        <p class="cap"><b>列表行 · 标准 68</b><span>height --list-h-loose · 带证据 chip</span></p>
+        <div class="sp-rowcard sp-rowcard--loose">
+          <div class="sp-row-t">迁移设置页到表格行</div>
+          <div class="sp-row-m"><span class="sp-dot sp-dot--5" data-st="review"></span><span class="sp-chip">swarm/ee812bdb</span><span class="sp-time">12 分钟前</span></div>
+        </div>
+      </div>
+
+      <div class="demo-col" style="width:360px">
+        <p class="cap"><b>选中行</b><span>1px 边(accent 42%) + 2px 左条 · <b>无阴影</b></span></p>
+        <div class="sp-rowcard is-on">
+          <div class="sp-row-t">重构评审链路</div>
+          <div class="sp-row-m"><span class="sp-dot sp-dot--5" data-st="live"></span><span>swarm/3f8a</span><span class="sp-time">2 分钟前</span></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="note">
+      <b>与现有实现的偏差（已登记）。</b><code>.ds-session-item.is-active</code> 只改边框色（accent 42% 混色）+ 保持底色，没有左条；
+      <code>.ds-project.is-active</code> 用 <code>box-shadow: var(--card-shadow), inset 2px 0 0 var(--ds-accent)</code> 画左条（index.css:499）——
+      用 <code>box-shadow</code> 做选中态违反 §3 规则 02，而且同一条 <code>.ds-project.is-active</code> 在 321 与 499 各定义了一次。
+      迁移时统一成 <code>border-left:2px solid var(--ds-accent)</code>，删掉 321 那份重复定义。
+    </p>
+  </div>
+
+  <hr class="hr">
+
+  <!-- 2.6 徽章 / 胶囊 / 色点 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.6</span><h3>徽章 / 胶囊 / 色点</h3><span class="src"><code>.ds-badge</code> 436 · <code>.ds-chip</code> 582 · <code>.ds-pill</code> 639 · <code>.ds-mode-pill</code> 2679 · <code>.ds-status-badge</code> 1390 · <code>.ds-status-dot</code> 566 · <code>.ds-health-dot</code> 1621</span></div>
+    <p class="sub">四个概念别混：<b>徽章</b>（accent 底、pill，计数/短语）、<b>状态徽章</b>（pill + 5px 点 + 1px 边）、
+      <b>胶囊</b>（1px 边、pill、中性元信息，可点版加 is-active）、<b>chip</b>（4px 圆角 + surface-2 底，分支名/路径，<b>禁 pill</b>）。</p>
+
+    <div class="demo">
+      <div class="demo-col">
+        <p class="cap"><b>徽章 · 计数</b><span>.ds-badge · --r-pill · 1px 8</span></p>
+        <div style="display:flex;gap:var(--sp-2);align-items:center">
+          <span class="sp-badge">7</span>
+          <span class="sp-badge">3/7</span>
+          <span class="sp-badge">LIVE</span>
+        </div>
+      </div>
+
+      <div class="demo-col">
+        <p class="cap"><b>状态徽章 · 五态</b><span>.ds-status-badge · 5px 点 + 1px 边 + pill</span></p>
+        <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">
+          <span class="sp-sbadge" data-st="live"><span class="dot"></span>运行中</span>
+          <span class="sp-sbadge" data-st="review"><span class="dot"></span>待验收</span>
+          <span class="sp-sbadge" data-st="blocked"><span class="dot"></span>受阻</span>
+          <span class="sp-sbadge" data-st="error"><span class="dot"></span>失败</span>
+          <span class="sp-sbadge" data-st="done"><span class="dot"></span>完成</span>
+        </div>
+      </div>
+
+      <div class="demo-col">
+        <p class="cap"><b>胶囊 / 可点胶囊</b><span>.ds-pill · .ds-mode-pill(+.is-active)</span></p>
+        <div style="display:flex;gap:var(--sp-2);align-items:center">
+          <span class="sp-pill">412ms</span>
+          <span class="sp-pill">尾号 3f8a</span>
+          <span class="sp-mode is-on">协作</span>
+          <span class="sp-mode">只读</span>
+        </div>
+      </div>
+
+      <div class="demo-col">
+        <p class="cap"><b>chip · 分支 / 路径</b><span>.ds-chip · --r-xs(4) · surface-2</span></p>
+        <div style="display:flex;gap:var(--sp-2);align-items:center">
+          <span class="sp-chip">swarm/3f8a</span>
+          <span class="sp-chip">backend/koven/api</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hr"></div>
+
+    <div class="demo" style="align-items:flex-start">
+      <div class="demo-col" style="flex:1">
+        <p class="cap"><b>soft 底 · 同色系浅底 + 1px 边 + 同色字</b><span>用于行内状态块（比 pill 更方）</span></p>
+        <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">
+          <span class="sp-soft" data-st="live">运行中</span>
+          <span class="sp-soft" data-st="review">待验收</span>
+          <span class="sp-soft" data-st="blocked">受阻</span>
+          <span class="sp-soft" data-st="error">失败</span>
+          <span class="sp-soft" data-st="done">完成</span>
+        </div>
+      </div>
+
+      <div class="demo-col" style="flex:1">
+        <p class="cap"><b>色点 · 5px（行内）/ 6px（面板）</b><span>.ds-status-dot 5 · --dot-size / .ds-health-dot 6</span></p>
+        <div style="display:flex;gap:var(--sp-4);align-items:center">
+          <span class="sp-dot sp-dot--5" data-st="live"></span>
+          <span class="sp-dot sp-dot--5" data-st="review"></span>
+          <span class="sp-dot sp-dot--5" data-st="blocked"></span>
+          <span class="sp-dot sp-dot--5" data-st="error"></span>
+          <span class="sp-dot sp-dot--5" data-st="done"></span>
+          <span class="sp-dot sp-dot--6" data-st="live"></span>
+          <span class="sp-dot sp-dot--6" style="background:var(--st-idle)"></span>
+          <span class="sp-px">5px / 6px</span>
+        </div>
+      </div>
+
+      <div class="demo-col" style="flex:1">
+        <p class="cap"><b>角色色点 · 7 + All</b><span>只表身份，不表状态</span></p>
+        <div style="display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap">
+          <span class="sp-dot sp-dot--6" data-role="architect" title="--role-architect"></span>
+          <span class="sp-dot sp-dot--6" data-role="researcher" title="--role-researcher"></span>
+          <span class="sp-dot sp-dot--6" data-role="frontend" title="--role-frontend"></span>
+          <span class="sp-dot sp-dot--6" data-role="backend" title="--role-backend"></span>
+          <span class="sp-dot sp-dot--6" data-role="security" title="--role-security"></span>
+          <span class="sp-dot sp-dot--6" data-role="docs" title="--role-docs"></span>
+          <span class="sp-dot sp-dot--6" data-role="verifier" title="--role-verifier"></span>
+          <span class="sp-dot sp-dot--6" data-role="all" title="--role-all"></span>
+        </div>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:var(--sp-4)">
+      颜色规则：徽章与状态徽章的文字/点取 <code>--st-*</code>；徽章底取对应 <code>-soft</code>；
+      <code>live</code> 的点额外加 <code>0 0 0 3px color-mix(--st-live 18%)</code> 光圈（index.css:1411），其它状态不加——
+      光圈是「此刻真的在跑」的独占信号。字号一律 <code>--fs-eyebrow</code> + 等宽。
+    </p>
+  </div>
+
+  <hr class="hr">
+
+  <!-- 2.7 空态 / 提示 / 横幅 -->
+  <div class="blk">
+    <div class="blk-h"><span class="idx">2.7</span><h3>空态 / 提示 / 横幅</h3><span class="src"><code>.ds-empty</code> 920 (+<code>-lg</code> 933 · <code>-title</code> · <code>-text</code>) · <code>.ds-hint</code> 894 · <code>.ds-banner</code> 652 · <code>.ds-banner-info</code> 2796</span></div>
+    <p class="sub">空态永远是一块<b>有边的容器</b>，不是纯白画布：虚线边 = 可填充（还没内容），实线边（<code>-lg</code>）= 这一整块区域本来就空。
+      横幅只有两种：琥珀 <code>--st-blocked</code>（要处理）与蓝 <code>--st-review</code>（待验收），不许自定义第三种颜色。</p>
+
+    <div class="demo">
+      <div class="demo-col">
+        <p class="cap"><b>空态</b><span>.ds-empty · dashed --ds-border-strong · --card-pad-lg</span></p>
+        <div class="sp-empty">
+          <span class="sp-empty-t">这个项目还没有会话</span>
+          <span class="sp-empty-x">新建一个会话，选择角色后即可开始。已有会话会按「今天 / 昨天」分组。</span>
+          <span style="margin-top:var(--sp-1)"><button class="sp-btn sp-btn--quiet sp-btn--sm">新建会话</button></span>
+        </div>
+      </div>
+
+      <div class="demo-col" style="flex:1;min-width:520px">
+        <p class="cap"><b>提示行</b><span>.ds-hint（等宽，输入框下方）/ .ds-field-hint</span></p>
+        <div class="sp-hint">Enter 发送 · Shift+Enter 换行 · / 打开命令</div>
+        <div class="sp-hintline" style="margin-top:var(--sp-2)">密钥只写入本机 DPAPI，不进日志。</div>
+
+        <p class="cap" style="margin-top:var(--sp-4)"><b>横幅 · 受阻</b><span>.ds-banner · --st-blocked 边 + --st-blocked-soft 底</span></p>
+        <div class="sp-banner">
+          <span class="sp-banner-ico">!</span>
+          <span class="sp-banner-x">合并被 3 个冲突挡住，需要人工选边。</span>
+          <button class="sp-btn sp-btn--quiet sp-btn--sm">查看</button>
+        </div>
+
+        <p class="cap" style="margin-top:var(--sp-4)"><b>横幅 · 待验收</b><span>.ds-banner-info · --st-review</span></p>
+        <div class="sp-banner sp-banner--info">
+          <span class="sp-banner-ico">i</span>
+          <span class="sp-banner-x">verifier 打回 1 张卡：证据里缺 pytest 输出。</span>
+          <button class="sp-btn sp-btn--quiet sp-btn--sm">查看</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================= 3. 对齐规则 ======================= -->
+<section class="sec">
+  <div class="sec-h">
+    <span class="sec-n">03</span>
+    <h2 class="sec-t">对齐规则 · 8 条硬规矩</h2>
+    <span class="sec-note">违反其中任意一条，reviewer 直接打回</span>
+  </div>
+  <ol class="rules">
+    <li>
+      <b>圆角只取 4 / 6 / 10 / 14；pill 只给标签</b>
+      <span>小方块 <code>--r-xs</code>(4)、控件 <code>--ds-radius-sm</code>(6)、容器 <code>--card-r</code>(10)、大容器 <code>--ds-radius-lg</code>(14)。
+        徽章、胶囊、计数允许 <code>--r-pill</code>；按钮、输入、卡片、分段开关一律不许 pill。</span>
+      <span class="tok">--ds-radius-sm · --card-r · --ds-radius-lg</span>
+    </li>
+    <li>
+      <b>选中态禁用 box-shadow</b>
+      <span>只用「底色 + 1px 边」或「2px 色条」。现有 <code>.ds-project.is-active</code> 用 <code>inset</code> 阴影画左条，属待改项；
+        选中态同时加阴影会让它在深色主题上浮现成一团灰。</span>
+      <span class="tok">border-left:2px solid var(--ds-accent)</span>
+    </li>
+    <li>
+      <b>内边距 / 间距只用 --sp-*</b>
+      <span>除 1px 描边与图标尺寸，组件里不出现裸 px；字号只用 <code>--fs-*</code> 五档（没有 12px、13px、15px）；
+        颜色只用 <code>var(--ds-*)</code> / <code>var(--st-*)</code> / <code>var(--role-*)</code>，不出现 hex。</span>
+      <span class="tok">--sp-1 … --sp-7 · --fs-eyebrow … --fs-display</span>
+    </li>
+    <li>
+      <b>列表行高只有 56 / 68 两档</b>
+      <span>紧凑 <code>--list-h-tight</code>(56)：标题 + 一行 meta；标准 <code>--list-h-loose</code>(68)：标题 + meta + 证据 chip。
+        禁止逐处写 height，也禁止用 padding 撑出行高。</span>
+      <span class="tok">--list-h-tight · --list-h-loose</span>
+    </li>
+    <li>
+      <b>状态点 5px（行内）/ 6px（面板），色只取 --st-*</b>
+      <span>live 才加 3px 18% 光圈，其它状态不加。状态色不许借角色色（<code>--role-*</code>），角色色也不许画状态。</span>
+      <span class="tok">--st-live · --st-blocked · --st-review</span>
+    </li>
+    <li>
+      <b>浮层阴影只有两档</b>
+      <span>下拉 / 弹出面板 / 卡片用 <code>--ds-shadow-1</code>；只有模态与抽屉用 <code>--ds-shadow-2</code>。
+        同屏出现两层 shadow-2 就是层级失控。</span>
+      <span class="tok">--dd-shadow · --ds-shadow-2</span>
+    </li>
+    <li>
+      <b>一个控件只表达一件事</b>
+      <span>切视图用 tab，改属性用分段，枚举 &gt; 4 项用下拉。三种控件不许互换语义，也不许在同一条横排里并排出现两种。</span>
+      <span class="tok">--tabs-* · --seg-* · --dd-*</span>
+    </li>
+    <li>
+      <b>禁用态只降不透明度</b>
+      <span>统一 <code>opacity:.55</code>（输入 .7–.8）+ <code>cursor:not-allowed</code>；不换色板、不加删除线、不改字重。
+        禁用却看起来可用，比直接隐藏更糟。</span>
+      <span class="tok">opacity .55 · cursor:not-allowed</span>
+    </li>
+  </ol>
+</section>
+
+<!-- ======================= 4. 实现清单 ======================= -->
+<section class="sec">
+  <div class="sec-h">
+    <span class="sec-n">04</span>
+    <h2 class="sec-t">实现清单与偏差登记</h2>
+    <span class="sec-note">这份清单是 grep 出来的，不是猜的</span>
+  </div>
+  <p class="sub">下表核对 <code>apps/desktop/src/**/*.css</code> 与 <code>**/*.tsx</code> 的真实命中：
+    类名有声明 = 已实现；被 TSX 引用但 CSS 里零命中 = 悬空；概念完全没有类 = 缺失。</p>
+
+  <table class="tbl">
+    <thead>
+      <tr><th>概念</th><th>真实类</th><th>位置</th><th>状态</th><th>说明</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>按钮 · 主</td><td><code>.ds-btn-primary</code></td><td><code>index.css:1543</code></td><td><span class="ok">已实现</span></td><td>accent 实心 + hover 深一档 + 禁用 opacity .55</td></tr>
+      <tr><td>按钮 · 次</td><td><code>.ds-btn-quiet</code></td><td><code>index.css:1554</code></td><td><span class="ok">已实现</span></td><td>1px border + hover 边/字转 accent</td></tr>
+      <tr><td>按钮 · 基类</td><td><code>.ds-btn</code></td><td>—</td><td><span class="no">不存在</span></td><td>只有两个 modifier 共享一段规则，没有可复用的基类；新加变体必须自己写全套声明</td></tr>
+      <tr><td>按钮 · 尺寸</td><td><code>.ds-btn-sm</code></td><td><code>index.css:1571</code></td><td><span class="ok">已实现</span></td><td>2px 8px + eyebrow 字号</td></tr>
+      <tr><td>按钮 · 幽灵</td><td><code>.ds-icon-btn</code></td><td><code>index.css:1576</code></td><td><span class="part">部分</span></td><td>只有 22×22 图标版；文字幽灵按钮无实现，本页定标准</td></tr>
+      <tr><td>按钮 · 危险</td><td>—</td><td>—</td><td><span class="no">缺失</span></td><td>只有 <code>--ds-danger</code> / <code>--ds-danger-soft</code> 两个色令牌，没有按钮规则</td></tr>
+      <tr><td>切换器 · tab 条</td><td><code>.ds-drawer-tabs</code></td><td><code>team.css:1159</code></td><td><span class="part">部分</span></td><td>11px 字 / gap 2px / 无定高 / 2px 底条，与标准（12.5 / 20 / 32）不一致</td></tr>
+      <tr><td>切换器 · 竖排导航</td><td><code>.ds-settings__tab</code> <code>.ds-settings__tab.is-active</code></td><td><code>settings.css:292</code></td><td><span class="ok">已实现</span></td><td>32 高 + 3px 左竖条 + surface-2 底；属导航，不属本规格的切换器</td></tr>
+      <tr><td>切换器 · 分段</td><td>—</td><td>—</td><td><span class="no">缺失</span></td><td>无任何 <code>ds-seg*</code> / <code>ds-switch*</code> 命中；最接近的是 <code>.ds-cbar-pill</code>（pill 胶囊，不符合标准）</td></tr>
+      <tr><td>下拉 · trigger</td><td><code>.ds-model-btn</code></td><td><code>composer.css:346</code></td><td><span class="ok">已实现</span></td><td>无边框纯文字 + caret，是 composer 里的紧凑变体</td></tr>
+      <tr><td>下拉 · 面板</td><td><code>.ds-model-pop</code></td><td><code>composer.css:382</code></td><td><span class="part">偏差</span></td><td>340 宽 / 圆角 10 / <code>--ds-shadow-2</code>；标准要 shadow-1，迁移时降一档</td></tr>
+      <tr><td>下拉 · 选项</td><td><code>.ds-model-row</code></td><td><code>composer.css:421</code></td><td><span class="ok">已实现</span></td><td>hover = surface-2，选中 = accent-soft + 600，无 ✓ 标记</td></tr>
+      <tr><td>下拉 · @file 变体</td><td><code>.ds-mention-menu</code> <code>.ds-mention-option</code></td><td><code>index.css:3265</code></td><td><span class="part">偏差</span></td><td>hover 与键盘高亮共用同一配方，无法区分「将要选中」和「已选中」</td></tr>
+      <tr><td>输入 · 单行</td><td><code>.ds-input-text</code></td><td><code>index.css:1486</code></td><td><span class="ok">已实现</span></td><td>focus 只改 border 色，无外环</td></tr>
+      <tr><td>输入 · 多行</td><td><code>.ds-input</code> + <code>.ds-input-area</code></td><td><code>index.css:871</code> / <code>2706</code></td><td><span class="ok">已实现</span></td><td>容器 52 高，内部 textarea 无边框，34–160 高</td></tr>
+      <tr><td>输入 · 字段组</td><td><code>.ds-field</code> <code>.ds-field-hint</code></td><td><code>index.css:1478</code> / <code>1501</code></td><td><span class="ok">已实现</span></td><td>label 用 eyebrow 字号 + muted</td></tr>
+      <tr><td>输入 · 搜索</td><td>—</td><td>—</td><td><span class="no">缺失</span></td><td>设置页搜索是 <code>.ds-settings__search-input</code> 一次性样式，未收敛成通用组件</td></tr>
+      <tr><td>输入 · 错误态</td><td>—</td><td>—</td><td><span class="no">缺失</span></td><td>无 <code>.is-error</code> / <code>[aria-invalid]</code> 输入规则</td></tr>
+      <tr><td>卡片 · 容器</td><td><code>.ds-newdialog</code></td><td><code>index.css:1467</code></td><td><span class="part">部分</span></td><td>是弹层卡（border-strong + shadow-2），非普通容器卡；普通容器卡无通用类</td></tr>
+      <tr><td>卡片 · 列表行</td><td><code>.ds-session-item</code> <code>.ds-project</code></td><td><code>index.css:503</code> / <code>310</code></td><td><span class="ok">已实现</span></td><td>高度由内容撑开（≈53–59），未锁 56/68</td></tr>
+      <tr><td>卡片 · 选中行</td><td><code>.ds-session-item.is-active</code> <code>.ds-project.is-active</code></td><td><code>index.css:523</code> / <code>499</code></td><td><span class="part">偏差</span></td><td>project 用 inset 阴影画左条；is-active 在 321 与 499 重复定义</td></tr>
+      <tr><td>徽章</td><td><code>.ds-badge</code></td><td><code>index.css:436</code></td><td><span class="ok">已实现</span></td><td>accent-soft 底 + accent 字 + pill</td></tr>
+      <tr><td>状态徽章</td><td><code>.ds-status-badge</code> + <code>[data-status]</code></td><td><code>index.css:1390</code></td><td><span class="ok">已实现</span></td><td>live/running/planning/active/blocked/paused/error/done 八种取值</td></tr>
+      <tr><td>胶囊</td><td><code>.ds-pill</code> <code>.ds-mode-pill</code> <code>.ds-health-pill</code></td><td><code>index.css:639</code> / <code>2679</code> / <code>1603</code></td><td><span class="ok">已实现</span></td><td>mode/health 有 is-active / is-fresh 变体</td></tr>
+      <tr><td>chip</td><td><code>.ds-chip</code></td><td><code>index.css:582</code></td><td><span class="ok">已实现</span></td><td>4px 圆角，会话卡里 max-width 14ch 省略</td></tr>
+      <tr><td>色点</td><td><code>.ds-status-dot</code> <code>.ds-health-dot</code></td><td><code>index.css:566</code> / <code>1621</code></td><td><span class="ok">已实现</span></td><td>5px / 6px；<code>--dot-size</code> 另有一份 6px</td></tr>
+      <tr><td>空态</td><td><code>.ds-empty</code> <code>.ds-empty-lg</code> <code>-title</code> <code>-text</code></td><td><code>index.css:920-953</code></td><td><span class="ok">已实现</span></td><td>虚线边 + surface-1 底；-lg 改实线</td></tr>
+      <tr><td>提示</td><td><code>.ds-hint</code></td><td><code>index.css:894</code></td><td><span class="ok">已实现</span></td><td>等宽 eyebrow + muted</td></tr>
+      <tr><td>横幅</td><td><code>.ds-banner</code> <code>.ds-banner-info</code> <code>-icon</code> <code>-text</code></td><td><code>index.css:652</code> / <code>2796</code></td><td><span class="ok">已实现</span></td><td>琥珀（blocked）/ 蓝（review）两种</td></tr>
+      <tr><td>对话框</td><td><code>.ds-dialog-actions</code></td><td><code>index.css:1525</code></td><td><span class="part">只有部分</span></td><td><b>没有 <code>.ds-dialog</code> 容器规则</b>：新建会话用的是 <code>.ds-newdialog</code> 自绘弹层</td></tr>
+      <tr><td>抽屉</td><td><code>.ds-drawer-scrim/-head/-title/-sub/-body</code> <code>.ds-memory-drawer</code></td><td><code>index.css:2463-2510</code></td><td><span class="part">只有部分</span></td><td><b>没有 <code>.ds-drawer</code> 容器</b>，宽度与阴影由 <code>.ds-memory-drawer</code> 写死 460px</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>本次新增令牌（append-only，落在 scale.css 末尾，未改动任何既有行）：</b>
+    <code>--tabs-h</code> <code>--tabs-gap</code> <code>--tabs-bar</code> <code>--tabs-fs</code> <code>--tabs-fg</code> <code>--tabs-fg-hover</code> <code>--tabs-fg-active</code>
+    <code>--seg-h</code> <code>--seg-pad</code> <code>--seg-r</code> <code>--seg-item-r</code> <code>--seg-bg</code> <code>--seg-item-bg</code> <code>--seg-fg</code> <code>--seg-fg-active</code>
+    <code>--dd-r</code> <code>--dd-pad</code> <code>--dd-gap</code> <code>--dd-opt-h</code> <code>--dd-offset</code> <code>--dd-shadow</code>
+    <code>--list-h-tight</code> <code>--list-h-loose</code>。
+    全部引用既有颜色令牌，无新增色值。
+  </div>
+
+  <div class="note">
+    <b>四处与卡片原始要求的偏差，理由写在下面（不改阶梯是硬约束）：</b><br>
+    ① tab 文字要求 12px —— 字号阶梯只有 5 档，12px 不存在，取 <code>--fs-body</code>(12.5)，肉眼差 0.5px；<br>
+    ② 下拉面板要求圆角 8 —— 圆角阶梯只有 6/10/14，取 10（同时与现实现 <code>.ds-model-pop</code> 一致）；<br>
+    ③ 下拉面板要求 shadow-1 —— 现实现是 <code>--ds-shadow-2</code>，标准按卡片要求降到 shadow-1，<code>.ds-model-pop</code> 待迁移；<br>
+    ④ 列表行要求 56/68 —— 现实现由内容撑开（53–59），新增 <code>--list-h-tight/loose</code> 锁死两档。
+  </div>
+</section>
+
+<p class="foot">docs/design/design-system.html · 单文件离线 · 令牌逐值转写自 apps/desktop/src/theme/{tokens,scale}.css · 校验 scripts/check_design_system.py</p>
+
+</main>
+</body>
+</html>
