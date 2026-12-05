@@ -4,21 +4,29 @@
 而 agent 生态里主流用法是 PowerShell（``$env:FOO``、``Get-ChildItem``、PS7 的 ``&&``）。
 两者语法不通用，选错会让模型写出的命令静默失败。
 
-规则：
-1. 显式配置优先：``KOVEN_SHELL`` ∈ ``pwsh|powershell|cmd|auto``；
-2. ``auto`` 顺序：``pwsh`` (PS7) → ``powershell`` (5.1) → ``cmd``；
-3. PowerShell 5.1 不支持 ``&&``/``||``，遇到这类命令**降级到 cmd**并在 meta 里说明，
-   而不是让用户看到一句语法错误。
+规则（优先级从高到低）：
+
+1. 工具显式入参（``resolve_shell(preference=...)``，如模型要求用 cmd）；
+2. ``KOVEN_SHELL`` ∈ ``pwsh|powershell|cmd|auto``（部署/排障时的环境级覆盖）；
+3. ``config.yaml`` 的 ``terminal.shell``（用户设置，经 ``configured=`` 传入）；
+4. ``auto`` 顺序：``pwsh`` (PS7) → ``powershell`` (5.1) → ``cmd``。
+
+越界值（``terminal.shell: bash``、装不上 pwsh 等）只 warning 并继续往下一级回退，
+绝不抛异常——配置写错不该让命令工具 500。PowerShell 5.1 不支持 ``&&``/``||``，
+遇到这类命令**降级到 cmd**并在 meta 里说明，而不是让用户看到一句语法错误。
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
 from dataclasses import dataclass
 
 __all__ = ["ShellSpec", "resolve_shell", "build_argv", "shell_hint", "SHELL_CHOICES"]
+
+_LOGGER = logging.getLogger("koven.storage.shell_env")
 
 SHELL_CHOICES = ("auto", "pwsh", "powershell", "cmd")
 
@@ -38,6 +46,10 @@ class ShellSpec:
     kind: str  # pwsh | powershell | cmd
     path: str
     version: str = ""
+    #: 实际生效的选择（auto/pwsh/powershell/cmd），启动日志据此展示「改的算没算」。
+    preference: str = "auto"
+    #: 这个选择从哪来：tool-arg / KOVEN_SHELL / config.terminal.shell / auto-detect / fallback。
+    source: str = "auto-detect"
 
     @property
     def is_powershell(self) -> bool:
@@ -66,29 +78,74 @@ def _ps_version(exe: str) -> str:
         return ""
 
 
-def resolve_shell(preference: str | None = None) -> ShellSpec:
-    """按配置与环境解析出要用的 shell；结果确定且可测。"""
-    choice = (preference or os.environ.get("KOVEN_SHELL") or "auto").strip().lower()
-    if choice not in SHELL_CHOICES:
-        choice = "auto"
+def _pick_choice(
+    preference: str | None, env_value: str | None, configured: str | None
+) -> tuple[str, str]:
+    """按优先级挑出有效选择；越界值 warning 后继续往下一级回退。"""
+
+    levels: tuple[tuple[str | None, str], ...] = (
+        (preference, "tool-arg"),
+        (env_value, "KOVEN_SHELL"),
+        (configured, "config.terminal.shell"),
+    )
+    for raw, label in levels:
+        text = str(raw).strip().lower() if raw is not None else ""
+        if not text:
+            continue
+        if text in SHELL_CHOICES:
+            return text, label
+        _LOGGER.warning(
+            "shell → %s=%r is not one of %s, ignored (falling back to the next level)",
+            label,
+            raw,
+            "/".join(SHELL_CHOICES),
+        )
+    return "auto", "auto-detect"
+
+
+def resolve_shell(
+    preference: str | None = None,
+    *,
+    configured: str | None = None,
+) -> ShellSpec:
+    """按「工具入参 > ``KOVEN_SHELL`` > ``config.terminal.shell`` > auto」解析 shell。
+
+    :param preference: 工具/调用方显式指定的 shell（最高优先级）。
+    :param configured: ``config.yaml`` 里的 ``terminal.shell``；由调用方从
+        :func:`koven.storage.runtime_settings.shell_preference` 取值传入。
+    """
+
+    choice, source = _pick_choice(preference, os.environ.get("KOVEN_SHELL"), configured)
 
     pwsh = _which("pwsh")
     powershell = _which("powershell")
     comspec = os.environ.get("COMSPEC") or _which("cmd") or "cmd.exe"
 
-    if choice == "pwsh" and pwsh:
-        return ShellSpec("pwsh", pwsh, _ps_version(pwsh))
-    if choice == "powershell" and powershell:
-        return ShellSpec("powershell", powershell, _ps_version(powershell))
     if choice == "cmd":
-        return ShellSpec("cmd", comspec)
-
-    if choice == "auto":
+        return ShellSpec("cmd", comspec, "", "cmd", source)
+    if choice == "pwsh":
         if pwsh:
-            return ShellSpec("pwsh", pwsh, _ps_version(pwsh))
+            return ShellSpec("pwsh", pwsh, _ps_version(pwsh), "pwsh", source)
+        _LOGGER.warning("shell → pwsh requested via %s but not on PATH, falling back", source)
+    elif choice == "powershell":
         if powershell:
-            return ShellSpec("powershell", powershell, _ps_version(powershell))
-    return ShellSpec("cmd", comspec)
+            return ShellSpec(
+                "powershell", powershell, _ps_version(powershell), "powershell", source
+            )
+        _LOGGER.warning(
+            "shell → powershell requested via %s but not on PATH, falling back", source
+        )
+
+    # auto（或指定候选不存在的回退）：pwsh → powershell → cmd。
+    if choice == "auto":
+        how = "auto-detect" if source == "auto-detect" else f"auto-detect (from {source})"
+    else:
+        how = f"fallback (from {source})"
+    if pwsh:
+        return ShellSpec("pwsh", pwsh, _ps_version(pwsh), "auto", how)
+    if powershell:
+        return ShellSpec("powershell", powershell, _ps_version(powershell), "auto", how)
+    return ShellSpec("cmd", comspec, "", "cmd", how)
 
 
 def build_argv(command: str, shell: ShellSpec) -> tuple[list[str], str | None]:

@@ -861,10 +861,12 @@ class KovenOrchestrator:
             )
         except Exception:  # noqa: BLE001 - 技能缺失不得阻断派发
             system_context = f"角色：{card['role']}\n阶段：{stage}\n目标：{card.get('goal')}"
-        # 让成员知道命令跑在哪个 shell 里（pwsh / powershell 5.1 / cmd 语法不同）
+        # 让成员知道命令跑在哪个 shell 里（pwsh / powershell 5.1 / cmd 语法不同）；
+        # 必须按 config.terminal.shell 解析，否则用户设了 cmd 仍会收到 PowerShell 提示。
+        from koven.storage.runtime_settings import runtime_shell
         from koven.storage.shell_env import shell_hint
 
-        system_context = f"{system_context}\n\n{shell_hint()}"
+        system_context = f"{system_context}\n\n{shell_hint(runtime_shell())}"
         provider_id, model = self.resolve_role_route(str(card["role"]))
         session_row = self.db.get_session(sid) or {}
         spec = self.spec_factory(

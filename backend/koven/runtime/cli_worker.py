@@ -44,8 +44,8 @@ from koven.providers.cli_agent import (
     kill_process_tree,
     resolve_executable,
 )
+from koven.storage.runtime_settings import runtime_shell
 from koven.storage.shell_env import build_argv as build_shell_argv
-from koven.storage.shell_env import resolve_shell
 
 __all__ = [
     "CLI_NOT_INSTALLED",
@@ -555,7 +555,7 @@ class CliWorkerRunner:
         worktree: str,
         timeout_s: float,
     ) -> CommandRun:
-        shell = resolve_shell()
+        shell = runtime_shell()
         argv, _note = build_shell_argv(command, shell)
         creationflags = 0
         start_new_session = False

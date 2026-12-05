@@ -45,6 +45,7 @@ from .dotenv import parse_with_warnings
 from .layout import ensure_layout
 from .migration import migrate_dpapi_to_env, warn_legacy_home
 from .paths import AppPaths
+from .runtime_settings import describe_runtime_settings
 
 __all__ = [
     "BootstrapResult",
@@ -254,6 +255,15 @@ def bootstrap(
         config = AppConfig()
         warnings.append(f"{config_error}（已回退默认配置继续启动）")
         emit(warnings[-1])
+
+    # 5) 运行时生效值：terminal.shell / terminal.timeout_s / browser.headless /
+    #    browser.timeout_s 以前只过 schema 校验，用户在 config.yaml 里改完看不出效果。
+    #    这里把**真正会用到的值**打一行，改完重启即可核对（无效值已在解析时 warning）。
+    try:
+        for line in describe_runtime_settings(config):
+            emit(line)
+    except Exception as exc:  # noqa: BLE001 - 报告失败绝不阻断启动
+        emit(f"runtime settings → could not report effective values: {exc}")
 
     return BootstrapResult(
         config=config,

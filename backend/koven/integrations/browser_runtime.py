@@ -41,6 +41,13 @@ import weakref
 from typing import Any, Final
 from urllib.parse import quote
 
+from ..storage.runtime_settings import (
+    DEFAULT_BROWSER_TIMEOUT_MS,
+    browser_headless,
+    browser_timeout_ms,
+    load_runtime_config,
+)
+
 __all__ = [
     "BrowserUnavailable",
     "PlaywrightFetch",
@@ -53,8 +60,10 @@ __all__ = [
 
 _LOGGER: Final = logging.getLogger("koven.integrations.browser_runtime")
 
-#: 单次导航/操作的默认超时；与 ``SEARCH_TIMEOUTS["browser"]`` 对齐（15s）。
-DEFAULT_TIMEOUT_MS: Final[int] = 15_000
+#: 单次导航/操作的默认超时。单一事实源在 ``storage.runtime_settings``
+#: （``browser.timeout_s``，缺省 30s）；原来这里写 15s、``browser_server`` 写 30s，
+#: 用户改配置两处都不生效——现在统一由配置驱动。
+DEFAULT_TIMEOUT_MS: Final[int] = DEFAULT_BROWSER_TIMEOUT_MS
 #: 自动下载 Chromium 的上限（与 ``browser_server`` 一致：10 分钟）。
 INSTALL_TIMEOUT_S: Final[float] = 600.0
 #: 搜索结果页等待「网络空闲」的宽限：Bing 有长连接，等太久反而白烧预算。
@@ -213,6 +222,10 @@ class _BrowserHost:
         self._install_task: asyncio.Task[tuple[bool, str]] | None = None
         #: 实际使用的引擎：chromium（自带）/ chrome / msedge（系统兜底）。
         self.engine = ""
+        #: 实际生效的超时（毫秒），首次启动浏览器时按 ``browser.timeout_s`` 解析。
+        self.timeout_ms = DEFAULT_TIMEOUT_MS
+        #: 实际生效的无头模式，随启动参数一起决定（日志/测试据此判断配置是否生效）。
+        self.headless = True
 
     async def page(self) -> Any:
         """开一个新标签页（调用方负责 ``await page.close()``）。"""
@@ -220,8 +233,8 @@ class _BrowserHost:
         async with self._lock:
             await self._ensure_browser()
             page = await self._context.new_page()
-            page.set_default_timeout(DEFAULT_TIMEOUT_MS)
-            page.set_default_navigation_timeout(DEFAULT_TIMEOUT_MS)
+            page.set_default_timeout(self.timeout_ms)
+            page.set_default_navigation_timeout(self.timeout_ms)
             return page
 
     async def aclose(self) -> None:
@@ -244,6 +257,13 @@ class _BrowserHost:
                 self._playwright = None
 
     # -- 生命周期 -----------------------------------------------------------
+    def _apply_runtime_config(self) -> None:
+        """把 ``browser.headless`` / ``browser.timeout_s`` 解析到本 host（启动前一次）。"""
+
+        config = load_runtime_config()
+        self.timeout_ms = browser_timeout_ms(config)
+        self.headless = browser_headless(config)
+
     async def _ensure_browser(self) -> None:
         if self._playwright is None:
             try:
@@ -259,6 +279,9 @@ class _BrowserHost:
                 ) from exc
             self._playwright = await async_playwright().start()
         if self._browser is None or not self._browser.is_connected():
+            # 配置在「真正启动浏览器」这一刻读取：改了 config.yaml 重启即生效，
+            # 未启动时零成本（不读盘、不探测 shell）。
+            self._apply_runtime_config()
             self._browser, self.engine = await self._launch(self._playwright)
             self._context = await self._browser.new_context(
                 user_agent=_USER_AGENT,
@@ -268,8 +291,8 @@ class _BrowserHost:
                     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                 },
             )
-            self._context.set_default_timeout(DEFAULT_TIMEOUT_MS)
-            self._context.set_default_navigation_timeout(DEFAULT_TIMEOUT_MS)
+            self._context.set_default_timeout(self.timeout_ms)
+            self._context.set_default_navigation_timeout(self.timeout_ms)
             # 图片/媒体/字体与正文无关，拦住可显著缩短首屏（搜索页尤其明显）。
             try:
                 await self._context.route("**/*", _abort_heavy_resources)
@@ -301,9 +324,9 @@ class _BrowserHost:
             install_note = await self._ensure_chromium_installed()
 
         attempts: tuple[tuple[str, dict[str, Any]], ...] = (
-            ("chromium", {"headless": True}),
-            ("chrome", {"headless": True, "channel": "chrome"}),
-            ("msedge", {"headless": True, "channel": "msedge"}),
+            ("chromium", {"headless": self.headless}),
+            ("chrome", {"headless": self.headless, "channel": "chrome"}),
+            ("msedge", {"headless": self.headless, "channel": "msedge"}),
         )
         failures: list[str] = []
         for engine, kwargs in attempts:
@@ -313,6 +336,12 @@ class _BrowserHost:
                 detail = (str(exc).strip().splitlines() or [""])[0][:160]
                 failures.append(f"{engine}: {type(exc).__name__}: {detail}")
                 continue
+            _LOGGER.info(
+                "browser → engine=%s headless=%s timeout=%sms (browser.* from config.yaml)",
+                engine,
+                str(self.headless).lower(),
+                self.timeout_ms,
+            )
             return browser, engine
 
         message = "无法启动浏览器（" + "；".join(failures) + "）"
@@ -426,6 +455,22 @@ def _to_results(rows: Any, limit: int) -> list[Any]:
     return out
 
 
+def _default_timeout_ms(value: int | None) -> int:
+    """浏览器默认超时：显式入参优先，否则取 ``browser.timeout_s``。
+
+    夹到 1s..600s（与 ``BrowserConfig.timeout_s`` 的 schema 上界一致），
+    调用方传垃圾值也只回落默认值，不抛异常。
+    """
+
+    if value is None:
+        value = browser_timeout_ms(load_runtime_config())
+    try:
+        return max(1_000, min(int(value), 600_000))
+    except (TypeError, ValueError):
+        _LOGGER.warning("browser timeout=%r is not an integer, using default", value)
+        return DEFAULT_TIMEOUT_MS
+
+
 class PlaywrightSearch:
     """``BrowserSearch`` 的真实实现：打开 Bing / 百度结果页并抽标题、链接、摘要。
 
@@ -434,8 +479,8 @@ class PlaywrightSearch:
     :class:`BrowserUnavailable`。
     """
 
-    def __init__(self, *, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> None:
-        self._timeout_ms = max(1_000, int(timeout_ms))
+    def __init__(self, *, timeout_ms: int | None = None) -> None:
+        self._timeout_ms = _default_timeout_ms(timeout_ms)
 
     async def search(self, query: str, max_results: int = 8) -> list[Any]:
         text = str(query or "").strip()
@@ -492,14 +537,14 @@ class PlaywrightFetch:
     页面确实没有 HTML 时才退回 ``document.body.innerText``。
     """
 
-    def __init__(self, *, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> None:
-        self._timeout_ms = max(1_000, int(timeout_ms))
+    def __init__(self, *, timeout_ms: int | None = None) -> None:
+        self._timeout_ms = _default_timeout_ms(timeout_ms)
 
-    async def fetch_html(self, url: str, *, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> tuple[str, str]:
+    async def fetch_html(self, url: str, *, timeout_ms: int | None = None) -> tuple[str, str]:
         target = str(url or "").strip()
         if not target.startswith(("http://", "https://")):
             raise BrowserUnavailable("浏览器渲染只支持 http/https 绝对 URL", code="INVALID_URL")
-        timeout = max(1_000, min(int(timeout_ms or self._timeout_ms), 120_000))
+        timeout = _default_timeout_ms(timeout_ms or self._timeout_ms)
         page = await _get_host().page()
         try:
             await page.goto(target, wait_until="domcontentloaded", timeout=timeout)

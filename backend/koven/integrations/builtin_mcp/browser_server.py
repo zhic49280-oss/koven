@@ -41,15 +41,25 @@ from pathlib import Path
 from typing import Any, Final
 
 from ._stdio import ToolSpec, serve
+from ...storage.runtime_settings import (
+    DEFAULT_BROWSER_TIMEOUT_MS,
+    browser_headless,
+    browser_timeout_ms,
+    describe_runtime_settings,
+    load_runtime_config,
+)
 
 __all__ = ["EVAL_ALLOWLIST", "build_tools", "install_chromium", "main"]
 
 SERVER_NAME: Final[str] = "koven-browser"
 VERSION: Final[str] = "0.1.0"
 
-DEFAULT_TIMEOUT_MS: Final[int] = 30_000
+#: 单次操作的默认超时（毫秒）。单一事实源在 ``storage.runtime_settings``
+#: （``browser.timeout_s``，缺省 30s）；``browser_runtime`` 用同一个常量。
+DEFAULT_TIMEOUT_MS: Final[int] = DEFAULT_BROWSER_TIMEOUT_MS
 MIN_TIMEOUT_MS: Final[int] = 1_000
-MAX_TIMEOUT_MS: Final[int] = 120_000
+#: 与 ``BrowserConfig.timeout_s`` 的上界（600s）对齐，避免配置调大了却被这里夹回去。
+MAX_TIMEOUT_MS: Final[int] = 600_000
 #: 后台事件循环的兜底宽限：Playwright 自己会先按 timeout_ms 抛超时。
 LOOP_GUARD_SLACK_S: Final[float] = 10.0
 
@@ -205,6 +215,9 @@ class _BrowserSession:
         self._page: Any = None
         #: 实际使用的引擎：chromium（自带）/ chrome / msedge（兜底）。
         self.engine = ""
+        #: 实际生效的默认超时（毫秒）与无头模式，首次启动时按 ``browser.*`` 解析。
+        self.timeout_ms = DEFAULT_TIMEOUT_MS
+        self.headless = True
         #: 正在自动下载 Chromium（submit 的超时兜底据此放宽）。
         self.installing = False
 
@@ -254,6 +267,13 @@ class _BrowserSession:
                 continue
 
     # -- 浏览器生命周期 -----------------------------------------------------
+    def _apply_runtime_config(self) -> None:
+        """把 ``browser.headless`` / ``browser.timeout_s`` 解析到本 session（启动前一次）。"""
+
+        config = load_runtime_config()
+        self.timeout_ms = browser_timeout_ms(config)
+        self.headless = browser_headless(config)
+
     async def _ensure_page(self) -> Any:
         if self._playwright is None:
             try:
@@ -270,14 +290,16 @@ class _BrowserSession:
                 ) from None
             self._playwright = await async_playwright().start()
         if self._browser is None or not self._browser.is_connected():
+            # 启动浏览器这一刻读配置：改了 config.yaml 重启即生效。
+            self._apply_runtime_config()
             self._browser, self.engine = await self._launch(self._playwright)
             self._context = await self._browser.new_context()
-            self._context.set_default_timeout(DEFAULT_TIMEOUT_MS)
-            self._context.set_default_navigation_timeout(DEFAULT_TIMEOUT_MS)
+            self._context.set_default_timeout(self.timeout_ms)
+            self._context.set_default_navigation_timeout(self.timeout_ms)
         if self._page is None or self._page.is_closed():
             self._page = await self._context.new_page()
-            self._page.set_default_timeout(DEFAULT_TIMEOUT_MS)
-            self._page.set_default_navigation_timeout(DEFAULT_TIMEOUT_MS)
+            self._page.set_default_timeout(self.timeout_ms)
+            self._page.set_default_navigation_timeout(self.timeout_ms)
         return self._page
 
     async def _launch(self, playwright: Any) -> tuple[Any, str]:
@@ -319,9 +341,9 @@ class _BrowserSession:
 
         # 兜底顺序严格按「自带 Chromium → 系统 Chrome → 系统 Edge」。
         attempts: tuple[tuple[str, dict[str, Any]], ...] = (
-            ("chromium", {"headless": True}),
-            ("chrome", {"headless": True, "channel": "chrome"}),
-            ("msedge", {"headless": True, "channel": "msedge"}),
+            ("chromium", {"headless": self.headless}),
+            ("chrome", {"headless": self.headless, "channel": "chrome"}),
+            ("msedge", {"headless": self.headless, "channel": "msedge"}),
         )
         failures: list[str] = []
         for engine, kwargs in attempts:
@@ -331,7 +353,13 @@ class _BrowserSession:
                 detail = (str(exc).strip().splitlines() or [""])[0][:160]
                 failures.append(f"{engine}: {type(exc).__name__}: {detail}")
                 continue
-            print(f"[{SERVER_NAME}] 浏览器引擎：{engine}", file=sys.stderr, flush=True)
+            print(
+                f"[{SERVER_NAME}] browser → engine={engine}"
+                f" headless={str(self.headless).lower()} timeout={self.timeout_ms}ms"
+                " (browser.* from config.yaml)",
+                file=sys.stderr,
+                flush=True,
+            )
             return browser, engine
 
         message = "无法启动浏览器（" + "；".join(failures) + "）"
@@ -416,11 +444,19 @@ def _as_bool(value: Any) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _default_timeout_ms() -> int:
+    """未传 ``timeout_ms`` 时的默认值：``browser.timeout_s``（缺省 30s）。"""
+
+    return max(MIN_TIMEOUT_MS, min(browser_timeout_ms(load_runtime_config()), MAX_TIMEOUT_MS))
+
+
 def _timeout_ms(arguments: Mapping[str, Any]) -> int:
+    fallback = _default_timeout_ms()
+    raw = arguments.get("timeout_ms")
     try:
-        value = int(arguments.get("timeout_ms") or DEFAULT_TIMEOUT_MS)
+        value = int(raw) if raw is not None else fallback
     except (TypeError, ValueError):
-        value = DEFAULT_TIMEOUT_MS
+        value = fallback
     return max(MIN_TIMEOUT_MS, min(value, MAX_TIMEOUT_MS))
 
 
@@ -657,12 +693,14 @@ def _eval(arguments: Mapping[str, Any]) -> tuple[str, bool]:
 # ---------------------------------------------------------------------------
 def build_tools() -> list[ToolSpec]:
     """内置浏览器工具集（一个进程内共用一个 page，顺序即真实操作顺序）。"""
+
+    timeout_default = _default_timeout_ms()
     timeout_schema = {
         "type": "integer",
         "minimum": MIN_TIMEOUT_MS,
         "maximum": MAX_TIMEOUT_MS,
-        "default": DEFAULT_TIMEOUT_MS,
-        "description": "单次操作超时（毫秒）",
+        "default": timeout_default,
+        "description": f"单次操作超时（毫秒）；缺省取 config.browser.timeout_s（{timeout_default}ms）",
     }
     return [
         ToolSpec(
@@ -786,6 +824,10 @@ def build_tools() -> list[ToolSpec]:
 
 
 def main() -> int:
+    # 子进程启动时把实际生效的 browser.* 打到 stderr（MCP 客户端会收进日志）：
+    # 用户改完 config.yaml 重启，就能看到 headless/timeout 是否真的变了。
+    for line in describe_runtime_settings():
+        print(f"[{SERVER_NAME}] {line}", file=sys.stderr, flush=True)
     return serve(SERVER_NAME, VERSION, build_tools())
 
 

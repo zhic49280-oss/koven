@@ -40,8 +40,14 @@ from pathlib import Path
 from typing import Any
 
 from koven.runtime.interfaces import ToolExecutionResult
-from koven.tools.base import TOOL_ACTIVITY, ToolContext, ToolError, ToolSpec
+from koven.storage.runtime_settings import (
+    DEFAULT_COMMAND_TIMEOUT_SEC,
+    load_runtime_config,
+    shell_preference,
+    terminal_timeout_sec,
+)
 from koven.storage.shell_env import build_argv, resolve_shell
+from koven.tools.base import TOOL_ACTIVITY, ToolContext, ToolError, ToolSpec
 
 __all__ = ["SPECS", "execute"]
 
@@ -71,8 +77,6 @@ BUNDLED_RG_PATHS: tuple[tuple[str, ...], ...] = (
 RG_PATH_ENV = "KOVEN_RG_PATH"
 #: ``git_inspect`` 只读命令超时。
 GIT_TIMEOUT_SEC = 30.0
-#: 默认的命令超时（秒）。
-DEFAULT_COMMAND_TIMEOUT_SEC = 120
 #: 允许的最大命令超时，防止调用方传入离谱值。
 MAX_COMMAND_TIMEOUT_SEC = 1_800
 
@@ -209,7 +213,10 @@ SPECS: tuple[ToolSpec, ...] = (
                     "type": "integer",
                     "minimum": 1,
                     "maximum": MAX_COMMAND_TIMEOUT_SEC,
-                    "description": f"超时秒数，默认 {DEFAULT_COMMAND_TIMEOUT_SEC}",
+                    "description": (
+                        "超时秒数；缺省取 config.terminal.timeout_s"
+                        f"（配置缺失时为 {DEFAULT_COMMAND_TIMEOUT_SEC}s）"
+                    ),
                 },
             },
             ["command"],
@@ -898,12 +905,41 @@ def _search_code(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
 # ---------------------------------------------------------------------------
 
 
+def _runtime_config(ctx: ToolContext) -> Any:
+    """取运行时配置：``ctx.extras`` 注入优先，其次 ``<home>/config.yaml``。
+
+    与 ``memory_tools._memory_config`` 同一条约定（注入优先、读盘其次、最后默认值），
+    保证工具层只认一个 ``AppConfig`` 来源；读盘失败已在 ``load_runtime_config`` 里
+    回落默认值并 warning，这里不再兜底，避免掩盖错误。
+    """
+
+    extras = getattr(ctx, "extras", None) or {}
+    for key in ("app_config", "config"):
+        holder = extras.get(key)
+        if holder is None:
+            continue
+        if isinstance(holder, Mapping) or getattr(holder, "terminal", None) is not None:
+            return holder
+    home = extras.get("home") or extras.get("app_home")
+    if not home:
+        holder = extras.get("paths") or extras.get("app_paths")
+        home = getattr(holder, "root", None)
+    return load_runtime_config(home)
+
+
 def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResult:
     command = _require_str(args, "command")
     if not command.strip():
         raise ToolError("INVALID_ARGUMENT", "command 不能为空")
+
+    # 超时：工具入参 > config.terminal.timeout_s > 常量兜底（120s）。
+    config = _runtime_config(ctx)
     timeout_sec = _optional_int(
-        args, "timeout_sec", DEFAULT_COMMAND_TIMEOUT_SEC, minimum=1, maximum=MAX_COMMAND_TIMEOUT_SEC
+        args,
+        "timeout_sec",
+        terminal_timeout_sec(config),
+        minimum=1,
+        maximum=MAX_COMMAND_TIMEOUT_SEC,
     )
     root = _worktree_root(ctx)
 
@@ -918,8 +954,8 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
         start_new_session = True
 
     # Windows 上 shell=True 固定走 cmd.exe，与主流 agent 的 PowerShell 语义不符；
-    # 统一由 shell_env 解析（pwsh → powershell → cmd），argv 显式交给 Popen。
-    shell = resolve_shell()
+    # 统一由 shell_env 解析（工具入参 > KOVEN_SHELL > config.terminal.shell > auto）。
+    shell = resolve_shell(configured=shell_preference(config))
     argv, shell_note = build_argv(command, shell)
 
     started = time.monotonic()
@@ -967,6 +1003,8 @@ def _run_command(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionResu
         "stdout_truncated": cut_out,
         "stderr_truncated": cut_err,
         "shell": shell.kind,
+        "shell_source": shell.source,
+        "timeout_sec": timeout_sec,
     }
     if shell_note:
         meta["shell_note"] = shell_note

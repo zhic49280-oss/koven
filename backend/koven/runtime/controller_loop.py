@@ -416,10 +416,11 @@ class ControllerLoop:
         except Exception:  # pragma: no cover - 取不到会话时按开发模式处理（保守）
             session = {}
         base = system_prompt_for(str(session.get("agent_mode") or "chat"))
+        from koven.storage.runtime_settings import runtime_shell
         from koven.storage.shell_env import shell_hint
 
         extra = str(injected.get("context") or "").strip()
-        parts = [base, shell_hint()]
+        parts = [base, shell_hint(runtime_shell())]
         if extra:
             parts.append(extra)
         return "\n\n".join(parts)

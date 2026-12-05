@@ -58,6 +58,7 @@ import httpx
 
 from ..storage.config_store import ConfigStore
 from ..storage.paths import AppPaths
+from ..storage.runtime_settings import browser_timeout_s, load_runtime_config
 
 try:  # 可选依赖：``pip install -e ".[search]"`` 才安装，绝不能变成必装。
     import trafilatura as _trafilatura
@@ -116,6 +117,22 @@ SEARCH_TIMEOUTS: Final[dict[str, float]] = {
     "builtin": 8.0,
     "browser": 15.0,
 }
+
+
+def browser_stage_timeout_s() -> float:
+    """浏览器搜索档的整体预算：不低于 ``config.browser.timeout_s``。
+
+    没有这条，用户把 ``browser.timeout_s`` 调到 60s 时，本档仍会在 15s 被
+    ``asyncio.wait_for`` 掐断——配置看着生效、实际被外层截断，正是这次要修的毛病。
+    读配置失败时回落 ``SEARCH_TIMEOUTS["browser"]``。
+    """
+
+    try:
+        return max(SEARCH_TIMEOUTS["browser"], float(browser_timeout_s(load_runtime_config())))
+    except Exception:  # noqa: BLE001 - 预算解析失败不该阻断搜索
+        return SEARCH_TIMEOUTS["browser"]
+
+
 #: 正文提取默认字符预算（09 §3.1：web_extract 的 char_limit 默认 15000）。
 DEFAULT_EXTRACT_CHARS: Final[int] = 15_000
 #: 一次 ``extract_urls`` 最多接受的 URL 数（09 §3.1 的 schema 上限）。
@@ -1554,7 +1571,7 @@ class WebSearchRouter:
             try:
                 raw_results = await asyncio.wait_for(
                     self._browser_search.search(text, limit),
-                    timeout=SEARCH_TIMEOUTS["browser"],
+                    timeout=browser_stage_timeout_s(),
                 )
                 browser_results = _coerce_browser_results(raw_results, limit)
             except (asyncio.TimeoutError, TimeoutError) as exc:
