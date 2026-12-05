@@ -26,7 +26,8 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
-  screen
+  screen,
+  shell
 } from 'electron'
 import type { BrowserWindowConstructorOptions, IpcMainInvokeEvent } from 'electron'
 import { ENGINE_CLI_MISSING, autoInstallCli, startSidecar } from './sidecar'
@@ -311,6 +312,24 @@ async function createWindow(
   }
 
   const win = new BrowserWindow(options)
+  // 外链（OAuth 登录页、文档）交给系统默认浏览器：内置窗口没有用户的登录态，
+  // 用户也没法在那里用已保存的账号/密码管理器。真机 2026-12-05：点「登录」弹出的是
+  // Koven 自己的浏览器窗口，登录页里凭据工作室的账号全都不在。
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      void shell.openExternal(url)
+    }
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (event, url) => {
+    // 渲染层自己只该待在应用页面里；任何外部地址都改走系统浏览器。
+    const current = win.webContents.getURL()
+    if (url !== current && /^https?:\/\//i.test(url)) {
+      event.preventDefault()
+      void shell.openExternal(url)
+    }
+  })
+
   win.once('ready-to-show', () => {
     if (resolved.state.isMaximized) {
       win.maximize()

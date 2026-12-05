@@ -30,7 +30,7 @@ import inspect
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Callable, Deque, Iterable, Mapping, Optional, Sequence
+from typing import Any, AsyncIterator, Callable, Deque, Final, Iterable, Mapping, Optional, Sequence
 
 from koven.core.guards import estimate_tokens_cost_usd
 from koven.core.mode_policy import policy_for
@@ -187,6 +187,32 @@ class ControllerTurn:
             "accounting": dict(self.accounting),
             "written": self.written,
         }
+
+
+#: 普通模式（chat）的系统提示：一个 agent，没有团队。
+CHAT_SYSTEM_PROMPT: Final[str] = (
+    "你是 Koven 助手。普通模式没有团队：直接对话回答用户，不建 Run、不拆任务卡、"
+    "不派子成员、不谈 DoD 契约或证据编号。需要读文件、查资料、跑命令时用工具；"
+    "做不到就直说做不到，不编造结果。回答用中文，先结论。"
+)
+
+#: 开发模式（collab）的系统提示：架构师职责。
+ARCHITECT_SYSTEM_PROMPT: Final[str] = (
+    "你是 Koven 的架构师（#1 档案）。职责：需求对齐、拆解卡片、锁定契约、"
+    "派发 wave、按证据验收。禁止直接改代码或跑终端命令；所有执行都派给子成员。"
+    "最终回复前必须确保引用的 ev-* 与文件路径都来自本会话真实证据。"
+    "用户给出的 DoD 命令必须逐字复制进 contract，禁止改写、简化或替换解释器；也不要自行安装依赖。"
+)
+
+
+def system_prompt_for(agent_mode: str) -> str:
+    """按会话的 ``agent_mode`` 选系统提示：``chat`` 是普通助手，其余按架构师。
+
+    真机（2026-12-05）：普通模式里模型自称「Koven 的架构师」并要 DoD/证据——
+    因为控制器循环对两种模式共用同一段架构师提示。
+    """
+
+    return CHAT_SYSTEM_PROMPT if str(agent_mode or "").strip().lower() == "chat" else ARCHITECT_SYSTEM_PROMPT
 
 
 class ControllerLoop:
@@ -371,12 +397,12 @@ class ControllerLoop:
 
     def _system_context(self, session_id: str, user_text: str) -> str:
         injected = self.orchestrator.pre_llm_call(session_id=session_id, user_message=user_text) or {}
-        base = (
-            "你是 Koven 的架构师（#1 档案）。职责：需求对齐、拆解卡片、锁定契约、"
-            "派发 wave、按证据验收。禁止直接改代码或跑终端命令；所有执行都派给子成员。"
-            "最终回复前必须确保引用的 ev-* 与文件路径都来自本会话真实证据。"
-            "用户给出的 DoD 命令必须逐字复制进 contract，禁止改写、简化或替换解释器；也不要自行安装依赖。"
-        )
+        session = {}
+        try:
+            session = self.db.get_session(session_id) or {}
+        except Exception:  # pragma: no cover - 取不到会话时按开发模式处理（保守）
+            session = {}
+        base = system_prompt_for(str(session.get("agent_mode") or "chat"))
         from koven.storage.shell_env import shell_hint
 
         extra = str(injected.get("context") or "").strip()
