@@ -42,6 +42,8 @@ import type {
 } from './settingsApi'
 import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
+import { ConfigRowField, useConfigForm } from './ConfigPage'
+import type { ConfigRowSpec } from './ConfigPage'
 import './extensions.css'
 
 // 兼容旧调用方（配置中心既有测试）保留的精选目录导出；新界面直接展示全部条目。
@@ -701,6 +703,59 @@ function PluginCard({
   )
 }
 
+// ---- 插件加载白名单（config.yaml: plugins.enabled）-------------------------
+
+const PLUGIN_ALLOWLIST_KEYS = ['plugins.enabled'] as const
+
+type PluginAllowlistKey = (typeof PLUGIN_ALLOWLIST_KEYS)[number]
+
+/**
+ * `plugins.enabled`：逗号分隔的插件 id 白名单；留空 = 不限制（加载全部已启用
+ * 插件）。用文本输入而不是勾选列表，因为插件集合随安装/卸载变化。
+ */
+export const PLUGIN_ALLOWLIST_ROWS: readonly ConfigRowSpec<PluginAllowlistKey>[] = [
+  {
+    kind: 'list',
+    key: PLUGIN_ALLOWLIST_KEYS[0],
+    inputId: 'plugins-enabled',
+    labelKey: 'settings.ext2.plugins.allowlist',
+    placeholderKey: 'settings.ext2.plugins.allowlistPlaceholder',
+    hintKey: 'settings.ext2.plugins.allowlistHint',
+  },
+]
+
+/** 单独一行配置：自己读 `/system/config`，失败时只影响本行并给出重试入口。 */
+export function PluginAllowlistRow(): JSX.Element {
+  const t = useT()
+  const form = useConfigForm(PLUGIN_ALLOWLIST_KEYS)
+  return (
+    <div className="ds-extx-form" data-plugin-allowlist="true">
+      <span className="ds-extx-form__title">{t('settings.ext2.plugins.allowlistSection')}</span>
+      {form.loadError !== null ? <ErrorBanner error={form.loadError} /> : null}
+      {form.config === null ? (
+        <p className="ds-extx-note" role="status">
+          {form.loadError === null ? t('settings.ext2.loading') : t('settings.ext2.loadFailed')}
+        </p>
+      ) : (
+        <ConfigRowField
+          row={PLUGIN_ALLOWLIST_ROWS[0]}
+          loaded
+          values={form.values}
+          drafts={form.drafts}
+          saving={form.saving}
+          errors={form.errors}
+          onDraft={form.onDraft}
+          onCommitNumber={form.onCommitNumber}
+          onCommitList={form.onCommitList}
+          onSelect={form.onSelect}
+          onToggle={form.onToggle}
+          onRetry={form.onRetry}
+        />
+      )}
+    </div>
+  )
+}
+
 // ---- page -----------------------------------------------------------------
 
 export default function ExtensionsTab(): JSX.Element {
@@ -1180,6 +1235,7 @@ export default function ExtensionsTab(): JSX.Element {
     const groups = groupPlugins(data.plugins)
     return (
       <>
+        <PluginAllowlistRow />
         <div className="ds-extx-form" data-plugin-install="true">
           <span className="ds-extx-form__title">{t('settings.ext2.plugins.install')}</span>
           <p className="ds-extx-note">{t('settings.ext2.plugins.installHint')}</p>

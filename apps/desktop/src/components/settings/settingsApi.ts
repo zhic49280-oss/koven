@@ -893,8 +893,13 @@ export async function fetchDiagnosticsArchive(signal?: AbortSignal): Promise<Dia
 // 后端只返回白名单键在文件里的实际值，缺失即 `null`；前端不得用代码默认值
 // 冒充。写接口一次只接受一个键，非法值返回 422 且 `detail.field` 为点路径。
 
-/** 白名单配置项的标量值；`null` 表示 config.yaml 里没有这一项。 */
-export type SystemConfigValue = string | number | boolean | null
+/**
+ * 白名单配置项的值；`null` 表示 config.yaml 里没有这一项。
+ *
+ * `string[]` 只用于列表键（`tools.disabled` / `plugins.enabled`）：文件里就是
+ * 字符串数组，空数组表示「显式清空」，与缺失（`null`）不是同一件事。
+ */
+export type SystemConfigValue = string | number | boolean | string[] | null
 
 export interface SystemConfigRecord {
   config_file: string
@@ -919,7 +924,11 @@ function asConfigValue(value: unknown): SystemConfigValue {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value
   }
-  // 白名单字段只可能是标量；解析不了就按「未设置」处理，不猜默认值。
+  // 列表键在文件里是字符串数组；非字符串项丢弃（后端也按此语义忽略）。
+  // 其它形状解析不了就按「未设置」处理，不猜默认值。
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string')
+  }
   return null
 }
 

@@ -12,18 +12,22 @@ import { ApiError } from '@/api/client'
 import { I18nProvider } from '@/i18n'
 import AgentRuntimeTab, {
   AgentRuntimeView,
+  ENGINE_OPTIONS,
   RUNTIME_KEYS,
+  RUNTIME_NUMBER_BOUNDS,
   runtimeDrafts,
 } from './AgentRuntimeTab'
 import type { AgentRuntimeViewProps } from './AgentRuntimeTab'
-import { commitConfigValue } from './ConfigPage'
+import { checkNumberDraft, commitConfigValue } from './ConfigPage'
 import type { SystemConfigValue } from './settingsApi'
 
 const VALUES: Record<string, SystemConfigValue> = {
   [RUNTIME_KEYS.shell]: 'pwsh',
   [RUNTIME_KEYS.commandTimeout]: 120,
+  [RUNTIME_KEYS.engine]: 'chrome',
   [RUNTIME_KEYS.headless]: true,
   [RUNTIME_KEYS.browserTimeout]: 30,
+  [RUNTIME_KEYS.extractCharLimit]: 15000,
 }
 
 function render(node: ReactNode, locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
@@ -58,19 +62,22 @@ function optionOf(html: string, value: string): string {
   return options.find((tag) => tag.includes(`value="${value}"`)) ?? ''
 }
 
-describe('终端与浏览器 · 四行绑定', () => {
-  it('renders the real shell, timeouts and headless value', () => {
+describe('终端与浏览器 · 六行绑定', () => {
+  it('renders the real shell, browser and extract values', () => {
     const html = render(<AgentRuntimeView {...viewProps()} />)
 
     expect(html).toContain('data-settings-row="terminal.shell"')
     expect(html).toContain('data-settings-row="terminal.timeout_s"')
+    expect(html).toContain('data-settings-row="browser.engine"')
     expect(html).toContain('data-settings-row="browser.headless"')
     expect(html).toContain('data-settings-row="browser.timeout_s"')
+    expect(html).toContain('data-settings-row="web.extract.char_limit"')
 
     expect(html).toContain('终端 Shell')
     expect(html).toContain('命令超时（秒）')
     expect(html).toContain('浏览器无头')
     expect(html).toContain('浏览器超时（秒）')
+    expect(html).toContain('网页正文上限（字符）')
 
     // Four-way select, with the file value actually selected.
     for (const value of ['auto', 'pwsh', 'powershell', 'cmd']) {
@@ -89,6 +96,59 @@ describe('终端与浏览器 · 四行绑定', () => {
     expect(html).toContain('data-config-state="browser.headless">开')
   })
 
+  it('binds browser.engine to the four backend values and explains them', () => {
+    const html = render(<AgentRuntimeView {...viewProps()} />)
+
+    // Backend enum order, no invented "playwright" option.
+    expect(ENGINE_OPTIONS.map((option) => option.value)).toEqual([
+      'auto',
+      'chromium',
+      'chrome',
+      'msedge',
+    ])
+    for (const value of ['auto', 'chromium', 'chrome', 'msedge']) {
+      expect(optionOf(html, value), `missing engine option ${value}`).not.toBe('')
+    }
+    expect(optionOf(html, 'chrome')).toContain('selected')
+    expect(optionOf(html, 'auto')).not.toContain('selected')
+    expect(html).not.toContain('playwright')
+
+    // The hint states the real difference instead of promising a connection.
+    expect(html).toContain('data-settings-row="browser.engine"')
+    expect(html).toContain('依次尝试自带 Chromium')
+    expect(html).toContain('没装会回落到其它浏览器并在结果里说明')
+  })
+
+  it('constrains web.extract.char_limit to the backend range', () => {
+    const html = render(<AgentRuntimeView {...viewProps()} />)
+
+    const tag = numberTag(html, 'web.extract.char_limit')
+    expect(tag).toContain('value="15000"')
+    expect(tag).toContain('min="2000"')
+    expect(tag).toContain('max="500000"')
+    expect(html).toContain('允许 2000–500000；越界不保存。')
+  })
+
+  it('rejects an out-of-range char limit before any write', () => {
+    const bounds = RUNTIME_NUMBER_BOUNDS[RUNTIME_KEYS.extractCharLimit]
+
+    expect(checkNumberDraft('15000', bounds)).toEqual({ ok: true, value: 15000 })
+    expect(checkNumberDraft('2000', bounds)).toEqual({ ok: true, value: 2000 })
+    expect(checkNumberDraft('1999', bounds)).toEqual({ ok: false, reason: 'range' })
+    expect(checkNumberDraft('500001', bounds)).toEqual({ ok: false, reason: 'range' })
+    expect(checkNumberDraft('abc', bounds)).toEqual({ ok: false, reason: 'invalid' })
+
+    // The inline message carries the real bounds, so the user can fix the value.
+    const message = '需要 2000–500000 之间的整数'
+    const html = render(
+      <AgentRuntimeView
+        {...viewProps({ errors: { [RUNTIME_KEYS.extractCharLimit]: message } })}
+      />
+    )
+    expect(html).toContain(message)
+    expect(html).toContain('data-config-retry="web.extract.char_limit"')
+  })
+
   it('shows the real "not set" option when the file has no shell', () => {
     const html = render(
       <AgentRuntimeView {...viewProps({ values: {}, drafts: runtimeDrafts({}) })} />
@@ -96,6 +156,7 @@ describe('终端与浏览器 · 四行绑定', () => {
     expect(html).toContain('未设置')
     expect(optionOf(html, 'pwsh')).not.toContain('selected')
     expect(numberTag(html, 'terminal.timeout_s')).toContain('value=""')
+    expect(numberTag(html, 'web.extract.char_limit')).toContain('value=""')
   })
 
   it('renders English labels when the locale is English', () => {
@@ -103,6 +164,8 @@ describe('终端与浏览器 · 四行绑定', () => {
     expect(html).toContain('Terminal shell')
     expect(html).toContain('Headless browser')
     expect(html).toContain('Browser timeout (s)')
+    expect(html).toContain('Page text limit (characters)')
+    expect(html).toContain('Installed Chrome')
   })
 })
 

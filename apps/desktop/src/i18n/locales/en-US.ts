@@ -1299,4 +1299,22 @@ export const enUS: Record<MessageKey, string> = {
   'composer.slash.modelUnknown': 'No such model.',
   'composer.slash.modelAmbiguous': 'Several models match. Type the full name.',
   'composer.slash.newNeedsFolder': 'Add a folder first.',
+  // Terminal & browser / tools & permissions / extension allowlist rows.
+  'settings.config.outOfRange': 'Enter a whole number between {min} and {max}',
+  'settings.runtime.engine': 'Browser',
+  'settings.runtime.engine.auto': 'Automatic',
+  'settings.runtime.engine.chromium': 'Bundled Chromium',
+  'settings.runtime.engine.chrome': 'Installed Chrome',
+  'settings.runtime.engine.msedge': 'Installed Edge',
+  'settings.runtime.engine.hint':
+    'Automatic tries bundled Chromium, then installed Chrome, then installed Edge. Chromium: bundled only, installed when missing. Chrome / Edge: that installed browser only; if it is missing the run falls back and the result says so.',
+  'settings.runtime.extractCharLimit': 'Page text limit (characters)',
+  'settings.runtime.extractCharLimit.hint': 'Allowed range 2000–500000; out-of-range values are not saved.',
+  'settings.permissions.disabledTools': 'Disabled tools',
+  'settings.permissions.disabledTools.placeholder': 'e.g. web_extract, web_search',
+  'settings.permissions.disabledTools.hint': 'Comma-separated tool names; leave empty to disable none.',
+  'settings.ext2.plugins.allowlistSection': 'Load allowlist',
+  'settings.ext2.plugins.allowlist': 'Load only these plugins',
+  'settings.ext2.plugins.allowlistPlaceholder': 'e.g. my-plugin, another-plugin',
+  'settings.ext2.plugins.allowlistHint': 'Comma-separated plugin ids; leave empty for no restriction (every enabled plugin loads).',
 }

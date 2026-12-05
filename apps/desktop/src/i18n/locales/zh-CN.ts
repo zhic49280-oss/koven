@@ -1298,4 +1298,22 @@ export const zhCN = {
   'composer.slash.modelUnknown': '没有这个模型。',
   'composer.slash.modelAmbiguous': '有多个模型匹配，写全名。',
   'composer.slash.newNeedsFolder': '先添加一个文件夹。',
+  // Terminal & browser / tools & permissions / extension allowlist rows.
+  'settings.config.outOfRange': '需要 {min}–{max} 之间的整数',
+  'settings.runtime.engine': '浏览器',
+  'settings.runtime.engine.auto': '自动',
+  'settings.runtime.engine.chromium': '自带 Chromium',
+  'settings.runtime.engine.chrome': '本机 Chrome',
+  'settings.runtime.engine.msedge': '本机 Edge',
+  'settings.runtime.engine.hint':
+    '自动：依次尝试自带 Chromium、本机 Chrome、本机 Edge。Chromium：只用自带，缺失时安装。Chrome / Edge：只用本机浏览器，没装会回落到其它浏览器并在结果里说明。',
+  'settings.runtime.extractCharLimit': '网页正文上限（字符）',
+  'settings.runtime.extractCharLimit.hint': '允许 2000–500000；越界不保存。',
+  'settings.permissions.disabledTools': '禁用的工具',
+  'settings.permissions.disabledTools.placeholder': '例如 web_extract, web_search',
+  'settings.permissions.disabledTools.hint': '逗号分隔的工具名；留空表示不禁用。',
+  'settings.ext2.plugins.allowlistSection': '加载白名单',
+  'settings.ext2.plugins.allowlist': '只加载这些插件',
+  'settings.ext2.plugins.allowlistPlaceholder': '例如 my-plugin, another-plugin',
+  'settings.ext2.plugins.allowlistHint': '逗号分隔的插件 id；留空表示不限制，加载全部已启用插件。',
 } as const

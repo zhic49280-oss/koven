@@ -16,13 +16,14 @@ import AgentPermissionsTab, {
   permissionsDrafts,
 } from './AgentPermissionsTab'
 import type { AgentPermissionsViewProps } from './AgentPermissionsTab'
-import { commitConfigValue } from './ConfigPage'
+import { commitConfigValue, parseConfigList, sameConfigList } from './ConfigPage'
 import type { SystemConfigValue } from './settingsApi'
 
 const VALUES: Record<string, SystemConfigValue> = {
   [PERMISSIONS_KEYS.allowWrites]: true,
   [PERMISSIONS_KEYS.approvalMode]: 'ask',
   [PERMISSIONS_KEYS.computerUse]: false,
+  [PERMISSIONS_KEYS.disabledTools]: ['web_extract', 'web_search'],
 }
 
 function render(node: ReactNode, locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
@@ -131,6 +132,58 @@ describe('工具与权限 · 改动即保存', () => {
     expect(html).toContain('值必须是 allow、ask 或 deny')
     expect(html).toContain('data-config-retry="approvals.destructive_commands"')
     expect(html).toContain('重试')
+  })
+})
+
+describe('工具与权限 · tools.disabled 列表行', () => {
+  it('renders the real list as comma-separated text, not as checkboxes', () => {
+    const html = render(<AgentPermissionsView {...viewProps()} />)
+
+    expect(html).toContain('data-settings-row="tools.disabled"')
+    expect(html).toContain('禁用的工具')
+
+    const input = html.match(/<input[^>]*data-config-list="tools.disabled"[^>]*>/)?.[0] ?? ''
+    expect(input).toContain('value="web_extract, web_search"')
+    expect(input).toContain('type="text"')
+    // No hardcoded tool checklist: the tool set changes between versions.
+    expect(html).not.toContain('data-config-choice="tools.disabled:')
+  })
+
+  it('shows an empty field plus the real hint when nothing is disabled', () => {
+    const html = render(
+      <AgentPermissionsView
+        {...viewProps({
+          values: { ...VALUES, [PERMISSIONS_KEYS.disabledTools]: [] },
+          drafts: permissionsDrafts({ ...VALUES, [PERMISSIONS_KEYS.disabledTools]: [] }),
+        })}
+      />
+    )
+    const input = html.match(/<input[^>]*data-config-list="tools.disabled"[^>]*>/)?.[0] ?? ''
+    expect(input).toContain('value=""')
+    expect(input).toContain('placeholder="例如 web_extract, web_search"')
+    expect(html).toContain('逗号分隔的工具名；留空表示不禁用。')
+  })
+
+  it('trims, drops blanks and de-duplicates before writing', () => {
+    expect(parseConfigList(' web_extract , web_search ')).toEqual(['web_extract', 'web_search'])
+    expect(parseConfigList('a,,a, b ,a')).toEqual(['a', 'b'])
+    expect(parseConfigList('a\nb')).toEqual(['a', 'b'])
+    // Empty means "disable nothing" and is a legal value, not an error.
+    expect(parseConfigList('   ')).toEqual([])
+    expect(parseConfigList('')).toEqual([])
+
+    expect(sameConfigList(['a', 'b'], ['a', 'b'])).toBe(true)
+    expect(sameConfigList(['a', 'b'], ['b', 'a'])).toBe(false)
+  })
+
+  it('writes the parsed array as one PUT to tools.disabled', async () => {
+    const put = vi.fn().mockResolvedValue({ ok: true })
+    const list = parseConfigList(' web_extract,web_extract , web_search ')
+    const result = await commitConfigValue(PERMISSIONS_KEYS.disabledTools, list, { put })
+
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(put).toHaveBeenCalledWith('tools.disabled', ['web_extract', 'web_search'])
+    expect(result.ok).toBe(true)
   })
 })
 

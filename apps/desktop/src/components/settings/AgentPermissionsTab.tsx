@@ -24,6 +24,7 @@ export const PERMISSIONS_KEYS = {
   allowWrites: 'agent.allow_writes',
   approvalMode: 'approvals.destructive_commands',
   computerUse: 'tools.computer_use',
+  disabledTools: 'tools.disabled',
 } as const
 
 export type PermissionsKey = (typeof PERMISSIONS_KEYS)[keyof typeof PERMISSIONS_KEYS]
@@ -32,6 +33,7 @@ export const PERMISSIONS_KEY_LIST: readonly PermissionsKey[] = [
   PERMISSIONS_KEYS.allowWrites,
   PERMISSIONS_KEYS.approvalMode,
   PERMISSIONS_KEYS.computerUse,
+  PERMISSIONS_KEYS.disabledTools,
 ]
 
 /** Backend enum order: allow / ask / deny. */
@@ -50,6 +52,15 @@ export const PERMISSIONS_ROWS: readonly ConfigRowSpec<PermissionsKey>[] = [
     options: APPROVAL_OPTIONS,
   },
   { kind: 'switch', key: PERMISSIONS_KEYS.computerUse, labelKey: 'settings.permissions.computerUse' },
+  {
+    // 逗号分隔文本而不是多选框：工具清单会随版本变化，写死选项迟早与真实工具对不上。
+    kind: 'list',
+    key: PERMISSIONS_KEYS.disabledTools,
+    inputId: 'permissions-disabled-tools',
+    labelKey: 'settings.permissions.disabledTools',
+    placeholderKey: 'settings.permissions.disabledTools.placeholder',
+    hintKey: 'settings.permissions.disabledTools.hint',
+  },
 ]
 
 export function permissionsDrafts(
@@ -87,6 +98,7 @@ export default function AgentPermissionsTab(): JSX.Element {
       errors={form.errors}
       onDraft={form.onDraft}
       onCommitNumber={form.onCommitNumber}
+      onCommitList={form.onCommitList}
       onSelect={form.onSelect}
       onToggle={form.onToggle}
       onRetry={form.onRetry}

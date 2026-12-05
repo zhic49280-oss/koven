@@ -32,6 +32,8 @@ export interface ConfigChoiceOption {
 interface ConfigRowBase<K extends string> {
   key: K
   labelKey: MessageKey
+  /** Optional secondary line under the label (one sentence, no promises). */
+  hintKey?: MessageKey
 }
 
 export interface ConfigNumberRow<K extends string> extends ConfigRowBase<K> {
@@ -48,6 +50,19 @@ export interface ConfigTextRow<K extends string> extends ConfigRowBase<K> {
   /** Optional placeholder key; omit for a plain empty field. */
   placeholderKey?: MessageKey
   maxLength?: number
+}
+
+/**
+ * Comma-separated list row (`tools.disabled` / `plugins.enabled`).
+ *
+ * The draft is free text; on commit it becomes a trimmed, de-duplicated
+ * `string[]`. A blank draft is a real value here (`[]` = no restriction), so it
+ * is written instead of being rejected as "must not be empty".
+ */
+export interface ConfigListRow<K extends string> extends ConfigRowBase<K> {
+  kind: 'list'
+  inputId: string
+  placeholderKey?: MessageKey
 }
 
 export interface ConfigSwitchRow<K extends string> extends ConfigRowBase<K> {
@@ -68,6 +83,7 @@ export interface ConfigSelectRow<K extends string> extends ConfigRowBase<K> {
 export type ConfigRowSpec<K extends string> =
   | ConfigNumberRow<K>
   | ConfigTextRow<K>
+  | ConfigListRow<K>
   | ConfigSwitchRow<K>
   | ConfigChoiceRow<K>
   | ConfigSelectRow<K>
@@ -83,6 +99,17 @@ export function configNumberText(value: SystemConfigValue | undefined): string {
   return ''
 }
 
+/**
+ * Text shown for any draft: lists render as `a, b` so the field round-trips
+ * through the same comma-separated shape the user types.
+ */
+export function configValueText(value: SystemConfigValue | undefined): string {
+  if (Array.isArray(value)) {
+    return value.join(', ')
+  }
+  return configNumberText(value)
+}
+
 /** Number inputs keep the file text; other row kinds carry an empty draft. */
 export function configDrafts<K extends string>(
   keys: readonly K[],
@@ -90,7 +117,7 @@ export function configDrafts<K extends string>(
 ): Record<K, string> {
   const drafts = {} as Record<K, string>
   for (const key of keys) {
-    drafts[key] = configNumberText(values[key])
+    drafts[key] = configValueText(values[key])
   }
   return drafts
 }
@@ -112,6 +139,60 @@ export function parseConfigNumber(raw: string): number | null {
 export function parseConfigText(raw: string): string | null {
   const trimmed = raw.trim()
   return trimmed === '' ? null : trimmed
+}
+
+/**
+ * Parse a comma-separated draft into the string list the backend expects:
+ * every item trimmed, blanks dropped, duplicates removed (first wins, order
+ * kept). A blank draft is `[]` — a real value meaning "no restriction".
+ */
+export function parseConfigList(raw: string): string[] {
+  const items: string[] = []
+  for (const part of raw.split(/[,\n]/)) {
+    const item = part.trim()
+    if (item !== '' && !items.includes(item)) {
+      items.push(item)
+    }
+  }
+  return items
+}
+
+/** True when both lists hold the same names in the same order. */
+export function sameConfigList(
+  left: readonly string[],
+  right: readonly string[]
+): boolean {
+  return left.length === right.length && left.every((item, index) => item === right[index])
+}
+
+/** Numeric bounds for a row; both ends inclusive. */
+export interface ConfigNumberBounds {
+  min: number
+  max: number
+}
+
+/** Local range check so an out-of-range number is never sent to the backend. */
+export function configNumberInRange(value: number, bounds: ConfigNumberBounds): boolean {
+  return value >= bounds.min && value <= bounds.max
+}
+
+export type NumberDraftCheck =
+  | { ok: true; value: number }
+  | { ok: false; reason: 'invalid' | 'range' }
+
+/**
+ * Decide whether a number draft may be written: `invalid` = not a number,
+ * `range` = outside the row's inclusive bounds. Both stop the PUT.
+ */
+export function checkNumberDraft(raw: string, bounds?: ConfigNumberBounds): NumberDraftCheck {
+  const value = parseConfigNumber(raw)
+  if (value === null) {
+    return { ok: false, reason: 'invalid' }
+  }
+  if (bounds !== undefined && !configNumberInRange(value, bounds)) {
+    return { ok: false, reason: 'range' }
+  }
+  return { ok: true, value }
 }
 
 export interface ConfigWriteDeps {
@@ -161,20 +242,26 @@ export interface ConfigPageViewProps<K extends string> {
   onDraft: (key: K, draft: string) => void
   onCommitNumber: (key: K) => void
   onCommitText?: (key: K) => void
+  onCommitList?: (key: K) => void
   onSelect: (key: K, value: string) => void
   onToggle: (key: K, next: boolean) => void
   onRetry: (key: K) => void
   onRetryLoad: () => void
 }
 
-/** Presentational page; no effects, so SSR tests can pin every state. */
-export function ConfigPageView<K extends string>({
-  pane,
-  titleKey,
-  hintKey,
-  rows,
+/** Everything one row needs; exported so other pages can reuse a single row. */
+export type ConfigRowFieldProps<K extends string> = Omit<
+  ConfigPageViewProps<K>,
+  'pane' | 'titleKey' | 'hintKey' | 'rows' | 'loadError' | 'onRetryLoad'
+> & { row: ConfigRowSpec<K> }
+
+/**
+ * One `SettingsConfigRow` bound to one row spec: label + hint on the left, the
+ * control on the right, the inline error (with retry) under it.
+ */
+export function ConfigRowField<K extends string>({
+  row,
   loaded,
-  loadError,
   values,
   drafts,
   saving,
@@ -182,39 +269,31 @@ export function ConfigPageView<K extends string>({
   onDraft,
   onCommitNumber,
   onCommitText,
+  onCommitList,
   onSelect,
   onToggle,
   onRetry,
-  onRetryLoad,
-}: ConfigPageViewProps<K>): JSX.Element {
+}: ConfigRowFieldProps<K>): JSX.Element {
   const { t } = useI18n()
-
-  const errorNode = (key: K): ReactNode => {
-    const message = errors[key]
-    if (message === undefined) {
-      return undefined
-    }
-    return (
+  const label = t(row.labelKey)
+  const disabled = !loaded || saving[row.key] === true
+  const message = errors[row.key]
+  const error: ReactNode =
+    message === undefined ? undefined : (
       <>
         <span>{message}</span>
         <button
           type="button"
           className="ds-cfg-chat__retry"
-          data-config-retry={key}
-          onClick={() => onRetry(key)}
+          data-config-retry={row.key}
+          onClick={() => onRetry(row.key)}
         >
           {t('common.retry')}
         </button>
       </>
     )
-  }
 
-  const labelOf = (key: MessageKey): string => t(key)
-
-  const renderControl = (row: ConfigRowSpec<K>): JSX.Element => {
-    const label = labelOf(row.labelKey)
-    const disabled = !loaded || saving[row.key] === true
-
+  const renderControl = (): JSX.Element => {
     if (row.kind === 'number') {
       return (
         <input
@@ -240,20 +319,21 @@ export function ConfigPageView<K extends string>({
       )
     }
 
-    if (row.kind === 'text') {
+    if (row.kind === 'text' || row.kind === 'list') {
       return (
         <input
           id={row.inputId}
-          className="ds-cfg-input"
+          className={row.kind === 'list' ? 'ds-cfg-input ds-cfg-input--mono' : 'ds-cfg-input'}
           type="text"
-          maxLength={row.maxLength}
+          maxLength={row.kind === 'text' ? row.maxLength : undefined}
           value={drafts[row.key]}
           disabled={disabled}
           aria-label={label}
           placeholder={row.placeholderKey === undefined ? undefined : t(row.placeholderKey)}
-          data-config-text={row.key}
+          data-config-text={row.kind === 'text' ? row.key : undefined}
+          data-config-list={row.kind === 'list' ? row.key : undefined}
           onChange={(event) => onDraft(row.key, event.target.value)}
-          onBlur={() => onCommitText?.(row.key)}
+          onBlur={() => (row.kind === 'list' ? onCommitList?.(row.key) : onCommitText?.(row.key))}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.currentTarget.blur()
@@ -343,21 +423,32 @@ export function ConfigPageView<K extends string>({
     )
   }
 
-  const rowNode = (row: ConfigRowSpec<K>): JSX.Element => {
-    const label = labelOf(row.labelKey)
-    const needsInput = row.kind === 'number' || row.kind === 'text' || row.kind === 'select'
-    return (
-      <SettingsConfigRow
-        key={row.key}
-        name={row.key}
-        htmlFor={needsInput ? row.inputId : undefined}
-        label={label}
-        error={errorNode(row.key)}
-      >
-        {renderControl(row)}
-      </SettingsConfigRow>
-    )
-  }
+  const needsInput =
+    row.kind === 'number' || row.kind === 'text' || row.kind === 'list' || row.kind === 'select'
+  return (
+    <SettingsConfigRow
+      name={row.key}
+      htmlFor={needsInput ? row.inputId : undefined}
+      label={label}
+      hint={row.hintKey === undefined ? undefined : t(row.hintKey)}
+      error={error}
+    >
+      {renderControl()}
+    </SettingsConfigRow>
+  )
+}
+
+/** Presentational page; no effects, so SSR tests can pin every state. */
+export function ConfigPageView<K extends string>({
+  pane,
+  titleKey,
+  hintKey,
+  rows,
+  loaded,
+  loadError,
+  ...rowProps
+}: ConfigPageViewProps<K>): JSX.Element {
+  const { t } = useI18n()
 
   return (
     <div className="ds-cfg-page ds-cfg-config ds-cfg-scroll" data-pane={pane}>
@@ -376,7 +467,12 @@ export function ConfigPageView<K extends string>({
         {loadError !== null ? (
           <>
             <ErrorBanner error={loadError} />
-            <button type="button" className="ds-cfg-btn" data-config-retry-load onClick={onRetryLoad}>
+            <button
+              type="button"
+              className="ds-cfg-btn"
+              data-config-retry-load
+              onClick={rowProps.onRetryLoad}
+            >
               {t('common.retry')}
             </button>
           </>
@@ -391,7 +487,9 @@ export function ConfigPageView<K extends string>({
                     </div>
                   </div>
                 ))
-              : rows.map(rowNode)}
+              : rows.map((row) => (
+                  <ConfigRowField key={row.key} row={row} loaded={loaded} {...rowProps} />
+                ))}
           </section>
         )}
       </div>
@@ -409,14 +507,23 @@ export interface ConfigForm<K extends string> {
   onDraft: (key: K, draft: string) => void
   onCommitNumber: (key: K) => void
   onCommitText?: (key: K) => void
+  onCommitList?: (key: K) => void
   onSelect: (key: K, value: string) => void
   onToggle: (key: K, next: boolean) => void
   onRetry: (key: K) => void
   onReload: () => void
 }
 
-/** Container state: loads the real file, then writes one key per change. */
-export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<K> {
+/**
+ * Container state: loads the real file, then writes one key per change.
+ *
+ * `bounds` enables a local range check for number rows: an out-of-range draft
+ * is rejected inline with the real range and never reaches the backend.
+ */
+export function useConfigForm<K extends string>(
+  keys: readonly K[],
+  bounds?: Partial<Record<K, ConfigNumberBounds>>
+): ConfigForm<K> {
   const { t } = useI18n()
   const [config, setConfig] = useState<SystemConfigRecord | null>(null)
   const [drafts, setDrafts] = useState<Record<K, string>>(() => configDrafts(keys, {}))
@@ -425,7 +532,7 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
   const [loadError, setLoadError] = useState<UiError | null>(null)
   const retryValues = useRef<Partial<Record<K, SystemConfigValue>>>({})
   /** Kind of the last local validation failure, so retry re-runs the right parser. */
-  const retryKind = useRef<Partial<Record<K, 'number' | 'text'>>>({})
+  const retryKind = useRef<Partial<Record<K, 'number' | 'text' | 'list'>>>({})
 
   const load = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -492,12 +599,20 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
     if (config === null || saving[key] === true) {
       return
     }
-    const parsed = parseConfigNumber(drafts[key])
-    if (parsed === null) {
+    const check = checkNumberDraft(drafts[key], bounds?.[key])
+    if (!check.ok) {
       retryKind.current[key] = 'number'
-      setErrors((previous) => ({ ...previous, [key]: t('settings.config.invalidNumber') }))
+      const range = bounds?.[key]
+      setErrors((previous) => ({
+        ...previous,
+        [key]:
+          check.reason === 'range' && range !== undefined
+            ? t('settings.config.outOfRange', { min: range.min, max: range.max })
+            : t('settings.config.invalidNumber'),
+      }))
       return
     }
+    const parsed = check.value
     if (config.values[key] === parsed) {
       clearError(key)
       return
@@ -523,6 +638,26 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
     void commit(key, parsed)
   }
 
+  const commitList = (key: K): void => {
+    if (config === null || saving[key] === true) {
+      return
+    }
+    const parsed = parseConfigList(drafts[key])
+    const current = config.values[key]
+    retryKind.current[key] = 'list'
+    setDrafts((previous) => ({ ...previous, [key]: parsed.join(', ') }))
+    // 缺失（null）与空数组语义相同：不为了「写一个空清单」去重排整个文件。
+    if (!Array.isArray(current) && parsed.length === 0) {
+      clearError(key)
+      return
+    }
+    if (Array.isArray(current) && sameConfigList(current, parsed)) {
+      clearError(key)
+      return
+    }
+    void commit(key, parsed)
+  }
+
   const retry = (key: K): void => {
     const last = retryValues.current[key]
     if (last !== undefined) {
@@ -531,6 +666,10 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
     }
     if (retryKind.current[key] === 'text') {
       commitText(key)
+      return
+    }
+    if (retryKind.current[key] === 'list') {
+      commitList(key)
       return
     }
     commitNumber(key)
@@ -549,6 +688,7 @@ export function useConfigForm<K extends string>(keys: readonly K[]): ConfigForm<
     },
     onCommitNumber: commitNumber,
     onCommitText: commitText,
+    onCommitList: commitList,
     onSelect: (key, value) => {
       if (config !== null && config.values[key] === value) {
         clearError(key)
