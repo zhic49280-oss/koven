@@ -92,11 +92,16 @@ npm --prefix apps/desktop run typecheck
 # 后端：只跑相关文件，不跑全量
 cd backend && .venv/Scripts/python.exe -m pytest tests/test_<相关>.py -q
 
-# 提交前四个门禁全过
+# 提交前七个门禁全过（CI 里同样跑）
 python scripts/check_i18n.py --strict
 python scripts/check_ui_copy.py
 python scripts/check_schema_sync.py
 python scripts/check_import_layers.py
+python scripts/check_assets.py              # 图标：一概念一落点、无 md5 重复、别名不漂移
+python scripts/check_settings_consumers.py  # 设置页能改的键必须有后端消费点
+python scripts/check_doc_refs.py            # 文档里引用的文件/符号必须真实存在
+
+**新增设置项 = 同时接上消费点**；只写 config 不接线会让 `check_settings_consumers` 变红。
 ```
 
 - 分层检查是硬约束：`schemas(0) → storage/providers/integrations/secrets(1) → core/roles(2) → runtime/tools/harness(3) → api(4) → server_main/cli(5)`。`api/` 里不许 `import sqlite3` / `subprocess`。
