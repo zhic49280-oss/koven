@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>会话列表 · 3 种质感</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#334155; --muted:#7b8798; --faint:#a8b3c2;
+    --line:#e8ecf3; --line2:#f1f4f9; --bg:#f4f6fa; --surf:#fff;
+    --live:#16a34a; --live-bg:#e9f8ee; --live-tx:#15803d;
+    --review:#6d28d9; --review-bg:#f2edfd; --review-tx:#5b21b6;
+    --idle:#94a3b8; --idle-bg:#f1f4f9; --idle-tx:#64748b;
+    --blue:#2563eb; --blue-bg:#e8effd; --amber:#b45309; --amber-bg:#fdf3e3;
+    --pink:#be185d; --pink-bg:#fdebf3;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:26px 28px 40px;background:var(--bg);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink)}
+  h1{margin:0 0 3px;font-size:16px;font-weight:650}
+  .sub{margin:0 0 20px;font-size:11.5px;color:var(--muted)}
+  .cols{display:grid;grid-template-columns:repeat(3,248px);gap:18px;align-items:start}
+  .col{background:var(--surf);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px -12px rgba(16,24,40,.12)}
+  .col-h{padding:11px 14px 9px;font-size:9.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);border-bottom:1px solid var(--line2)}
+  .grp{padding:14px 14px 5px;font-size:9.5px;font-weight:700;letter-spacing:.07em;color:var(--faint);text-transform:uppercase}
+  .v1-row{display:grid;grid-template-columns:32px 1fr;gap:9px;padding:10px 12px 10px 13px;border-bottom:1px solid var(--line2);position:relative}
+  .v1-row:last-child{border-bottom:0}
+  .v1-row.on{background:#f3f7ff;box-shadow:inset 3px 0 0 var(--blue)}
+  .v1-ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:15px;color:#fff}
+  .v1-t{font-size:13px;font-weight:650;letter-spacing:-.01em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .v1-m{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:9.5px;color:var(--faint)}
+  .v1-m .code{font-family:ui-monospace,Consolas,monospace;font-size:9.5px;color:var(--muted)}
+  .badge{font-size:8.5px;font-weight:650;padding:1.5px 5px;border-radius:4px;letter-spacing:.02em}
+  .b-live{background:var(--live-bg);color:var(--live-tx)}
+  .b-review{background:var(--review-bg);color:var(--review-tx)}
+  .b-idle{background:var(--idle-bg);color:var(--idle-tx)}
+
+  .v2-row{display:grid;grid-template-columns:40px 1fr;gap:11px;padding:13px 12px;margin:5px 8px;border-radius:10px;border:1px solid transparent}
+  .v2-row.on{background:linear-gradient(180deg,#fbfdff,#f2f7ff);border-color:#dbe6fb;box-shadow:0 1px 2px rgba(37,99,235,.06)}
+  .v2-ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;color:#fff;font-size:17px;box-shadow:0 2px 6px -2px rgba(16,24,40,.28)}
+  .v2-t{font-size:13.5px;font-weight:650;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .v2-m{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:9.5px;color:var(--faint)}
+  .v2-m .code{font-family:ui-monospace,Consolas,monospace;color:var(--muted)}
+  .dot{width:5px;height:5px;border-radius:50%;display:inline-block}
+  .d-live{background:var(--live);box-shadow:0 0 0 2.5px rgba(22,163,74,.16)}
+  .d-review{background:var(--review);box-shadow:0 0 0 2.5px rgba(109,40,217,.14)}
+  .d-idle{background:#cbd5e1}
+
+  .v3-row{padding:9px 14px 9px 16px;border-bottom:1px solid var(--line2);position:relative}
+  .v3-row:last-child{border-bottom:0}
+  .v3-row.on{background:#fbfcff;box-shadow:inset 2px 0 0 var(--blue)}
+  .v3-t{font-size:13.5px;font-weight:680;letter-spacing:-.012em;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .v3-row.on .v3-t{color:#1d4ed8}
+  .v3-m{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-size:9.5px}
+  .v3-m .st{font-weight:600;font-size:9px}
+  .v3-m .code{font-family:ui-monospace,Consolas,monospace;color:var(--faint)}
+  .v3-m .tm{margin-left:auto;font-size:9px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .note{margin-top:18px;font-size:11px;color:var(--muted);line-height:1.6;max-width:760px}
+  .k{display:inline-block;padding:0 4px;border-radius:3px;background:#eef2f8;font-family:ui-monospace,monospace;font-size:10px;color:#465268}
+</style>
+</head>
+<body>
+<h1>会话列表 · 三种质感</h1>
+<p class="sub">同一批数据，只改视觉语言。看哪个"有质感"。</p>
+
+<div class="cols">
+
+  <!-- 版 1：彩色图标 + 状态徽章 -->
+  <div class="col">
+    <div class="col-h">版 1 · 彩色图标 + 徽章</div>
+    <div class="grp">今天</div>
+    <div class="v1-row on">
+      <div class="v1-ic" style="background:linear-gradient(145deg,#3b82f6,#1d4ed8)">⎇</div>
+      <div>
+        <div class="v1-t">结算页支付网关重构</div>
+        <div class="v1-m"><span class="badge b-live">工作中</span><span class="code">feat/pay-gateway-v2</span><span>·</span><span>2 分钟前</span></div>
+      </div>
+    </div>
+    <div class="v1-row">
+      <div class="v1-ic" style="background:linear-gradient(145deg,#a855f7,#7c3aed)">⌘</div>
+      <div>
+        <div class="v1-t">订单拆分策略</div>
+        <div class="v1-m"><span class="badge b-review">待复核</span><span class="code">feat/order-split</span><span>·</span><span>18 分钟前</span></div>
+      </div>
+    </div>
+    <div class="v1-row">
+      <div class="v1-ic" style="background:linear-gradient(145deg,#10b981,#047857)">$</div>
+      <div>
+        <div class="v1-t">TTL 缓存修复</div>
+        <div class="v1-m"><span class="badge b-idle">空闲</span><span class="code">fix/ttl-cache</span><span>·</span><span>1 小时前</span></div>
+      </div>
+    </div>
+    <div class="grp">昨天</div>
+    <div class="v1-row">
+      <div class="v1-ic" style="background:linear-gradient(145deg,#f59e0b,#b45309)">◱</div>
+      <div>
+        <div class="v1-t">合并队列可视化</div>
+        <div class="v1-m"><span class="badge b-idle">空闲</span><span class="code">feat/merge-queue</span><span>·</span><span>昨天 21:40</span></div>
+      </div>
+    </div>
+    <div class="v1-row">
+      <div class="v1-ic" style="background:linear-gradient(145deg,#ec4899,#be185d)">▤</div>
+      <div>
+        <div class="v1-t">错误码映射表</div>
+        <div class="v1-m"><span class="badge b-idle">空闲</span><span class="code">docs/error-map</span><span>·</span><span>昨天 18:12</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 版 2：大图标卡 -->
+  <div class="col">
+    <div class="col-h">版 2 · 大图标 + 卡片</div>
+    <div class="grp">今天</div>
+    <div class="v2-row on">
+      <div class="v2-ic" style="background:linear-gradient(145deg,#3b82f6,#1d4ed8)">⎇</div>
+      <div>
+        <div class="v2-t">结算页支付网关重构</div>
+        <div class="v2-m"><span class="dot d-live"></span><span style="color:var(--live-tx);font-weight:600">工作中 18m</span><span class="code">pay-gateway-v2</span></div>
+      </div>
+    </div>
+    <div class="v2-row">
+      <div class="v2-ic" style="background:linear-gradient(145deg,#a855f7,#7c3aed)">⌘</div>
+      <div>
+        <div class="v2-t">订单拆分策略</div>
+        <div class="v2-m"><span class="dot d-review"></span><span style="color:var(--review-tx);font-weight:600">待复核</span><span class="code">order-split</span></div>
+      </div>
+    </div>
+    <div class="v2-row">
+      <div class="v2-ic" style="background:linear-gradient(145deg,#10b981,#047857)">$</div>
+      <div>
+        <div class="v2-t">TTL 缓存修复</div>
+        <div class="v2-m"><span class="dot d-idle"></span><span style="font-weight:600">空闲 1h</span><span class="code">ttl-cache</span></div>
+      </div>
+    </div>
+    <div class="grp">昨天</div>
+    <div class="v2-row">
+      <div class="v2-ic" style="background:linear-gradient(145deg,#f59e0b,#b45309)">◱</div>
+      <div>
+        <div class="v2-t">合并队列可视化</div>
+        <div class="v2-m"><span class="dot d-idle"></span><span style="font-weight:600">空闲 12h</span><span class="code">merge-queue</span></div>
+      </div>
+    </div>
+    <div class="v2-row">
+      <div class="v2-ic" style="background:linear-gradient(145deg,#ec4899,#be185d)">▤</div>
+      <div>
+        <div class="v2-t">错误码映射表</div>
+        <div class="v2-m"><span class="dot d-idle"></span><span style="font-weight:600">空闲 15h</span><span class="code">error-map</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 版 3：极简 + 强层次 -->
+  <div class="col">
+    <div class="col-h">版 3 · 极简 + 强层次</div>
+    <div class="grp">今天</div>
+    <div class="v3-row on">
+      <div class="v3-t">结算页支付网关重构</div>
+      <div class="v3-m"><span class="st" style="color:var(--live-tx)">● 工作中</span><span class="code">feat/pay-gateway-v2</span><span class="tm">2m</span></div>
+    </div>
+    <div class="v3-row">
+      <div class="v3-t">订单拆分策略</div>
+      <div class="v3-m"><span class="st" style="color:var(--review-tx)">● 待复核</span><span class="code">feat/order-split</span><span class="tm">18m</span></div>
+    </div>
+    <div class="v3-row">
+      <div class="v3-t">TTL 缓存修复</div>
+      <div class="v3-m"><span class="st" style="color:var(--idle-tx)">○ 空闲</span><span class="code">fix/ttl-cache</span><span class="tm">1h</span></div>
+    </div>
+    <div class="grp">昨天</div>
+    <div class="v3-row">
+      <div class="v3-t">合并队列可视化</div>
+      <div class="v3-m"><span class="st" style="color:var(--idle-tx)">○ 空闲</span><span class="code">feat/merge-queue</span><span class="tm">12h</span></div>
+    </div>
+    <div class="v3-row">
+      <div class="v3-t">错误码映射表</div>
+      <div class="v3-m"><span class="st" style="color:var(--idle-tx)">○ 空闲</span><span class="code">docs/error-map</span><span class="tm">15h</span></div>
+    </div>
+  </div>
+
+</div>
+
+<p class="note">
+质感来自三处：<span class="k">①</span> 图标从"单色细线"换成<b>彩色实心渐变</b>（版 1/2）；<span class="k">②</span> 状态从"细色条"换成<b>有面积的徽章或彩字</b>；<span class="k">③</span> 字重/颜色拉成 <b>三档</b>（标题 650 深黑 / 分支 400 中灰 / 时间 300 浅灰）。版 3 不靠图标，靠层次和留白——最难但最耐看。
+</p>
+
+</body>
+</html>

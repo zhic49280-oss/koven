@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>角色形象草图 · 3 方向对比</title>
+<style>
+  :root{
+    --architect:#d97706; --researcher:#0284c7; --frontend:#db2777;
+    --backend:#6d28d9; --security:#059669; --docs:#2563eb; --verifier:#dc2626;
+    --ink:#1a1f2b; --muted:#5b6474; --line:#e3e7ee; --surface:#fff; --bg:#f6f8fb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:28px 32px 36px;background:var(--bg);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink)}
+  h1{margin:0 0 4px;font-size:17px;font-weight:650}
+  .sub{margin:0 0 22px;font-size:12px;color:var(--muted)}
+  table{border-collapse:separate;border-spacing:0;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle;text-align:left}
+  th{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;background:#fbfcfe}
+  tr:last-child td{border-bottom:0}
+  .role{font-size:12.5px;font-weight:600;white-space:nowrap}
+  .role span{display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:2px}
+  .styles{display:flex;gap:18px;align-items:center}
+  .ic{display:block}
+  .note{font-size:10.5px;color:var(--muted);line-height:1.5}
+  .strip{display:flex;gap:8px;align-items:flex-end;margin-top:2px}
+  .strip .ic{flex:none}
+  .px-box{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .px-box h2{margin:0 0 2px;font-size:13px;font-weight:600}
+  .px-box p{margin:0 0 14px;font-size:11px;color:var(--muted)}
+  .px{image-rendering:pixelated;display:block}
+  .pxrow{display:flex;gap:26px;align-items:flex-end;margin-top:10px}
+  .pxcell{text-align:center;font-size:10px;color:var(--muted)}
+  .pxcell img{margin-bottom:4px}
+  .tag{display:inline-block;font-size:9.5px;padding:1px 6px;border-radius:4px;background:#eef2f8;color:#465268;margin-left:6px}
+</style>
+</head>
+<body>
+
+<h1>角色形象 · 三个方向</h1>
+<p class="sub">目标：一眼分出「这是个角色」而不是「这是个符号」。尺寸按 96 / 48 / 32 三档检查辨识度。</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:150px">角色</th>
+      <th style="width:300px">A · 人形 + 道具</th>
+      <th style="width:300px">C · 双色符号（现图标升级）</th>
+      <th>说明</th>
+    </tr>
+  </thead>
+  <tbody>
+
+  <!-- 架构师 -->
+  <tr>
+    <td class="role">架构师<span>总控 · 派活</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--architect)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="23" cy="20" r="6.4" fill="var(--t)"/>
+          <path d="M11.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <g fill="none" stroke="var(--t)" stroke-width="1.5" stroke-linecap="round">
+            <circle cx="36.5" cy="9.5" r="2"/><circle cx="43" cy="15" r="2"/><circle cx="33" cy="17" r="2"/>
+            <path d="M38 10.8l3.4 2.6M34.4 17.6l-1 .9"/>
+          </g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--architect)">
+            <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+            <circle cx="23" cy="20" r="6.4" fill="var(--t)"/>
+            <path d="M11.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+            <g fill="none" stroke="var(--t)" stroke-width="1.5" stroke-linecap="round"><circle cx="36.5" cy="9.5" r="2"/><circle cx="43" cy="15" r="2"/><circle cx="33" cy="17" r="2"/><path d="M38 10.8l3.4 2.6M34.4 17.6l-1 .9"/></g>
+          </g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--architect)">
+            <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+            <circle cx="23" cy="20" r="6.4" fill="var(--t)"/>
+            <path d="M11.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+            <g fill="none" stroke="var(--t)" stroke-width="2" stroke-linecap="round"><circle cx="36.5" cy="9.5" r="2"/><circle cx="43" cy="15" r="2"/><circle cx="33" cy="17" r="2"/><path d="M38 10.8l3.4 2.6M34.4 17.6l-1 .9"/></g>
+          </g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--architect)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <g fill="none" stroke="var(--t)" stroke-width="2" stroke-linecap="round">
+            <circle cx="24" cy="13" r="3.2" fill="var(--t)" fill-opacity=".18"/>
+            <circle cx="13" cy="33" r="3.2" fill="var(--t)" fill-opacity=".18"/>
+            <circle cx="35" cy="33" r="3.2" fill="var(--t)" fill-opacity=".18"/>
+            <path d="M21.6 15.8L15.2 30M26.4 15.8L32.8 30M16.2 33h15.6"/>
+          </g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--architect)">
+            <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+            <g fill="none" stroke="var(--t)" stroke-width="2.6" stroke-linecap="round">
+              <circle cx="24" cy="13" r="3.2" fill="var(--t)" fill-opacity=".18"/><circle cx="13" cy="33" r="3.2" fill="var(--t)" fill-opacity=".18"/><circle cx="35" cy="33" r="3.2" fill="var(--t)" fill-opacity=".18"/>
+              <path d="M21.6 15.8L15.2 30M26.4 15.8L32.8 30M16.2 33h15.6"/>
+            </g>
+          </g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--architect)">
+            <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+            <g fill="none" stroke="var(--t)" stroke-width="3.4" stroke-linecap="round">
+              <circle cx="24" cy="13" r="3.2" fill="var(--t)" fill-opacity=".18"/><circle cx="13" cy="33" r="3.2" fill="var(--t)" fill-opacity=".18"/><circle cx="35" cy="33" r="3.2" fill="var(--t)" fill-opacity=".18"/>
+              <path d="M21.6 15.8L15.2 30M26.4 15.8L32.8 30M16.2 33h15.6"/>
+            </g>
+          </g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">A 有"人"的轮廓，道具说明身份；C 保持现有语言，只加 18% 填充。</td>
+  </tr>
+
+  <!-- 研究员 -->
+  <tr>
+    <td class="role">研究员<span>查资料 · 调研</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--researcher)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="22" cy="19" r="6.4" fill="var(--t)"/>
+          <path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <g fill="none" stroke="var(--t)" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="35.5" cy="30.5" r="4.2" fill="#fff" fill-opacity=".9"/>
+            <path d="M38.6 33.6l4 4"/>
+          </g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--researcher)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="none" stroke="var(--t)" stroke-width="1.7" stroke-linecap="round"><circle cx="35.5" cy="30.5" r="4.2" fill="#fff" fill-opacity=".9"/><path d="M38.6 33.6l4 4"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--researcher)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="none" stroke="var(--t)" stroke-width="2.4" stroke-linecap="round"><circle cx="35.5" cy="30.5" r="4.2" fill="#fff" fill-opacity=".9"/><path d="M38.6 33.6l4 4"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--researcher)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <g fill="none" stroke="var(--t)" stroke-width="2.4" stroke-linecap="round">
+            <circle cx="21" cy="21" r="9.5" fill="var(--t)" fill-opacity=".16"/>
+            <path d="M28 28l7.5 7.5"/>
+          </g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--researcher)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="2.8" stroke-linecap="round"><circle cx="21" cy="21" r="9.5" fill="var(--t)" fill-opacity=".16"/><path d="M28 28l7.5 7.5"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--researcher)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="3.6" stroke-linecap="round"><circle cx="21" cy="21" r="9.5" fill="var(--t)" fill-opacity=".16"/><path d="M28 28l7.5 7.5"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">32px 档 A 的放大镜会糊成点，C 更稳。</td>
+  </tr>
+
+  <!-- 前端 -->
+  <tr>
+    <td class="role">前端<span>界面 · 组件</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--frontend)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="22" cy="19" r="6.4" fill="var(--t)"/>
+          <path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.5">
+            <rect x="30.5" y="27" width="14" height="11" rx="2"/>
+            <path d="M30.5 30.5h14" stroke-linecap="round"/>
+          </g>
+          <g fill="var(--t)"><circle cx="33.5" cy="29" r=".9"/><circle cx="36.5" cy="29" r=".9"/><circle cx="39.5" cy="29" r=".9"/></g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--frontend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.5"><rect x="30.5" y="27" width="14" height="11" rx="2"/><path d="M30.5 30.5h14" stroke-linecap="round"/></g><g fill="var(--t)"><circle cx="33.5" cy="29" r=".9"/><circle cx="36.5" cy="29" r=".9"/><circle cx="39.5" cy="29" r=".9"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--frontend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.8"><rect x="30.5" y="27" width="14" height="11" rx="2"/><path d="M30.5 30.5h14"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--frontend)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <g fill="none" stroke="var(--t)" stroke-width="2.4" stroke-linejoin="round">
+            <rect x="11" y="13" width="26" height="22" rx="3" fill="var(--t)" fill-opacity=".14"/>
+            <path d="M11 20h26"/>
+          </g>
+          <g fill="var(--t)"><circle cx="15.5" cy="16.7" r="1.1"/><circle cx="19" cy="16.7" r="1.1"/></g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--frontend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="2.8" stroke-linejoin="round"><rect x="11" y="13" width="26" height="22" rx="3" fill="var(--t)" fill-opacity=".14"/><path d="M11 20h26"/></g><g fill="var(--t)"><circle cx="15.5" cy="16.7" r="1.1"/><circle cx="19" cy="16.7" r="1.1"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--frontend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="3.6" stroke-linejoin="round"><rect x="11" y="13" width="26" height="22" rx="3" fill="var(--t)" fill-opacity=".14"/><path d="M11 20h26"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">A 的窗口压在肩上会乱；C 干净。</td>
+  </tr>
+
+  <!-- 后端 -->
+  <tr>
+    <td class="role">后端<span>接口 · 数据</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--backend)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="22" cy="19" r="6.4" fill="var(--t)"/>
+          <path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.4">
+            <rect x="30" y="27" width="14" height="6" rx="1.6"/>
+            <rect x="30" y="34" width="14" height="6" rx="1.6"/>
+          </g>
+          <g fill="var(--t)"><circle cx="33.2" cy="30" r=".9"/><circle cx="33.2" cy="37" r=".9"/></g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--backend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.4"><rect x="30" y="27" width="14" height="6" rx="1.6"/><rect x="30" y="34" width="14" height="6" rx="1.6"/></g><g fill="var(--t)"><circle cx="33.2" cy="30" r=".9"/><circle cx="33.2" cy="37" r=".9"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--backend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.8"><rect x="30" y="27" width="14" height="6" rx="1.6"/><rect x="30" y="34" width="14" height="6" rx="1.6"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--backend)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <g fill="none" stroke="var(--t)" stroke-width="2.4">
+            <ellipse cx="24" cy="14" rx="11" ry="4" fill="var(--t)" fill-opacity=".18"/>
+            <path d="M13 14v20c0 2.2 4.9 4 11 4s11-1.8 11-4V14"/>
+            <path d="M13 24c0 2.2 4.9 4 11 4s11-1.8 11-4"/>
+          </g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--backend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="2.8"><ellipse cx="24" cy="14" rx="11" ry="4" fill="var(--t)" fill-opacity=".18"/><path d="M13 14v20c0 2.2 4.9 4 11 4s11-1.8 11-4V14"/><path d="M13 24c0 2.2 4.9 4 11 4s11-1.8 11-4"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--backend)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="3.8"><ellipse cx="24" cy="14" rx="11" ry="4" fill="var(--t)" fill-opacity=".18"/><path d="M13 14v20c0 2.2 4.9 4 11 4s11-1.8 11-4V14"/><path d="M13 24c0 2.2 4.9 4 11 4s11-1.8 11-4"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">C 的圆柱=数据库，一眼认；A 的机柜要 48px 才看清。</td>
+  </tr>
+
+  <!-- 安全 -->
+  <tr>
+    <td class="role">安全<span>审查 · 防护</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--security)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="22" cy="19" r="6.4" fill="var(--t)"/>
+          <path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <path d="M37 26.5l6.5 2.5v5.5c0 4-2.7 7-6.5 8.5-3.8-1.5-6.5-4.5-6.5-8.5V29z" fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.5"/>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--security)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><path d="M37 26.5l6.5 2.5v5.5c0 4-2.7 7-6.5 8.5-3.8-1.5-6.5-4.5-6.5-8.5V29z" fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.5"/></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--security)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><path d="M37 26.5l6.5 2.5v5.5c0 4-2.7 7-6.5 8.5-3.8-1.5-6.5-4.5-6.5-8.5V29z" fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="2"/></g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--security)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <path d="M24 10l12 4.5v9c0 7.4-5 12.8-12 15-7-2.2-12-7.6-12-15v-9z" fill="var(--t)" fill-opacity=".18" stroke="var(--t)" stroke-width="2.3" stroke-linejoin="round"/>
+          <path d="M18.5 24l4 4 7.5-7.5" fill="none" stroke="var(--t)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--security)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><path d="M24 10l12 4.5v9c0 7.4-5 12.8-12 15-7-2.2-12-7.6-12-15v-9z" fill="var(--t)" fill-opacity=".18" stroke="var(--t)" stroke-width="2.6" stroke-linejoin="round"/><path d="M18.5 24l4 4 7.5-7.5" fill="none" stroke="var(--t)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--security)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><path d="M24 10l12 4.5v9c0 7.4-5 12.8-12 15-7-2.2-12-7.6-12-15v-9z" fill="var(--t)" fill-opacity=".18" stroke="var(--t)" stroke-width="3.4" stroke-linejoin="round"/><path d="M18.5 24l4 4 7.5-7.5" fill="none" stroke="var(--t)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">C 的盾+勾在 32px 仍清晰。</td>
+  </tr>
+
+  <!-- 文档 -->
+  <tr>
+    <td class="role">文档<span>说明 · 交付</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--docs)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="22" cy="19" r="6.4" fill="var(--t)"/>
+          <path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.4">
+            <path d="M31.5 26.5h9l4 4v8.5h-13z"/>
+            <path d="M40.5 26.5V30h4" fill="none"/>
+          </g>
+          <g stroke="var(--t)" stroke-width="1.1" stroke-linecap="round"><path d="M34 33h4.5M34 35.5h4.5M34 38h3"/></g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--docs)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.4"><path d="M31.5 26.5h9l4 4v8.5h-13z"/><path d="M40.5 26.5V30h4" fill="none"/></g><g stroke="var(--t)" stroke-width="1.1" stroke-linecap="round"><path d="M34 33h4.5M34 35.5h4.5M34 38h3"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--docs)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><g fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.8"><path d="M31.5 26.5h9l4 4v8.5h-13z"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--docs)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <g fill="none" stroke="var(--t)" stroke-width="2.3" stroke-linejoin="round">
+            <path d="M13 10h17l8 8v20H13z" fill="var(--t)" fill-opacity=".14"/>
+            <path d="M30 10v8h8"/>
+            <path d="M18 24h13M18 29h13M18 34h8" stroke-linecap="round"/>
+          </g>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--docs)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="2.8" stroke-linejoin="round"><path d="M13 10h17l8 8v20H13z" fill="var(--t)" fill-opacity=".14"/><path d="M30 10v8h8"/><path d="M18 24h13M18 29h13M18 34h8" stroke-linecap="round"/></g></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--docs)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><g fill="none" stroke="var(--t)" stroke-width="3.6" stroke-linejoin="round"><path d="M13 10h17l8 8v20H13z" fill="var(--t)" fill-opacity=".14"/><path d="M30 10v8h8"/><path d="M18 24h13M18 30h13" stroke-linecap="round"/></g></g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">C 的折角纸在 32px 还有质感；A 的纸被身体挡住。</td>
+  </tr>
+
+  <!-- 验收 -->
+  <tr>
+    <td class="role">验收<span>复核 · 放行</span></td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--verifier)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="22" cy="19" r="6.4" fill="var(--t)"/>
+          <path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/>
+          <circle cx="37.5" cy="32.5" r="8" fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.5"/>
+          <path d="M33.8 32.6l2.6 2.6 5-5" fill="none" stroke="var(--t)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--verifier)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><circle cx="37.5" cy="32.5" r="8" fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="1.5"/><path d="M33.8 32.6l2.6 2.6 5-5" fill="none" stroke="var(--t)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--verifier)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="22" cy="19" r="6.4" fill="var(--t)"/><path d="M10.6 39.6c0-6.3 5.1-10.4 11.4-10.4s11.4 4.1 11.4 10.4z" fill="var(--t)" fill-opacity=".92"/><circle cx="37.5" cy="32.5" r="8" fill="#fff" fill-opacity=".95" stroke="var(--t)" stroke-width="2"/><path d="M33.8 32.6l2.6 2.6 5-5" fill="none" stroke="var(--t)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+        </div>
+      </div>
+    </td>
+    <td>
+      <div class="styles">
+        <svg class="ic" width="96" height="96" viewBox="0 0 48 48"><g style="--t:var(--verifier)">
+          <rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/>
+          <circle cx="24" cy="24" r="14" fill="var(--t)" fill-opacity=".16" stroke="var(--t)" stroke-width="2.3"/>
+          <path d="M17 24.5l4.6 4.6 9-9" fill="none" stroke="var(--t)" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </g></svg>
+        <div class="strip">
+          <svg class="ic" width="48" height="48" viewBox="0 0 48 48"><g style="--t:var(--verifier)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="24" cy="24" r="14" fill="var(--t)" fill-opacity=".16" stroke="var(--t)" stroke-width="2.6"/><path d="M17 24.5l4.6 4.6 9-9" fill="none" stroke="var(--t)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+          <svg class="ic" width="32" height="32" viewBox="0 0 48 48"><g style="--t:var(--verifier)"><rect x="1.5" y="1.5" width="45" height="45" rx="13" fill="var(--t)" fill-opacity=".10" stroke="var(--t)" stroke-opacity=".22"/><circle cx="24" cy="24" r="14" fill="var(--t)" fill-opacity=".16" stroke="var(--t)" stroke-width="3.4"/><path d="M17 24.5l4.6 4.6 9-9" fill="none" stroke="var(--t)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+        </div>
+      </div>
+    </td>
+    <td class="note">C 最稳；A 的放大镜叠加后太挤。</td>
+  </tr>
+
+  </tbody>
+</table>
+
+<div class="px-box">
+  <h2>B · 像素风示意（仅架构师，1 个sample）<span class="tag">需要专门美术</span></h2>
+  <p>Antumi 的蜂是 16×16 手工像素画，每个角色一张 PNG 或等宽 rect 网格。下面是我按 12×12 网格近似画的示意，能看风格，但 7 个角色都做到这个水准需要专门做一批资源。</p>
+  <div class="pxrow">
+    <div class="pxcell">
+      <svg class="px" width="96" height="96" viewBox="0 0 12 12" shape-rendering="crispEdges">
+        <rect width="12" height="12" fill="#fdf3e3"/>
+        <g fill="#d97706">
+          <rect x="4" y="1" width="4" height="1"/><rect x="3" y="2" width="6" height="3"/><rect x="2" y="5" width="8" height="4"/><rect x="1" y="6" width="1" height="2"/><rect x="10" y="6" width="1" height="2"/>
+        </g>
+        <g fill="#78350f"><rect x="4" y="3" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/></g>
+        <g fill="#fbbf24"><rect x="3" y="9" width="2" height="2"/><rect x="7" y="9" width="2" height="2"/></g>
+      </svg>
+      <div>架构师</div>
+    </div>
+    <div class="pxcell">
+      <svg class="px" width="48" height="48" viewBox="0 0 12 12" shape-rendering="crispEdges">
+        <rect width="12" height="12" fill="#fdf3e3"/>
+        <g fill="#d97706"><rect x="4" y="1" width="4" height="1"/><rect x="3" y="2" width="6" height="3"/><rect x="2" y="5" width="8" height="4"/><rect x="1" y="6" width="1" height="2"/><rect x="10" y="6" width="1" height="2"/></g>
+        <g fill="#78350f"><rect x="4" y="3" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/></g>
+        <g fill="#fbbf24"><rect x="3" y="9" width="2" height="2"/><rect x="7" y="9" width="2" height="2"/></g>
+      </svg>
+      <div>48px</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
