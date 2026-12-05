@@ -114,6 +114,7 @@ model:
 agent:
   max_turns: 30                   # 一次任务最多来回多少步
   allow_writes: true              # 允许 AI 直接改文件
+  context_window: 0               # 模型上下文窗口（0 = 未配置，压缩不启用）
 
 memory:
   enabled: true                   # 跨会话记住你说过的事
@@ -182,6 +183,7 @@ model:
 agent:
   max_turns: 30
   allow_writes: true
+  context_window: 0
 
 memory:
   enabled: true

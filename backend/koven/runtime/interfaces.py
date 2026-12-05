@@ -42,8 +42,11 @@ __all__ = [
 #: 消息里图片内容块的 ``type``（内部统一格式，适配器再转各供应商方言）。
 ATTACHMENT_BLOCK_TYPE = "image"
 
-#: 默认压缩触发压力（A-008：``≥ 0.8 × context_window``）。可被
-#: :attr:`WorkerTaskSpec.pressure_threshold` 覆盖，但阈值只允许在这一处定义。
+#: 压缩触发压力默认值（0.80）。**来源**：``config.yaml`` 的
+#: ``compression.max_context_ratio``；该键缺失/非法时才回落到这里
+#: （解析在 :mod:`koven.runtime.worker_loop`，落库的
+#: ``compaction_runs.meta.pressure_threshold`` 记录实际生效值）。
+#: 阈值只允许在这一处定义，不要在别处再写 0.75/0.8 之类的裸数字。
 DEFAULT_PRESSURE_THRESHOLD = 0.80
 
 WorkerStatus = Literal["succeeded", "failed", "fused", "cancelled", "timed_out"]
@@ -116,10 +119,12 @@ class WorkerTaskSpec:
     timeout_seconds: int = 0
     #: ``0`` = 使用 ``RoleProfile.max_turns``；>0 时覆盖。
     max_turns: int = 0
-    #: 模型上下文窗口（A-008）。``0`` = 由供应商类型默认值决定。
+    #: 模型上下文窗口（A-008）。``0`` = 用户显式 ``config.agent.context_window``
+    #: 优先；仍未配置才回落到供应商类型默认值（标记 estimated，压缩不启用）。
     context_window: int = 0
     #: 预留输出 token（防止「输入刚好卡满、输出无处可写」）。
     output_reserve_tokens: int = 0
+    #: 压缩阈值兜底值；实际生效值优先读 ``config.compression.max_context_ratio``。
     pressure_threshold: float = DEFAULT_PRESSURE_THRESHOLD
     #: A-012：折叠后仍超阈值时是否允许可选 LLM handoff（P3-08 实现）。
     handoff_enabled: bool = False

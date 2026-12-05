@@ -2357,7 +2357,14 @@ def _build_runtime(db: SwarmDB, paths: AppPaths, provider_id: str, model: str) -
     )
     if provider_id:
         gateway.provider(provider_id)  # 未知 provider 立刻失败
-    return LocalAgentRuntime(gateway, db=db)
+    # 压缩阈值/保留轮数/context_window 与桌面端同源：读 config.yaml；读坏时回落默认。
+    try:
+        from koven.storage.app_config import load_config  # noqa: PLC0415
+
+        config: Any = load_config(paths)
+    except Exception:  # noqa: BLE001 - 配置损坏不能阻断批量运行
+        config = None
+    return LocalAgentRuntime(gateway, db=db, config=config)
 
 
 _LLM_ROW_FIELDS = {

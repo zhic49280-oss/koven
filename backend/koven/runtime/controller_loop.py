@@ -39,6 +39,7 @@ from koven.core.token_meter import estimate_text
 from koven.core.token_meter import measure as measure_tokens
 from koven.runtime.anti_fabrication import AntiFabricationGate, GateResult
 from koven.schemas import RunMode
+from koven.storage.app_config import streaming_enabled
 
 __all__ = [
     "CONTROLLER_TOOLS",
@@ -232,6 +233,7 @@ class ControllerLoop:
         max_rounds: int = 6,
         max_gate_retries: int = 2,
         event_sink: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
+        config: Optional[Any] = None,
     ) -> None:
         self.orchestrator = orchestrator
         self.runtime = runtime
@@ -245,6 +247,8 @@ class ControllerLoop:
         self.max_gate_retries = int(max_gate_retries)
         self.gate = AntiFabricationGate(db)
         self._event_sink = event_sink
+        #: ``streaming.enabled`` 的生效值；False 时只发布每轮完整文本（不发增量）。
+        self._streaming = streaming_enabled(config)
 
         self._ring: Deque[ControllerChunk] = deque(maxlen=self.ring_capacity)
         self._last_llm_request_id = 0
@@ -325,7 +329,16 @@ class ControllerLoop:
             chunks, wake = await self._race_round(session_id, messages, tools, wake_key)
             for chunk in chunks:
                 self._ring.append(chunk)
-                self._publish_delta(chunk, session_id)
+                if self._streaming:
+                    self._publish_delta(chunk, session_id)
+            if not self._streaming:
+                # 非流式：本轮收齐后只发一条完整文本；turn.done / 工具事件不变。
+                full_text = "".join(c.text for c in chunks if c.text)
+                if full_text:
+                    self._publish(
+                        "llm.delta",
+                        {"session_id": session_id, "delta": full_text, "activity_kind": "thinking"},
+                    )
             tool_calls = [c for c in chunks if c.tool_name]
             text = "".join(c.text for c in chunks if c.text)
 

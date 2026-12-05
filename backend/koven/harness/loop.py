@@ -844,6 +844,7 @@ async def run_turn(
     guardrails: Any,
     events: EventSink | None = None,
     memory: Any = None,
+    streaming: bool = True,
 ) -> AgentTurn:
     """跑一次多轮 Agent 回合，返回最终 :class:`AgentTurn`。
 
@@ -867,6 +868,10 @@ async def run_turn(
         事件出口，默认 :class:`NullEvents`。
     memory:
         可选记忆块，只用于 :func:`build_system_prompt`。
+    streaming:
+        ``config.streaming.enabled`` 的生效值。``False`` 时仍用 ``brain.stream``
+        拉取完整结果，但**不向 sink 发逐块 delta/reasoning**：每轮模型输出收齐后
+        只发一条完整 ``delta``，``turn.end`` / 工具事件保持原样（否则 UI 会卡死）。
 
     收口语义
     --------
@@ -891,6 +896,9 @@ async def run_turn(
         raise TypeError("run_turn 的 policy 必须是 RunPolicy")
 
     sink: EventSink = events if events is not None else NullEvents()
+    # streaming.enabled=False：模型照常流式拉取，但逐块 delta/reasoning 不外发。
+    # 工具事件仍走 executor 的 sink；每轮收齐后补发一条完整 delta。
+    chunk_sink: EventSink = sink if streaming else NullEvents()
     guardrails.reset()
     system = build_system_prompt(policy, memory)
     schemas = _tool_schemas(policy)
@@ -912,7 +920,7 @@ async def run_turn(
                     chunk,
                     turn=turn,
                     pending=pending,
-                    events=sink,
+                    events=chunk_sink,
                     session_id=session_id,
                     segments=segments,
                     tool_slots=tool_slots,
@@ -930,6 +938,10 @@ async def run_turn(
                 f"模型流异常：{type(exc).__name__}: {exc}",
             )
             return _agent_turn(index, turn, parts, segments)
+
+        # 非流式：本轮输出已收齐，只发一条完整文本（UI 拿到的仍是全文）。
+        if not streaming and turn.text:
+            await _emit(sink, "delta", session_id, turn.text)
 
         try:
             turn.calls = _finalize_calls(pending, index)

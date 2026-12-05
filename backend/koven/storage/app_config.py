@@ -52,6 +52,7 @@ __all__ = [
     "read_file_config",
     "save_config_value",
     "set_path",
+    "streaming_enabled",
     "validate_config",
     "write_config",
 ]
@@ -80,6 +81,7 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "agent": {
         "max_turns": 30,
         "allow_writes": True,
+        "context_window": 0,
     },
     "memory": {
         "enabled": True,
@@ -439,6 +441,9 @@ class ModelConfig(_Base):
 class AgentConfig(_Base):
     max_turns: int = Field(30, ge=1, le=1000)
     allow_writes: bool = True
+    #: 模型上下文窗口（token）。``0`` = 未配置：压缩需要真实窗口，配置缺失时
+    #: 不启用会话折叠（绝不拿供应商默认估算值冒充真实窗口）。
+    context_window: int = Field(0, ge=0, le=2_000_000)
 
 
 class MemoryConfig(_Base):
@@ -549,6 +554,22 @@ class AppConfig(_Base):
 # ---------------------------------------------------------------------------
 # 合并 / 校验 / 读
 # ---------------------------------------------------------------------------
+
+
+def streaming_enabled(config: Any = None) -> bool:
+    """``streaming.enabled`` 的有效值（缺字段/读取失败默认 ``True``）。
+
+    旧 ``config.yaml`` 没有 ``streaming`` 段时必须保持原有流式行为，因此这里
+    只把**显式 False** 当作关闭，其余情况一律返回 True。
+    """
+
+    if config is None:
+        return True
+    try:
+        value = getattr(getattr(config, "streaming", None), "enabled", None)
+    except Exception:  # noqa: BLE001 - 损坏的配置对象不能拖垮对话
+        return True
+    return True if value is None else bool(value)
 
 
 def _as_paths(value: AppPaths | str | os.PathLike[str] | None) -> AppPaths:

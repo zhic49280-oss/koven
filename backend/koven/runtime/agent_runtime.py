@@ -98,6 +98,7 @@ class LocalAgentRuntime:
         handoff: Optional[Callable[[str], Any]] = None,
         orphan_compaction_seconds: float = ORPHAN_COMPACTION_SECONDS,
         cli_worker_runner: Any = None,
+        config: Any = None,
     ) -> None:
         self._gateway = gateway
         self._db = db
@@ -114,6 +115,8 @@ class LocalAgentRuntime:
         self._orphan_compaction_seconds = float(orphan_compaction_seconds)
         #: B-D8b：``type=cli_worker`` 卡片的执行器（注入 ``CliWorkerRunner``）。
         self._cli_worker_runner = cli_worker_runner
+        #: 启动装配注入的 ``AppConfig``；压缩阈值/保留轮数/context_window 从这里读。
+        self._config = config
 
         self._workers: dict[str, _WorkerHandle] = {}
         self._semaphores: dict[str, asyncio.Semaphore] = {}
@@ -335,7 +338,7 @@ class LocalAgentRuntime:
     def _build_budget(self, spec: WorkerTaskSpec, profile: RoleProfile) -> WorkerBudget:
         max_turns = int(spec.max_turns or profile.max_turns)
         timeout = int(spec.timeout_seconds or profile.timeout_seconds)
-        window, estimated = self._resolve_context_window(spec)
+        window, estimated, source = self._resolve_context_window(spec)
         try:
             return WorkerBudget(
                 max_turns=max_turns,
@@ -344,14 +347,28 @@ class LocalAgentRuntime:
                 pressure_threshold=float(spec.pressure_threshold),
                 output_reserve_tokens=int(spec.output_reserve_tokens),
                 context_window_estimated=estimated,
+                context_window_source=source,
             )
         except ValueError as exc:
             raise WorkerBudgetError(str(exc)) from exc
 
-    def _resolve_context_window(self, spec: WorkerTaskSpec) -> tuple[int, bool]:
-        """窗口来源：spec 显式 > provider 配置类型默认值 > 全局兜底（标 estimated）。"""
+    def _resolve_context_window(self, spec: WorkerTaskSpec) -> tuple[int, bool, str]:
+        """窗口来源优先级（真实来源才标 ``estimated=False``）：
+
+        1. ``spec.context_window``（调用方显式给出）；
+        2. ``config.agent.context_window``（用户在 config.yaml / 设置里显式配置）；
+        3. 供应商类型默认值 → 仍是**估算**（``estimated=True``）；
+        4. 全局兜底 :data:`DEFAULT_CONTEXT_WINDOW` → 估算。
+        """
+
         if int(spec.context_window) > 0:
-            return int(spec.context_window), False
+            return int(spec.context_window), False, "spec.context_window"
+        try:
+            configured = int(getattr(getattr(self._config, "agent", None), "context_window", 0) or 0)
+        except (TypeError, ValueError):
+            configured = 0
+        if configured > 0:
+            return configured, False, "config.agent.context_window"
         provider_type = ""
         try:
             provider = self._gateway.provider(spec.provider_id)  # type: ignore[attr-defined]
@@ -360,8 +377,8 @@ class LocalAgentRuntime:
             provider_type = ""
         window = PROVIDER_CONTEXT_WINDOWS.get(provider_type)
         if window:
-            return int(window), True
-        return DEFAULT_CONTEXT_WINDOW, True
+            return int(window), True, f"provider_type_default:{provider_type}"
+        return DEFAULT_CONTEXT_WINDOW, True, "default_context_window"
 
     def _semaphore(self, role: str, max_concurrent: int) -> asyncio.Semaphore:
         semaphore = self._semaphores.get(role)
@@ -391,6 +408,7 @@ class LocalAgentRuntime:
             "process_killer": self._process_killer,
             "on_compaction_stage": self._on_compaction_stage,
             "handoff": self._handoff,
+            "config": self._config,
         }
         if self._loop_factory is not None:
             return self._loop_factory(spec, self._gateway, **kwargs)

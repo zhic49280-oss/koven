@@ -71,7 +71,7 @@ from koven.runtime.memory_store import load_memory
 from koven.runtime.tool_sandbox import ToolSandbox
 from koven.runtime.verifier_flow import VerifierFlow
 from koven.schemas import WsEventEnvelope, WsEventType
-from koven.storage.app_config import AppConfig, ConfigError, load_config
+from koven.storage.app_config import AppConfig, ConfigError, load_config, streaming_enabled
 from koven.storage.paths import AppPaths
 from koven.tools import builtin_tools, swarm_tools, web_tools
 from koven.tools.base import ComposedExecutor
@@ -986,6 +986,7 @@ class SwarmService:
                 cli_worker_runner=CliWorkerRunner(
                     self.db, worktree_manager=WorktreeManager(self.paths)
                 ),
+                config=self.config,
             )
         return self._runtime
 
@@ -1045,6 +1046,7 @@ class SwarmService:
                 max_rounds=max_rounds,
                 event_sink=self._emit,
                 defaults_provider=self.session_defaults,
+                config=self.config,
             )
         return self._loop
 
@@ -1277,6 +1279,7 @@ class SwarmService:
                 guardrails=guardrails,
                 events=events,
                 memory=memory_payload,
+                streaming=streaming_enabled(self.config),
             )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         # chat 本身不建 Run；但模型可能通过 koven_init_run 工具建了新的 Run，

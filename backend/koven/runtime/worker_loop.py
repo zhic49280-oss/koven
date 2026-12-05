@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, cast
 
+from koven.core.memory_compactor import FoldResult, fold_session
 from koven.core.token_meter import TokenMeasurement, TokenMeter, estimate_message
 from koven.providers.errors import LLMError
 from koven.providers.types import NormalizedChunk, TokenUsage, ToolCall, merge_tool_calls
@@ -63,7 +64,9 @@ __all__ = [
     "reap_orphan_compaction_runs",
 ]
 
-#: 供应商类型 → 默认上下文窗口（provider 未配置窗口时的兜底，事件里标 estimated）。
+#: 供应商类型 → 默认上下文窗口。**估算值**：只在 ``agent.context_window`` 与
+#: ``spec.context_window`` 都没配置时用于阈值展示，标记 ``estimated``；
+#: ``compression`` 不会拿估算窗口去折叠（见 ``LocalWorkerLoop._compression_window``）。
 PROVIDER_CONTEXT_WINDOWS: dict[str, int] = {
     "openai": 128_000,
     "openai_compat": 128_000,
@@ -83,7 +86,8 @@ ARCHIVED_TEMPLATE = "[Archived output -> ev-{ref}]"
 #: 只剪「早期」：最近 N 条工具结果永远保留原样，保证模型看得到刚跑的命令输出。
 KEEP_RECENT_TOOL_RESULTS = 3
 
-#: 折叠后至少保留的最近消息条数（含最新 diff/报错所在轮次）。
+#: 会话折叠保留的最近消息条数**默认值**。实际值来自 ``config.yaml`` 的
+#: ``compression.keep_recent_turns``；该键缺失时回落到这里的 10。
 FOLD_KEEP_RECENT_MESSAGES = 10
 
 #: 单条工具输出超过该字符数才值得剪（短输出剪了反而丢信息）。
@@ -123,8 +127,13 @@ class WorkerBudget:
     context_window: int
     pressure_threshold: float = DEFAULT_PRESSURE_THRESHOLD
     output_reserve_tokens: int = 0
-    #: 窗口是供应商默认值（非显式配置）时为 True，事件/日志里标 ``estimated``。
+    #: 窗口是供应商默认值（非显式配置）时为 True，事件/日志里标 ``estimated``；
+    #: 估算窗口不参与会话折叠（压缩只认真实窗口）。
     context_window_estimated: bool = False
+    #: 窗口来源（``spec.context_window`` / ``config.agent.context_window`` /
+    #: ``provider_type_default:<type>`` / ``default_context_window``），落进
+    #: ``compaction_runs.meta.window_source``，便于事后区分真实/估算。
+    context_window_source: str = ""
 
     def __post_init__(self) -> None:
         if int(self.max_turns) < 1:
@@ -139,7 +148,11 @@ class WorkerBudget:
 
 @dataclass
 class CompactionPolicy:
-    """压缩动作的确定性参数（阈值本身在 :class:`WorkerBudget` 里）。"""
+    """压缩动作的确定性参数（阈值在 :class:`WorkerBudget` + config 里）。
+
+    ``fold_keep_recent_messages`` 只是**缺字段回落值**：实际值来自
+    ``config.compression.keep_recent_turns``（见 ``LocalWorkerLoop.__init__``）。
+    """
 
     prune_min_chars: int = DEFAULT_PRUNE_MIN_CHARS
     keep_recent_tool_results: int = KEEP_RECENT_TOOL_RESULTS
@@ -159,6 +172,8 @@ class CompactionOutcome:
     freed_tokens: int = 0
     folded_messages: int = 0
     handoff_called: bool = False
+    #: 本窗口内 ``fold_session`` 的真实结果（未启用时带 ``window_source`` 说明）
+    session_fold: Optional[dict[str, Any]] = None
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +360,47 @@ class _TurnOutcome:
     text: str = ""
 
 
+def _config_compression(config: Any) -> tuple[Optional[float], Optional[int]]:
+    """从 ``config.compression`` 读 ``(max_context_ratio, keep_recent_turns)``。
+
+    缺字段 / 非法值返回 ``None``，由调用方回落到运行时默认值
+    （:data:`DEFAULT_PRESSURE_THRESHOLD` / :data:`FOLD_KEEP_RECENT_MESSAGES`）。
+    不 import ``storage``：这里只做只读属性访问，保持 runtime 层依赖边界。
+    """
+
+    try:
+        compression = getattr(config, "compression", None)
+    except Exception:  # noqa: BLE001 - 损坏的配置对象按缺失处理
+        return None, None
+    if compression is None:
+        return None, None
+    ratio: Optional[float] = None
+    keep: Optional[int] = None
+    try:
+        raw_ratio = getattr(compression, "max_context_ratio", None)
+    except Exception:  # noqa: BLE001
+        raw_ratio = None
+    if raw_ratio is not None:
+        try:
+            value = float(raw_ratio)
+        except (TypeError, ValueError):
+            value = 0.0
+        if 0.0 < value <= 1.0:
+            ratio = value
+    try:
+        raw_keep = getattr(compression, "keep_recent_turns", None)
+    except Exception:  # noqa: BLE001
+        raw_keep = None
+    if raw_keep is not None:
+        try:
+            value_int = int(raw_keep)
+        except (TypeError, ValueError):
+            value_int = -1
+        if value_int >= 0:
+            keep = value_int
+    return ratio, keep
+
+
 class LocalWorkerLoop:
     """一个 worker 的 LLM↔工具循环（每个 worker 独立实例，不共享可变状态）。"""
 
@@ -363,6 +419,7 @@ class LocalWorkerLoop:
         process_killer: Optional[Callable[[int], bool]] = None,
         on_compaction_stage: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
         handoff: Optional[Callable[[str], Any]] = None,
+        config: Any = None,
     ) -> None:
         self.spec = spec
         self.worker_id = str(worker_id or spec.worker_id or "wk_local")
@@ -375,6 +432,17 @@ class LocalWorkerLoop:
         self._process_killer = process_killer
         self._on_compaction_stage = on_compaction_stage
         self._handoff = handoff
+        # 压缩阈值/保留轮数：config.yaml 优先，缺字段回落运行时默认值。
+        # 0.75(UI) 曾经与 0.80(runtime) 各说各话；现在只有这一条解析。
+        ratio, keep = _config_compression(config)
+        self._pressure_threshold = (
+            float(ratio) if ratio is not None else float(budget.pressure_threshold)
+        )
+        self._keep_recent_turns = (
+            int(keep) if keep is not None else int(self._policy.fold_keep_recent_messages)
+        )
+        #: 上一次 guard_context 里 ``fold_session`` 的真实结果（测试/排障可见）。
+        self.last_session_fold: Optional[dict[str, Any]] = None
 
         self.steer_queue: asyncio.Queue[Any] = steer_queue or asyncio.Queue()
         self.messages: list[dict[str, Any]] = []
@@ -748,8 +816,10 @@ class LocalWorkerLoop:
         但 handoff/hard-trim 仍只在真正 >= 阈值时执行。
         """
         pressure_before = self.pressure
-        threshold = 0.0 if force else self.budget.pressure_threshold
+        threshold = 0.0 if force else self._pressure_threshold
         if not force and pressure_before < threshold:
+            # 未超预算：不调用 fold_session、不写任何表（与 A-009 一致）。
+            self.last_session_fold = None
             return None
 
         self._compaction_seq += 1
@@ -760,6 +830,7 @@ class LocalWorkerLoop:
         self._open_run_id = run_id
         folded_messages = 0
         handoff_called = False
+        session_fold: Optional[dict[str, Any]] = None
 
         try:
             await self._notify_stage(
@@ -767,10 +838,19 @@ class LocalWorkerLoop:
                 {
                     "run_id": run_id,
                     "pressure": pressure_before,
+                    "threshold": threshold if not force else self._pressure_threshold,
                     "context_window": self.budget.context_window,
                     "estimated": self.budget.context_window_estimated,
+                    "window_source": self._compression_window()[1],
+                    "keep_recent_turns": self._keep_recent_turns,
                 },
             )
+
+            # ④ 真实会话折叠（fold_session，零 LLM）：阈值/保留轮数来自 config，
+            # 未超预算时它自己返回 folded=False 且不写表；窗口未知则明确记「未启用」。
+            session_fold = await self._run_handoff()
+            self.last_session_fold = session_fold
+            await self._notify_stage("session_fold", dict(session_fold or {}))
 
             # ① 确定性剪枝：零模型调用。
             freed, pruned_from, pruned_to = self._prune_tool_outputs()
@@ -809,14 +889,14 @@ class LocalWorkerLoop:
                     {"pressure": pressure_folded, "folded_messages": folded_messages, "method": "fold"},
                 )
 
-                # ④ 折叠后仍超阈值 → handoff（本轮 stub；调用点必须在，P3-08 填充）。
-                if pressure_folded >= self.budget.pressure_threshold and self.spec.handoff_enabled:
+                # ⑤ 折叠后仍超阈值 → 可选 LLM handoff（只在显式开启时调用）。
+                if pressure_folded >= self._pressure_threshold and self.spec.handoff_enabled:
                     handoff_called = True
                     self.handoff_calls += 1
-                    await self._run_handoff()
+                    await self._call_llm_handoff()
                     pressure_folded = self.pressure
 
-                if pressure_folded >= self.budget.pressure_threshold:
+                if pressure_folded >= self._pressure_threshold:
                     trimmed = self._hard_trim()
                     if trimmed:
                         self._sync_surface()
@@ -856,6 +936,7 @@ class LocalWorkerLoop:
                 freed_tokens=freed_total,
                 folded_messages=folded_messages,
                 handoff_called=handoff_called,
+                session_fold=session_fold,
             )
             if row is None:
                 outcome.run_id = run_id
@@ -924,7 +1005,7 @@ class LocalWorkerLoop:
         返回 ``(折叠条数, 释放 token, shadowed_from_seq, shadowed_to_seq)``。
         """
         head = self._protected_head_count()
-        keep_tail = max(0, int(self._policy.fold_keep_recent_messages))
+        keep_tail = max(0, int(self._keep_recent_turns))
         stop = len(self.messages) - keep_tail
         if stop - head < 2:
             return 0, 0, None, None
@@ -950,7 +1031,7 @@ class LocalWorkerLoop:
         """最后防线：仍超阈值时按「最旧优先」丢弃未保护消息（确定性）。"""
         dropped = 0
         head = self._protected_head_count()
-        keep_tail = max(0, int(self._policy.fold_keep_recent_messages))
+        keep_tail = max(0, int(self._keep_recent_turns))
         while self.pressure >= 1.0 and len(self.messages) - keep_tail > head:
             self.messages.pop(head)
             self._sync_surface()
@@ -963,13 +1044,74 @@ class LocalWorkerLoop:
         """永不裁剪的头部：system context + 含 Card Header/Contract 的首个 user。"""
         return 2 if len(self.messages) >= 2 else len(self.messages)
 
-    async def _run_handoff(self) -> None:
-        """④ handoff 调用点（本轮 stub：P3-08 的 ``memory_compactor`` 接管）。
+    def _compression_window(self) -> tuple[int, str]:
+        """压缩可用的真实窗口与来源。
 
-        输入只允许是折叠后的索引（分区文本 + 锚点表 + 证据编号），禁止重放原始
-        ``chat_turns`` 正文（A-012）。这里仅把「该调了」记录到 meta，不产生任何
-        模型调用，因此不会破坏 prefix cache。
+        ``WorkerBudget.context_window`` 可能是供应商类型默认值的**估算**
+        （``context_window_estimated=True``）。压缩只认真实窗口：估算值一律
+        视为「未知」，返回 ``(0, 来源说明)``，由调用方记录「未启用」。
         """
+
+        source = str(getattr(self.budget, "context_window_source", "") or "")
+        window = int(getattr(self.budget, "context_window", 0) or 0)
+        if window <= 0 or bool(getattr(self.budget, "context_window_estimated", False)):
+            return 0, source or "estimated_default"
+        return window, source or "explicit"
+
+    async def _fold_persisted_session(self) -> dict[str, Any]:
+        """真实调用 :func:`koven.core.memory_compactor.fold_session`（零 LLM）。
+
+        阈值 / 保留轮数来自 ``config.compression``（缺字段回落运行时默认），
+        窗口来自 :meth:`_compression_window`。未超预算时 ``fold_session`` 自己
+        返回 ``folded=False`` 且**不写任何表**，所以这里不需要额外门禁。
+        """
+
+        window, source = self._compression_window()
+        if self._db is None:
+            return {"enabled": False, "window_source": "no_db", "folded": False, "reason": "no_db"}
+        if window <= 0:
+            # 没有真实窗口就不折叠（绝不拿 128k 之类的估算值冒充真实配置）。
+            return {
+                "enabled": False,
+                "window_source": source,
+                "folded": False,
+                "reason": "context_window_unavailable",
+            }
+        result: FoldResult = await asyncio.to_thread(
+            fold_session,
+            self._db,
+            self.spec.session_id,
+            context_window=window,
+            pressure_threshold=self._pressure_threshold,
+            keep_recent_turns=self._keep_recent_turns,
+            run_id=self.spec.run_id,
+        )
+        return {
+            "enabled": True,
+            "window_source": source,
+            "context_window": window,
+            "pressure_threshold": self._pressure_threshold,
+            "keep_recent_turns": self._keep_recent_turns,
+            "folded": bool(result.folded),
+            "folded_count": int(result.folded_count),
+            "compaction_run_id": result.compaction_run_id,
+            "pressure_before": result.pressure_before,
+            "reason": result.reason,
+        }
+
+    async def _run_handoff(self) -> dict[str, Any]:
+        """④ 原 handoff stub 的真实实现：确定性 ``fold_session``（零 LLM）。
+
+        未超预算 → ``folded=False`` 不写表；窗口未知 → 明确记录
+        ``window_source`` 并跳过；可选 LLM handoff 由 :meth:`_call_llm_handoff`
+        单独负责，只有 ``handoff_enabled`` 且折叠后仍超阈值时才调用。
+        """
+
+        return await self._fold_persisted_session()
+
+    async def _call_llm_handoff(self) -> None:
+        """可选 LLM handoff（唯一模型调用点；默认关闭）。"""
+
         index_text = "\n".join(
             str(message.get("content") or "") for message in self.messages[self._protected_head_count() :]
         )[:8_000]
@@ -1000,6 +1142,10 @@ class LocalWorkerLoop:
                 "context_window": self.budget.context_window,
                 # A-008：窗口来自供应商默认值而非显式配置时必须可辨识。
                 "context_window_estimated": self.budget.context_window_estimated,
+                "window_source": self._compression_window()[1],
+                # 实际生效的压缩参数（来自 config.compression；缺字段才是默认值）。
+                "pressure_threshold": self._pressure_threshold,
+                "keep_recent_turns": self._keep_recent_turns,
             },
         )
 
