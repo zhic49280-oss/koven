@@ -549,6 +549,7 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
 ```text
 <home>/
   config.yaml              用户配置（唯一可写的 YAML；改完重启引擎生效）
+  model_catalog.json       模型窗口目录（`koven models refresh` 采集；key = provider/model@base_url）
   .env                     密钥（唯一可写的密钥文件；不进 config.yaml）
   AGENTS.md                全局规则模板（播种用，见下方说明）
   memories/
@@ -576,7 +577,7 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
   CLI-INSTALL.txt          旧安装器遗留的 CLI 安装提示（新版本不再生成）
 ```
 
-哪些**真的被读**：`config.yaml`、`.env`、`db/swarm.db`、`logs/`、`skills/`、
+哪些**真的被读**：`config.yaml`、`model_catalog.json`、`.env`、`db/swarm.db`、`logs/`、`skills/`、
 `runtime/browser.json`、`gateway/state.json`。
 `AGENTS.md`、`memories/*.md` 目前只是播种模板：引擎读的是**项目仓库根**的
 `AGENTS.md`，家目录这两处的注入还没接线。`workspaces/`、`snapshots/`、`wt/`、
@@ -605,17 +606,43 @@ DEEPSEEK_API_KEY='<你的 Key>'
 密钥**只能**放 `.env`。`koven config set` 会直接拒绝 `env`、`*_api_key`、`*_token`、
 `*_secret`、`*_password` 之类的键。
 
-### 4.3 `config.yaml` 能改什么（只列真正被读的）
+### 4.3 `config.yaml` 能改什么（按运行时真实读取点标注）
+
+下表每一行都有运行时消费点（`scripts/check_settings_consumers.py` 会核对设置页里的键）。
+读它的位置在代码里，不在本文；「改完哪里生效」以这一列为准。
 
 | 键 | 默认 | 实际作用 |
 |---|---|---|
 | `model.provider` | `xiaomi` | 默认模型路由用的 provider id（要存在于已配置的 provider 里，否则告警并回退到第一个启用的 provider） |
 | `model.model` | `mimo-v2.6-flash` | 上面那个 provider 下用的模型名；留空则用 provider 默认模型 |
+| `model.reasoning_effort` | `medium` | `low` / `medium` / `high`；由 `providers/reasoning.py` 映射成各协议的真实参数（OpenAI 系顶层字段、推理模型的 thinking 预算等），端点不支持时自动不传 |
 | `agent.max_turns` | `30` | 主会话单轮最多工具循环次数 |
 | `agent.allow_writes` | `true` | 设 `false` 后 worker 侧物理裁掉写/执行工具（只读沙箱） |
+| `agent.context_window` | `0` | 压缩窗口的**兜底**来源：优先查模型窗口目录（`koven models list` 里那些），再退到这一项；`0` = 没配置，查不到真实窗口就不启用会话折叠（不拿估算值冒充） |
+| `memory.enabled` | `true` | 记忆总开关；关掉后 system prompt 不注入长期记忆与画像 |
+| `memory.user_profile_enabled` | `true` | 只控制画像（`memories/USER.md`）是否注入，不影响长期记忆 |
+| `memory.memory_char_limit` | `8000` | 长期记忆注入的字符预算 |
+| `memory.user_char_limit` | `4000` | 画像注入的字符预算 |
+| `delegation.max_concurrent_children` | `6` | 同时最多几个子代理；与角色档案的并发上限取**较小值** |
+| `delegation.max_iterations` | `30` | 子代理轮次上限；与角色预算取**较小值**，被这项截断时结果标 `max_iterations(config)` |
+| `delegation.default_readonly` | `true` | 派单没显式给 ownership 时是否只读；只读 = 子代理工具集里物理裁掉写/执行 |
+| `delegation.worktree_isolation` | `false` | `true` 时给子会话建独立 git worktree；非 git 仓或建失败会回落并说明 |
+| `terminal.shell` | `auto` | 命令跑在哪个 shell：`auto` / `pwsh` / `powershell` / `cmd`；优先级 工具入参 > `KOVEN_SHELL` > 这一项 > 自动探测（pwsh → powershell → cmd） |
+| `terminal.timeout_s` | `120` | 单条命令的默认超时秒数（工具入参可覆盖） |
+| `browser.headless` | `true` | 浏览器是否无头运行；想在桌面看页面就设 `false` |
+| `browser.timeout_s` | `30` | 页面导航与操作的超时秒数 |
 | `web.search.primary` | `firecrawl` | 搜索首选源；合法值只有 `firecrawl` / `tavily` / `brave` / `exa` / `builtin` / `browser` |
 | `web.search.order` | 同上的完整顺序 | `primary` 提到第一位后的其余顺序（去重） |
-| `gateway.port` | `8765` | **只**影响 `koven doctor` 的端口占用检查；`koven serve` 不读它，监听端口要用 `--port` |
+| `tools.computer_use` | `false` | 是否在能力清单里放开「操作鼠标键盘」；只翻开关，不安装任何依赖，真实后端仍按探测结果 |
+| `compression.max_context_ratio` | `0.75` | 上下文占用达到窗口的这个比例就触发压缩/折叠（实际生效值会记进压缩日志） |
+| `compression.keep_recent_turns` | `12` | 折叠时保留最近多少条消息原样 |
+| `streaming.enabled` | `true` | 设 `false` 后不再逐块推 delta，每轮只发一条完整文本（工具事件与 `turn.end` 不变） |
+| `approvals.destructive_commands` | `ask` | `allow` / `ask` / `deny`；无人值守路径（chat / headless）没有人能点「允许」，`ask` 会降级为 `deny` 并在拦截事件里标明 `ask->deny(no_operator)` |
+| `sessions.auto_title` | `true` | 首条用户消息自动生成会话标题（本地启发式，不调模型；用户手动改过标题就不覆盖） |
+| `gateway.host` | `127.0.0.1` | `koven serve` / `status` / `doctor` 共用的监听地址：**`koven serve` 未显式传 `--host` 时读它**；非回环地址必须配 `--token-file` |
+| `gateway.port` | `8765` | 同上：**未显式传 `--port` 时读它**（显式 `--port 0` = 让内核分配）；`status` / `doctor` 的端口检查也用同一个解析 |
+
+桌面壳走的是 `koven serve --stdio-handshake`，端口由内核分配（`--port 0`），不读 `gateway.*`。
 
 写法限制（内置的是标准库 YAML 子集，不是完整 YAML）：
 
@@ -624,9 +651,10 @@ DEEPSEEK_API_KEY='<你的 Key>'
 - `koven config set` 会把**整个文件重写**（旧文件备份为 `config.yaml.bak`），
   **注释会丢**；想保留注释就手工编辑。
 
-模板里其余段落（`memory`、`delegation`、`terminal`、`browser`、`web.extract`、
-`tools`、`compression`、`streaming`、`approvals`、`sessions`、`plugins`）目前只做
-schema 校验，引擎还没有读它们——改了不会改变行为，等对应功能接线。
+模板里还留着几项**目前没有运行时读取点**的键，改了不会改变行为：
+`browser.engine`（只支持 Playwright）、`web.extract.*`（提取预算是工具入参 + 代码默认值）、
+`tools.disabled`、`sessions.export_jsonl`、`plugins.enabled`（插件启停写的是
+`<家目录>/config/plugins.json`，不是 `config.yaml`）。
 
 另外支持环境变量覆盖（双下划线分段、段名小写），优先级高于 `config.yaml`：
 
@@ -722,8 +750,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -SkipSet
 
 ### 5) 8765 端口被占用，改 `config.yaml` 有用吗？
 
-没用。`gateway.port` 只用于 doctor 的检查；`koven serve` 的监听端口只认 `--port`
-（`--port 0` 交给内核分配）。桌面本地模式由壳自己选端口，不受这里影响。
+分情况：
+
+- 命令行 `koven serve`（**不传/未显式传 `--port`**）→ 读 `config.yaml` 的 `gateway.port`，
+  改成别的端口重启即可；传了 `--port` 就以参数为准（`--port 0` 交给内核分配）。
+- 桌面 App → 走 `koven serve --stdio-handshake`，端口由内核分配，**不受** `gateway.port` 影响；
+  它有自己的一套端口选择逻辑。
+- `koven doctor` 用同一份解析检查端口占用，所以改完配置后 doctor 报的端口也会跟着变。
 
 ### 6) `koven config set` 之后注释全没了？
 

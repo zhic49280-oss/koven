@@ -1,7 +1,8 @@
-# Dev Swarm Desktop — 实现架构契约（代码必须遵守）
+# Koven Agent — 实现架构契约（代码必须遵守）
 
-> 设计蓝图见 `docs/design/01_architecture_tech_stack.md`（选型/接口）、`02`（数据模型）、`03`（UI）、`06`（通信协议）。
+> 设计蓝图见 `docs/design/01_architecture_tech_stack.md`（选型/接口）、`docs/design/02_multi_session_anti_hallucination.md`（数据模型）、`docs/design/03_desktop_ui_ux_design.md`（UI）、`docs/design/06_interaction_and_comms.md`（通信协议）。
 > **本文件是"写代码时的规矩"**：分层、依赖方向、单一事实源、扩展点、反模式、门禁。与设计文档冲突时，设计文档优先；本文件负责把它落成可执行约束。
+> 本文件里的每个路径/符号都由 `scripts/check_doc_refs.py` 校验——写进反引号的路径必须真实存在。
 
 ---
 
@@ -26,62 +27,59 @@
 
 ## 2. 后端分层与依赖方向（**强制**）
 
+层号越小越底层；**只能向上 import 下层**：
+
 ```
-                    ┌───────────── api ─────────────┐   ← 只做 HTTP/WS 适配
-                    │  routes, schemas, deps, ws    │
-                    └───────┬───────────────┬───────┘
-                            │               │
-        ┌───────────────────▼───┐     ┌─────▼──────────────┐
-        │      runtime          │     │      tools         │   ← 只被 runtime/api 调用
-        │ agent_runtime,        │     │ builtin_tools,     │
-        │ worker_loop,          │     │ swarm_tools        │
-        │ controller_loop,      │     └─────┬──────────────┘
-        │ tool_sandbox,         │           │
-        │ grounding_service,    │           │
-        │ memory_compactor,     │           │
-        │ worktree_manager,     │           │
-        │ event_bus             │           │
-        └───────┬───────────────┘           │
-                │                           │
-        ┌───────▼───────────────────────────▼───────┐
-        │              core                          │  ← 纯业务逻辑，无 IO 细节
-        │ db, migrations, orchestrator, guards,      │
-        │ merge_queue, skill_loader, skill_manager,  │
-        │ evidence_gate, lock_manager, snapshot,     │
-        │ project_manager, session_fork              │
-        └───────┬───────────────────┬───────────────┘
-                │                   │
-    ┌───────────▼──────┐   ┌────────▼─────────┐   ┌──────────────┐
-    │    storage       │   │    providers     │   │ integrations │
-    │ paths, config,   │   │ vault, gateway,  │   │ mcp_manager, │
-    │ attachments      │   │ adapters/*       │   │ web_search,  │
-    └──────────────────┘   └──────────────────┘   │ curated,     │
-                                                  │ importer     │
-                                                  └──────────────┘
-                            │
-                    ┌───────▼────────┐
-                    │  schemas/types │  ← 唯一横切层：谁都可以 import，它不 import 任何人
-                    └────────────────┘
+ 5  server_main / cli / mcp_launcher     ← 组合根（进程生命周期，只有它们能 import 全部）
+ 4  api                                 ← 只做 HTTP/WS 适配
+ 3  runtime / harness / tools / evolution
+ 2  core / roles / skills
+ 1  storage / providers / integrations / secrets
+ 0  schemas                             ← 唯一横切层：谁都可以 import，它不 import 任何人
+```
+
+层内职责（目录即架构）：
+
+```
+api (4)           routes · deps · ws 适配
+
+runtime (3)       agent_runtime · worker_loop · controller_loop · tool_sandbox
+                  verifier_flow · event_bus · interfaces
+
+harness (3)       loop · tools(REGISTRY) · executor · guardrails · delegation
+
+core (2)          db · migrations · orchestrator · mode_policy · session_manager
+                  merge_queue · evidence_gate · skill_loader · lock_manager · worktree
+                  token_meter · memory_compactor
+                  四道防线：path_guard · ownership · write_guard · tool_guard · guard_errors
+
+storage (1)       paths · app_config · model_catalog · layout · runtime_settings
+providers (1)     vault · gateway · catalog · model_metadata · reasoning · adapters/
+integrations (1)  web_search · mcp_catalog · mcp_client · browser_runtime
+secrets (1)       catalog · service · probe · cli_import
+
+schemas (0)       唯一横切层：谁都可以 import，它不 import 任何人
 ```
 
 ### 2.1 依赖规则（`scripts/check_import_layers.py` 强制）
 
-| 层 | 允许 import | 禁止 import |
-|---|---|---|
-| `api` | 其余全部 | — |
-| `tools` / `evolution` | `core`, `runtime`, `storage`, `providers`, `integrations`, `schemas` | `api` |
-| `runtime` | `core`, `storage`, `providers`, `integrations`, `schemas` | `api`, `tools` |
-| `core` | `storage`, `schemas`, `providers`(仅 vault 抽象) | `api`, `runtime`, `tools` |
-| `roles` / `skills`（与 `core` 同为第 2 层） | 同 `core` | `api`, `runtime`, `tools` |
-| `storage` | `schemas` | 其余业务层 |
-| `providers` / `integrations` | `storage`, `schemas` | `core`, `runtime`, `api` |
-| `schemas` | 仅 stdlib + pydantic | 其余内部模块 |
+| 层 | 目录 | 允许 import | 禁止 import |
+|---|---|---|---|
+| 5（组合根） | `server_main` / `cli` / `mcp_launcher` | 全部 | 被任何层 import |
+| 4 | `api` | 其余全部 | — |
+| 3 | `runtime` / `harness` / `tools` / `evolution` | 0–3 层 | `api`；`harness` 只允许 `runtime.interfaces` 契约，不得 import runtime 具体实现 |
+| 2 | `core` / `roles` / `skills` | `storage`, `schemas`, `providers`（仅 vault 抽象） | `api`, `runtime`, `tools`, `harness` |
+| 1 | `storage` / `providers` / `integrations` / `secrets` | `schemas`（+ 同层按需） | `core`, `roles`, 3 层以上 |
+| 0 | `schemas` | 仅 stdlib + pydantic | 其余内部模块 |
 
 **任何环依赖一律 FAIL**（`core → runtime → core` 这类必须在接口层打断，用 Protocol / 回调注入）。
 
-> 包根进程入口 `koven/server_main.py` 是**组合根（第 5 层）**：允许 import 所有层，
+> 包根进程入口 `backend/koven/server_main.py` 是**组合根（第 5 层）**：允许 import 所有层，
 > 但任何层反向 import 它都算违规。它只负责进程生命周期（握手、端口、Job Object），
 > 不放业务逻辑。
+>
+> `harness` 与 `runtime` 同为第 3 层，但**互相不 import**：两者只共享
+> `runtime/interfaces.py` 的数据契约与 `core/` 的防线实现，由组合根注入具体实现。
 
 ### 2.2 硬性约定
 
@@ -89,82 +87,140 @@
 - `core/*` **不允许** `await` LLM 或子进程；它是同步、可单测的领域逻辑。
 - 写库只走 `core/db.py` 与 `core/migrations.py`；任何模块不得自建 sqlite 连接（`storage/paths` 除外）。
 - 所有 LLM 调用只走 `providers/gateway.py`；任何适配器不得被 `runtime` 直接 import（只允许 `stream_chat` 接口）。
-- 所有工具执行只走 `runtime/tool_sandbox.py`（4 道防线在这里，不在 `tools/`）。
+- **工具执行的拦截逻辑不在 `tools/`，也不各写一份**：四道防线（ownership 判定 / Write-Before-Fresh-Read /
+  canonical 路径围禁 / 执行后重扫）的唯一实现在 `core/`——
+  `backend/koven/core/path_guard.py`、`backend/koven/core/ownership.py`、
+  `backend/koven/core/write_guard.py`、`backend/koven/core/tool_guard.py`（门面）与
+  `backend/koven/core/guard_errors.py`（`GuardBlocked` + 稳定错误码）。
+  `backend/koven/runtime/tool_sandbox.py` 与 `backend/koven/harness/executor.py` **共用同一份实现**：
+  执行前 `check_target()`，执行后 `sync_after_write()` / `scan_changes()`；
+  `tools/` 只声明 schema 与 `activity_kind`，不写拦截。
+- 密钥明文只在 `secrets/service.py` → `secrets/probe.py` 的内存路径上流动；对外只给掩码，
+  写路径一律委托 `providers/vault.py`（DPAPI），任何模块不得自行解密。
 
 ---
 
 ## 3. 前端分层与依赖方向
 
 ```
-electron/  (main, preload, sidecar, ipc_handlers)
+apps/desktop/electron/      (main, preload, sidecar, ipc_handlers)
    │  contextBridge 暴露 window.ds = { baseUrl, token, pickDirectory, openInExplorer, readClipboardImage }
    ▼
-src/api/      (client.ts, wsClient.ts, queries.ts)   ← 唯一允许 fetch/WebSocket 的地方
+apps/desktop/src/api/       (client.ts, wsClient.ts)      ← 唯一允许 fetch/WebSocket 的地方
    ▼
-src/stores/   (workspaceStore.ts)                    ← 唯一允许保存跨组件 UI 状态的地方
+apps/desktop/src/stores/    (workspaceStore.ts, …)        ← 唯一允许保存跨组件 UI 状态的地方
    ▼
-src/components/  (shell, sidebar, architect, team-pane, settings, sprites, evolution)
+apps/desktop/src/components/ (shell, sidebar, chat, team, settings, sprites, evolution, onboarding)
    ▼
-src/theme/ + src/types/
+apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 ```
 
-- 组件**不得**直接 `fetch` 或 `new WebSocket`；一律通过 `api/queries.ts` 与 `api/wsClient.ts`。
-- 组件**不得**跨 feature 直接 import 内部子组件（`team-pane/*` 不能被 `sidebar/*` 引用）；共享件放 `components/shared/`。
+- 组件**不得**直接 `fetch` 或 `new WebSocket`；一律通过 `apps/desktop/src/api/client.ts` 与 `apps/desktop/src/api/wsClient.ts`。
+- 组件**不得**跨 feature 直接 import 内部子组件（`components/team/*` 不能被 `components/sidebar/*` 引用）；共享件提升到上一层或复用已有组件，不复制一份。
 - 服务端状态归 TanStack Query，UI 状态归 Zustand；**同一份数据不得两处缓存**。
-- 颜色只允许 `var(--ds-*)` / `var(--role-*)`；`src/**` 内出现 `#rrggbb` 视为违规（`tokens.css` 与 `sprites.ts` 除外）。
-- 所有精灵通过 `UI.sprite()` 等价组件渲染，禁止在视图里手绘 SVG。
+- 颜色只允许 `var(--ds-*)` / `var(--role-*)`；`src/**` 内出现 `#rrggbb` 视为违规（`tokens.css` 与 `spriteData.ts` 除外）。
+- 所有精灵通过 `apps/desktop/src/components/sprites/RoleAvatar.tsx` 渲染，禁止在视图里手绘 SVG。
+- 提供方图标**不得**在前端手写 id → 图片映射：`providerIcons.ts` 由 `providers/catalog.py` 的 `logo_id` 生成，
+  门禁见 §4.3。
 
 ---
 
-## 4. 三个单一事实源（改一处必须同步另一处，且有门禁）
+## 4. 单一事实源（改一处必须同步另一处，且有门禁）
 
 | 契约 | 权威位置 | 镜像 | 门禁 |
 |---|---|---|---|
-| 前后端类型 | `backend/koven/api/schemas.py`（Pydantic） | `apps/desktop/src/types/swarm.ts` | `scripts/check_schema_sync.py`（`P0-06`） |
-| 数据库结构 | `backend/koven/core/migrations.py` | `docs/design/02` 的 DDL（只读基线 + `AMENDMENTS`） | 迁移幂等测试（`P2-01`） |
-| WS 事件 | `runtime/event_bus.py` 的 `EVENT_TYPES` 枚举 | `types/swarm.ts` 联合类型 | 同 `check_schema_sync.py` |
+| 前后端类型 | `backend/koven/schemas.py`（Pydantic，第 0 层） | `apps/desktop/src/types/swarm.ts` | `scripts/check_schema_sync.py`（`P0-06`） |
+| 数据库结构 | `backend/koven/core/migrations.py` | `docs/design/02_multi_session_anti_hallucination.md` 的 DDL（只读基线 + `AMENDMENTS`） | 迁移幂等测试（`P2-01`） |
+| WS 事件 | `backend/koven/schemas.py` 的 `WsEventType` / `WsEventEnvelope` | `apps/desktop/src/types/swarm.ts` 联合类型 + `wsClient` reducer | `scripts/check_schema_sync.py` |
+| 提供方入口 | `backend/koven/providers/catalog.py` 的 `ProviderEntry` | 前端只消费 `GET /api/v1/providers/catalog` | `scripts/check_assets.py`（`logo_id` ↔ 图标文件） |
+| 模型上下文窗口 | `backend/koven/storage/model_catalog.py`（`<home>/model_catalog.json`） | 无（运行时单点查询） | `pytest backend/tests/test_model_catalog.py` |
 
 > 通信协议的权威定义在 `docs/design/06_interaction_and_comms.md`；`board_messages` 的 `kind` 枚举在 `schemas.py` 与 DB CHECK 约束两处必须一致。
+
+### 4.1 提供方目录（`providers/catalog.py`）
+
+同一条「Codex」曾经在三个页面呈现三种状态，根因是三处各有一份清单。现在只有一份：
+
+- **唯一事实源**：`backend/koven/providers/catalog.py` 的 `build_catalog()` 把
+  OAuth 订阅（`providers/oauth/registry.py`）、官方 CLI 登录（`backend/koven/secrets/cli_import.py`）、
+  API Key 预设（`backend/koven/config/provider_presets.json` + `backend/koven/config/secrets_catalog.json`）
+  读成同一份 `ProviderEntry` 列表；同一 id 只保留一条（优先级 oauth > cli > subscription > api_key > local）。
+- **`auth_kind` 与 `surface` 必须分开**：`auth_kind` 是「怎么拿到凭据」（`oauth` / `cli` /
+  `subscription` / `api_key` / `local`），`surface` 是「用户在哪一栏看到它」
+  （`subscription_login` / `official_cli` / `api_key` / `local`）。反例：OpenRouter 的 OAuth 换回来的是
+  普通 API Key——`auth_kind=oauth` 但 `surface=api_key`，放进「登录与订阅」就是在骗用户。
+- **端点**：`GET /api/v1/providers/catalog`（`backend/koven/api/oauth.py`）。前端不允许再写清单或 id 映射。
+- **`logo_id`**：图标文件名等于 `logo_id`（允许同品牌多入口共用一张图，见 §4.3）。
+
+### 4.2 模型元数据（窗口只在 `model_catalog`）
+
+压缩阈值要按「真实窗口」算比例，之前没有任何窗口来源，只能拿供应商类型默认值估算。现在：
+
+- **唯一事实源**：`backend/koven/storage/model_catalog.py`，落点 `<home>/model_catalog.json`
+  （与 `config.yaml` 同级；`key = "<provider_id>/<model>@<base_url>"`），原子写 + 跨进程锁；
+  读不到就是空表，**未知模型返回 `None`，绝不编默认窗口**。
+- **采集**：`backend/koven/providers/model_metadata.py` 只在这里发网络请求——
+  供应商 `/models` 元数据 + `https://models.dev/api.json`（4 小时缓存，`KOVEN_MODELS_DEV_URL` 可指镜像）。
+  拿不到就把原因带回，不写脏数据。
+- **入口**：`GET /api/v1/models/meta` / `POST /api/v1/models/refresh`（`backend/koven/api/models.py`）；
+  CLI `koven models list` / `koven models refresh`。
+- **取值优先级**（`backend/koven/runtime/agent_runtime.py`）：`spec.context_window` →
+  `model_catalog`（真实来源，可参与折叠）→ `config.agent.context_window` → 供应商类型默认值（估算，不折叠）。
+
+### 4.3 资源目录（一个概念一个落点）
+
+- 提供方品牌图：`apps/desktop/src/assets/providers/<catalog_id>.<png|ico>`，id 只能来自
+  `backend/koven/providers/catalog.py`；国内/国际站、`-openai` 兼容端点共用一张图，不按站点复制。
+- 工具图标若与 provider 重复，删掉，用 `logo_id` 指向 providers；跨 `tools/` 与 `providers/` 的同一张图算违规。
+- 产品自身 logo 放 `apps/desktop/src/assets/brand/`（不属于 provider 域）。
+- 门禁：`scripts/check_assets.py`——文件名必须是 catalog id、内容不得重复（md5）、
+  缺图必须显式走 monogram 豁免、`providerIcons.ts` 的别名表必须与 `logo_id` 完全一致。
 
 ---
 
 ## 5. 扩展点手册（加东西时照这个改，不要另起炉灶）
 
 ### 5.1 加一个角色（如 `mobile`）
-1. `roles/registry.py` → 加 `RoleProfile` 默认值（含 `accent`/`silhouette`/`tools`/`skills`）。
-2. `docs/design/sprite_preview/sprite_data.js` → 加 `ROLE_CATALOG` 条目 + `SPRITE_BODIES` 几何 → 跑 `check_sprite_contrast.py`。
-3. `role_skills/mobile/*.md` 阶段技能。
-4. 前端无需改：阵列与 Members 由 `ROLE_CATALOG` 驱动。
-5. 门禁：`check_sprite_contrast.py` + `pytest test_roles.py`。
+1. `backend/koven/roles/profiles.py` → 加 `RoleProfile` 默认值（含 `accent`/`tools`/`skills`）。
+2. `backend/koven/roles/registry.py` → 只读角色加进 `WRITE_FORBIDDEN_ROLE_IDS`；`role_toolsets()` 决定工具集。
+3. `docs/design/sprite_preview/sprite_data.js` → 加 `ROLE_CATALOG` 条目 + `SPRITE_BODIES` 几何 → 跑 `scripts/check_sprite_contrast.py`。
+4. `backend/koven/roles/role_skills/<id>/*.md` 阶段技能。
+5. 前端无需改：阵列与 Members 由 `ROLE_CATALOG` 驱动。
+6. 门禁：`scripts/check_sprite_contrast.py` + `scripts/check_role_palette.py` + `pytest backend/tests/test_role_profiles.py`。
 
 ### 5.2 加一个模型供应商
-1. `providers/adapters/<name>.py` 实现 `stream_chat(...) -> AsyncIterator[NormalizedChunk]`。
-2. `providers/gateway.py` 注册协议类型。
-3. `api/schemas.py` 的 `ProviderType` 枚举 + 前端下拉。
-4. 门禁：`respx` 流式工具调用分片单测（`P3-02`）。
+1. `backend/koven/providers/adapters/<name>.py` 实现 `stream_chat(...) -> AsyncIterator[NormalizedChunk]`。
+2. `backend/koven/providers/gateway.py` 注册协议类型。
+3. `backend/koven/providers/catalog.py` 加条目：`id` / `logo_id` / `auth_kind` / `surface`（见 §4.1）——
+   **不要**在 `api/schemas.py` 里再加 `ProviderType` 枚举，前端也不写清单。
+4. 图标放 `apps/desktop/src/assets/providers/<catalog_id>.png`（§4.3）。
+5. 窗口数据走 `koven models refresh`（§4.2），不要手填。
+6. 门禁：`scripts/check_assets.py` + `respx` 流式工具调用分片单测（`P3-02`）。
 
 ### 5.3 加一个 MCP
-1. `integrations/curated_catalog.py` 加条目（`transport`/`command`/`needs_runtime`）。
-2. `mcp_manager` 自动探测运行时；缺 `npx`/`uvx` 必须返回结构化诊断，不许静默失败。
-3. 前端目录页由 catalog 驱动，无需改组件。
+1. `backend/koven/integrations/mcp_catalog.py` 的 `CATALOG` 加条目（`transport`/`command`/`needs_runtime`）。
+2. `backend/koven/integrations/mcp_client.py` 自动探测运行时；缺 `npx`/`uvx` 必须返回结构化诊断，不许静默失败。
+3. 前端目录页由 `GET /api/v1/mcp/catalog`（`backend/koven/api/mcp.py`）驱动，无需改组件。
 
 ### 5.4 加一个原子工具
-1. `tools/builtin_tools.py` 定义 schema + `activity_kind` 映射。
-2. `runtime/tool_sandbox.py` 加白名单与门禁（路径/Ownership/Fresh-Read/危险命令）。
-3. `schemas.py` 的 `ActivityKind` 若要扩展，前后端同步。
-4. 门禁：工具单测（含越界、二进制、超时）。
+1. `backend/koven/tools/builtin_tools.py` 定义 schema + `activity_kind` 映射；`backend/koven/harness/tools.py`
+   的 `REGISTRY` 登记同一实现（harness 与 runtime 共用）。
+2. **不要**在工具里写拦截：路径/Ownership/Fresh-Read/危险命令由 `core/` 的四道防线统一处理（§2.2）；
+   新工具只是「路径参数名字」需要登记到 `backend/koven/core/path_guard.py` 的 `PATH_ARG_TOOLS` / `WRITE_PATH_TOOLS`。
+3. `backend/koven/schemas.py` 的 `ActivityKind` 若要扩展，前后端同步（`check_schema_sync.py`）。
+4. 门禁：工具单测（含越界、二进制、超时）+ `scripts/check_settings_consumers.py`（若新增设置开关）。
 
 ### 5.5 加一个 WS 事件
-1. `runtime/event_bus.py` 的 `EVENT_TYPES` 加常量（带 `payload` schema）。
-2. `types/swarm.ts` 联合类型加分支 + `wsClient` reducer。
+1. `backend/koven/schemas.py` 的 `WsEventType` 加常量（带 `payload` schema）。
+2. `apps/desktop/src/types/swarm.ts` 联合类型加分支 + `apps/desktop/src/api/wsClient.ts` reducer。
 3. 前端消费方必须**只读 payload**，不得自行推断状态。
-4. 门禁：`check_schema_sync.py`。
+4. 门禁：`scripts/check_schema_sync.py`。
 
-### 5.6 Worktree 生命周期（`core/worktree.py`，`P2-04`）
+### 5.6 Worktree 生命周期（`backend/koven/core/worktree.py`，`P2-04`）
 1. 路径只用 `<KOVEN_HOME>/wt/<proj_8hex>/<sess_8hex>`，`short_path()` 断言总长 `< 90`；别在项目深层建 worktree，也别为省事放宽上限。
 2. 顺序固定：`create` →（可选）`link_deps` 用 junction 只读复用主仓 `node_modules`/`.venv`/`.next`/`target` → `remove` 内部先 `unlink_deps`、再 `git worktree remove --force`、最后 `git worktree prune`；删除会话前一律走 `remove()`。
 3. **禁止**复制依赖、在 worktree 内 `npm install`，**禁止**对 junction 递归删除（必须 `os.rmdir` 摘链接本身）；`shutil.rmtree` 看似安全也只是当下实现细节，别押注。
-4. 门禁：`pytest tests/test_worktree.py`（真 git：体积 `< 1MB` 证明未复制、unlink 后主仓文件仍在、幽灵条目 prune 后消失）。
+4. 门禁：`pytest backend/tests/test_worktree.py`（真 git：体积 `< 1MB` 证明未复制、unlink 后主仓文件仍在、幽灵条目 prune 后消失）。
 
 ---
 
@@ -175,9 +231,11 @@ src/theme/ + src/types/
 | `api` 层里写 SQL / 调 LLM | 无法单测、事务边界失控、以后换存储要改路由 |
 | `core` 里 `await` 网络 | 会持有 DB 锁或事件循环，导致 WS 卡顿（`P2-02` 的核心约束） |
 | 组件直接 `fetch` | 绕过鉴权/ticket/重试策略，断线重连逻辑会分叉 |
-| 前端自己推 `activity_kind` | 七种动作状态必须以后端事件为准，否则 UI 与真实状态漂移 |
+| 前端自己推 `activity_kind` | 动作状态必须以后端事件为准，否则 UI 与真实状态漂移 |
 | 两处各写一份类型 | 字段名漂移（`event` vs `type`）是 `04` 号评审里的头号问题 |
-| 视图里手绘 SVG / 硬编码色 | 7 角色色相与对比度由门禁统一保障 |
+| 视图里手绘 SVG / 硬编码色 | 角色色相与对比度由门禁统一保障 |
+| 在前端或 `api/` 里再写一份 provider 清单 | 同一 provider 三个页面三种状态，就是清单分叉造成的（§4.1） |
+| 给未知模型补一个"差不多"的窗口 | 压缩阈值按假窗口算，等于悄悄丢上下文（§4.2） |
 | 在 Worktree 里 `npm install` | 重复依赖会写穿主仓、清理时误删（见铁律） |
 | 把日志塞进 `board_messages` | 通信板会被淹没，`Threads` 不可读 |
 
@@ -187,13 +245,35 @@ src/theme/ + src/types/
 
 | 脚本 | 作用 | 何时 |
 |---|---|---|
-| `scripts/check_sprite_contrast.py` | 精灵色相/对比度/compact 几何（780 项） | 改精灵或 tokens 后 |
-| `scripts/check_od_views.py` | 7 张设计稿硬约束 + v2 交互契约 | 改设计稿后 |
+| `scripts/check_i18n.py` | 中英 key 集合一致；`--strict` 额外扫硬编码中文 | 改文案（四门禁之一） |
+| `scripts/check_ui_copy.py` | 用户可见文案不得是工程黑话（含 JSX 注释） | 改 UI 文案（四门禁之一） |
+| `scripts/check_schema_sync.py` | Pydantic ↔ TS 契约（枚举/字段/可选性） | 改 `schemas.py`（四门禁之一） |
+| `scripts/check_import_layers.py` | 后端分层与环依赖 | 改后端代码（四门禁之一） |
+| `scripts/check_settings_consumers.py` | 设置页能改的键必须有运行时消费点 | 新增/改动设置项 |
+| `scripts/check_assets.py` | 图标 = catalog `logo_id`、无重复图片、无静默缺图 | 改 provider / 图标 |
+| `scripts/check_doc_refs.py` | 本文与 `INSTALL.md` 的路径/符号必须存在 | 改这两份文档 |
+| `scripts/check_mode_policy.py` | `RunMode` ↔ `MODE_POLICY` 一一对应，禁硬编码模式分支 | 改运行模式 |
+| `scripts/check_role_palette.py` | `RoleProfile.accent` ↔ 冻结色表 | 改角色 |
+| `scripts/check_sprite_contrast.py` | 精灵色相/对比度/compact 几何 | 改精灵或 tokens |
+| `scripts/check_ui_density.py` | 禁裸 `font-size: px` / 硬编码 hex；密度红线 | 改组件 CSS |
+| `scripts/check_od_views.py` | 设计稿硬约束 + 交互契约 | 改设计稿 |
 | `scripts/sync_od_project.py` | 仓库 → OpenDesign 项目资产同步/漂移检测 | 出稿前 |
-| `scripts/check_import_layers.py` | 后端分层与环依赖 | 每次提交前后端代码 |
-| `scripts/check_schema_sync.py` | Pydantic ↔ TS 契约 | `P0-06` 起，每次改 schema |
+| `scripts/check_cli_bundle.py` | CLI wheel 与桌面 zip 的发布链路自检 | 改发布脚本 |
 
-**提交前最小集合**：`check_import_layers.py` + 相关 pytest；改契约再加 `check_schema_sync.py`。
+`scripts/` 下其余脚本不是提交门禁，按需手动跑：`scripts/build_installer.py` /
+`scripts/build_setup_exe.py`（只在 GitHub Actions 出包时用，本地一律不跑）、
+`scripts/e2e_real_llm.py` / `scripts/e2e_resume.py`（真机 e2e，发版前）、
+`scripts/verify_mcp_catalog.py`、`scripts/measure_baseline.py`、`scripts/run_eval.py`、
+`scripts/fetch_provider_logos.py` / `scripts/fetch_ripgrep.py` / `scripts/make_icon.py`（一次性资源生成）。
+
+**提交前最小集合**（与 `AGENTS.md` 一致）：四个门禁全过——
+`check_i18n.py --strict`、`check_ui_copy.py`、`check_schema_sync.py`、`check_import_layers.py`；
+再跑相关 pytest。改设置项加 `check_settings_consumers.py`，改 provider/图标加 `check_assets.py`，
+改本文/`INSTALL.md` 加 `check_doc_refs.py`。
+
+> **新增设置项必须同时有消费点**：写进设置页/白名单的键，必须在 `core/ runtime/ harness/ tools/`
+> 里有真实读取处；否则 `check_settings_consumers.py` 会红。`api/system_config.py`、
+> `storage/app_config.py`、`storage/layout.py` 只是定义/校验/模板，不算消费点。
 
 ---
 
