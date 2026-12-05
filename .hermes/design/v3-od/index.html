@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Koven · 会话模式</title>
+<style>
+/* Tokens: the only place raw colour values live. Everything else uses var(). See DESIGN.md. */
+:root{
+  --surface-0:#ffffff;
+  --surface-1:#f8fafc;
+  --surface-2:#eef1f5;
+  --ink:#0f172a;
+  --ink-2:#334155;
+  --muted:#7b8798;
+  --live:#16a34a;
+  --review:#6d28d9;
+  --blocked:#d97706;
+  --done:#2563eb;
+  --idle:#94a3b8;
+  --architect:#d97706;
+  --researcher:#0284c7;
+  --frontend:#db2777;
+  --backend:#6d28d9;
+  --security:#059669;
+  --docs:#2563eb;
+  --verifier:#dc2626;
+  --hair:color-mix(in srgb, var(--ink) 9%, transparent);
+  --fs-eyebrow:10px;
+  --fs-meta:11px;
+  --fs-body:12.5px;
+  --fs-title:14px;
+  --fs-display:18px;
+  --sp-4:4px; --sp-6:6px; --sp-8:8px; --sp-10:10px; --sp-12:12px; --sp-16:16px; --sp-20:20px;
+  --r-ctl:6px;
+  --r-box:10px;
+  --r-panel:14px;
+  --font-ui:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --font-mono:Consolas,"Cascadia Mono",ui-monospace,monospace;
+  --ease-out:cubic-bezier(.2,.7,.2,1);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--surface-2);font-family:var(--font-ui);font-size:var(--fs-body);color:var(--ink);display:grid;place-items:center;min-height:100vh;overflow:auto;-webkit-font-smoothing:antialiased}
+[hidden]{display:none !important}
+button{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.role-ico{display:block;width:28px;height:28px;image-rendering:pixelated}
+:focus-visible{outline:2px solid var(--done);outline-offset:2px}
+
+.app{position:relative;width:1440px;height:900px;display:grid;grid-template-rows:52px minmax(0,1fr);background:var(--surface-0);overflow:hidden}
+
+/* ---------- top: tabs + usage strip ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 var(--sp-16) 0 var(--sp-20);border-bottom:1px solid var(--hair);min-width:0}
+.tabs{display:flex;align-items:center;gap:var(--sp-20);height:32px}
+.tabs button{position:relative;display:flex;align-items:center;height:32px;padding:0;border:0;background:none;font-size:var(--fs-body);color:var(--muted);cursor:pointer;transition:color 150ms ease-out}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--ink);font-weight:650}
+.tabs button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:1px;background:var(--done)}
+.usage{display:flex;align-self:stretch}
+.metric{width:140px;display:grid;align-content:center;gap:var(--sp-4);padding:0 var(--sp-12);border-left:1px solid var(--hair)}
+.m-label{font-size:var(--fs-eyebrow);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.m-val{justify-self:end;font-family:var(--font-mono);font-size:var(--fs-title);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.m-bar{height:4px;border-radius:2px;background:var(--surface-2);overflow:hidden}
+.m-bar i{display:block;height:100%;background:var(--done)}
+.metric.warn .m-val{color:var(--blocked)}
+.metric.warn .m-bar i{background:var(--blocked)}
+
+/* ---------- body: three columns ---------- */
+.view-chat{grid-row:2;display:grid;grid-template-columns:256px minmax(0,1fr) 300px;min-height:0;min-width:0}
+.view-board{grid-row:2;display:grid;place-items:center;background:var(--surface-1);color:var(--muted);font-size:var(--fs-body)}
+
+/* left: session list */
+.rail-left{display:flex;flex-direction:column;min-height:0;background:var(--surface-1);border-right:1px solid var(--hair)}
+.rail-head{display:flex;align-items:baseline;gap:var(--sp-8);padding:var(--sp-16) var(--sp-16) var(--sp-8)}
+.rail-head h2{font-size:var(--fs-title);font-weight:650}
+.count{font-size:var(--fs-meta);color:var(--muted);font-variant-numeric:tabular-nums}
+.session-list{flex:1;min-height:0;overflow:auto;padding:0 var(--sp-8) var(--sp-8)}
+.group{padding:var(--sp-10) var(--sp-12) var(--sp-4);font-size:var(--fs-eyebrow);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.srow{position:relative;display:grid;align-content:center;gap:var(--sp-4);width:100%;height:56px;padding:0 var(--sp-12);border:0;border-radius:var(--r-ctl);background:transparent;text-align:left;cursor:pointer;transition:background-color 150ms ease-out}
+.srow:hover{background:color-mix(in srgb, var(--ink) 4%, transparent)}
+.srow[aria-current="true"]{background:var(--surface-2)}
+.srow[aria-current="true"]::before{content:"";position:absolute;left:0;top:var(--sp-8);bottom:var(--sp-8);width:2px;border-radius:2px;background:var(--done)}
+.srow[aria-current="true"] .s-title{color:var(--done)}
+.s-title{font-size:var(--fs-body);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color 150ms ease-out}
+.s-line{display:flex;align-items:center;gap:var(--sp-6);min-width:0;font-size:var(--fs-meta)}
+.sdot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--c)}
+.s-word{flex:none;color:var(--c);font-weight:600;white-space:nowrap}
+.s-branch{flex:1;min-width:0;font-family:var(--font-mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-time{flex:none;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sample-note{margin:0;padding:var(--sp-10) var(--sp-16);border-top:1px solid var(--hair);font-size:var(--fs-eyebrow);color:var(--muted)}
+
+/* centre: conversation */
+.chat{display:grid;grid-template-rows:56px minmax(0,1fr);min-height:0;min-width:0;background:var(--surface-0)}
+.chat-head{display:grid;align-content:center;gap:var(--sp-4);padding:0 var(--sp-20);border-bottom:1px solid var(--hair);min-width:0}
+.chat-head h1{font-size:var(--fs-title);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-meta{font-size:var(--fs-meta);color:var(--muted)}
+.mono{font-family:var(--font-mono)}
+.stream{min-height:0;overflow:auto;padding:var(--sp-20);display:grid;align-content:start;gap:var(--sp-16)}
+time{font-size:var(--fs-meta);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.msg-user{justify-self:end;display:grid;justify-items:end;gap:var(--sp-4);max-width:68%}
+.bubble{padding:var(--sp-10) var(--sp-12);border-radius:var(--r-box);background:color-mix(in srgb, var(--live) 12%, var(--surface-0));font-size:var(--fs-body);line-height:1.6}
+
+.msg-arch{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr);gap:var(--sp-10);max-width:680px;padding-left:var(--sp-12)}
+.msg-arch::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;border-radius:2px;background:var(--role)}
+.avatar{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:color-mix(in srgb, var(--role) 14%, var(--surface-0));color:var(--role)}
+.avatar svg{width:14px;height:14px}
+.msg-body{display:grid;gap:var(--sp-8);min-width:0}
+.msg-head{display:flex;align-items:baseline;gap:var(--sp-8)}
+.msg-head b{font-size:var(--fs-body);font-weight:650}
+.msg-body > p{font-size:var(--fs-body);line-height:1.6;color:var(--ink-2)}
+
+/* tool call fold rows */
+.tool{border-radius:var(--r-ctl);background:var(--t,transparent)}
+.tool.ok{--t:color-mix(in srgb, var(--live) 9%, var(--surface-0));--tc:var(--live)}
+.tool.fail{--t:color-mix(in srgb, var(--verifier) 9%, var(--surface-0));--tc:var(--verifier)}
+.tool.run{--t:color-mix(in srgb, var(--done) 9%, var(--surface-0));--tc:var(--done)}
+.tool summary{display:grid;grid-template-columns:14px minmax(0,1fr) auto 14px;gap:var(--sp-8);align-items:center;height:32px;padding:0 var(--sp-10);cursor:pointer;list-style:none}
+.tool summary::-webkit-details-marker{display:none}
+.t-ico{display:grid;place-items:center;color:var(--tc)}
+.t-ico svg{width:14px;height:14px}
+.t-name{font-size:var(--fs-body);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.t-meta{font-size:var(--fs-meta);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chev{width:14px;height:14px;color:var(--muted);transition:transform 150ms ease-out}
+.tool[open] .chev{transform:rotate(180deg)}
+.t-detail{padding:0 var(--sp-10) var(--sp-8) 32px;font-size:var(--fs-meta);line-height:1.6;color:var(--ink-2)}
+.run-dot{width:7px;height:7px;border-radius:50%;background:var(--done);animation:pulse 1.2s ease-in-out infinite}
+
+/* member event cards */
+.event{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--sp-10);align-items:start;padding:var(--sp-10) var(--sp-12);border:1px solid var(--hair);border-left:2px solid var(--ev);border-radius:var(--r-ctl);background:var(--surface-0);overflow:hidden;animation:ev-in 120ms var(--ease-out) both}
+.event::after{content:"";position:absolute;inset:0;background:var(--ev);opacity:0;pointer-events:none;animation:ev-flash 600ms ease-out 120ms both}
+.ev-ico{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r-ctl);background:color-mix(in srgb, var(--role) 14%, var(--surface-0));color:var(--role)}
+.ev-ico svg{width:15px;height:15px}
+.ev-body{display:grid;gap:var(--sp-4);min-width:0}
+.ev-tag{font-size:var(--fs-eyebrow);letter-spacing:.08em;text-transform:uppercase;font-weight:650;color:var(--ev)}
+.ev-text{font-size:var(--fs-body);line-height:1.5;color:var(--ink)}
+.ev-more summary{display:inline-block;justify-self:start;cursor:pointer;list-style:none;font-size:var(--fs-meta);color:var(--done);white-space:nowrap}
+.ev-more summary::-webkit-details-marker{display:none}
+.ev-more p{margin-top:var(--sp-4);font-size:var(--fs-meta);line-height:1.6;color:var(--ink-2)}
+
+/* right: team status */
+.rail-right{display:flex;flex-direction:column;min-height:0;background:var(--surface-1);border-left:1px solid var(--hair);overflow:hidden}
+.team-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-6);padding:var(--sp-16) var(--sp-16) var(--sp-8)}
+.team-head h2{font-size:var(--fs-title);font-weight:650}
+.team-count{font-size:var(--fs-meta);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sec-label{padding:var(--sp-8) var(--sp-16) var(--sp-6);font-size:var(--fs-eyebrow);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.blocker-wrap{padding:0 var(--sp-16) var(--sp-12)}
+.blocker{position:relative;display:grid;gap:var(--sp-6);padding:var(--sp-12) var(--sp-12) var(--sp-12) var(--sp-16);border-radius:var(--r-ctl);background:color-mix(in srgb, var(--blocked) 9%, var(--surface-0))}
+.blocker::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:3px 0 0 3px;background:var(--blocked)}
+.blocker h3{font-size:var(--fs-body);font-weight:650}
+.blocker p{font-size:var(--fs-meta);line-height:1.55;color:var(--ink-2)}
+.btn{justify-self:start;height:28px;padding:0 var(--sp-12);border-radius:var(--r-ctl);border:1px solid color-mix(in srgb, var(--ink) 16%, transparent);background:var(--surface-0);font-size:var(--fs-body);cursor:pointer;transition:background-color 150ms ease-out}
+.btn:hover{background:var(--surface-2)}
+.empty{font-size:var(--fs-meta);color:var(--muted)}
+.members{flex:1;min-height:0;overflow:auto;display:grid;align-content:start;gap:var(--sp-4);padding:0 var(--sp-8)}
+.mrow{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:var(--sp-10);align-items:center;height:68px;padding:0 var(--sp-12);border-radius:var(--r-ctl)}
+.mrow.working{background:color-mix(in srgb, var(--live) 9%, var(--surface-0))}
+.mrow.working::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:3px 0 0 3px;background:var(--live)}
+.m-ico{position:relative;display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r-ctl);background:color-mix(in srgb, var(--role) 14%, var(--surface-0));color:var(--role)}
+.m-ico svg{width:15px;height:15px}
+.mrow.working .m-ico::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1.5px solid var(--role);pointer-events:none;animation:breathe 2s ease-out infinite}
+.m-main{display:grid;gap:var(--sp-4);min-width:0}
+.m-name{font-size:var(--fs-body);font-weight:650}
+.m-task{font-size:var(--fs-meta);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-side{display:grid;justify-items:end;gap:var(--sp-4)}
+.cap{padding:2px var(--sp-8);border-radius:999px;font-size:var(--fs-eyebrow);font-weight:650;white-space:nowrap;background:color-mix(in srgb, var(--c) 13%, var(--surface-0));color:var(--c)}
+.m-dur{font-family:var(--font-mono);font-size:var(--fs-meta);color:var(--muted);font-variant-numeric:tabular-nums}
+.team-sum{display:grid;gap:var(--sp-6);margin-top:auto;padding:var(--sp-12) var(--sp-16);border-top:1px solid var(--hair)}
+.team-sum .sec-label{padding:0}
+.team-sum p{font-size:var(--fs-body);font-variant-numeric:tabular-nums}
+
+/* motion */
+@keyframes breathe{from{transform:scale(1);opacity:.35}to{transform:scale(1.12);opacity:0}}
+@keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}
+@keyframes ev-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ev-flash{0%{opacity:0}30%{opacity:.14}100%{opacity:0}}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none !important;transition:none !important}
+  .mrow.working .m-ico::after{display:none}
+  .run-dot{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-architect" viewBox="0 0 16 16"><path d="M8 2.2 13.6 5 8 7.8 2.4 5Z"/><path d="M2.4 8 8 10.8 13.6 8"/><path d="M2.4 11 8 13.8 13.6 11"/></symbol>
+  <symbol id="i-researcher" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.4"/><path d="M10.2 10.2 13.5 13.5"/></symbol>
+  <symbol id="i-frontend" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M2 6.2h12"/></symbol>
+  <symbol id="i-backend" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="4.4" rx="1.2"/><rect x="2.5" y="9.1" width="11" height="4.4" rx="1.2"/><circle cx="5" cy="4.7" r=".7" fill="currentColor"/><circle cx="5" cy="11.3" r=".7" fill="currentColor"/></symbol>
+  <symbol id="i-security" viewBox="0 0 16 16"><path d="M8 2.2 13 4v3.9c0 2.7-2 4.9-5 5.9-3-1-5-3.2-5-5.9V4Z"/></symbol>
+  <symbol id="i-docs" viewBox="0 0 16 16"><path d="M4 2.5h5.5L12.5 5.5v8H4Z"/><path d="M9.5 2.5v3h3"/><path d="M6.2 9h4M6.2 11.2h4"/></symbol>
+  <symbol id="i-verifier" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M5.6 8.2 7.4 10 10.6 6.5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 16 16"><path d="M3.4 8.4 6.6 11.6 12.6 4.6"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M4.5 6.5 8 10l3.5-3.5"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="topbar">
+    <div class="tabs" role="tablist" aria-label="视图切换">
+      <button type="button" role="tab" data-view="chat" aria-selected="true">会话</button>
+      <button type="button" role="tab" data-view="board" aria-selected="false">看板</button>
+    </div>
+    <div class="usage" aria-label="会话用量">
+      <div class="metric warn">
+        <span class="m-label">上下文占用</span>
+        <span class="m-val">86%</span>
+        <span class="m-bar"><i style="width:86%"></i></span>
+      </div>
+      <div class="metric">
+        <span class="m-label">缓存命中</span>
+        <span class="m-val">72%</span>
+      </div>
+      <div class="metric">
+        <span class="m-label">速度 · tok/s</span>
+        <span class="m-val">38</span>
+      </div>
+      <div class="metric">
+        <span class="m-label">任务进度</span>
+        <span class="m-val">3 / 9</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="view-chat" id="view-chat">
+    <aside class="rail-left" aria-label="会话列表">
+      <div class="rail-head"><h2>会话</h2><span class="count">7</span></div>
+      <nav class="session-list" id="sessions" aria-label="会话"></nav>
+      <p class="sample-note">界面内容为示例数据，用于验收布局与状态</p>
+    </aside>
+
+    <section class="chat" aria-label="主对话">
+      <header class="chat-head">
+        <h1>支付网关重构：渠道适配层拆分</h1>
+        <p class="chat-meta">分支 <span class="mono">feat/gateway-adapter</span> · 运行中</p>
+      </header>
+      <div class="stream">
+
+        <div class="msg-user">
+          <div class="bubble">把支付网关的渠道适配层拆出来，先保证支付宝和微信两个渠道的行为不变。</div>
+          <time>10:31</time>
+        </div>
+
+        <article class="msg-arch" style="--role:var(--architect)">
+          <span class="avatar"><img class="role-ico" src="assets/roles/architect.svg" width="28" height="28" alt=""></span>
+          <div class="msg-body">
+            <div class="msg-head"><b>架构师</b><time>10:31</time></div>
+            <p>收到。先盘点现有调用点，再拆成三层：适配接口、渠道实现、路由。</p>
+            <details class="tool ok">
+              <summary><span class="t-ico"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-ok"/></svg></span><span class="t-name">读取 gateway/channels/ 目录</span><span class="t-meta">0.4 秒</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+              <p class="t-detail">列出 9 个渠道文件。</p>
+            </details>
+            <details class="tool ok">
+              <summary><span class="t-ico"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-ok"/></svg></span><span class="t-name">检索旧渠道类的直接调用</span><span class="t-meta">0.9 秒</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+              <p class="t-detail">命中 14 处直接调用。</p>
+            </details>
+            <article class="event" style="--ev:var(--live);--role:var(--architect)">
+              <span class="ev-ico"><img class="role-ico" src="assets/roles/architect.svg" width="28" height="28" alt=""></span>
+              <div class="ev-body">
+                <span class="ev-tag">完成 · T-099</span>
+                <p class="ev-text">调用点盘点完成，14 处直接调用已列入迁移清单。</p>
+                <details class="ev-more"><summary>详情</summary><p>迁移清单已归档在本次会话中，可随时回看。</p></details>
+              </div>
+            </article>
+          </div>
+        </article>
+
+        <article class="msg-arch" style="--role:var(--architect)">
+          <span class="avatar"><img class="role-ico" src="assets/roles/architect.svg" width="28" height="28" alt=""></span>
+          <div class="msg-body">
+            <div class="msg-head"><b>架构师</b><time>10:36</time></div>
+            <p>接口分三层已定。两件事并行：研究员核对两家回调签名，前端迁移收银台页面。</p>
+            <article class="event" style="--ev:var(--done);--role:var(--researcher)">
+              <span class="ev-ico"><img class="role-ico" src="assets/roles/researcher.svg" width="28" height="28" alt=""></span>
+              <div class="ev-body">
+                <span class="ev-tag">派发 · T-101</span>
+                <p class="ev-text">核对支付宝与微信回调签名规范</p>
+                <details class="ev-more"><summary>详情</summary><p>只读调研，不改代码；结论回到本会话。</p></details>
+              </div>
+            </article>
+            <article class="event" style="--ev:var(--done);--role:var(--frontend)">
+              <span class="ev-ico"><img class="role-ico" src="assets/roles/frontend.svg" width="28" height="28" alt=""></span>
+              <div class="ev-body">
+                <span class="ev-tag">派发 · T-102</span>
+                <p class="ev-text">收银台页面迁移到新接口</p>
+                <details class="ev-more"><summary>详情</summary><p>只改收银台页面，不碰回调与对账。</p></details>
+              </div>
+            </article>
+            <article class="event" style="--ev:var(--blocked);--role:var(--backend)">
+              <span class="ev-ico"><img class="role-ico" src="assets/roles/backend.svg" width="28" height="28" alt=""></span>
+              <div class="ev-body">
+                <span class="ev-tag">阻塞 · T-104</span>
+                <p class="ev-text">对账任务幂等键需要你决定</p>
+                <details class="ev-more"><summary>详情</summary><p>两种方案见右侧「阻塞」卡片。</p></details>
+              </div>
+            </article>
+          </div>
+        </article>
+
+        <div class="msg-user">
+          <div class="bubble">回调签名那条线先别合并，等研究员结论。</div>
+          <time>10:39</time>
+        </div>
+
+        <article class="msg-arch" style="--role:var(--architect)">
+          <span class="avatar"><img class="role-ico" src="assets/roles/architect.svg" width="28" height="28" alt=""></span>
+          <div class="msg-body">
+            <div class="msg-head"><b>架构师</b><time>10:40</time></div>
+            <p>收到，验签模块暂不合并。渠道适配接口草案已写入 adapters/base.py，还在继续。</p>
+            <details class="tool run">
+              <summary><span class="t-ico"><span class="run-dot"></span></span><span class="t-name">写入 adapters/base.py</span><span class="t-meta">进行中</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+              <p class="t-detail">执行中，结果出来前不下结论。</p>
+            </details>
+            <details class="tool fail">
+              <summary><span class="t-ico"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#i-fail"/></svg></span><span class="t-name">运行 pytest tests/gateway -q</span><span class="t-meta">2 失败 · 3.1 秒</span><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-chev"/></svg></summary>
+              <p class="t-detail">两项失败：旧签名参数尚未接入新适配层，属于计划内的未完成项。</p>
+            </details>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <aside class="rail-right" aria-label="团队当前状态">
+      <header class="team-head"><h2>团队</h2><span class="team-count" id="team-count"></span></header>
+      <div class="sec-label">阻塞 · 需要你决定</div>
+      <div class="blocker-wrap" id="blocker-wrap"></div>
+      <div class="sec-label">成员</div>
+      <div class="members" id="members" role="list"></div>
+      <div class="team-sum">
+        <span class="sec-label">本轮汇总</span>
+        <p>已完成 3 · 进行中 4 · 待办 2</p>
+      </div>
+    </aside>
+  </div>
+
+  <section class="view-board" id="view-board" aria-label="看板视图" hidden>
+    <p>看板视图不在本稿范围，本稿只包含会话模式。</p>
+  </section>
+</div>
+
+<script>
+/* Sample data only. Replace with live Koven session state. */
+const SESSIONS = [
+  { id:'s1', title:'支付网关重构：渠道适配层拆分', status:'live',    word:'运行中', branch:'feat/gateway-adapter', time:'今天 10:42', group:'今天' },
+  { id:'s2', title:'回调签名校验与重放防护',       status:'review',  word:'待审阅', branch:'fix/callback-sign',    time:'今天 09:58', group:'今天' },
+  { id:'s3', title:'对账任务幂等键设计',           status:'blocked', word:'阻塞',   branch:'feat/recon-idem',      time:'今天 09:20', group:'今天' },
+  { id:'s4', title:'退款链路状态机梳理',           status:'done',    word:'已完成', branch:'feat/refund-fsm',      time:'昨天 18:05', group:'昨天' },
+  { id:'s5', title:'收银台 SDK 接入文档',          status:'idle',    word:'空闲',   branch:'docs/cashier-sdk',     time:'昨天 14:30', group:'昨天' },
+  { id:'s6', title:'支付宝渠道迁移记录',           status:'done',    word:'已完成', branch:'chore/alipay-migrate', time:'11-28 16:12', group:'更早' },
+  { id:'s7', title:'风控规则灰度方案',             status:'idle',    word:'空闲',   branch:'feat/risk-canary',     time:'11-24 11:03', group:'更早' }
+];
+const SESSION_COLOR = { live:'var(--live)', review:'var(--review)', blocked:'var(--blocked)', done:'var(--done)', idle:'var(--idle)' };
+
+const MEMBERS = [
+  { id:'architect',  name:'架构师', role:'architect',  task:'拆分渠道适配接口',               status:'working', dur:'12 分钟' },
+  { id:'researcher', name:'研究员', role:'researcher', task:'核对支付宝与微信回调签名规范',   status:'working', dur:'7 分钟' },
+  { id:'frontend',   name:'前端',   role:'frontend',   task:'收银台页面迁移到新接口',         status:'working', dur:'4 分钟' },
+  { id:'backend',    name:'后端',   role:'backend',    task:'对账任务幂等键待定',             status:'blocked', dur:'18 分钟' },
+  { id:'security',   name:'安全',   role:'security',   task:'回调验签与重放防护审查',         status:'working', dur:'3 分钟' },
+  { id:'docs',       name:'文档',   role:'docs',       task:'收银台 SDK 接入说明',            status:'idle',    dur:'—' },
+  { id:'verifier',   name:'验证',   role:'verifier',   task:'合并后回归清单',                 status:'idle',    dur:'—' }
+];
+const MEMBER_STATUS = { working:['工作中','var(--live)'], idle:['待命','var(--idle)'], blocked:['阻塞','var(--blocked)'] };
+
+let activeId = 's1';
+let blocker = {
+  memberId:'backend',
+  title:'对账任务的幂等键怎么定？',
+  desc:'按「商户号 + 订单号」，还是再加上「批次号」？两种选法决定重试时去重的范围。'
+};
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderSessions(){
+  const groups = ['今天','昨天','更早'];
+  document.getElementById('sessions').innerHTML = groups.map(g => {
+    const items = SESSIONS.filter(s => s.group === g);
+    if (!items.length) return '';
+    return `<div class="group">${g}</div>` + items.map(s => `
+      <button class="srow" type="button" data-id="${s.id}" aria-current="${s.id === activeId}" style="--c:${SESSION_COLOR[s.status]}">
+        <span class="s-title">${esc(s.title)}</span>
+        <span class="s-line"><span class="sdot"></span><span class="s-word">${esc(s.word)}</span><span class="s-branch">${esc(s.branch)}</span><span class="s-time">${esc(s.time)}</span></span>
+      </button>`).join('');
+  }).join('');
+}
+
+function renderTeam(){
+  const count = { working:0, idle:0, blocked:0 };
+  MEMBERS.forEach(m => count[m.status]++);
+  document.getElementById('team-count').textContent = `· ${count.working} 工作中 · ${count.idle} 待命 · ${count.blocked} 阻塞`;
+
+  document.getElementById('blocker-wrap').innerHTML = blocker
+    ? `<div class="blocker" role="group" aria-label="阻塞事项">
+         <h3>${esc(blocker.title)}</h3>
+         <p>${esc(blocker.desc)}</p>
+         <button class="btn" type="button" data-act="resolve">处理</button>
+       </div>`
+    : `<p class="empty">当前无阻塞</p>`;
+
+  document.getElementById('members').innerHTML = MEMBERS.map(m => {
+    const [label, color] = MEMBER_STATUS[m.status];
+    return `<div class="mrow ${m.status === 'working' ? 'working' : ''}" role="listitem" style="--role:var(--${m.role})">
+      <span class="m-ico"><img class="role-ico" src="assets/roles/${m.role}.svg" width="28" height="28" alt=""></span>
+      <div class="m-main"><span class="m-name">${esc(m.name)}</span><span class="m-task">${esc(m.task)}</span></div>
+      <div class="m-side"><span class="cap" style="--c:${color}">${label}</span><span class="m-dur">${esc(m.dur)}</span></div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('sessions').addEventListener('click', e => {
+  const row = e.target.closest('.srow');
+  if (!row) return;
+  activeId = row.dataset.id;
+  renderSessions();
+});
+
+document.getElementById('blocker-wrap').addEventListener('click', e => {
+  if (!blocker || !e.target.closest('[data-act="resolve"]')) return;
+  const m = MEMBERS.find(x => x.id === blocker.memberId);
+  m.status = 'working';
+  m.task = '幂等键方案已定，恢复实现';
+  m.dur = '—';
+  blocker = null;
+  renderTeam();
+});
+
+document.querySelectorAll('[role="tab"]').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+    const chat = tab.dataset.view === 'chat';
+    document.getElementById('view-chat').hidden = !chat;
+    document.getElementById('view-board').hidden = chat;
+  });
+});
+
+renderSessions();
+renderTeam();
+</script>
+</body>
+</html>

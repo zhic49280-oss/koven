@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+  <!-- 主体剪影壳体 -->
+  <g fill="#111a26">
+    <rect x="14" y="3" width="4" height="4"/>
+    <rect x="22" y="8" width="4" height="4"/>
+    <rect x="25" y="17" width="4" height="4"/>
+    <rect x="19" y="25" width="4" height="4"/>
+    <rect x="9" y="25" width="4" height="4"/>
+    <rect x="3" y="17" width="4" height="4"/>
+    <rect x="5" y="8" width="4" height="4"/>
+    <rect x="11" y="11" width="11" height="11"/>
+  </g>
+  <!-- 内凹面板 / 阴影 -->
+  <g fill="#090e15">
+    <rect x="13" y="13" width="7" height="7"/>
+  </g>
+  <!-- 描边与斜角段 -->
+  <g fill="#347874">
+    <rect x="15" y="8" width="2" height="3"/>
+    <rect x="8" y="15" width="3" height="2"/>
+    <rect x="21" y="15" width="3" height="2"/>
+    <rect x="15" y="21" width="2" height="3"/>
+  </g>
+  <!-- 主强调色标记 -->
+  <g fill="#2dd4bf">
+    <rect x="14" y="14" width="5" height="5"/>
+  </g>
+  <!-- 瞳孔 / 锁孔高光 -->
+  <g fill="#0b1220">
+    <rect x="15" y="15" width="3" height="3"/>
+  </g>
+  <!-- 角色色站点 #fbbf24 -->
+  <g fill="#fbbf24">
+    <rect x="15" y="4" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #38bdf8 -->
+  <g fill="#38bdf8">
+    <rect x="23" y="9" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #f472b6 -->
+  <g fill="#f472b6">
+    <rect x="26" y="18" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #a78bfa -->
+  <g fill="#a78bfa">
+    <rect x="20" y="26" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #34d399 -->
+  <g fill="#34d399">
+    <rect x="10" y="26" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #60a5fa -->
+  <g fill="#60a5fa">
+    <rect x="4" y="18" width="2" height="2"/>
+  </g>
+  <!-- 角色色站点 #f87171 -->
+  <g fill="#f87171">
+    <rect x="6" y="9" width="2" height="2"/>
+  </g>
+    </svg>
