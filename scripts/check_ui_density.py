@@ -44,7 +44,7 @@ CARD_SELECTORS = (
 
 FONT_SIZE = re.compile(r"font-size\s*:\s*([^;]+);")
 HEX = re.compile(r"#[0-9a-fA-F]{3,8}\b")
-FS_VAR = re.compile(r"var\(--fs-[a-z-]+\)")
+FS_VAR = re.compile(r"var\(--fs-[a-z0-9-]+\)")
 ST_VAR = re.compile(r"var\(--st-[a-z-]+\)")
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 PADDING = re.compile(r"padding(?:-(?:top|right|bottom|left))?\s*:\s*([^;]+);")
