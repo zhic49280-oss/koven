@@ -1,16 +1,24 @@
 @import "tailwindcss";
+@import "./theme/fonts.css";
 @import "./theme/tokens.css";
 @import "./theme/scale.css";
 
 /* =============================================================================
-   Koven Desktop 布局样式（P1-03 / P4-03 / P4-04b）
-   设计令牌（--ds-* / --role-* / 8 套精灵动效）统一在 `src/theme/tokens.css`；
-   字号 / 间距 / 卡片 / 状态色在 `src/theme/scale.css`（docs/design/UI_SPEC.md）。
-   本文件只写布局与组件外壳：font-size 一律 var(--fs-*)，卡片留白一律 var(--card-*)，
-   禁止在此新增颜色 hex。
+   Koven Desktop — 全局基座（UI 重写 W0，2026-12-06）
+
+   本段只做三件事：
+   1. reset + 深色工坊排版（颜色 / 字号 / 字族全部取 theme/ 的令牌）；
+   2. 滚动条、选中色、焦点环、动效开关（reduced-motion + html[data-motion='off']）；
+   3. `kv-*` 基元类：后续所有波次的组件直接复用，不再各写一套按钮/徽章。
+
+   下半部分 `LEGACY LAYOUT` 是尚未重写组件的旧 `.ds-*` 样式，W1–W4 逐块删除；
+   放在本文件里是因为 `check_ui_classes` / `check_ui_density` 仍按 index.css
+   统计卡片与类名落点（见报告里的门禁约束）。
    ============================================================================= */
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -20,28 +28,443 @@ body,
   height: 100%;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   overflow: hidden;
-  background: var(--ds-bg-canvas);
-  color: var(--ds-text);
-  font-family: var(--font-sans);
-  font-size: var(--fs-body);
-  line-height: var(--lh-normal);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-body);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: var(--lh-title);
+  letter-spacing: -0.01em;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
 button {
-  font: inherit;
-  color: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+hr {
+  height: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
 :focus-visible {
-  outline: 2px solid var(--ds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ---- 滚动条：细、只在悬停时提亮，不抢内容 ---------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--border-strong);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---- 动效：系统偏好与 html[data-motion='off'] 双来源 ----------------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* =============================================================================
+   基元：按钮 / 图标按钮 / 徽章 / 状态点 / 分段 / 卡片 / 空态 / 小标题
+   命名统一 kv-，颜色与尺寸只取令牌；组件不得再各写一套。
+   ============================================================================= */
+
+.kv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  height: var(--ctl-h);
+  padding: 0 var(--sp-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: var(--fs-prose);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background var(--dur-1) ease, border-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+
+.kv-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.kv-btn:disabled,
+.kv-btn[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.kv-btn svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.kv-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.kv-btn--primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.kv-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-2);
+}
+
+.kv-btn--ghost:hover {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.kv-btn--danger {
+  border-color: color-mix(in oklab, var(--danger) 45%, transparent);
+  background: transparent;
+  color: var(--danger);
+}
+
+.kv-btn--danger:hover {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.kv-btn--sm {
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-chip);
+  font-size: var(--fs-ui);
+}
+
+.kv-icon-btn {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--muted);
+  transition: background var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.kv-icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.kv-icon-btn[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.kv-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.kv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 22px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  font-size: var(--fs-meta);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kv-chip svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.kv-chip--accent {
+  border-color: color-mix(in oklab, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kv-chip--ok {
+  border-color: transparent;
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.kv-chip--warn {
+  border-color: transparent;
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.kv-chip--danger {
+  border-color: transparent;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.kv-chip--muted {
+  border-color: transparent;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.kv-chip--mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.kv-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--r-pill);
+  background: var(--muted);
+  vertical-align: middle;
+}
+
+.kv-dot.is-live {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 22%, transparent);
+  animation: kv-dot-pulse 1.8s ease-in-out infinite;
+}
+
+.kv-dot.is-blocked {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--amber) 20%, transparent);
+}
+
+.kv-dot.is-done {
+  background: var(--accent);
+}
+
+@keyframes kv-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.kv-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.kv-dim {
+  color: var(--muted);
+}
+
+.kv-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--fs-tiny);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.kv-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.kv-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  padding: var(--sp-5) var(--sp-6);
+}
+
+.kv-seg {
+  display: inline-flex;
+  gap: var(--seg-pad);
+  padding: var(--seg-pad);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--seg-bg);
+}
+
+.kv-seg__item {
+  height: var(--seg-h);
+  padding: 0 var(--sp-5);
+  border: 0;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--seg-fg);
+  font-size: var(--fs-ui);
+  line-height: 1;
+  transition: background var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.kv-seg__item:hover {
+  color: var(--seg-fg-active);
+}
+
+.kv-seg__item[aria-pressed="true"],
+.kv-seg__item.is-active {
+  background: var(--seg-item-bg);
+  color: var(--seg-fg-active);
+}
+
+.kv-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-9) var(--sp-7);
+  color: var(--muted);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-body);
+  text-align: center;
+}
+
+.kv-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* =============================================================================
+   LEGACY LAYOUT（W1–W4 逐块删除）
+   旧 .ds-* 组件样式原样保留：尚未重写的组件仍依赖这些落点，
+   同时 check_ui_classes / check_ui_density 仍把本文件当作扫描范围。
+   ============================================================================= */
 
 /* =============================================================================
    应用骨架

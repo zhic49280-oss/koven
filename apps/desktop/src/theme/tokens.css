@@ -1,661 +1,263 @@
 /* ==========================================================================
-   Koven Desktop — 主题令牌单一事实源（P4-03）
-   来源：docs/design/od/tokens.css（视觉基线）+ docs/design/sprite_tokens.md §2
-   （7 角色身份三色 / 精灵渲染 token）+ docs/design/sprite_preview/preview.css
-   （8 套语义微动效）。
+   Koven Desktop – 主题令牌唯一事实源（UI 重写 W0，2026-12-06）
 
+   唯一视觉规格：docs/ui-redesign/（brand-spec.md + 4 个 HTML 原型 :root）。
    规则：
-   - 组件（.tsx/.ts）里**零硬编码颜色**，一律 `var(--ds-*)` / `var(--role-*)`；
-   - 明/暗两套：:root 为 light，[data-theme="dark"] 为 dark；系统深色时由
-     :root:not([data-theme="light"]) 自动跟随；
-   - 角色精灵调色板按 (theme, role) 注入 `--sp-*`，由 RoleAvatar 的
-     data-sprite-theme 显式选择，不依赖外层主题；
-   - 数值与 docs/design/od/tokens.css 冻结值一致，改动需同步 shared/titlebar.ts
-     的 APP_THEME。
+   - 深色「工坊」是默认主题（:root），日间主题只覆盖 [data-theme='light']；
+     themeStore 始终写显式 data-theme，所以不存在「跟随系统」的第三套值。
+   - 组件（.tsx / 组件 CSS）里零硬编码颜色，一律 var(--accent) / var(--role-*)；
+   - 字号 / 间距走 theme/scale.css 的 --fs-* / --sp-*，圆角只走 --r-*；
+   - 文末 --ds-* 兼容层把旧 evolution.css / settings.css 引用的变量映射到新令牌，
+     保证未重写的组件不会拿到空值（W4 删除）。
    ========================================================================== */
 
 :root {
-  color-scheme: light;
-
-  --ds-bg-canvas: #f2f5f9;
-  --ds-surface-0: #ffffff;
-  --ds-surface-1: #f7f9fc;
-  --ds-surface-2: #edf1f7;
-  --ds-surface-3: #e2e8f0;
-  --ds-border: #e2e8f0;
-  --ds-border-strong: #c8d3e2;
-  --ds-shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px -16px rgba(15, 23, 42, .35);
-  --ds-shadow-2: 0 12px 40px -12px rgba(15, 23, 42, .28);
-  /* 遮罩（附件预览等全屏压暗层）：浅色主题用品牌墨蓝压暗，暗色主题纯黑 */
-  --ds-scrim: rgba(15, 23, 42, .55);
-  --ds-text: #0f172a;
-  --ds-text-secondary: #3f4c60;
-  --ds-text-muted: #64748b;
-  --ds-text-inverse: #f8fafc;
-  --ds-accent: #0f766e;
-  --ds-accent-hover: #0b5d57;
-  --ds-accent-soft: #d6f1ec;
-  --ds-accent-fg: #ffffff;
-  --ds-working: #059669;
-  --ds-working-soft: #d9f4e7;
-  --ds-idle: #64748b;
-  --ds-idle-soft: #e9edf3;
-  --ds-blocked: #d97706;
-  --ds-blocked-soft: #fdf0d9;
-  --ds-danger: #dc2626;
-  --ds-danger-soft: #fde4e4;
-  --ds-done: #0d9488;
-  --ds-done-soft: #d5f2ef;
-  --ds-info: #2563eb;
-  --ds-info-soft: #e0eaff;
-  --role-architect: #d97706;
-  --role-architect-soft: #fbbf24;
-  --role-architect-deep: #78350f;
-  --role-researcher: #0284c7;
-  --role-researcher-soft: #38bdf8;
-  --role-researcher-deep: #0c4a6e;
-  --role-frontend: #db2777;
-  --role-frontend-soft: #f472b6;
-  --role-frontend-deep: #9f1239;
-  --role-backend: #6d28d9;
-  --role-backend-soft: #a78bfa;
-  --role-backend-deep: #4c1d95;
-  --role-security: #059669;
-  --role-security-soft: #34d399;
-  --role-security-deep: #064e3b;
-  --role-docs: #2563eb;
-  --role-docs-soft: #60a5fa;
-  --role-docs-deep: #1e3a8a;
-  --role-verifier: #dc2626;
-  --role-verifier-soft: #f87171;
-  --role-verifier-deep: #7f1d1d;
-  --role-all: #0f766e;
-  --role-all-soft: #5eead4;
-  --role-all-deep: #134e4a;
-  --role-silhouette: #1e293b;
-  --role-silhouette-deep: #0f172a;
-
-  /* 语义微动效的派生 token：不新增色板，只做语义别名。 */
-  --ds-beam: var(--ds-accent);
-  --ds-ring: var(--ds-accent);
-  --ds-cursor: var(--ds-accent);
-  --ds-warn: var(--ds-blocked);
-  --ds-done-fg: var(--ds-accent-fg);
-
-  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --font-sans: "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
-  --ds-radius-sm: 6px;
-  --ds-radius: 10px;
-  --ds-radius-lg: 14px;
-  /* 4px 最小圆角：徽标/小方块（tag、checkbox、缩略图）统一走这一个阶梯 */
-  --r-xs: 4px;
-  --ds-titlebar-h: 36px;
-  --ds-window-controls-w: 138px;
-  --ds-z-titlebar: 60;
-  --ds-left-w: 272px;
-  --ds-right-w: 372px;
-  --ds-right-min: 22rem;
-  --ds-center-min: 420px;
-}
-
-/* 系统深色：未显式选择 light 时全量跟随。与下方 dark 块保持逐值一致。 */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-
-    --ds-bg-canvas: #0b0f16;
-    --ds-surface-0: #111722;
-    --ds-surface-1: #161e2c;
-    --ds-surface-2: #1d2738;
-    --ds-surface-3: #263347;
-    --ds-border: #253145;
-    --ds-border-strong: #374762;
-    --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
-    --ds-shadow-2: 0 16px 48px -14px rgba(0, 0, 0, .7);
-    --ds-scrim: rgba(0, 0, 0, .72);
-    --ds-text: #e8eef7;
-    --ds-text-secondary: #b6c2d4;
-    --ds-text-muted: #8494a9;
-    --ds-text-inverse: #0b0f16;
-    --ds-accent: #2dd4bf;
-    --ds-accent-hover: #5eead4;
-    --ds-accent-soft: #10302e;
-    --ds-accent-fg: #04211f;
-    --ds-working: #34d399;
-    --ds-working-soft: #0d2f26;
-    --ds-idle: #94a3b8;
-    --ds-idle-soft: #1b2431;
-    --ds-blocked: #fbbf24;
-    --ds-blocked-soft: #33260c;
-    --ds-danger: #f87171;
-    --ds-danger-soft: #3a1616;
-    --ds-done: #2dd4bf;
-    --ds-done-soft: #0c2c2b;
-    --ds-info: #60a5fa;
-    --ds-info-soft: #13233c;
-    --role-silhouette: #cbd5e1;
-    --role-silhouette-deep: #e2e8f0;
-  }
-}
-
-[data-theme="dark"] {
   color-scheme: dark;
 
-  --ds-bg-canvas: #0b0f16;
-  --ds-surface-0: #111722;
-  --ds-surface-1: #161e2c;
-  --ds-surface-2: #1d2738;
-  --ds-surface-3: #263347;
-  --ds-border: #253145;
-  --ds-border-strong: #374762;
-  --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -18px rgba(0, 0, 0, .8);
-  --ds-shadow-2: 0 16px 48px -14px rgba(0, 0, 0, .7);
-  --ds-scrim: rgba(0, 0, 0, .72);
-  --ds-text: #e8eef7;
-  --ds-text-secondary: #b6c2d4;
-  --ds-text-muted: #8494a9;
-  --ds-text-inverse: #0b0f16;
-  --ds-accent: #2dd4bf;
-  --ds-accent-hover: #5eead4;
-  --ds-accent-soft: #10302e;
-  --ds-accent-fg: #04211f;
-  --ds-working: #34d399;
-  --ds-working-soft: #0d2f26;
-  --ds-idle: #94a3b8;
-  --ds-idle-soft: #1b2431;
-  --ds-blocked: #fbbf24;
-  --ds-blocked-soft: #33260c;
-  --ds-danger: #f87171;
-  --ds-danger-soft: #3a1616;
-  --ds-done: #2dd4bf;
-  --ds-done-soft: #0c2c2b;
-  --ds-info: #60a5fa;
-  --ds-info-soft: #13233c;
-  --role-silhouette: #cbd5e1;
-  --role-silhouette-deep: #e2e8f0;
+  /* ---- 画布与层级（深色工坊） ---------------------------------------- */
+  --bg: oklch(16.8% 0.016 261.5);          /* #0b0f16 应用画布 */
+  --surface: oklch(20.4% 0.024 262.3);     /* #111722 面板 / 卡片 */
+  --surface-2: oklch(23% 0.027 262.5);     /* 二级面（输入、轨道） */
+  --surface-3: oklch(26.5% 0.03 262);      /* 三级面（悬停、选中块） */
+  --fg: oklch(94.4% 0.015 257.2);          /* #e6edf7 主文字 */
+  --muted: oklch(67.3% 0.033 258.9);       /* #8a97ab 次要文字 / 元信息 */
+  /* 原稿只给 --muted；--muted-2 是「比 muted 更近主文字一档」的次级文本，
+     用于标题下的说明、表头等中间层级（由旧 --ds-text-secondary 换算）。 */
+  --muted-2: oklch(80% 0.026 258);
+  --border: oklch(29.2% 0.03 260.5);       /* #232c3b 分隔 / 输入框 */
+  --border-soft: oklch(25.2% 0.026 261);
+  --border-strong: oklch(37% 0.036 260);
+  --scrim: rgb(0 0 0 / 0.72);
+
+  /* ---- 强调与语义 ------------------------------------------------------ */
+  --accent: oklch(78.5% 0.133 181.9);      /* #2dd4bf 唯一强调色 */
+  --accent-ink: oklch(21% 0.04 195);       /* 强调色上的文字 */
+  --accent-soft: oklch(30% 0.05 190);
+  --accent-hover: oklch(84% 0.12 181);
+  --amber: oklch(81.3% 0.145 78);
+  --amber-soft: oklch(32% 0.06 78);
+  --danger: oklch(70% 0.161 24.3);
+  --danger-soft: oklch(30% 0.075 25);
+  --ok: oklch(80% 0.182 151.7);
+  --ok-soft: oklch(29% 0.06 160);
+  --info: oklch(72% 0.12 250);
+  --info-soft: oklch(29% 0.05 255);
+
+  /* ---- 角色身份色（7 个，值冻结；check_role_palette 对账） ------------- */
+  --role-architect: oklch(66.6% 0.157 58.3);
+  --role-researcher: oklch(70% 0.14 242);
+  --role-frontend: oklch(70% 0.19 0.6);
+  --role-backend: oklch(70.9% 0.159 293.5);
+  --role-security: oklch(77.3% 0.153 163.2);
+  --role-docs: oklch(71.4% 0.143 254.6);
+  --role-verifier: oklch(71.1% 0.166 22.2);
+
+  /* 角色色的浅/深衍生：只给旧组件的 -soft / -deep 引用兜底，新代码别用。 */
+  --role-architect-soft: color-mix(in oklab, var(--role-architect) 22%, transparent);
+  --role-architect-deep: var(--role-architect);
+  --role-researcher-soft: color-mix(in oklab, var(--role-researcher) 22%, transparent);
+  --role-researcher-deep: var(--role-researcher);
+  --role-frontend-soft: color-mix(in oklab, var(--role-frontend) 22%, transparent);
+  --role-frontend-deep: var(--role-frontend);
+  --role-backend-soft: color-mix(in oklab, var(--role-backend) 22%, transparent);
+  --role-backend-deep: var(--role-backend);
+  --role-security-soft: color-mix(in oklab, var(--role-security) 22%, transparent);
+  --role-security-deep: var(--role-security);
+  --role-docs-soft: color-mix(in oklab, var(--role-docs) 22%, transparent);
+  --role-docs-deep: var(--role-docs);
+  --role-verifier-soft: color-mix(in oklab, var(--role-verifier) 22%, transparent);
+  --role-verifier-deep: var(--role-verifier);
+
+  /* ---- 字体（文件本地化在 assets/fonts，见 theme/fonts.css） ----------- */
+  --font-display: "Space Grotesk", "Microsoft YaHei", sans-serif;
+  --font-body: "IBM Plex Sans", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", "Microsoft YaHei", monospace;
+
+  /* ---- 圆角（面板 14 / 卡片 12 / 控件 8 / 徽章 6） -------------------- */
+  --r-panel: 14px;
+  --r-card: 12px;
+  --r-ctl: 8px;
+  --r-chip: 6px;
+  --r-pill: 999px;
+
+  /* ---- 高度分层：阴影只给浮层与抽屉 ---------------------------------- */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.42);
+  --shadow-pop: 0 18px 44px -18px rgb(0 0 0 / 0.78), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-sheet: -24px 0 64px -24px rgb(0 0 0 / 0.72);
+
+  /* ---- 布局骨架 -------------------------------------------------------- */
+  --titlebar-h: 52px;
+  --nav-w: 248px;
+  --rail-w: 320px;
+  --solo-rail-w: 64px;
+  --solo-side-w: 280px;
+  --stream-w: 760px;
+
+  /* ---- 动效（交接线 420ms，其余 120ms 淡入） --------------------------- */
+  --dur-1: 120ms;
+  --dur-2: 420ms;
+
+  /* ---- 形象插画调色板（assets 里的 8 枚半身像；组件不写 hex） ----------
+     这些是插画固有色，不随主题变化：深色衣料 + 肤色五官在明暗两套底色上
+     都成立。组件通过 .kv-pt__* 类取用，值只在这里出现一次。 */
+  --pt-ink: #1c2029;          /* 瞳孔 */
+  --pt-line: #3d4a5e;         /* 深色镜框 */
+  --pt-glass: #cbd5e1;        /* 浅色镜框（docs） */
+  --pt-glass-2: #c8d2e0;      /* 浅色镜框（verifier） */
+
+  --pt-architect-skin: #e9c3a0;
+  --pt-architect-shade: #c99a72;
+  --pt-architect-garment: #1a2536;
+  --pt-architect-garment-2: #22304a;
+  --pt-architect-hair: #241d18;
+
+  --pt-researcher-skin: #c78a63;
+  --pt-researcher-shade: #a06a48;
+  --pt-researcher-garment: #1b2a31;
+  --pt-researcher-garment-2: #233a42;
+  --pt-researcher-hair: #22333b;
+  --pt-researcher-hair-2: #241d18;
+
+  --pt-frontend-skin: #f2d6bd;
+  --pt-frontend-shade: #d3ac8e;
+  --pt-frontend-garment: #26202e;
+  --pt-frontend-garment-2: #332a3d;
+  --pt-frontend-hair: #2f3a52;
+  --pt-frontend-hair-2: #202a3c;
+
+  --pt-backend-skin: #c08a60;
+  --pt-backend-shade: #98643f;
+  --pt-backend-garment: #1c2433;
+  --pt-backend-garment-2: #253349;
+  --pt-backend-garment-3: #2a3a52;
+  --pt-backend-hair: #1c1815;
+
+  --pt-security-skin: #e0b78d;
+  --pt-security-shade: #b98a63;
+  --pt-security-garment: #182a2b;
+  --pt-security-garment-2: #22393a;
+  --pt-security-garment-3: #203a3a;
+  --pt-security-hair: #191d24;
+
+  --pt-docs-skin: #f0dcc8;
+  --pt-docs-shade: #d1b49c;
+  --pt-docs-garment: #1e2537;
+  --pt-docs-garment-2: #2a3450;
+  --pt-docs-hair: #3a2a20;
+
+  --pt-verifier-skin: #cf9a70;
+  --pt-verifier-shade: #a87049;
+  --pt-verifier-garment: #221f2e;
+  --pt-verifier-garment-2: #2e2a3d;
+  --pt-verifier-garment-3: #2c2a44;
+  --pt-verifier-hair: #151a21;
+
+  --pt-neutral-skin: #d3b79c;
+  --pt-neutral-shade: #a88a70;
+  --pt-neutral-garment: #1f2839;
+  --pt-neutral-garment-2: #2a3549;
+  --pt-neutral-hair: #232c3b;
 }
 
 /* ==========================================================================
-   7 角色 + All 的精灵调色板（sprite_tokens.md §2.2，逐值转写）
+   日间主题：沿用旧 tokens.css 的浅色 hex（换算成同层级的 OKLch），
+   保证文字对比度与旧版一致；角色色相不变，只降明度以便白底可读。
    ========================================================================== */
 
-.ds-sprite[data-sprite-theme="light"][data-role="architect"] {
-  --sp-shell: #402404;
-  --sp-deep: #140e04;
-  --sp-edge: #856415;
-  --sp-decor: #fbbf24;
-  --sp-decor2: #2dd4bf;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
+[data-theme='light'] {
+  color-scheme: light;
 
-.ds-sprite[data-sprite-theme="light"][data-role="researcher"] {
-  --sp-shell: #06303f;
-  --sp-deep: #060e15;
-  --sp-edge: #1f6384;
-  --sp-decor: #38bdf8;
-  --sp-decor2: #f59e0b;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
+  --bg: oklch(96.9% 0.006 255.5);          /* #f2f5f9 */
+  --surface: oklch(100% 0 0);              /* #ffffff */
+  --surface-2: oklch(98.1% 0.005 258.3);   /* #f7f9fc */
+  --surface-3: oklch(95.7% 0.009 258.3);   /* #edf1f7 */
+  --fg: oklch(20.8% 0.04 265.8);           /* #0f172a */
+  --muted: oklch(55.4% 0.041 257.4);       /* #64748b */
+  --muted-2: oklch(41% 0.045 259);         /* #3f4c60 */
+  --border: oklch(92.9% 0.013 255.5);      /* #e2e8f0 */
+  --border-soft: oklch(95.7% 0.009 258.3);
+  --border-strong: oklch(85% 0.02 257);
+  --scrim: rgb(15 23 42 / 0.55);
 
-.ds-sprite[data-sprite-theme="light"][data-role="frontend"] {
-  --sp-shell: #3d0920;
-  --sp-deep: #150409;
-  --sp-edge: #863863;
-  --sp-decor: #f472b6;
-  --sp-decor2: #38bdf8;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
+  --accent: oklch(51.1% 0.086 186.4);      /* #0f766e */
+  --accent-ink: oklch(100% 0 0);
+  --accent-soft: oklch(93.7% 0.029 183.3); /* #d6f1ec */
+  --accent-hover: oklch(43% 0.082 186.4);
+  --amber: oklch(66.6% 0.157 58.3);        /* #d97706 */
+  --amber-soft: oklch(95% 0.045 80);
+  --danger: oklch(57.7% 0.215 27.3);       /* #dc2626 */
+  --danger-soft: oklch(94% 0.035 22);
+  --ok: oklch(59.6% 0.127 163.2);          /* #059669 */
+  --ok-soft: oklch(94.5% 0.04 163);
+  --info: oklch(54.6% 0.215 262.9);        /* #2563eb */
+  --info-soft: oklch(94.5% 0.03 260);
 
-.ds-sprite[data-sprite-theme="light"][data-role="backend"] {
-  --sp-shell: #240d40;
-  --sp-deep: #0d0819;
-  --sp-edge: #58478a;
-  --sp-decor: #a78bfa;
-  --sp-decor2: #34d399;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
+  --role-architect: oklch(66.6% 0.157 58.3);
+  --role-researcher: oklch(58.8% 0.139 242);
+  --role-frontend: oklch(59.2% 0.218 0.6);
+  --role-backend: oklch(49.1% 0.241 292.6);
+  --role-security: oklch(59.6% 0.127 163.2);
+  --role-docs: oklch(54.6% 0.215 262.9);
+  --role-verifier: oklch(57.7% 0.215 27.3);
 
-.ds-sprite[data-sprite-theme="light"][data-role="security"] {
-  --sp-shell: #06382a;
-  --sp-deep: #03120d;
-  --sp-edge: #1b7152;
-  --sp-decor: #34d399;
-  --sp-decor2: #fbbf24;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
-
-.ds-sprite[data-sprite-theme="light"][data-role="docs"] {
-  --sp-shell: #0a1c4e;
-  --sp-deep: #060c1c;
-  --sp-edge: #31568d;
-  --sp-decor: #60a5fa;
-  --sp-decor2: #fbbf24;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
-
-.ds-sprite[data-sprite-theme="light"][data-role="verifier"] {
-  --sp-shell: #3d0a0a;
-  --sp-deep: #150606;
-  --sp-edge: #843838;
-  --sp-decor: #f87171;
-  --sp-decor2: #34d399;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
-
-.ds-sprite[data-sprite-theme="light"][data-role="all"] {
-  --sp-shell: #111a26;
-  --sp-deep: #090e15;
-  --sp-edge: #347874;
-  --sp-decor: #2dd4bf;
-  --sp-decor2: #5eead4;
-  --sp-detail: #f8fafc;
-  --sp-glint: #0b1220;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="architect"] {
-  --sp-shell: #f7d49a;
-  --sp-deep: #e5cfa9;
-  --sp-edge: #b78b58;
-  --sp-decor: #78350f;
-  --sp-decor2: #134e4a;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="researcher"] {
-  --sp-shell: #a6dcf7;
-  --sp-deep: #c5dae9;
-  --sp-edge: #729cb7;
-  --sp-decor: #0c4a6e;
-  --sp-decor2: #92400e;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="frontend"] {
-  --sp-shell: #f7bcd3;
-  --sp-deep: #e7c6d3;
-  --sp-edge: #c775a2;
-  --sp-decor: #9f1239;
-  --sp-decor2: #075985;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="backend"] {
-  --sp-shell: #ceb0ff;
-  --sp-deep: #cfc8e6;
-  --sp-edge: #937bc2;
-  --sp-decor: #4c1d95;
-  --sp-decor2: #065f46;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="security"] {
-  --sp-shell: #a7f0d3;
-  --sp-deep: #c0dcd3;
-  --sp-edge: #6b9f91;
-  --sp-decor: #064e3b;
-  --sp-decor2: #78350f;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="docs"] {
-  --sp-shell: #b8c9f7;
-  --sp-deep: #c7d3ea;
-  --sp-edge: #7a90c2;
-  --sp-decor: #1e3a8a;
-  --sp-decor2: #78350f;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="verifier"] {
-  --sp-shell: #f7b3b3;
-  --sp-deep: #e5c6c6;
-  --sp-edge: #ba7979;
-  --sp-decor: #7f1d1d;
-  --sp-decor2: #065f46;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
-}
-
-.ds-sprite[data-sprite-theme="dark"][data-role="all"] {
-  --sp-shell: #b9c6d6;
-  --sp-deep: #cfd8e3;
-  --sp-edge: #7f9ca5;
-  --sp-decor: #0f766e;
-  --sp-decor2: #134e4a;
-  --sp-detail: #0b1220;
-  --sp-glint: #f8fafc;
+  --shadow-1: 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-pop: 0 12px 40px -12px rgb(15 23 42 / 0.28), 0 2px 6px rgb(15 23 42 / 0.08);
+  --shadow-sheet: -24px 0 60px -24px rgb(15 23 42 / 0.3);
 }
 
 /* ==========================================================================
-   Sprite 语义微动效（P0-01 / 03 §4.1）
-   8 种 activity_kind 各一条 @keyframes + 一层 inert overlay；overlay 默认
-   opacity:0，仅当 .ds-sprite[data-activity=...] 命中时才动。reduced-motion
-   时全部落到「静态但仍可读」的末态。
+   旧令牌兼容层（W4 删除）
+   未重写的组件（evolution.css / settings.css / team.css / index.css 旧段落）
+   仍引用 --ds-*：全部映射到新令牌，避免「变量未定义 → 颜色静默失效」。
    ========================================================================== */
-.ds-sprite {
-  --sp-shell: currentColor;
-  --sp-deep: var(--role-silhouette-deep);
-  --sp-edge: var(--ds-idle);
-  --sp-decor: var(--ds-accent);
-  --sp-decor2: var(--ds-blocked);
-  --sp-detail: var(--ds-surface-0);
-  --sp-glint: var(--ds-text);
-  --sprite-size: 32px;
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: var(--sprite-size);
-  height: var(--sprite-size);
-  line-height: 0;
-  overflow: visible;
-  flex: none;
-  vertical-align: middle;
-}
 
-.ds-sprite--24 { --sprite-size: 24px; }
-.ds-sprite--32 { --sprite-size: 32px; }
-.ds-sprite--48 { --sprite-size: 48px; }
-
-.ds-sprite svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  /* 线性图标（assets/roles）：不要 crispEdges/pixelated，否则 1.6 描边会锯齿 */
-  shape-rendering: geometricPrecision;
-}
-
-.ds-sprite > .sp-beam,
-.ds-sprite > .sp-nib,
-.ds-sprite > .sp-cursor,
-.ds-sprite > .sp-scan,
-.ds-sprite > .sp-radar,
-.ds-sprite > .sp-breath,
-.ds-sprite > .sp-alert,
-.ds-sprite > .sp-zzz,
-.ds-sprite > .sp-done {
-  position: absolute;
-  pointer-events: none;
-}
-
-/* reading · 扫读光束 */
-.sp-beam {
-  inset: 0;
-  overflow: hidden;
-  border-radius: 2px;
-  opacity: 0;
-}
-
-.sp-beam::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -32%;
-  width: 26%;
-  opacity: 0;
-  background: linear-gradient(90deg, transparent, var(--ds-beam), transparent);
-}
-
-.ds-sprite[data-activity="reading"] .sp-beam { opacity: 1; }
-.ds-sprite[data-activity="reading"] .sp-beam::before {
-  animation: ds-act-reading 2.4s ease-in-out infinite;
-}
-
-@keyframes ds-act-reading {
-  0%   { transform: translateX(0);     opacity: 0; }
-  12%  { opacity: 0.9; }
-  88%  { opacity: 0.9; }
-  100% { transform: translateX(520%);  opacity: 0; }
-}
-
-/* writing · 笔触脉冲 */
-.sp-nib {
-  left: 14%;
-  bottom: 10%;
-  width: 14%;
-  height: 14%;
-  background: var(--ds-cursor);
-  opacity: 0;
-  border-radius: 1px;
-}
-
-.ds-sprite[data-activity="writing"] .sp-nib {
-  animation: ds-act-writing 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes ds-act-writing {
-  0%, 100% { opacity: 0.25; transform: scale(0.7); }
-  45%      { opacity: 1;    transform: scale(1.15); }
-}
-
-/* running_cmd · 终端光标 + 扫描线 */
-.sp-cursor {
-  left: 10%;
-  bottom: 12%;
-  width: 8%;
-  height: 18%;
-  background: var(--ds-cursor);
-  opacity: 0;
-}
-
-.ds-sprite[data-activity="running_cmd"] .sp-cursor {
-  animation: ds-act-cmd-cursor 1s steps(1, end) infinite;
-}
-
-@keyframes ds-act-cmd-cursor {
-  0%, 49%   { opacity: 1; }
-  50%, 100% { opacity: 0.05; }
-}
-
-.sp-scan {
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 2px;
-  background: var(--ds-beam);
-  opacity: 0;
-}
-
-.ds-sprite[data-activity="running_cmd"] .sp-scan {
-  animation: ds-act-cmd-scan 1.8s linear infinite;
-}
-
-@keyframes ds-act-cmd-scan {
-  0%   { transform: translateY(2px);  opacity: 0; }
-  10%  { opacity: 0.85; }
-  90%  { opacity: 0.85; }
-  100% { transform: translateY(30px); opacity: 0; }
-}
-
-/* searching · 雷达同心波纹 */
-.sp-radar { inset: 0; opacity: 0; }
-
-.sp-radar i {
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--ds-ring);
-  border-radius: 3px;
-  opacity: 0;
-}
-
-.ds-sprite[data-activity="searching"] .sp-radar { opacity: 1; }
-.ds-sprite[data-activity="searching"] .sp-radar i {
-  animation: ds-act-radar 2s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
-}
-.ds-sprite[data-activity="searching"] .sp-radar i:nth-child(2) {
-  animation-delay: 1s;
-}
-
-@keyframes ds-act-radar {
-  0%   { transform: scale(0.62); opacity: 0.85; }
-  70%  { opacity: 0.12; }
-  100% { transform: scale(1.5);  opacity: 0; }
-}
-
-/* thinking · 呼吸脉冲 */
-.sp-breath {
-  inset: -4%;
-  border-radius: 8px;
-  background: var(--ds-accent);
-  filter: blur(5px);
-  opacity: 0;
-}
-
-.ds-sprite[data-activity="thinking"] .sp-breath {
-  animation: ds-act-breath 2.6s ease-in-out infinite;
-}
-
-@keyframes ds-act-breath {
-  0%, 100% { transform: scale(0.94); opacity: 0.18; }
-  50%      { transform: scale(1.04); opacity: 0.46; }
-}
-
-/* blocked · 琥珀轻抖 + 告警环 */
-.sp-alert {
-  inset: -4%;
-  border: 2px solid var(--ds-warn);
-  border-radius: 6px;
-  opacity: 0;
-}
-
-.ds-sprite[data-activity="blocked"] .sp-alert {
-  animation: ds-act-alert-ring 1.8s ease-in-out infinite;
-}
-
-.ds-sprite[data-activity="blocked"] {
-  animation: ds-act-blocked 0.9s ease-in-out infinite;
-}
-
-@keyframes ds-act-alert-ring {
-  0%, 100% { opacity: 0.35; transform: scale(1); }
-  50%      { opacity: 0.95; transform: scale(1.06); }
-}
-
-@keyframes ds-act-blocked {
-  0%, 100% { translate: 0 0; }
-  25%      { translate: -1px 0; }
-  75%      { translate: 1px 0; }
-}
-
-/* idle · zZ 漂浮 */
-.sp-zzz {
-  right: -14%;
-  top: -16%;
-  width: 24px;
-  height: 22px;
-  opacity: 0;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  color: var(--ds-idle);
-}
-
-.sp-zzz i {
-  position: absolute;
-  font-style: normal;
-  opacity: 0;
-  line-height: 1;
-}
-
-.sp-zzz i:first-child { right: 8px; top: 9px;  font-size: 9px; }
-.sp-zzz i:last-child  { right: 0;   top: 0;    font-size: 12px; }
-
-.ds-sprite[data-activity="idle"] .sp-zzz { opacity: 1; }
-.ds-sprite[data-activity="idle"] .sp-zzz i {
-  animation: ds-act-zzz 3.2s ease-in-out infinite;
-}
-.ds-sprite[data-activity="idle"] .sp-zzz i:first-child { animation-delay: 0.1s; }
-.ds-sprite[data-activity="idle"] .sp-zzz i:last-child  { animation-delay: 0.7s; }
-
-@keyframes ds-act-zzz {
-  0%   { transform: translateY(2px);   opacity: 0; }
-  25%  { opacity: 0.9; }
-  100% { transform: translateY(-10px); opacity: 0; }
-}
-
-/* done · 青绿完成角标 */
-.sp-done {
-  right: -3px;
-  bottom: -3px;
-  width: 13px;
-  height: 13px;
-  border-radius: 3px;
-  background: var(--ds-done);
-  color: var(--ds-done-fg);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 13px;
-  text-align: center;
-  opacity: 0;
-}
-
-.ds-sprite[data-activity="done"] .sp-done {
-  animation: ds-act-done-badge 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both,
-             ds-act-done-hold 2.4s ease-in-out 0.5s infinite;
-}
-
-@keyframes ds-act-done-badge {
-  0%   { transform: scale(0.2); opacity: 0; }
-  60%  { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(1);    opacity: 1; }
-}
-
-@keyframes ds-act-done-hold {
-  0%, 100% { transform: scale(1);    }
-  50%      { transform: scale(1.08); }
-}
-
-/* 无障碍：完全静止，但保留仍可读的末态。 */
-@media (prefers-reduced-motion: reduce) {
-  .ds-sprite,
-  .ds-sprite * {
-    animation: none !important;
-    transition: none !important;
-  }
-
-  .sp-beam,
-  .sp-beam--static { opacity: 1; }
-  .sp-beam::before,
-  .sp-beam--static::before { animation: none !important; opacity: 0.55; transform: translateX(190%); }
-
-  .sp-nib,
-  .sp-nib--static { opacity: 1; transform: none; }
-
-  .sp-cursor,
-  .sp-cursor--static { opacity: 1; }
-
-  .sp-scan,
-  .sp-scan--static { opacity: 0.5; transform: translateY(14px); }
-
-  .sp-radar,
-  .sp-radar--static { opacity: 1; }
-  .sp-radar i { opacity: 0.55; transform: scale(1.06); }
-  .sp-radar i:nth-child(2) { opacity: 0.28; transform: scale(1.28); }
-
-  .sp-breath,
-  .sp-breath--static { opacity: 0.3; transform: none; }
-
-  .sp-alert,
-  .sp-alert--static { opacity: 0.9; transform: none; }
-
-  .sp-zzz,
-  .sp-zzz--static { opacity: 1; }
-  .sp-zzz i { opacity: 0.85; transform: none; }
-
-  .sp-done,
-  .sp-done--static { opacity: 1; transform: none; }
+:root {
+  --ds-bg-canvas: var(--bg);
+  --ds-surface-0: var(--surface);
+  --ds-surface-1: var(--surface-2);
+  --ds-surface-2: var(--surface-3);
+  --ds-surface-3: var(--surface-3);
+  --ds-border: var(--border);
+  --ds-border-strong: var(--border-strong);
+  --ds-shadow-1: var(--shadow-1);
+  --ds-shadow-2: var(--shadow-pop);
+  --ds-scrim: var(--scrim);
+  --ds-text: var(--fg);
+  --ds-text-secondary: var(--muted-2);
+  --ds-text-muted: var(--muted);
+  --ds-text-inverse: var(--accent-ink);
+  --ds-accent: var(--accent);
+  --ds-accent-hover: var(--accent-hover);
+  --ds-accent-soft: var(--accent-soft);
+  --ds-accent-fg: var(--accent-ink);
+  --ds-working: var(--ok);
+  --ds-working-soft: var(--ok-soft);
+  --ds-idle: var(--muted);
+  --ds-idle-soft: var(--surface-3);
+  --ds-blocked: var(--amber);
+  --ds-blocked-soft: var(--amber-soft);
+  --ds-danger: var(--danger);
+  --ds-danger-soft: var(--danger-soft);
+  --ds-done: var(--accent);
+  --ds-done-soft: var(--accent-soft);
+  --ds-done-fg: var(--accent-ink);
+  --ds-info: var(--info);
+  --ds-info-soft: var(--info-soft);
+  --ds-warn: var(--amber);
+  --ds-beam: var(--accent);
+  --ds-ring: var(--accent);
+  --ds-cursor: var(--accent);
+  --ds-font-ui: var(--font-body);
+  --font-sans: var(--font-body);
+  --ds-radius-sm: var(--r-chip);
+  --ds-radius: var(--r-card);
+  --ds-radius-lg: var(--r-panel);
+  --ds-titlebar-h: var(--titlebar-h);
+  --ds-window-controls-w: 138px;
+  --ds-z-titlebar: 60;
+  --ds-left-w: var(--nav-w);
+  --ds-right-w: var(--rail-w);
+  --ds-right-min: 22rem;
+  --ds-center-min: 420px;
+  --r-xs: 4px;
 }

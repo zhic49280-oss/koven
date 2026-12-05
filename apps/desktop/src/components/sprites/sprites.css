@@ -1,0 +1,257 @@
+/* ==========================================================================
+   Koven Portrait（UI 重写 W0）
+   8 枚拟人半身像的容器与调色板注入；形状本身内联在 Portrait.tsx。
+
+   为什么颜色全在这里：SVG 里只写 class（.kv-pt__skin / __garment / __hair…），
+   具体色值集中在 theme/tokens.css 的 --pt-* 里，组件不出现任何 hex；
+   角色色相按 data-role 注入 --pt-accent，因此同一形态可配任意角色色。
+   ========================================================================== */
+
+.kv-pt {
+  --pt-accent: var(--accent);
+  --pt-skin: var(--pt-neutral-skin);
+  --pt-shade: var(--pt-neutral-shade);
+  --pt-garment: var(--pt-neutral-garment);
+  --pt-garment-2: var(--pt-neutral-garment-2);
+  --pt-garment-3: var(--pt-neutral-garment-2);
+  --pt-hair: var(--pt-neutral-hair);
+  --pt-hair-2: var(--pt-hair);
+  --pt-frame-ring: color-mix(in oklab, var(--pt-accent) 34%, transparent);
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  vertical-align: middle;
+  line-height: 0;
+  background: radial-gradient(
+    circle at 50% 16%,
+    color-mix(in oklab, var(--pt-accent) 34%, transparent),
+    var(--surface-2) 72%
+  );
+  box-shadow: inset 0 0 0 1px var(--pt-frame-ring);
+}
+
+.kv-pt[data-role='architect'] {
+  --pt-accent: var(--role-architect);
+  --pt-skin: var(--pt-architect-skin);
+  --pt-shade: var(--pt-architect-shade);
+  --pt-garment: var(--pt-architect-garment);
+  --pt-garment-2: var(--pt-architect-garment-2);
+  --pt-hair: var(--pt-architect-hair);
+}
+
+.kv-pt[data-role='researcher'] {
+  --pt-accent: var(--role-researcher);
+  --pt-skin: var(--pt-researcher-skin);
+  --pt-shade: var(--pt-researcher-shade);
+  --pt-garment: var(--pt-researcher-garment);
+  --pt-garment-2: var(--pt-researcher-garment-2);
+  --pt-hair: var(--pt-researcher-hair);
+  --pt-hair-2: var(--pt-researcher-hair-2);
+}
+
+.kv-pt[data-role='frontend'] {
+  --pt-accent: var(--role-frontend);
+  --pt-skin: var(--pt-frontend-skin);
+  --pt-shade: var(--pt-frontend-shade);
+  --pt-garment: var(--pt-frontend-garment);
+  --pt-garment-2: var(--pt-frontend-garment-2);
+  --pt-hair: var(--pt-frontend-hair);
+  --pt-hair-2: var(--pt-frontend-hair-2);
+}
+
+.kv-pt[data-role='backend'] {
+  --pt-accent: var(--role-backend);
+  --pt-skin: var(--pt-backend-skin);
+  --pt-shade: var(--pt-backend-shade);
+  --pt-garment: var(--pt-backend-garment);
+  --pt-garment-2: var(--pt-backend-garment-2);
+  --pt-garment-3: var(--pt-backend-garment-3);
+  --pt-hair: var(--pt-backend-hair);
+}
+
+.kv-pt[data-role='security'] {
+  --pt-accent: var(--role-security);
+  --pt-skin: var(--pt-security-skin);
+  --pt-shade: var(--pt-security-shade);
+  --pt-garment: var(--pt-security-garment);
+  --pt-garment-2: var(--pt-security-garment-2);
+  --pt-garment-3: var(--pt-security-garment-3);
+  --pt-hair: var(--pt-security-hair);
+}
+
+.kv-pt[data-role='docs'] {
+  --pt-accent: var(--role-docs);
+  --pt-skin: var(--pt-docs-skin);
+  --pt-shade: var(--pt-docs-shade);
+  --pt-garment: var(--pt-docs-garment);
+  --pt-garment-2: var(--pt-docs-garment-2);
+  --pt-hair: var(--pt-docs-hair);
+}
+
+.kv-pt[data-role='verifier'] {
+  --pt-accent: var(--role-verifier);
+  --pt-skin: var(--pt-verifier-skin);
+  --pt-shade: var(--pt-verifier-shade);
+  --pt-garment: var(--pt-verifier-garment);
+  --pt-garment-2: var(--pt-verifier-garment-2);
+  --pt-garment-3: var(--pt-verifier-garment-3);
+  --pt-hair: var(--pt-verifier-hair);
+}
+
+/* 中性形态（all / 未知角色）：teal 描边，不绑某个职位。 */
+.kv-pt[data-role='all'],
+.kv-pt[data-role='neutral'] {
+  --pt-accent: var(--accent);
+}
+
+.kv-pt svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  shape-rendering: geometricPrecision;
+}
+
+/* ---- 形状槽位：每个 class 只决定「取哪个变量」 ---------------------- */
+.kv-pt__skin {
+  fill: var(--pt-skin);
+}
+
+.kv-pt__shade {
+  fill: var(--pt-shade);
+}
+
+.kv-pt__garment {
+  fill: var(--pt-garment);
+}
+
+.kv-pt__garment-2 {
+  fill: var(--pt-garment-2);
+}
+
+.kv-pt__garment-3 {
+  fill: var(--pt-garment-3);
+}
+
+.kv-pt__hair {
+  fill: var(--pt-hair);
+}
+
+.kv-pt__hair-2 {
+  fill: var(--pt-hair-2);
+}
+
+.kv-pt__ink {
+  fill: var(--pt-ink);
+}
+
+.kv-pt__accent {
+  fill: var(--pt-accent);
+}
+
+.kv-pt__accent-stroke {
+  fill: none;
+  stroke: var(--pt-accent);
+}
+
+.kv-pt__accent-wash {
+  fill: var(--pt-accent);
+  fill-opacity: 0.12;
+  stroke: var(--pt-accent);
+}
+
+.kv-pt__brow {
+  fill: none;
+  stroke: var(--pt-shade);
+  stroke-linecap: round;
+}
+
+.kv-pt__mouth {
+  fill: none;
+  stroke: var(--pt-shade);
+  stroke-linecap: round;
+  opacity: 0.45;
+}
+
+.kv-pt__line {
+  fill: none;
+  stroke: var(--pt-line);
+}
+
+.kv-pt__line-fill {
+  fill: var(--pt-line);
+}
+
+.kv-pt__glass {
+  fill: none;
+  stroke: var(--pt-glass);
+}
+
+.kv-pt__glass-2 {
+  fill: none;
+  stroke: var(--pt-glass-2);
+}
+
+/* ---- 状态标记：活动点 / 离线 / 变暗 ---------------------------------- */
+.kv-pt__activity {
+  position: absolute;
+  right: 4%;
+  bottom: 4%;
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  border: 1px solid var(--surface);
+  background: var(--accent);
+  animation: kv-pt-breathe 1.8s ease-in-out infinite;
+}
+
+.kv-pt[data-activity='blocked'] .kv-pt__activity {
+  background: var(--amber);
+  animation: none;
+}
+
+.kv-pt[data-activity='done'] .kv-pt__activity {
+  background: var(--ok);
+  animation: none;
+}
+
+.kv-pt[data-activity='idle'] .kv-pt__activity {
+  display: none;
+}
+
+.kv-pt[data-presence='offline'] {
+  opacity: 0.45;
+  filter: grayscale(0.5);
+}
+
+.kv-pt[data-presence='offline'] .kv-pt__activity {
+  display: none;
+}
+
+.kv-pt.is-dim {
+  opacity: 0.55;
+}
+
+@keyframes kv-pt-breathe {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kv-pt__activity {
+    animation: none;
+  }
+}

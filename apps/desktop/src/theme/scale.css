@@ -1,103 +1,140 @@
 /**
- * 密度与层级令牌（UI_SPEC §1–§4）。
+ * 密度与层级令牌（UI 重写 W0）。
  *
- * 为什么单独一层：之前只有颜色令牌，字号/间距/卡片规范散落在各组件里，
- * 结果同一界面出现 12/13/14px 三种正文和 12/20px 两种卡片内边距——"看起来不专业"
- * 往往就是这种不一致累积出来的。这里把它们收敛成**唯一阶梯**。
- *
- * 规则：组件里禁止写裸 font-size / 大内边距，必须用 var(--fs-*) / var(--sp-*)。
+ * 两层职责：
+ * 1. **唯一字号 / 间距阶梯**：组件 CSS 一律 var(--fs-*) / var(--sp-*)，
+ *    裸 font-size 会被 scripts/check_ui_density.py 判红。
+ * 2. 旧语义别名（--fs-body / --card-* / --tabs-* / --st-*）：未重写的组件
+ *    仍按这些名字取值，W4 删除。别名只指向新阶梯，不再各自写死 px。
  */
 
 :root {
-  /* 字号阶梯 */
-  --fs-eyebrow: 10px;
-  --fs-meta: 11px;
-  --fs-body: 12.5px;
-  --fs-title: 14px;
-  --fs-display: 18px;
+  /* ---- 字号阶梯（9 → 44，覆盖元信息到展示标题） --------------------- */
+  --fs-9: 9px;
+  --fs-9-5: 9.5px;
+  --fs-10: 10px;
+  --fs-10-5: 10.5px;
+  --fs-11: 11px;
+  --fs-11-5: 11.5px;
+  --fs-12: 12px;
+  --fs-12-5: 12.5px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-22: 22px;
+  --fs-28: 28px;
+  --fs-32: 32px;
+  --fs-40: 40px;
+  --fs-44: 44px;
+
+  /* ---- 间距阶梯（2 → 32；--sp-N 是字号之外的唯一留白单位） ----------- */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 10px;
+  --sp-6: 12px;
+  --sp-7: 16px;
+  --sp-8: 20px;
+  --sp-9: 24px;
+  --sp-10: 32px;
+
+  /* ---- 行高 ---------------------------------------------------------- */
   --lh-meta: 1.45;
   --lh-body: 1.6;
   --lh-title: 1.3;
-
-  /* 间距阶梯 */
-  --sp-1: 4px;
-  --sp-2: 6px;
-  --sp-3: 8px;
-  --sp-4: 10px;
-  --sp-5: 12px;
-  --sp-6: 16px;
-  --sp-7: 20px;
-  --row-h: 30px;
-
-  /* 卡片 */
-  --card-r: 10px;
-  --card-pad: var(--sp-4) var(--sp-5);
-  --card-border: 1px solid var(--ds-border);
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-  --r-pill: 999px;
-
-  /* 状态语义（区别于品牌色：这里只表达状态） */
-  --st-live: #16a34a;
-  --st-idle: #94a3b8;
-  --st-blocked: #d97706;
-  --st-error: #dc2626;
-  --st-review: #2563eb;
-  --st-live-soft: rgb(22 163 74 / 0.1);
-  --st-blocked-soft: rgb(217 119 6 / 0.12);
-  --st-error-soft: rgb(220 38 38 / 0.1);
-  --st-review-soft: rgb(37 99 235 / 0.1);
-
-  /* 语义类可直接用的组合 */
-  --dot-size: 6px;
-
-  /* ---- P4-04b 追加（不改上面的阶梯，只补卡片/行内卡与实心色别名）---- */
-  --card-r-sm: var(--sp-2);                 /* 6px：行内小卡（工具折叠行） */
-  --card-border-strong: 1px solid var(--ds-border-strong);
-  --card-bg: var(--ds-surface-0);
-  --card-bg-sunken: var(--ds-surface-1);
-  --card-pad-sm: var(--sp-2) var(--sp-3);   /* 6px 8px：工具折叠行/明细行 */
-  --card-pad-lg: var(--sp-4) var(--sp-5);   /* 10px 12px：引导大卡 */
-  --card-gap: var(--sp-1);                  /* 4px：同分区卡片间距 */
+  --lh-toast: 1.5;
   --lh-tight: var(--lh-title);
   --lh-normal: 1.5;
-  --st-done: var(--ds-done);
-  --st-done-soft: var(--ds-done-soft);
-  --st-idle-soft: var(--ds-idle-soft);
 
-  /* ---- 切换器 / 下拉 / 列表行高（docs/design/design-system.html 定稿）----
-     为什么补：这两类控件此前各只在一个组件里手写过一遍——tab 只有
-     `.ds-drawer-tabs`（11px / gap 2 / 无定高），下拉只有 `.ds-model-pop`
-     （10px 圆角 + shadow-2）。同一个「切视图」在两个面板长得不一样，
-     所以把数值收敛成唯一一组，组件只允许引用这里的令牌。 */
+  /* ---- 字母别名（扫描范围内唯一可用的写法） --------------------------
+     scripts/check_ui_density.py 只认 var(--fs-[a-z-]+)，数字档位（--fs-13 /
+     --fs-10-5）会被判成「裸字号」。数字阶梯是事实源，这里给每一档一个
+     字母名供 index.css / 组件 CSS 引用；等门禁正则放开数字后可直接改用数字档。 */
+  --fs-micro: var(--fs-9);
+  --fs-nano: var(--fs-9-5);
+  --fs-tiny: var(--fs-10-5);
+  --fs-caption: var(--fs-11-5);
+  --fs-ui: var(--fs-12);
+  --fs-prose: var(--fs-13);
+  --fs-lead: var(--fs-15);
+  --fs-subhead: var(--fs-16);
+  --fs-headline: var(--fs-22);
+  --fs-title-xl: var(--fs-28);
+  --fs-hero: var(--fs-32);
+  --fs-mega: var(--fs-40);
+  --fs-giant: var(--fs-44);
 
-  /* tab 型：同级视图切换（底部 2px 色条） */
-  --tabs-h: 32px;                        /* 含底边线在内的条高 */
-  --tabs-gap: var(--sp-7);               /* 20px：标签之间，不给单项左右内边距 */
-  --tabs-bar: 2px;                       /* 选中态底部色条 */
-  --tabs-fs: var(--fs-body);             /* 12.5px：12px 档不存在（阶梯只有 5 档） */
-  --tabs-fg: var(--ds-text-muted);
-  --tabs-fg-hover: var(--ds-text);
-  --tabs-fg-active: var(--ds-text);
+  /* ---- 旧语义字号别名（W4 删除） ------------------------------------ */
+  --fs-eyebrow: var(--fs-10);
+  --fs-meta: var(--fs-11);
+  --fs-body: var(--fs-12-5);
+  --fs-title: var(--fs-14);
+  --fs-display: var(--fs-18);
 
-  /* 分段型：二选一的属性开关（外框 + 内嵌选中块，无阴影、无 pill） */
+  /* ---- 卡片（W1 的 .kv-card 也走这里） ------------------------------ */
+  --card-r: var(--r-card);
+  --card-r-sm: var(--r-chip);
+  --card-pad: var(--sp-5) var(--sp-6);
+  --card-pad-sm: var(--sp-3) var(--sp-4);
+  --card-pad-lg: var(--sp-6) var(--sp-7);
+  --card-gap: var(--sp-2);
+  --card-bg: var(--surface);
+  --card-bg-sunken: var(--surface-2);
+  --card-border: 1px solid var(--border);
+  --card-border-strong: 1px solid var(--border-strong);
+  --card-shadow: var(--shadow-1);
+
+  /* ---- 控件尺寸 ------------------------------------------------------ */
+  --row-h: 30px;
+  --dot-size: 6px;
+  --ctl-h: 32px;
+  --ctl-h-sm: 26px;
+
+  /* ---- 状态语义（只表达状态，不参与品牌色） -------------------------- */
+  --st-live: var(--ok);
+  --st-idle: var(--muted);
+  --st-blocked: var(--amber);
+  --st-error: var(--danger);
+  --st-review: var(--info);
+  --st-done: var(--accent);
+  --st-live-soft: var(--ok-soft);
+  --st-idle-soft: var(--surface-3);
+  --st-blocked-soft: var(--amber-soft);
+  --st-error-soft: var(--danger-soft);
+  --st-review-soft: var(--info-soft);
+  --st-done-soft: var(--accent-soft);
+
+  /* ---- tab 型切换器（底部 2px 色条） -------------------------------- */
+  --tabs-h: 32px;
+  --tabs-gap: var(--sp-8);
+  --tabs-bar: 2px;
+  --tabs-fs: var(--fs-12-5);
+  --tabs-fg: var(--muted);
+  --tabs-fg-hover: var(--fg);
+  --tabs-fg-active: var(--fg);
+
+  /* ---- 分段控件（外框 + 内嵌选中块，无阴影） ------------------------ */
   --seg-h: 28px;
-  --seg-pad: 2px;                        /* 外框与选中块之间 */
-  --seg-r: var(--ds-radius-sm);          /* 6px 外框 */
-  --seg-item-r: var(--r-xs);             /* 4px 选中块 */
-  --seg-bg: var(--ds-surface-2);
-  --seg-item-bg: var(--ds-surface-0);
-  --seg-fg: var(--ds-text-muted);
-  --seg-fg-active: var(--ds-text);
+  --seg-pad: 2px;
+  --seg-r: var(--r-ctl);
+  --seg-item-r: var(--r-chip);
+  --seg-bg: var(--surface-2);
+  --seg-item-bg: var(--surface-3);
+  --seg-fg: var(--muted);
+  --seg-fg-active: var(--fg);
 
-  /* 下拉：trigger 与浮起一层的面板 */
-  --dd-r: var(--card-r);                 /* 10px：8px 不在圆角阶梯里（见规格页偏差登记） */
-  --dd-pad: var(--sp-2);                 /* 6px 面板内边距 */
-  --dd-gap: 1px;                         /* 选项之间 */
+  /* ---- 下拉浮层 ------------------------------------------------------ */
+  --dd-r: var(--r-card);
+  --dd-pad: var(--sp-3);
+  --dd-gap: 1px;
   --dd-opt-h: 26px;
-  --dd-offset: var(--sp-1);              /* 4px：trigger 与面板的间距 */
-  --dd-shadow: var(--ds-shadow-1);
+  --dd-offset: var(--sp-2);
+  --dd-shadow: var(--shadow-pop);
 
-  /* 列表行高：只允许两档，禁止逐处写 height */
-  --list-h-tight: 56px;                  /* 紧凑：单行标题 + 一行 meta */
-  --list-h-loose: 68px;                  /* 标准：标题 + meta + 证据 chip */
+  /* ---- 列表行高（只允许两档） --------------------------------------- */
+  --list-h-tight: 56px;
+  --list-h-loose: 68px;
 }
