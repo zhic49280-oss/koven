@@ -227,6 +227,317 @@ export async function forkFromCheckpoint(
   return post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/fork`, body)
 }
 
+/* ------------------------------ 会话用量 / 模型目录 / 导出 ------------------------------ */
+
+/**
+ * `GET /sessions/{id}/usage` 的响应：每个数字都可能为 `null`（没有数据就是不补 0）。
+ * `baseline="estimated"` 表示数字来自字符估算，UI 要给数字加 `~`。
+ */
+export interface SessionUsageContext {
+  used_tokens: number | null
+  window: number | null
+  ratio: number | null
+  baseline: string | null
+  anchored_at_seq: number | null
+}
+
+export interface SessionUsageCache {
+  prompt_tokens: number | null
+  cached_tokens: number | null
+  hit_ratio: number | null
+}
+
+export interface SessionUsageSpeed {
+  completion_tokens: number | null
+  latency_ms: number | null
+  tokens_per_second: number | null
+}
+
+export interface SessionUsage {
+  context: SessionUsageContext
+  cache: SessionUsageCache
+  speed: SessionUsageSpeed
+  model: { provider: string; model: string }
+  updated_at: string | null
+  sources: { window: string; usage: string }
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+/** 坏条目 / 缺字段一律落成 `null`，交给界面显示「未知」，不编数字。 */
+export function parseSessionUsage(payload: unknown): SessionUsage {
+  const root = isRecord(payload) ? payload : {}
+  const context = isRecord(root.context) ? root.context : {}
+  const cache = isRecord(root.cache) ? root.cache : {}
+  const speed = isRecord(root.speed) ? root.speed : {}
+  const model = isRecord(root.model) ? root.model : {}
+  const sources = isRecord(root.sources) ? root.sources : {}
+  return {
+    context: {
+      used_tokens: numberOrNull(context.used_tokens),
+      window: numberOrNull(context.window),
+      ratio: numberOrNull(context.ratio),
+      baseline: stringOrNull(context.baseline),
+      anchored_at_seq: numberOrNull(context.anchored_at_seq),
+    },
+    cache: {
+      prompt_tokens: numberOrNull(cache.prompt_tokens),
+      cached_tokens: numberOrNull(cache.cached_tokens),
+      hit_ratio: numberOrNull(cache.hit_ratio),
+    },
+    speed: {
+      completion_tokens: numberOrNull(speed.completion_tokens),
+      latency_ms: numberOrNull(speed.latency_ms),
+      tokens_per_second: numberOrNull(speed.tokens_per_second),
+    },
+    model: {
+      provider: typeof model.provider === 'string' ? model.provider : '',
+      model: typeof model.model === 'string' ? model.model : '',
+    },
+    updated_at: stringOrNull(root.updated_at),
+    sources: {
+      window: typeof sources.window === 'string' ? sources.window : 'unavailable',
+      usage: typeof sources.usage === 'string' ? sources.usage : 'llm_requests',
+    },
+  }
+}
+
+export async function fetchSessionUsage(
+  sessionId: string,
+  get: GetJson = getJson,
+  signal?: AbortSignal
+): Promise<SessionUsage> {
+  return parseSessionUsage(
+    await get<unknown>(`/sessions/${encodeURIComponent(sessionId)}/usage`, signal)
+  )
+}
+
+export interface ProviderModels {
+  provider_id: string
+  models: string[]
+}
+
+/** `GET /providers/{id}/models`：真实请求供应商端点，坏条目丢弃。 */
+export function parseProviderModels(payload: unknown, providerId: string): ProviderModels {
+  const root = isRecord(payload) ? payload : {}
+  return {
+    provider_id: typeof root.provider_id === 'string' ? root.provider_id : providerId,
+    models: asStringList(root.models).filter((model) => model.trim().length > 0),
+  }
+}
+
+export async function fetchProviderModels(
+  providerId: string,
+  get: GetJson = getJson,
+  signal?: AbortSignal
+): Promise<ProviderModels> {
+  return parseProviderModels(
+    await get<unknown>(`/providers/${encodeURIComponent(providerId)}/models`, signal),
+    providerId
+  )
+}
+
+export interface ModelsRefreshError {
+  provider: string
+  source: string
+  reason: string
+}
+
+export interface ModelsRefreshResult {
+  updated: number
+  providers: string[]
+  sources: string[]
+  errors: ModelsRefreshError[]
+}
+
+/** 后端 `providers` 是 `{id, updated, errors, notes}` 对象；旧版/简化响应可能是字符串。 */
+function providerIdsOf(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const ids: string[] = []
+  for (const row of value) {
+    if (typeof row === 'string' && row.trim().length > 0) {
+      ids.push(row)
+    } else if (isRecord(row) && typeof row.id === 'string') {
+      ids.push(row.id)
+    }
+  }
+  return ids
+}
+
+/** 后端 `sources` 是 `{source, updated, error, ...}`；同样兼容字符串。 */
+function sourceNamesOf(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const names: string[] = []
+  for (const row of value) {
+    if (typeof row === 'string' && row.trim().length > 0) {
+      names.push(row)
+    } else if (isRecord(row) && typeof row.source === 'string') {
+      names.push(row.source)
+    }
+  }
+  return names
+}
+
+/** `POST /models/refresh`：更新条数与每个 provider 的真实失败原因。 */
+export function parseModelsRefresh(payload: unknown): ModelsRefreshResult {
+  const root = isRecord(payload) ? payload : {}
+  const errors = Array.isArray(root.errors) ? root.errors.filter(isRecord) : []
+  return {
+    updated: numberOrNull(root.updated) ?? 0,
+    providers: providerIdsOf(root.providers),
+    sources: sourceNamesOf(root.sources),
+    errors: errors.map((row) => ({
+      provider: asString(row.provider),
+      source: asString(row.source),
+      reason: asString(row.reason),
+    })),
+  }
+}
+
+export async function refreshModelCatalog(
+  post: PostJson = postJson,
+  signal?: AbortSignal
+): Promise<ModelsRefreshResult> {
+  return parseModelsRefresh(await post<unknown>('/models/refresh', {}, signal))
+}
+
+export type SessionExportFormat = 'jsonl' | 'md'
+
+export interface SessionExportResult {
+  path: string | null
+  turns: number
+  bytes: number | null
+  reason: string
+}
+
+/** `POST /sessions/{id}/export`：`{path:null,turns:0,reason:"no_turns"}` 是正常空结果。 */
+export function parseSessionExport(payload: unknown): SessionExportResult {
+  const root = isRecord(payload) ? payload : {}
+  return {
+    path: stringOrNull(root.path),
+    turns: numberOrNull(root.turns) ?? 0,
+    bytes: numberOrNull(root.bytes),
+    reason: asString(root.reason),
+  }
+}
+
+export async function exportSession(
+  sessionId: string,
+  format: SessionExportFormat,
+  post: PostJson = postJson,
+  signal?: AbortSignal
+): Promise<SessionExportResult> {
+  return parseSessionExport(
+    await post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/export`, { format }, signal)
+  )
+}
+
+export interface SessionCompactResult {
+  ok: boolean
+  strategy: string
+  before_tokens: number | null
+  after_tokens: number | null
+  before_ratio: number | null
+  after_ratio: number | null
+  folded_turns: number | null
+  keep_recent_turns: number | null
+  window: number | null
+  window_source: string
+  handoff_used: boolean
+  /** 后端可选字段：`estimated` 时 UI 给数字加 `~`。 */
+  baseline: string | null
+}
+
+/** `POST /sessions/{id}/compact`：立即强制压缩，数字缺失一律 null。 */
+export function parseSessionCompact(payload: unknown): SessionCompactResult {
+  const root = isRecord(payload) ? payload : {}
+  return {
+    ok: root.ok === true,
+    strategy: asString(root.strategy),
+    before_tokens: numberOrNull(root.before_tokens),
+    after_tokens: numberOrNull(root.after_tokens),
+    before_ratio: numberOrNull(root.before_ratio),
+    after_ratio: numberOrNull(root.after_ratio),
+    folded_turns: numberOrNull(root.folded_turns),
+    keep_recent_turns: numberOrNull(root.keep_recent_turns),
+    window: numberOrNull(root.window),
+    window_source: asString(root.window_source),
+    handoff_used: root.handoff_used === true,
+    baseline: stringOrNull(root.baseline),
+  }
+}
+
+export async function compactSession(
+  sessionId: string,
+  post: PostJson = postJson,
+  signal?: AbortSignal
+): Promise<SessionCompactResult> {
+  return parseSessionCompact(
+    await post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/compact`, {}, signal)
+  )
+}
+
+export interface SessionPruneResult {
+  ok: boolean
+  pruned_items: number
+  pruned_chars: number | null
+  tokens_before: number | null
+  tokens_after: number | null
+  kept_recent_turns: number | null
+  by_tool: Record<string, number>
+  /** 后端可选字段：`estimated` 时 UI 给数字加 `~`。 */
+  baseline: string | null
+}
+
+function countMapOf(value: unknown): Record<string, number> {
+  if (!isRecord(value)) {
+    return {}
+  }
+  const out: Record<string, number> = {}
+  for (const [key, count] of Object.entries(value)) {
+    const parsed = numberOrNull(count)
+    if (parsed !== null) {
+      out[key] = parsed
+    }
+  }
+  return out
+}
+
+/** `POST /sessions/{id}/prune`：裁剪可重放的旧工具输出。 */
+export function parseSessionPrune(payload: unknown): SessionPruneResult {
+  const root = isRecord(payload) ? payload : {}
+  return {
+    ok: root.ok === true,
+    pruned_items: numberOrNull(root.pruned_items) ?? 0,
+    pruned_chars: numberOrNull(root.pruned_chars),
+    tokens_before: numberOrNull(root.tokens_before),
+    tokens_after: numberOrNull(root.tokens_after),
+    kept_recent_turns: numberOrNull(root.kept_recent_turns),
+    by_tool: countMapOf(root.by_tool),
+    baseline: stringOrNull(root.baseline),
+  }
+}
+
+export async function pruneSession(
+  sessionId: string,
+  post: PostJson = postJson,
+  signal?: AbortSignal
+): Promise<SessionPruneResult> {
+  return parseSessionPrune(
+    await post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/prune`, {}, signal)
+  )
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 function toAttachmentRef(payload: unknown): AttachmentRef {

@@ -1,6 +1,6 @@
-# 规划：对话消息 UI + 扩展中心 UI
+# 规划：对话消息 UI + 扩展中心 UI + 会话用量状态
 
-日期：2026-12-05 · 状态：**待审批，不动手** · 依据：用户实测截图（12-05 11:23 / 11:48）+ 代码实测
+日期：2026-12-05（rev2，新增 usage 接口与输入框）· 状态：**待审批，不动手**
 
 **边界（用户明确）**
 - ✅ 可以改：`apps/desktop/**` 的 UI、样式、渲染结构
@@ -150,7 +150,109 @@ const initial = Array.from(name.trim())[0] ?? '?'
 
 ---
 
-## C. 架构对齐（硬约束）
+## C. 会话用量（usage API）→ 输入框状态行
+
+### C0. 后端已就绪，前端一条都没接
+
+| 事实 | 证据 |
+|---|---|
+| 路由已注册 | `api/app.py:41,108` → `api/session_usage.py:112` `GET /sessions/{session_id}/usage` |
+| **是当前会话数据** | `core/db.py:2614` `WHERE session_id = ?`；`core/session_usage.py:129` `require_session_id(sid)` |
+| 只取成功行 | `db.py:2595-2603`，`error_code=''` 才参与，失败不参与 |
+| HEAD 比给的契约新 | `8c25ee7` 新增 `context.baseline`（`estimated`/`usage`）与 `context.anchored_at_seq` |
+
+**结论：后端有数据，前端没有调用点，所以 UI 上看不到。**
+
+### C1. 契约（以 HEAD `8c25ee7` 为准）
+
+```jsonc
+{
+  "context": {
+    "used_tokens": 343000, "window": 1000000, "ratio": 0.343,
+    "baseline": "usage",        // estimated → UI 加 ~
+    "anchored_at_seq": 42       // 仅 baseline=usage 时有值
+  },
+  "cache": { "prompt_tokens": 12000, "cached_tokens": 12000, "hit_ratio": 1.0 },
+  "speed": { "completion_tokens": 640, "latency_ms": 10000, "tokens_per_second": 64.0 },
+  "model": { "provider": "nous", "model": "…" },
+  "updated_at": "2026-12-05T12:30:00+08:00",
+  "sources": { "window": "model_catalog", "usage": "llm_requests" }
+}
+```
+
+### C2. 渲染规则（null 一律显示"未知"，**不补 0**）
+
+| 后端 | UI |
+|---|---|
+| `used_tokens=null`（还没 turn） | 不渲染上下文段（整条隐藏），不显示 `0/0` |
+| `window=null` + `sources.window=unavailable` | `上下文 未知`（不加分母、不猜窗口） |
+| `baseline=estimated` | `~335k / 1M`（波浪号前缀） |
+| `hit_ratio=null` | 不显示缓存段（不是 `0%`） |
+| `hit_ratio=0.0`（prompt>0 但 cached=0） | `缓存 0%`（真 0，如实显示） |
+| `tokens_per_second=null` | 不显示速度段 |
+| 全部 null（新会话） | 整条状态行隐藏 |
+| `updated_at=null` | 不显示"更新于" |
+
+### C3. 落点与刷新
+
+- **新增** `apps/desktop/src/api/sessionUsage.ts`（组件不直接 fetch，遵守前端分层）
+- Query key：`['session', sessionId, 'usage']`，`staleTime: 0`
+- 刷新时机：turn 完成事件 / 切换会话 / 手动点开详情；**不轮询**
+- 404 `SESSION_NOT_FOUND` → 静默隐藏；limit 前端固定 50，不暴露控件
+
+### C4. 展示位置
+
+1. **输入框下方状态行**（主入口）：`模型名 · 上下文 335k/1M (32%) · 缓存 100% · 64 t/s`
+2. **点状态行 → 详情弹层**：prompt/cached 明细、completion/latency、model、updated_at、来源
+3. 窗口未知时：`上下文 未知`，详情里注明「模型窗口不在目录中」
+
+**明确不做**：缓存 TTL（「缓存有效 · 21m」）——后端无可靠数据源，前端不编。
+
+---
+
+## D. 输入框重设计（参考 Hermes 的模型弹层）
+
+### D0. 现状（截图 12-05 11:23）
+
+底部两行控件：`模型 [小米 MiMo] [m00-v2.6-flash] 思考 [低][中][高] ... 中/英`。问题：
+
+- 两个下拉框并排，用户分不清 provider vs model
+- 三个「思考」档位常驻，占一行高度
+- 语言切换常驻输入区（应该在设置）
+- 输入区总高 ~120px，挤掉消息区
+- 模型弹层没有分组/倍率/价格，选项平铺
+
+### D1. 目标结构
+
+```
+┌──────────────────────────────────────────────┐
+│ [+]  说说你的目标…                    [↑ 发送] │   ← 1–8 行自适应
+├──────────────────────────────────────────────┤
+│ 小米 MiMo · 上下文 335k/1M (32%) · 缓存 100% · 64 t/s │   ← 状态行，可点
+└──────────────────────────────────────────────┘
+```
+
+- 输入区折叠态总高 **≤96px**
+- 模型选择收成一个按钮（显示当前模型），点开浮层
+- 思考档位、语言切换移入弹层/设置
+
+### D2. 模型弹层（按 Hermes 截图结构）
+
+- 分组：`推荐` / `其他模型`
+- 每行：模型名 + 右侧标签（`12×` 倍率 / `免费` / `HIGH` 档位）
+- 底部：`刷新模型` / `添加自定义模型…` / `编辑模型…`
+- 宽度 320–360px、圆角 10、带 shadow；点外部关闭
+
+**改动**：`chat/Composer.tsx` + 抽共用 `ModelPicker` + `index.css`
+**注意**：不改后端 `/models` 契约；倍率/免费标签若数据里没有，先不显示，不编。
+
+### D3. 与 usage 的关系
+
+状态行是 usage 的下游消费方——**先做 C 的数据层，再做 D 的视觉**，避免来回改同一区域。
+
+---
+
+## E. 架构对齐（硬约束）
 
 | 项 | 要求 |
 |---|---|
@@ -161,17 +263,17 @@ const initial = Array.from(name.trim())[0] ?? '?'
 | i18n | 新增文案中英同改，只追加不重排 |
 | 提示词 | **零改动**（`backend/koven/roles/**` 不碰） |
 
-## D. 分批与验收
+## F. 分批与验收
 
 | 批次 | 内容 | 预估 | 验收 |
 |---|---|---|---|
-| **P0** | A1 元信息 / A2 密度 / A3 工具行 | 1 天 | 一屏 ≥6 条；无 `#seq`；工具行含动词+耗时；1440×900 截图 |
-| **P1** | A4 决策卡 / A5 空态 / B1-B4 扩展中心 | 1.5 天 | decision 卡点击可发送；扩展页 0 汉字方块；空态 3 示例 |
+| **P0** | A1 元信息 / A2 密度 / A3 工具行 / **C usage 数据层 + 状态行** | 1.5 天 | 一屏 ≥6 条；无 `#seq`；工具行含动词+耗时；新会话不显示 0/0；切会话数据跟着变 |
+| **P1** | A4 决策卡 / A5 空态 / B1-B4 扩展中心 / **D 输入框 + 模型弹层** | 2 天 | decision 卡点击可发送；扩展页 0 汉字方块；输入区 ≤96px；弹层有分组 |
 | **P2** | A6 停止/引导 | 1 天 | 需先确认 `cancel_session` 路由；不存在则不做 |
 
 每批必须附：`typecheck` + 相关 vitest + 一张 1440×900 截图 + `check_ui_density.py` 输出。
 
-## E. 门禁补充（防回归）
+## G. 门禁补充（防回归）
 
 本次审计已证明这类问题会反复出现，建议同步补：
 
@@ -179,11 +281,14 @@ const initial = Array.from(name.trim())[0] ?? '?'
 2. **跨文件同名选择器**：`index.css` 与 `team.css`/`settings.css` 重复定义 → FAIL（能拦住 9 个类被覆盖）
 3. **禁止首字母图标**：`Array.from(name)[0]` 作为图标 → FAIL（能拦住本次 B0）
 4. `check_ui_density.py` 取消 `components/team/**` 排除 + 修行号漂移
+5. **usage null 规则单测**：状态行格式化纯函数覆盖 8 种 null 组合，断言输出里不出现 `0`/`NaN`
 
-## F. 明确不做
+## H. 明确不做
 
 - 不改 architect / 任何角色提示词
 - 不新增后端消息类型
 - 不重画 OD 设计稿
 - 不引入图表库/动画库（动效只用 CSS transition）
+- 不做缓存 TTL 显示（无数据源）
+- 不在前端补 0 或估算窗口（后端 null 就显示"未知"）
 - 不在本次改 `AGENTS.md`（合并后单独提交）

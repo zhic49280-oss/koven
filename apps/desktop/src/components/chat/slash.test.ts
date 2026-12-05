@@ -30,15 +30,37 @@ describe('slashQuery', () => {
 })
 
 describe('filterSlashCommands', () => {
-  it('空 query 列出三条命令，前缀命中只剩一条', () => {
-    expect(filterSlashCommands('').map((item) => item.name)).toEqual(['new', 'model', 'clear'])
+  it('空 query 列出全部命令，前缀命中只剩一条', () => {
+    expect(filterSlashCommands('').map((item) => item.name)).toEqual([
+      'new',
+      'model',
+      'clear',
+      'usage',
+      'models',
+      'refresh',
+      'export',
+      'compact',
+      'prune',
+    ])
     expect(filterSlashCommands('cl').map((item) => item.name)).toEqual(['clear'])
     expect(filterSlashCommands('zzz')).toEqual([])
   })
 
-  it('列表与命令表一致（最小三命令）', () => {
-    expect(SLASH_COMMANDS.map((item) => `/${item.name}`)).toEqual(['/new', '/model', '/clear'])
+  it('列表与注册表一致，参数型命令标记 needsArg', () => {
+    expect(SLASH_COMMANDS.map((item) => `/${item.name}`)).toEqual([
+      '/new',
+      '/model',
+      '/clear',
+      '/usage',
+      '/models',
+      '/refresh',
+      '/export',
+      '/compact',
+      '/prune',
+    ])
     expect(SLASH_COMMANDS.find((item) => item.id === 'model')?.needsArg).toBe(true)
+    expect(SLASH_COMMANDS.find((item) => item.id === 'export')?.needsArg).toBe(true)
+    expect(SLASH_COMMANDS.find((item) => item.id === 'usage')?.needsArg).toBe(false)
   })
 })
 

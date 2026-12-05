@@ -1060,6 +1060,11 @@ export interface TranscriptFeedProps {
   rejections?: CardRejection[]
   /** 已发出但还没回显的用户消息（乐观气泡）。 */
   pendingText?: string | null
+  /**
+   * 本地系统行（`/usage` 等命令的结果）：只属于本机 UI，不是模型回复，
+   * 因此不写 role、不来自 snapshot，留在这里由上层按会话保存。
+   */
+  localLines?: ReadonlyArray<{ text: string; ok: boolean }>
   empty?: ReactNode
   onForkTurn?: (turnId: string) => void
   onForkWave?: (wave: WaveCardData) => void
@@ -1081,6 +1086,7 @@ export default function TranscriptFeed({
   waves,
   rejections = [],
   pendingText = null,
+  localLines = [],
   empty,
   onForkTurn,
   onForkWave,
@@ -1103,12 +1109,17 @@ export default function TranscriptFeed({
     if (distance < 80) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages.length, waves.length, rejections.length, pendingText])
+  }, [messages.length, waves.length, rejections.length, pendingText, localLines.length])
 
   return (
     <div className="ds-feed" data-testid="transcript-feed" ref={feedRef}>
       <div className="ds-feed__inner">
-        {messages.length === 0 && waves.length === 0 && rejections.length === 0 ? empty : null}
+        {messages.length === 0 &&
+        waves.length === 0 &&
+        rejections.length === 0 &&
+        localLines.length === 0
+          ? empty
+          : null}
 
         {messages.map((turn, index) => {
           const group = compactionDividers.get(turn.id)
@@ -1139,6 +1150,24 @@ export default function TranscriptFeed({
             </div>
           </article>
         )}
+
+        {localLines.length > 0 ? (
+          <div className="ds-command-log" role="log" aria-live="polite" data-testid="command-log">
+            {localLines.map((line, index) => (
+              <div
+                key={`command-${String(index)}`}
+                className={`ds-command-line${line.ok ? '' : ' is-error'}`}
+                data-testid="command-line"
+                data-ok={line.ok ? 'true' : 'false'}
+              >
+                <span className="ds-command-marker" aria-hidden="true">
+                  {line.ok ? '·' : '!'}
+                </span>
+                <span className="ds-command-text">{line.text}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         {rejections.length > 0 ? (
           <div className="ds-rejection-list" aria-label={t('chat.rejected')}>

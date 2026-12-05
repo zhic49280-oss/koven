@@ -743,6 +743,40 @@ button {
   background: var(--ds-accent-soft);
 }
 
+/* 本地命令结果行：不是模型回复，居中细线卡片，错误用阻塞色。 */
+.ds-command-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.ds-command-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  align-self: center;
+  max-width: 680px;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px dashed var(--ds-border);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg-sunken);
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-tight);
+  word-break: break-word;
+}
+
+.ds-command-line.is-error {
+  border-color: var(--st-blocked);
+  color: var(--st-blocked);
+}
+
+.ds-command-marker {
+  flex: none;
+  font-weight: 700;
+}
+
 /* 压缩分隔行（BACKLOG B-A2）：有摘要才可展开，无摘要只显示虚实线。 */
 .ds-compaction,
 .ds-compaction-row {

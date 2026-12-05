@@ -419,3 +419,23 @@ describe('按 segments_json 还原真实顺序', () => {
     expect(html).toContain('出错')
   })
 })
+
+describe('本地系统行（/ 命令结果）', () => {
+  it('命令结果按本地行渲染，不写 role、成功与失败样式可区分', () => {
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[]}
+        waves={[]}
+        localLines={[
+          { text: '上下文 12000 / 128000 · 缓存 42% · 速度 13.2 t/s', ok: true },
+          { text: '导出暂不可用。', ok: false },
+        ]}
+      />
+    )
+    expect(html).toContain('data-testid="command-log"')
+    expect(html).toContain('上下文 12000 / 128000')
+    expect(html).toMatch(/data-ok="true"/)
+    expect(html).toMatch(/data-ok="false"[^>]*class="ds-command-line is-error"|class="ds-command-line is-error"[^>]*data-ok="false"/)
+    expect(html).not.toContain('message-role-label')
+  })
+})

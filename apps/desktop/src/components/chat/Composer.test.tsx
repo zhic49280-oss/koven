@@ -119,7 +119,7 @@ describe('输入框动作按钮与运行方式', () => {
 })
 
 describe('输入框 `/` 命令（P5）', () => {
-  it('输入 `/` 弹出三条命令菜单，默认高亮第一条', () => {
+  it('输入 `/` 弹出全部命令，默认高亮第一条', () => {
     const html = renderMarkup(
       <Composer
         projectId="p1"
@@ -134,9 +134,21 @@ describe('输入框 `/` 命令（P5）', () => {
     expect(html).toContain('data-testid="slash-option-new"')
     expect(html).toContain('data-testid="slash-option-model"')
     expect(html).toContain('data-testid="slash-option-clear"')
+    expect(html).toContain('data-testid="slash-option-usage"')
+    expect(html).toContain('data-testid="slash-option-models"')
+    expect(html).toContain('data-testid="slash-option-refresh"')
+    expect(html).toContain('data-testid="slash-option-export"')
+    expect(html).toContain('data-testid="slash-option-compact"')
+    expect(html).toContain('data-testid="slash-option-prune"')
     expect(html).toContain('/new')
     expect(html).toContain('/model')
     expect(html).toContain('/clear')
+    expect(html).toContain('/usage')
+    expect(html).toContain('/models')
+    expect(html).toContain('/refresh')
+    expect(html).toContain('/export')
+    expect(html).toContain('/compact')
+    expect(html).toContain('/prune')
     expect(html).toMatch(/aria-selected="true"[^>]*data-testid="slash-option-new"/)
   })
 

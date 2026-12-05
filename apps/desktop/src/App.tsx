@@ -17,6 +17,7 @@ import { useT } from './i18n'
 import type { MessageKey } from './i18n/types'
 import RoleAvatar from './components/sprites/RoleAvatar'
 import Composer from './components/chat/Composer'
+import type { SlashLine } from './components/chat/slash'
 import ContextHealthBar from './components/chat/ContextHealthBar'
 import MemoryInspectorDrawer from './components/chat/MemoryInspectorDrawer'
 import StaleContextBanner from './components/chat/StaleContextBanner'
@@ -153,6 +154,8 @@ export default function App(): JSX.Element {
   const [notice, setNotice] = useState<string | null>(null)
   // 乐观气泡：消息发出后立刻上屏，等 snapshot 回来再撤掉。
   const [pendingText, setPendingText] = useState<string | null>(null)
+  // `/usage` 等命令的本地系统行：按会话保存，只属于本机 UI（不是模型回复）。
+  const [commandLines, setCommandLines] = useState<Record<string, SlashLine[]>>({})
   // 输入框草稿按会话隔离（P4）：键是 sessionId，没有会话时用 `__new__`。
   const [drafts, setDrafts] = useState<DraftMap>({})
   const snapshotAbort = useRef<AbortController | null>(null)
@@ -164,6 +167,7 @@ export default function App(): JSX.Element {
   const workspaceProjectId = workspaceProject?.id ?? null
   const health = deriveContextHealth(anchors)
   const waves = extractWaveCards(runs)
+  const activeCommandLines = commandLines[activeSessionId ?? '__none__'] ?? []
   // 正在跑的那一轮：有它才把发送键变「停止」，并把继续发送解释成「引导」。
   const activeRun =
     runs.find((run) => ['planning', 'running', 'verifying'].includes(String(run.phase ?? ''))) ?? null
@@ -703,6 +707,7 @@ export default function App(): JSX.Element {
               waves={waves}
               rejections={rejections}
               pendingText={pendingText}
+              localLines={activeCommandLines}
               empty={feedEmpty}
               onForkTurn={(turnId) => {
                 if (activeSessionId !== null) {
@@ -763,6 +768,13 @@ export default function App(): JSX.Element {
                 if (activeSessionId !== null) {
                   void loadSnapshot(activeSessionId)
                 }
+              }}
+              onLocalLine={(line) => {
+                const key = activeSessionId ?? '__none__'
+                setCommandLines((current: Record<string, SlashLine[]>) => ({
+                  ...current,
+                  [key]: [...(current[key] ?? []), line].slice(-20),
+                }))
               }}
               onError={reportError}
             />

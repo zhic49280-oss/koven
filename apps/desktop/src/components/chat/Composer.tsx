@@ -14,17 +14,36 @@ import ModelPicker from './ModelPicker'
 import type { ModelSelection } from './ModelPicker'
 import type { ModelPickerValue } from '../settings/ModelPicker'
 import type { AttachmentRef } from './chatApi'
-import { buildTurnBody, fetchProjectFiles, sendTurn, uploadAttachment } from './chatApi'
+import {
+  buildTurnBody,
+  compactSession,
+  exportSession,
+  fetchProjectFiles,
+  fetchProviderModels,
+  fetchSessionUsage,
+  pruneSession,
+  refreshModelCatalog,
+  sendTurn,
+  uploadAttachment,
+} from './chatApi'
 import { filterProjectFiles, findMentionToken, insertMention } from './mentions'
 import type { MentionToken } from './mentions'
 import {
+  findSlashCommand,
   filterSlashCommands,
   moveSlashIndex,
   parseSlashCommand,
-  resolveModelOption,
   slashQuery,
 } from './slash'
-import type { SlashCommandInput, SlashCommandSpec, SlashModelOption } from './slash'
+import type {
+  SlashApi,
+  SlashCommandInput,
+  SlashCommandSpec,
+  SlashContext,
+  SlashLine,
+  SlashModelOption,
+  SlashResult,
+} from './slash'
 import {
   appendTextEntry,
   createLocalFileRef,
@@ -74,6 +93,13 @@ export interface ComposerProps {
   onReasoningChange?: (level: ReasoningLevel) => void
   /** 单测注入点；生产走 `GET /projects/{id}/files`。 */
   files?: (projectId: string, query: string, signal?: AbortSignal) => Promise<string[]>
+  /** 单测注入点：覆盖 `/usage`、`/models`、`/refresh`、`/export` 的后端调用。 */
+  slashApi?: Partial<SlashApi>
+  /**
+   * 命令结果作为**本地系统行**交给上层渲染（ok=false 用错误样式）。
+   * 未提供时失败回落到 `onError`，保证失败不静默。
+   */
+  onLocalLine?: (line: SlashLine) => void
 }
 
 // Run-mode pills (collab / goal) were removed: the backend picks the loop from
@@ -193,6 +219,8 @@ export default function Composer({
   onModelChange,
   onReasoningChange,
   files,
+  slashApi,
+  onLocalLine,
 }: ComposerProps): JSX.Element {
   const t = useT()
   // 正文不受控在本组件：value/onChange 由上层按会话维护（P4）。
@@ -220,6 +248,9 @@ export default function Composer({
   const anyFileInput = useRef<HTMLInputElement | null>(null)
   const menuRoot = useRef<HTMLSpanElement | null>(null)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
+  // 命令异步执行时需要判断「用户有没有在等待期间重新输入」，闭包里的 value 会过期。
+  const valueRef = useRef(value)
+  valueRef.current = value
 
   // 新建/切换会话后立刻能打字：输入框从禁用变可用时把焦点交过去。
   // 为什么不是 autoFocus：Composer 只在应用启动时挂载一次，那时还没有会话。
@@ -502,44 +533,88 @@ export default function Composer({
   }
 
   /**
-   * `/` 命令只在本地执行，绝不进入发送链路（P5）。
-   * 命令参数不合法时给一条提示，不吞掉用户输入（草稿保留，方便改名字再试）。
+   * 所有 `/` 命令都走注册表：`Composer` 不再按 id 写分支。
+   *
+   * 先清空输入框再 `await`，后端慢也不会卡住继续打字；需要参数的命令失败时，
+   * 只有输入框仍为空才把原行放回（不吞用户输入）。结果作为本地系统行交出。
    */
   const runSlashCommand = (command: SlashCommandInput): void => {
-    if (command.id === 'new') {
-      onChange('')
-      closeMention()
-      if (onNewChat === undefined) {
-        onError(t('composer.slash.newNeedsFolder'))
+    const spec = findSlashCommand(command.id)
+    if (spec === null) {
+      return
+    }
+    const executed = value
+    onChange('')
+    closeMention()
+    const selectedOption =
+      modelSelection === null
+        ? modelOptions[0]
+        : modelOptions.find((item: SlashModelOption) => item.providerId === modelSelection.providerId)
+    const provider =
+      selectedOption === undefined
+        ? null
+        : { id: selectedOption.providerId, name: selectedOption.providerName }
+    const ctx: SlashContext = {
+      arg: command.arg,
+      sessionId,
+      t,
+      runActive,
+      modelOptions,
+      currentProvider: provider,
+      selectModel: (option) => {
+        setModelSelection({ providerId: option.providerId, model: option.model })
+        onModelChange?.({
+          providerId: option.providerId,
+          providerName: option.providerName,
+          model: option.model,
+        })
+      },
+      newChat: () => {
+        if (onNewChat === undefined) {
+          return false
+        }
+        onNewChat()
+        return true
+      },
+      clearComposer: () => {
+        clearAttachmentDrafts()
+      },
+      api: {
+        usage: slashApi?.usage ?? fetchSessionUsage,
+        providerModels: slashApi?.providerModels ?? fetchProviderModels,
+        refresh: slashApi?.refresh ?? refreshModelCatalog,
+        exportSession: slashApi?.exportSession ?? exportSession,
+        compact: slashApi?.compact ?? compactSession,
+        prune: slashApi?.prune ?? pruneSession,
+      },
+    }
+    const deliver = (result: SlashResult): void => {
+      if (result.message.length === 0) {
         return
       }
-      onNewChat()
-      return
-    }
-    if (command.id === 'clear') {
-      onChange('')
-      closeMention()
-      clearAttachmentDrafts()
-      return
-    }
-    const resolved = resolveModelOption(modelOptions, command.arg)
-    if (!resolved.ok) {
-      if (resolved.reason === 'missing') {
-        onError(t('composer.slash.modelMissing'))
-      } else if (resolved.reason === 'ambiguous') {
-        onError(t('composer.slash.modelAmbiguous'))
-      } else {
-        onError(t('composer.slash.modelUnknown'))
+      if (onLocalLine !== undefined) {
+        onLocalLine({ text: result.message, ok: result.ok })
+      } else if (!result.ok) {
+        // 没有系统行落点时至少走错误提示，绝不静默。
+        onError(result.message)
       }
-      return
     }
-    setModelSelection({ providerId: resolved.option.providerId, model: resolved.option.model })
-    onModelChange?.({
-      providerId: resolved.option.providerId,
-      providerName: resolved.option.providerName,
-      model: resolved.option.model,
-    })
-    onChange('')
+    void spec
+      .run(ctx)
+      .then((result) => {
+        if (!result.ok && spec.needsArg && valueRef.current.trim().length === 0) {
+          onChange(executed)
+        }
+        deliver(result)
+      })
+      .catch((error: unknown) => {
+        const message = describe(error)
+        if (onLocalLine !== undefined) {
+          onLocalLine({ text: message, ok: false })
+        } else {
+          onError(message)
+        }
+      })
   }
 
   /** 点补全菜单：无参数命令直接执行；`/model` 先把命令写进输入框等参数。 */
@@ -936,7 +1011,12 @@ export default function Composer({
 
       <div className="ds-composer-modes" data-testid="composer-footer">
         <ModelPicker
-          onChange={onModelChange}
+          onChange={(selection) => {
+            // 记录当前供应商/模型，`/models` 才能列出用户真正在用的那一家
+            // （否则手动下拉切换后仍会去问第一家的模型列表）。
+            setModelSelection({ providerId: selection.providerId, model: selection.model })
+            onModelChange?.(selection)
+          }}
           selection={modelSelection}
           onModels={setModelOptions}
         />
