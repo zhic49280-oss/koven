@@ -3,13 +3,19 @@
  * 状态点语义（待命中性实心 / 工作中 is-working）、7 个角色不折叠、无 Zzz。
  */
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Card, Project, RoleId, Run, SwarmSession } from '@/types/swarm'
-import type { SessionSnapshot, SnapshotRun } from '@/api/client'
+import type { MemberState, SessionSnapshot, SnapshotRun } from '@/api/client'
+import type { MessageKey, MessageVars } from '@/i18n/types'
 import { zhCN } from '@/i18n/locales/zh-CN'
 import { renderMarkup } from '@/test/render'
-import TeamPanel from './TeamPanel'
-import { deriveMembers, sortMembersForRoster, teamStore } from '@/stores/teamStore'
+import TeamPanel, { memberSecondLine } from './TeamPanel'
+import {
+  deriveMembers,
+  sortMembersForRoster,
+  splitRosterByPresence,
+  teamStore,
+} from '@/stores/teamStore'
 
 const PROJECT: Project = { id: 'p1', name: 'demo', root_path: 'E:/demo', created_at: 1, updated_at: 1 }
 
@@ -43,7 +49,7 @@ function makeCard(id: string, title: string, role: RoleId, status: Card['status'
   }
 }
 
-function makeSnapshot(cards: Card[]): SessionSnapshot {
+function makeSnapshot(cards: Card[], members?: MemberState[]): SessionSnapshot {
   const run: Run = {
     id: 'r1',
     project_id: 'p1',
@@ -71,7 +77,19 @@ function makeSnapshot(cards: Card[]): SessionSnapshot {
     turns: [],
     anchors: { fresh: 0, stale: 0, missing: 0, unknown: 0, total: 0, items: [] },
     memory: {},
+    ...(members === undefined ? {} : { members }),
   }
+}
+
+/** Test translator: same `{var}` interpolation as the i18n provider. */
+function translateZh(key: MessageKey, vars?: MessageVars): string {
+  const template = zhCN[key]
+  if (vars === undefined) {
+    return template
+  }
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in vars ? String(vars[name]) : whole
+  )
 }
 
 beforeEach(() => {
@@ -149,6 +167,111 @@ describe('队列表排序与文案', () => {
     expect(html).toContain('data-testid="roster-all-idle"')
     expect(html).toContain(zhCN['team.membersIdle'].replace('{count}', '7'))
     expect(html).not.toContain('sp-zzz')
+  })
+})
+
+describe('presence / last_active_at 接线', () => {
+  it('hydrateSnapshot 合并 members：已有数据优先，缺失角色 online 且时间为 null', () => {
+    teamStore.hydrateSnapshot(
+      makeSnapshot([], [
+        { role: 'backend', presence: 'online', last_active_at: 1_699_999_880 },
+        { role: 'docs', presence: 'offline', last_active_at: null },
+      ])
+    )
+    const byRole = new Map(teamStore.getState().members.map((member) => [member.role, member]))
+    expect(byRole.get('backend')?.presence).toBe('online')
+    expect(byRole.get('backend')?.lastActiveAt).toBe(1_699_999_880)
+    expect(byRole.get('docs')?.presence).toBe('offline')
+    expect(byRole.get('docs')?.lastActiveAt).toBeNull()
+    // 快照里没有的角色不编 presence / 时间。
+    expect(byRole.get('frontend')?.presence).toBe('online')
+    expect(byRole.get('frontend')?.lastActiveAt).toBeNull()
+  })
+
+  it('排序三档：工作中 → 在线待命 → 离线，同档保持 ROLE_ORDER', () => {
+    const members = deriveMembers(
+      [
+        makeCardView('C-1', '重构合并队列', 'backend', 'developing'),
+        makeCardView('C-2', '补验收用例', 'verifier', 'review'),
+      ],
+      {},
+      [
+        { role: 'architect', presence: 'offline', last_active_at: null },
+        { role: 'docs', presence: 'offline', last_active_at: null },
+      ]
+    )
+    const ordered = sortMembersForRoster(members).map((member) => member.role)
+    expect(ordered).toEqual([
+      'backend',
+      'verifier',
+      'researcher',
+      'frontend',
+      'security',
+      'architect',
+      'docs',
+    ])
+  })
+
+  it('离线默认折叠为一行「N 个未启用」；展开后仍显示全部 7 个', () => {
+    teamStore.hydrateSnapshot(
+      makeSnapshot([], [
+        { role: 'docs', presence: 'offline', last_active_at: null },
+        { role: 'security', presence: 'offline', last_active_at: null },
+      ])
+    )
+    const html = renderMarkup(<TeamPanel sessionId="s1" />)
+    expect(html.match(/data-testid="roster-tile"/g)?.length).toBe(5)
+    expect(html).not.toContain('data-roster-role="docs"')
+    expect(html).toContain('data-testid="roster-offline-fold"')
+    expect(html).toContain(translateZh('team.offlineFolded', { count: 2 }))
+    // 折叠时离线角色不渲染，所以不出现 Zzz。
+    expect(html).not.toContain('sp-zzz')
+
+    const expanded = splitRosterByPresence(
+      sortMembersForRoster(teamStore.getState().members),
+      true
+    )
+    expect(expanded.shown).toHaveLength(7)
+    expect(expanded.folded).toHaveLength(2)
+  })
+
+  it('旧后端没有 members 字段：全部 online、不折叠、不崩溃、无 Zzz', () => {
+    const snapshot = makeSnapshot([
+      makeCard('C-01', '并发写保护', 'backend', 'developing'),
+    ])
+    expect(snapshot.members).toBeUndefined()
+    teamStore.hydrateSnapshot(snapshot)
+
+    const members = teamStore.getState().members
+    expect(members).toHaveLength(7)
+    expect(members.every((member) => member.presence === 'online')).toBe(true)
+    expect(members.every((member) => member.lastActiveAt === null)).toBe(true)
+
+    const html = renderMarkup(<TeamPanel sessionId="s1" />)
+    expect(html.match(/data-testid="roster-tile"/g)?.length).toBe(7)
+    expect(html).not.toContain('roster-offline-fold')
+    expect(html).not.toContain('sp-zzz')
+  })
+
+  it('第二行：相对时间 / 无时间只显示待命 / 离线显示未启用', () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    try {
+      teamStore.hydrateSnapshot(
+        makeSnapshot([], [
+          { role: 'backend', presence: 'online', last_active_at: 1_699_999_880 },
+          { role: 'docs', presence: 'offline', last_active_at: null },
+        ])
+      )
+      const byRole = new Map(teamStore.getState().members.map((member) => [member.role, member]))
+      expect(memberSecondLine(byRole.get('backend')!, translateZh)).toBe('待命 · 2 分钟前')
+      expect(memberSecondLine(byRole.get('researcher')!, translateZh)).toBe(zhCN['activity.idle'])
+      expect(memberSecondLine(byRole.get('docs')!, translateZh)).toBe(zhCN['team.memberOffline'])
+
+      const html = renderMarkup(<TeamPanel sessionId="s1" />)
+      expect(html).toContain('待命 · 2 分钟前')
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 })
 

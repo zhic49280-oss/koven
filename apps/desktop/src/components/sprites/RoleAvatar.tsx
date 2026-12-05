@@ -35,6 +35,8 @@ export interface RoleAvatarProps {
   activity?: ActivityKind
   /** 覆盖当前主题；`system` 跟随操作系统。 */
   theme?: SpriteTheme
+  /** 后端 `members[].presence === 'offline'`；只有离线才画 Zzz。 */
+  offline?: boolean
   /** 附加类名（布局用，不得承载颜色）。 */
   className?: string
 }
@@ -106,7 +108,22 @@ function useResolvedTheme(theme: SpriteTheme): 'light' | 'dark' {
 }
 
 /** 每种 activity 的 overlay DOM；CSS 默认 opacity:0，只有命中状态才可见。 */
-function ActivityOverlay({ activity }: { activity: ActivityKind }): JSX.Element | null {
+function ActivityOverlay({
+  activity,
+  offline,
+}: {
+  activity: ActivityKind
+  offline: boolean
+}): JSX.Element | null {
+  if (offline) {
+    // 只有后端明确 offline 时才画 Zzz；在线待命（idle）绝不睡觉。
+    return (
+      <span className="sp-zzz" aria-hidden="true">
+        <i>z</i>
+        <i>Z</i>
+      </span>
+    )
+  }
   switch (activity) {
     case 'reading':
       return <span className="sp-beam" aria-hidden="true" />
@@ -131,8 +148,7 @@ function ActivityOverlay({ activity }: { activity: ActivityKind }): JSX.Element 
     case 'blocked':
       return <span className="sp-alert" aria-hidden="true" />
     case 'idle':
-      // 待命不是睡觉：前端没有 presence 字段（后端未提供），没有「离线」就绝不画 Zzz。
-      // 只有显式 offline 的存在感才允许出 Zzz；当前一律按在线处理。
+      // 待命不是睡觉：presence=online 的 idle 不画任何 overlay。
       return null
     case 'done':
       return (
@@ -150,6 +166,7 @@ export default function RoleAvatar({
   size = 32,
   activity = 'idle',
   theme = 'system',
+  offline = false,
   className,
 }: RoleAvatarProps): JSX.Element {
   const t = useT()
@@ -178,6 +195,7 @@ export default function RoleAvatar({
       className={classes}
       data-role={role}
       data-activity={activity}
+      data-presence={offline ? 'offline' : 'online'}
       data-sprite-theme={resolvedTheme}
       data-compact={compact ? 'true' : 'false'}
       role="img"
@@ -196,7 +214,7 @@ export default function RoleAvatar({
         // body 是构建期常量（docs/design 静态数据），不含用户输入。
         dangerouslySetInnerHTML={{ __html: body }}
       />
-      <ActivityOverlay activity={activity} />
+      <ActivityOverlay activity={activity} offline={offline} />
     </span>
   )
 }

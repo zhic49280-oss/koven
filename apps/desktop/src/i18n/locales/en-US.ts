@@ -1413,4 +1413,9 @@ export const enUS: Record<MessageKey, string> = {
   // Extension center (batch 3): combined title, availability buckets, source glyph labels.
   'settings.ext2.titleCount': 'Extension center · {count} items',
   'settings.ext2.group.closed': 'Off',
+  // Team roster presence (F1-F4): idle relative time, offline fold, session-scoped offline copy.
+  'team.memberIdleAgo': 'Idle · {time}',
+  'team.memberOffline': 'Not active this session',
+  'team.offlineFolded': '{count} inactive →',
+  'team.offlineCollapse': 'Hide inactive',
 }

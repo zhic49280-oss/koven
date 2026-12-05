@@ -131,4 +131,14 @@ describe('RoleAvatar', () => {
     expect(light).toContain('data-sprite-theme="light"')
     expect(dark).toContain('data-sprite-theme="dark"')
   })
+
+  it('只有 offline 才画 Zzz；在线待命（含旧后端缺 presence）永不画', () => {
+    const offline = renderMarkup(<RoleAvatar role="docs" size={32} activity="idle" offline />)
+    expect(offline).toContain('data-presence="offline"')
+    expect(offline).toContain('sp-zzz')
+
+    const online = renderMarkup(<RoleAvatar role="docs" size={32} activity="idle" />)
+    expect(online).toContain('data-presence="online"')
+    expect(online).not.toContain('sp-zzz')
+  })
 })

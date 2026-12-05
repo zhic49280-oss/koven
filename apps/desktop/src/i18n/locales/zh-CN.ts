@@ -1411,4 +1411,9 @@ export const zhCN = {
   // Extension center (batch 3): combined title, availability buckets, source glyph labels.
   'settings.ext2.titleCount': '扩展中心 · {count} 项',
   'settings.ext2.group.closed': '已关闭',
+  // Team roster presence (F1-F4): idle relative time, offline fold, session-scoped offline copy.
+  'team.memberIdleAgo': '待命 · {time}',
+  'team.memberOffline': '本会话未启用',
+  'team.offlineFolded': '{count} 个未启用 →',
+  'team.offlineCollapse': '收起未启用',
 } as const

@@ -16,7 +16,7 @@ import { useRef, useSyncExternalStore } from 'react'
 import type { ActivityKind, Card, CardStatus, RoleId, Run } from '@/types/swarm'
 import { ACTIVITY_KINDS, ACTIVITY_KIND_BY_TOOL, CARD_STATUSES, ROLE_IDS, canonicalToolName } from '@/types/swarm'
 import type { MessageKey } from '@/i18n/types'
-import type { SessionSnapshot, SnapshotRun, SnapshotWave } from '@/api/client'
+import type { MemberState, SessionSnapshot, SnapshotRun, SnapshotWave } from '@/api/client'
 
 export type TeamTab = 'overview' | 'board' | 'members'
 export type BoardColumn = 'todo' | 'doing' | 'review' | 'done' | 'blocked'
@@ -160,6 +160,10 @@ export interface TeamMemberView {
   cardCount: number
   doneCount: number
   lastMessageSeq: number | null
+  /** 后端 `members[].presence`；旧后端缺字段时按 `online` 降级。 */
+  presence: 'online' | 'offline'
+  /** 后端 `members[].last_active_at`（epoch 秒）；没有真实记录时为 null，不补 0。 */
+  lastActiveAt: number | null
 }
 
 export interface MergeQueueView {
@@ -194,6 +198,8 @@ export interface TeamState {
   activities: LiveActivity[]
   toolLogs: ToolLogView[]
   members: TeamMemberView[]
+  /** 最近一次快照的成员状态；WS 事件触发重算时沿用，避免 presence 被冲掉。 */
+  memberStates: MemberState[]
   mergeQueue: MergeQueueView[]
   run: TeamRunView | null
   selectedCardId: string | null
@@ -248,6 +254,7 @@ function createInitialState(): TeamState {
     activities: [],
     toolLogs: [],
     members: deriveMembers([], {}),
+    memberStates: [],
     mergeQueue: [],
     run: null,
     selectedCardId: null,
@@ -536,8 +543,16 @@ function activityFromCards(cards: TeamCardView[]): { activity: ActivityKind; car
 
 export function deriveMembers(
   cards: TeamCardView[],
-  signals: Partial<Record<RoleId, MemberSignal>>
+  signals: Partial<Record<RoleId, MemberSignal>>,
+  memberStates: readonly MemberState[] = []
 ): TeamMemberView[] {
+  // 只认合法 role + 合法 presence；其余脏数据忽略，落入 online 降级。
+  const states = new Map<RoleId, MemberState>()
+  for (const state of memberStates) {
+    if (isRoleId(state.role) && (state.presence === 'online' || state.presence === 'offline')) {
+      states.set(state.role, state)
+    }
+  }
   return ROLE_IDS.map((role) => {
     const roleCards = cards.filter((card) => card.role === role)
     const detected = activityFromCards(roleCards)
@@ -545,6 +560,8 @@ export function deriveMembers(
     const activity = signal?.activity ?? detected.activity
     const action = signal?.action ?? detected.card?.title ?? ''
     const cardId = signal?.cardId ?? detected.card?.id ?? null
+    const state = states.get(role)
+    const rawActive = state?.last_active_at
     return {
       role,
       activity,
@@ -555,18 +572,44 @@ export function deriveMembers(
       cardCount: roleCards.length,
       doneCount: roleCards.filter((card) => card.column === 'done').length,
       lastMessageSeq: null,
+      // 已有快照数据优先；旧后端没有 members 字段时按 online 降级，不猜离线。
+      presence: state?.presence ?? 'online',
+      lastActiveAt: typeof rawActive === 'number' && Number.isFinite(rawActive) ? rawActive : null,
     }
   })
 }
 
 /**
- * 队列表排序：工作中 → 待命。两个档位内部保持 `ROLE_IDS` 的原始顺序
+ * 队列表排序：工作中 → 在线待命 → 离线。三个档位内部保持 `ROLE_IDS` 的原始顺序
  * （`deriveMembers` 已按 ROLE_ORDER 产出，稳定排序不会打乱）。
- * 当前没有 presence 字段，所有成员按在线处理，不区分离线。
  */
 export function sortMembersForRoster(members: readonly TeamMemberView[]): TeamMemberView[] {
-  const tier = (member: TeamMemberView): number => (member.activity === 'idle' ? 1 : 0)
+  const tier = (member: TeamMemberView): number => {
+    if (member.presence === 'offline') {
+      return 2
+    }
+    return member.activity === 'idle' ? 1 : 0
+  }
   return [...members].sort((left, right) => tier(left) - tier(right))
+}
+
+export interface RosterSplit {
+  /** 当前折叠状态下应渲染的成员（展开时就是全部 7 个）。 */
+  shown: TeamMemberView[]
+  /** 被折叠的离线成员；无论展开与否都返回，便于显示计数。 */
+  folded: TeamMemberView[]
+}
+
+/** 离线成员默认折叠；展开后原样返回全部成员，顺序不变。 */
+export function splitRosterByPresence(
+  members: readonly TeamMemberView[],
+  showOffline: boolean
+): RosterSplit {
+  const folded = members.filter((member) => member.presence === 'offline')
+  return {
+    shown: showOffline ? [...members] : members.filter((member) => member.presence !== 'offline'),
+    folded,
+  }
 }
 
 /* ----------------------------- 动作句 ----------------------------- */
@@ -780,8 +823,8 @@ export class TeamStore {
 
   private commit(patch: Partial<TeamState>): void {
     const next: TeamState = { ...this.state, ...patch }
-    if (patch.cards !== undefined || patch.signals !== undefined) {
-      next.members = deriveMembers(next.cards, next.signals)
+    if (patch.cards !== undefined || patch.signals !== undefined || patch.memberStates !== undefined) {
+      next.members = deriveMembers(next.cards, next.signals, next.memberStates)
     }
     this.state = next
     this.emit()
@@ -804,6 +847,7 @@ export class TeamStore {
       activities: [],
       toolLogs: [],
       members: deriveMembers([], {}),
+      memberStates: [],
       mergeQueue: [],
       run: null,
       signals: {},
@@ -916,6 +960,8 @@ export class TeamStore {
     }
 
     // 同会话的 snapshot_required 重拉只校准服务端切片，保留本地评论与实时合并态。
+    // 旧后端没有 `members` 字段：空数组 → 全部按 online 降级，不折叠、不编时间。
+    const memberStates: MemberState[] = Array.isArray(snapshot.members) ? snapshot.members : []
     const sameSession = this.state.sessionId === snapshot.session.id
     this.commit({
       sessionId: snapshot.session.id,
@@ -924,7 +970,8 @@ export class TeamStore {
       cards,
       run: runView,
       signals,
-      members: deriveMembers(cards, signals),
+      memberStates,
+      members: deriveMembers(cards, signals, memberStates),
       selectedCardId: sameSession ? this.state.selectedCardId : null,
       cardDrawerTab: 'comments',
       logsOpen: sameSession ? this.state.logsOpen : false,

@@ -1058,6 +1058,45 @@ button {
   background: var(--st-done);
 }
 
+/* 离线成员默认折叠在「N 个未启用」后面；展开后仍按三档排序显示。 */
+.ds-team-panel .ds-roster-tile[data-presence='offline'] {
+  opacity: 0.68;
+}
+
+.ds-team-panel .ds-roster-status.is-offline {
+  background: var(--ds-text-muted);
+  animation: none;
+  opacity: 0.5;
+}
+
+.ds-team-panel .ds-roster-fold {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--ds-border-strong);
+  border-radius: var(--card-r);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.ds-team-panel .ds-roster-fold:hover {
+  border-color: var(--ds-accent);
+  color: var(--ds-text-secondary);
+}
+
+/* 只有 offline 才允许 Zzz 出现（在线 idle 不睡觉）。 */
+.ds-team-panel .ds-roster-tile .ds-sprite[data-presence='offline'] .sp-zzz {
+  opacity: 1;
+}
+
+.ds-team-panel .ds-roster-tile .ds-sprite[data-presence='offline'] .sp-zzz i {
+  animation: ds-act-zzz 3.2s ease-in-out infinite;
+}
+
 .ds-team-panel .ds-roster-note {
   margin: var(--sp-2) 0 0;
   color: var(--ds-text-muted);

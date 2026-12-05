@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { JSX } from 'react'
 import RoleAvatar, { ACTIVITY_LABEL_KEYS } from '@/components/sprites/RoleAvatar'
+import { relativeTime } from '@/components/sidebar/format'
 import { summarizeToolRun, summarizeToolRunText } from '@/components/chat/toolSummary'
 import type { ToolCallView } from '@/components/chat/TranscriptFeed'
 import { ROLE_IDS } from '@/types/swarm'
@@ -41,6 +42,7 @@ import {
   resolveActivityCardTitle,
   runPhaseKey,
   sortMembersForRoster,
+  splitRosterByPresence,
   selectConnection,
   selectMergeQueue,
   selectSteerNotice,
@@ -122,6 +124,37 @@ const STATUS_ACTIVITY: Record<RunStatus, string> = {
 }
 
 type TeamTab = (typeof TEAM_TABS)[number]
+
+/** 与 `useT()` 同形的翻译函数，供纯函数测试直接注入字典。 */
+export type TeamTranslate = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+/**
+ * 队列表第二行：离线 → 「本会话未启用」；在线待命 → 「待命 · N 分钟前」
+ * （lastActiveAt 为 null 时只显示「待命」，不编时间）；工作中 → 工具摘要/动作。
+ */
+export function memberSecondLine(
+  member: TeamMemberView,
+  t: TeamTranslate,
+  toolSummary = ''
+): string {
+  if (member.presence === 'offline') {
+    return t('team.memberOffline')
+  }
+  if (member.activity === 'idle') {
+    if (member.lastActiveAt === null) {
+      return t('activity.idle')
+    }
+    const rel = relativeTime(member.lastActiveAt)
+    return t('team.memberIdleAgo', { time: t(rel.key, rel.vars) })
+  }
+  if (toolSummary.length > 0) {
+    return toolSummary
+  }
+  if (member.action.length > 0) {
+    return member.action
+  }
+  return t(ACTIVITY_LABEL_KEYS[member.activity])
+}
 
 /**
  * 切换页签时先收起日志抽屉：抽屉是 absolute 覆盖层，不关掉的话
@@ -216,25 +249,19 @@ function Overview({
     return map
   }, [toolLogs])
 
-  // 排序只分层（工作中 → 待命），同档保持 ROLE_ORDER；7 个角色全部保留。
+  // 排序分三档（工作中 → 在线待命 → 离线），同档保持 ROLE_ORDER；7 个角色全部保留。
   const roster = useMemo(() => sortMembersForRoster(members), [members])
-  const allIdle = roster.every((member) => member.activity === 'idle')
+  const [offlineOpen, setOfflineOpen] = useState(false)
+  const { shown, folded } = splitRosterByPresence(roster, offlineOpen)
+  const onlineRoster = roster.filter((member) => member.presence === 'online')
+  const allIdle = onlineRoster.length > 0 && onlineRoster.every((member) => member.activity === 'idle')
 
   const secondLine = (member: TeamMemberView): string => {
-    if (member.activity === 'idle') {
-      return t('activity.idle')
-    }
-    const toolSummary = summarizeToolRunText(
-      summarizeToolRun(toolCallsByRole.get(member.role) ?? []),
-      t
-    )
-    if (toolSummary.length > 0) {
-      return toolSummary
-    }
-    if (member.action.length > 0) {
-      return member.action
-    }
-    return t(ACTIVITY_LABEL_KEYS[member.activity])
+    const toolSummary =
+      member.presence === 'offline' || member.activity === 'idle'
+        ? ''
+        : summarizeToolRunText(summarizeToolRun(toolCallsByRole.get(member.role) ?? []), t)
+    return memberSecondLine(member, t, toolSummary)
   }
 
   const segment = (value: number): string =>
@@ -293,11 +320,12 @@ function Overview({
             {t('roles.all')} ›
           </button>
         </div>
-        <div className="ds-roster">
-          {roster.map((member) => {
+        <div className="ds-roster" data-offline-folded={!offlineOpen && folded.length > 0 ? 'true' : 'false'}>
+          {shown.map((member) => {
             const role = member.role
             const activity = member.activity
-            const working = activity !== 'idle'
+            const offline = member.presence === 'offline'
+            const working = !offline && activity !== 'idle'
             const line = secondLine(member)
             return (
               <button
@@ -306,19 +334,20 @@ function Overview({
                 className="ds-roster-tile"
                 data-roster-role={role}
                 data-activity={activity}
-                data-member-state={working ? 'working' : 'idle'}
+                data-presence={member.presence}
+                data-member-state={offline ? 'offline' : working ? 'working' : 'idle'}
                 data-testid="roster-tile"
                 title={`${t(`roles.${role}`)} · ${line}`}
                 onClick={() => {
                   teamStore.focusMember(role)
                 }}
               >
-                <RoleAvatar role={role} size={32} activity={activity} />
+                <RoleAvatar role={role} size={32} activity={activity} offline={offline} />
                 <span className="ds-roster-main">
                   <span className="ds-roster-line">
                     <span className="ds-roster-name">{t(`roles.${role}`)}</span>
                     <span
-                      className={`ds-roster-status ds-activity-${activity}${working ? ' is-working' : ''}`}
+                      className={`ds-roster-status ds-activity-${activity}${working ? ' is-working' : ''}${offline ? ' is-offline' : ''}`}
                       aria-hidden="true"
                     />
                   </span>
@@ -329,10 +358,33 @@ function Overview({
               </button>
             )
           })}
+          {folded.length === 0 ? null : offlineOpen ? (
+            <button
+              type="button"
+              className="ds-roster-fold ds-roster-fold--collapse"
+              data-testid="roster-offline-collapse"
+              onClick={() => {
+                setOfflineOpen(false)
+              }}
+            >
+              {t('team.offlineCollapse')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="ds-roster-fold"
+              data-testid="roster-offline-fold"
+              onClick={() => {
+                setOfflineOpen(true)
+              }}
+            >
+              {t('team.offlineFolded', { count: folded.length })}
+            </button>
+          )}
         </div>
         {allIdle ? (
           <p className="ds-roster-note" data-testid="roster-all-idle">
-            {t('team.membersIdle', { count: ROLE_IDS.length })}
+            {t('team.membersIdle', { count: onlineRoster.length })}
           </p>
         ) : null}
       </section>
