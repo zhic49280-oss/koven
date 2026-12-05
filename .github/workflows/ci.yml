@@ -70,3 +70,4 @@ jobs:
           .tmp/ci-venv/Scripts/python.exe scripts/check_ui_copy.py
           .tmp/ci-venv/Scripts/python.exe scripts/check_assets.py
           .tmp/ci-venv/Scripts/python.exe scripts/check_settings_consumers.py
+          .tmp/ci-venv/Scripts/python.exe scripts/check_doc_refs.py
