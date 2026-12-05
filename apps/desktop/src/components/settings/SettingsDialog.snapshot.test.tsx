@@ -1,221 +1,115 @@
 /**
- * 设置中心静态快照：把「导航 + 通用页」渲染成独立 HTML（tokens/scale/settings 内联），
- * 供设计对比与人工点测，避免每次都靠描述争论样式。
+ * 设置中心静态预览 + 结构断言（UI 重写 W1）。
  *
- * Output: docs/design/od/screenshots/p4-06-settings-nav.html
- * Run: npm --prefix apps/desktop run test
+ * 把「壳 + 各页」渲染成一份 HTML（tokens / scale / settings / extensions 内联），
+ * 输出到仓库根 `.tmp/settings-preview.html`（.gitignore 内，不进版本库、不碰
+ * docs/design 快照），用来人工对比设计与排查排版；同时断言新壳的关键结构，
+ * 避免只靠描述争论样式。
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import type { JSX } from 'react'
-
-import { renderMarkup } from '@/test/render'
-import { zhCN } from '@/i18n/locales/zh-CN'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nProvider } from '@/i18n'
+import type { Locale } from '@/i18n/types'
 import { settingsStore } from '@/stores/settingsStore'
-import type { ProviderRecord } from './settingsApi'
-import { ProviderTable, ProviderToolRow } from './ModelsTab'
+import type { SettingsTab } from '@/stores/settingsStore'
 import SettingsDialog from './SettingsDialog'
 
-/** od-11 gallery fixture：不经过网络，只演示三列在真实组件里的排版。 */
-function providerTableFixture(): JSX.Element {
-  const now = Date.now()
-  const providers: ProviderRecord[] = [
-    {
-      id: 'openai',
-      name: 'OpenAI',
-      type: 'openai',
-      base_url: 'https://api.openai.com/v1',
-      default_model: 'gpt-4.1',
-      models: ['gpt-4.1', 'gpt-4.1-mini'],
-      enabled: true,
-      has_key: true,
-      key_source: 'vault',
-      timeout_s: 120,
-      last_test: {
-        at: new Date(now - 3 * 60_000 - 20_000).toISOString(),
-        latency_ms: 412,
-        ok: true,
-        code: '',
-        model: 'gpt-4.1',
-      },
-    },
-    {
-      id: 'anthropic',
-      name: 'Anthropic',
-      type: 'anthropic',
-      base_url: 'https://api.anthropic.com',
-      default_model: 'claude-sonnet-4',
-      models: ['claude-sonnet-4'],
-      enabled: true,
-      has_key: true,
-      key_source: 'env',
-      timeout_s: 120,
-      last_test: {
-        at: new Date(now - 5 * 60_000).toISOString(),
-        latency_ms: 688,
-        ok: true,
-        code: '',
-        model: 'claude-sonnet-4',
-      },
-    },
-    {
-      id: 'gemini',
-      name: 'Google Gemini',
-      type: 'gemini',
-      base_url: 'https://generativelanguage.googleapis.com',
-      default_model: 'gemini-2.5-pro',
-      models: ['gemini-2.5-pro'],
-      enabled: true,
-      has_key: true,
-      key_source: 'vault',
-      timeout_s: 120,
-      last_test: {
-        at: new Date(now - 2 * 60 * 60_000).toISOString(),
-        latency_ms: 0,
-        ok: false,
-        code: 'AUTH_FAILED',
-        model: 'gemini-2.5-pro',
-      },
-    },
-    {
-      id: 'deepseek',
-      name: 'DeepSeek',
-      type: 'openai_compatible',
-      base_url: 'https://api.deepseek.com/v1',
-      default_model: 'deepseek-chat',
-      models: ['deepseek-chat', 'deepseek-reasoner'],
-      enabled: true,
-      has_key: true,
-      key_source: 'vault',
-      timeout_s: 120,
-      last_test: {
-        at: new Date(now - 3 * 60_000).toISOString(),
-        latency_ms: 356,
-        ok: true,
-        code: '',
-        model: 'deepseek-chat',
-      },
-    },
-    {
-      id: 'ollama',
-      name: '本地 Ollama',
-      type: 'openai_compatible',
-      base_url: 'http://127.0.0.1:11434/v1',
-      default_model: 'qwen3:8b',
-      models: ['qwen3:8b'],
-      enabled: true,
-      has_key: false,
-      key_source: '',
-      timeout_s: 120,
-    },
-  ]
-  return (
-    <div className="ds-cfg-page ds-cfg-page--models" data-pane="providers">
-      <ProviderToolRow
-        count={providers.length}
-        presetOpen={false}
-        importOpen={false}
-        onTogglePresets={() => undefined}
-        onToggleImport={() => undefined}
-        onRefresh={() => undefined}
-      />
-      <section
-        className="ds-cfg-sec ds-cfg-sec--grow ds-cfg-sec--providers"
-        aria-label={zhCN['settings.provider.title']}
-      >
-        <ProviderTable
-          providers={providers}
-          testingId={null}
-          togglingId={null}
-          onTest={() => undefined}
-          onToggle={() => undefined}
-          onSaveKey={() => undefined}
-          onDelete={() => undefined}
-          onClearKey={() => undefined}
-          onLoadModels={() => undefined}
-          onAdd={() => undefined}
-        />
-      </section>
-    </div>
-  )
+function readCss(relative: string): string {
+  return readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8')
 }
 
-function readCss(path: string): string {
-  return readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+function render(tab: SettingsTab, locale: Locale = 'zh-CN'): string {
+  settingsStore.open(tab)
+  const html = renderToStaticMarkup(
+    <I18nProvider initialLocale={locale}>
+      <SettingsDialog />
+    </I18nProvider>
+  )
+  settingsStore.close()
+  return html
 }
 
 function frame(label: string, html: string): string {
-  return `<div class="p4-item"><div class="p4-label">${label}</div><div class="p4-frame"><div class="p4-titlebar"><span class="p4-brand"><i></i>Koven</span><span>设置</span><span class="p4-winctl">— □ ×</span></div><div class="p4-panel-wrap">${html}</div></div></div>`
+  return `<div class="p4-item"><div class="p4-label">${label}</div><div class="p4-frame"><div class="p4-panel-wrap">${html}</div></div></div>`
 }
 
-describe('设置中心静态快照', () => {
-  it('导出导航 + 通用页到 p4-06-settings-nav.html', () => {
-    settingsStore.open('general')
-    const general = renderMarkup(<SettingsDialog />)
-    settingsStore.open('chat')
-    const chat = renderMarkup(<SettingsDialog />)
-    settingsStore.open('permissions')
-    const permissions = renderMarkup(<SettingsDialog />)
-    settingsStore.open('delegate')
-    const delegate = renderMarkup(<SettingsDialog />)
-    settingsStore.open('runtime')
-    const runtime = renderMarkup(<SettingsDialog />)
-    settingsStore.open('gateway')
-    const gateway = renderMarkup(<SettingsDialog />)
-    settingsStore.close()
+const TABS: { tab: SettingsTab; label: string }[] = [
+  { tab: 'general', label: '工作台 › 通用与外观' },
+  { tab: 'gateway', label: '工作台 › 网关与连接' },
+  { tab: 'models', label: '能力来源 › 模型与路由（模型分配）' },
+  { tab: 'providers', label: '能力来源 › 模型与路由（来源与模型）' },
+  { tab: 'account', label: '能力来源 › 连接与授权' },
+  { tab: 'chat', label: '智能体 › 对话与上下文' },
+  { tab: 'permissions', label: '智能体 › 权限与工作区' },
+  { tab: 'memory', label: '智能体 › 记忆' },
+  { tab: 'runtime', label: '运行环境 › 终端与浏览器' },
+  { tab: 'delegate', label: '运行环境 › 子代理' },
+  { tab: 'search', label: '运行环境 › 搜索' },
+  { tab: 'tools', label: '工具与扩展 › 工具与密钥' },
+  { tab: 'extensions', label: '工具与扩展 › 扩展' },
+  { tab: 'about', label: '关于 › 关于与更新' },
+]
 
-    const providers = renderMarkup(providerTableFixture())
+describe('设置中心静态预览', () => {
+  it('渲染新壳并写出 .tmp/settings-preview.html', () => {
+    const screens = TABS.map((item) => ({ ...item, html: render(item.tab) }))
+    const frames = screens.map((item) => frame(item.label, item.html)).join('\n')
+    const dark = render('general', 'zh-CN')
 
     const html = `<!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>设置中心 静态快照</title>
+<title>设置中心 预览</title>
 <style>
 ${readCss('../../theme/tokens.css')}
 ${readCss('../../theme/scale.css')}
 ${readCss('./settings.css')}
-body { margin: 0; background: #e8edf3; }
+${readCss('./extensions.css')}
+body { margin: 0; background: var(--ds-bg-canvas); color: var(--ds-text); }
 .p4-gallery { display: flex; flex-direction: column; gap: 20px; padding: 20px; }
-.p4-label { font: 11px/1.5 ui-monospace, monospace; color: #475569; margin-bottom: 6px; }
-.p4-frame { width: 1280px; height: 800px; overflow: hidden; border-radius: 10px; box-shadow: 0 8px 30px rgba(15,23,42,.18); background: #fff; }
-.p4-titlebar { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; background: #f7f9fc; border-bottom: 1px solid #e2e8f0; font: 12px/1 system-ui; color: #3f4c60; }
-.p4-brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #0f172a; }
-.p4-brand i { width: 12px; height: 12px; border-radius: 4px; background: #0f766e; }
-.p4-winctl { margin-left: auto; letter-spacing: 6px; color: #94a3b8; }
-.p4-panel-wrap { height: 764px; overflow: hidden; }
+.p4-label { font-family: var(--font-mono); color: var(--ds-text-muted); margin-bottom: 6px; }
+.p4-frame { width: 1280px; height: 820px; overflow: hidden; border-radius: 10px; border: 1px solid var(--ds-border); background: var(--ds-bg-canvas); position: relative; }
+.p4-panel-wrap { height: 820px; overflow: hidden; position: relative; }
+.p4-panel-wrap > .kv-settings-scrim { position: absolute; }
 </style>
 </head>
 <body>
 <main class="p4-gallery">
-${frame('设置 · 导航（彩色图标块 + 搜索 + 折叠）+ 通用页', general)}
-${frame('设置 · 代理 → 对话与上下文', chat)}
-${frame('设置 · 代理 → 工具与权限（加载骨架）', permissions)}
-${frame('设置 · 代理 → 子代理（加载骨架）', delegate)}
-${frame('设置 · 代理 → 终端与浏览器（加载骨架）', runtime)}
-${frame('设置 · 基础 → 网关（加载骨架）', gateway)}
-${frame('设置 · 提供方（od-11：服务 / 密钥 / 状态 + 操作）', providers)}
+${frames}
 </main>
 </body>
 </html>
 `
 
-    const target = fileURLToPath(
-      new URL('../../../../../docs/design/od/screenshots/p4-06-settings-nav.html', import.meta.url)
-    )
+    const target = fileURLToPath(new URL('../../../../../.tmp/settings-preview.html', import.meta.url))
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, html, 'utf8')
 
-    expect(html).toContain('ds-settings')
-    expect(html).toContain('data-provider-id="openai"')
-    expect(providers).not.toContain('data-provider-caps=')
-    expect(providers).not.toContain('能力')
-    expect(html).toContain('成功 · 412ms · 3 分钟前')
-    expect(html).toContain('失败 · AUTH_FAILED · 2 小时前')
+    // 新壳结构：标题栏 + 导航 + 内容区 + 页头，每屏各一份。
+    expect(dark).toContain('kv-titlebar')
+    expect(dark).toContain('kv-nav__scroll')
+    expect(dark).toContain('kv-content__inner')
+    expect(dark).toContain('kv-page-head')
+    expect(dark.match(/kv-settings-scrim/g)?.length).toBe(1)
+
+    // 十四屏全部成功渲染，没有 [object Object] 之类的拼接错误。
+    expect(screens).toHaveLength(14)
     expect(html).not.toContain('[object Object]')
+    for (const screen of screens) {
+      expect(screen.html, screen.tab).toContain('data-settings-tab=')
+    }
+
+    // 一屏两视图：来源视图只在 providers 落点里可见。
+    const providers = screens.find((screen) => screen.tab === 'providers')?.html ?? ''
+    const providersPane =
+      providers.match(/<div class="kv-pane"[^>]*data-model-view="providers"[^>]*>/)?.[0] ?? ''
+    expect(providersPane).toContain('data-model-view="providers"')
+    expect(providersPane).not.toContain('hidden')
   })
 })

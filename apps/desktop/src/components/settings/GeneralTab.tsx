@@ -297,7 +297,7 @@ export function GeneralTab(): JSX.Element {
 export function AboutTab(): JSX.Element {
   const { t } = useI18n()
   return (
-    <div className="ds-cfg-page ds-cfg-page--about">
+    <div className="ds-cfg-page ds-cfg-page--about" data-pane="about">
       <section className="ds-cfg-sec">
         <SectionHead eyebrow={t('settings.about.eyebrow')} title={t('settings.about.title')} />
         <dl className="ds-cfg-facts">

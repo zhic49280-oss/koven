@@ -714,6 +714,23 @@ describe('AccountTab layout', () => {
     expect(html).toContain('data-account-unsupported-note')
   })
 
+  it('只有三行计量口径，且不出现百分比或金额', () => {
+    const html = render(<AccountTab />)
+    const block = html.match(/data-account-metering[\s\S]*?<\/section>/)?.[0] ?? ''
+    expect(block).not.toBe('')
+
+    const rows = [...block.matchAll(/data-meter-row="([a-z]+)"/g)].map((match) => match[1])
+    expect(rows).toEqual(['subscription', 'search', 'image'])
+
+    expect(block).toContain('未接入读数')
+    expect(block).toContain('按 Key 计量')
+    expect(block).toContain('按账号计量')
+    // 后端没有账单/配额接口：这里不给百分比、金额或剩余量。
+    expect(block).not.toMatch(/\d+\s*%/)
+    expect(block).not.toMatch(/[$¥€]\s*\d/)
+    expect(block).not.toMatch(/\d+\s*(USD|元|次)/)
+  })
+
   it('prints the risk explanation once at page level, not inside rows', () => {
     const html = render(<AccountTab />)
     expect(html).toContain('data-account-risk-summary')

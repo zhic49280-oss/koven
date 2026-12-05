@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import {
   fetchCliSources,
   fetchOauthProviders,
@@ -578,6 +579,21 @@ function AccountTableHead(): JSX.Element {
   )
 }
 
+/**
+ * 计量口径三行：只有「未接入读数 / 按 Key 计量 / 按账号计量」三种说法。
+ * 后端没有账单或配额端点（只有 `GET /sessions/{id}/usage` 的实测用量），
+ * 所以这里不出现百分比、金额或剩余量。
+ */
+const METER_ROWS: readonly {
+  id: 'subscription' | 'search' | 'image'
+  labelKey: MessageKey
+  valueKey: MessageKey
+}[] = [
+  { id: 'subscription', labelKey: 'settings.kv.meter.subscription', valueKey: 'settings.kv.meter.unmetered' },
+  { id: 'search', labelKey: 'settings.kv.meter.search', valueKey: 'settings.kv.meter.byKey' },
+  { id: 'image', labelKey: 'settings.kv.meter.image', valueKey: 'settings.kv.meter.byAccount' },
+]
+
 export function AccountTab(): JSX.Element {
   const t = useT()
   const [entries, setEntries] = useState<ProviderCatalogEntry[]>([])
@@ -888,6 +904,23 @@ export function AccountTab(): JSX.Element {
             {t('settings.account.apikey.otherNote', { count: view.hiddenApiKeyCount })}
           </p>
         ) : null}
+      </section>
+
+      <section className="ds-cfg-sec ds-cfg-sec--account" data-account-metering>
+        <header className="ds-cfg-head">
+          <div className="ds-cfg-head__titles">
+            <h2>{t('settings.kv.meter.title')}</h2>
+          </div>
+          <p className="ds-cfg-hint">{t('settings.kv.meter.hint')}</p>
+        </header>
+        {METER_ROWS.map((row) => (
+          <div className="ds-cfg-row" key={row.labelKey} data-meter-row={row.id}>
+            <div>
+              <p className="ds-cfg-row__label">{t(row.labelKey)}</p>
+            </div>
+            <span className="ds-cfg-chip ds-cfg-chip--mono">{t(row.valueKey)}</span>
+          </div>
+        ))}
       </section>
 
       <p className="ds-cfg-hint" data-account-unsupported-note>

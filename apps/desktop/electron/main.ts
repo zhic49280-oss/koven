@@ -681,7 +681,7 @@ async function runSmokeScreenshot(): Promise<void> {
     // P4-06：配置中心三页证据图（?settings=1 打开，再逐页点击），每张 1440×900。
     const configShots: string[] = []
     await loadRenderer(win, false, { settings: '1' })
-    const settingsReady = await waitForSelector(win, '.ds-settings', 12_000)
+    const settingsReady = await waitForSelector(win, '.kv-settings', 12_000)
     if (!settingsReady) {
       throw new Error('settings center never rendered within 12s')
     }
@@ -693,14 +693,14 @@ async function runSmokeScreenshot(): Promise<void> {
     ] as const
     for (const target of targets) {
       await win.webContents.executeJavaScript(`(() => {
-        const tabs = document.querySelectorAll('.ds-settings__tabs [role="tab"]')
+        const tabs = document.querySelectorAll('.kv-nav__scroll [role="tab"]')
         const entry = tabs[${target.index}]
         if (entry instanceof HTMLElement) entry.click()
         return tabs.length
       })()`)
       const switched = await waitForSelector(
         win,
-        `.ds-settings[data-settings-tab="${target.tab}"]`,
+        `.kv-settings[data-settings-tab="${target.tab}"]`,
         5_000
       )
       if (!switched) {
@@ -723,7 +723,7 @@ async function runSmokeScreenshot(): Promise<void> {
     // B-D1b：模型页预设列表证据图（表格 / 展开 / 自定义入口）。
     const presetShots: string[] = []
     const modelsTab = await win.webContents.executeJavaScript(`(() => {
-      const tabs = document.querySelectorAll('.ds-settings__tabs [role="tab"]')
+      const tabs = document.querySelectorAll('.kv-nav__scroll [role="tab"]')
       const entry = tabs[1]
       if (entry instanceof HTMLElement) entry.click()
       return true
@@ -733,7 +733,7 @@ async function runSmokeScreenshot(): Promise<void> {
     }
     const modelsReady = await waitForSelector(
       win,
-      '.ds-settings[data-settings-tab="models"] .ds-cfg-table__row',
+      '.kv-settings[data-settings-tab="models"] .ds-cfg-table__row',
       12_000
     )
     if (!modelsReady) {

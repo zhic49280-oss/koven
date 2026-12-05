@@ -512,7 +512,7 @@ export default function RolesTab(): JSX.Element {
   const roleList = useMemo(() => roles ?? [], [roles])
 
   return (
-    <div className="ds-cfg-page ds-cfg-page--roles">
+    <div className="ds-cfg-page ds-cfg-page--roles" data-pane="roles">
       <section className="ds-cfg-presets" aria-label={t('settings.roles.preset')}>
         <SectionHead
           eyebrow={t('settings.roles.presetEyebrow')}

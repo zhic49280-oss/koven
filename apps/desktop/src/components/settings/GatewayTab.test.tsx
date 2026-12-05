@@ -157,10 +157,10 @@ describe('网关 · 导航与页面壳', () => {
     expect(html).toContain('data-settings-tab="gateway"')
     expect(html).toContain('data-pane="gateway"')
     expect(html).toContain('id="settings-tab-gateway"')
-    expect(html).toContain('data-nav-icon="gateway"')
-    expect(html).toContain('>网关<')
+    expect(html).toContain('kv-nav__icon')
+    expect(html).toContain('>网关与连接<')
 
-    const nav = html.match(/<nav class="ds-settings__tabs"[\s\S]*?<\/nav>/)?.[0] ?? ''
+    const nav = html.match(/<nav class="kv-nav__scroll"[\s\S]*?<\/nav>/)?.[0] ?? ''
     const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
     expect(ids.indexOf('general')).toBeLessThan(ids.indexOf('gateway'))
     expect(ids.indexOf('gateway')).toBeLessThan(ids.indexOf('models'))

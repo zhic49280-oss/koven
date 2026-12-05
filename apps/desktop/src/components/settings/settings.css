@@ -1,636 +1,896 @@
 /**
- * 全屏配置中心样式（od-04 / od-05）。
+ * 全屏设置中心样式（UI 重写 W1）。
  *
- * 只使用 --fs-* / --sp-* / --card-* / --st-* / --role-* 令牌：
- * 字号没有裸像素，颜色没有硬编码 hex，卡片内边距保持 8–12px 的桌面密度。
+ * 视觉规格：docs/ui-redesign/koven-settings.html —— 52px 标题栏 / 248px 左导航 7 组 /
+ * 居中 860 内容区 / 面板（标题 + 说明 + 行）。旧壳与控件层已整体重写：
+ *
+ *   kv-settings*  新壳：scrim、标题栏、主体网格、内容区、页头
+ *   kv-nav*       左导航：分组标题、入口行、页脚（数据目录 + 版本）
+ *   kv-seg/kv-pane「模型与路由」一屏两视图的切换与容器
+ *   ds-cfg-*      各 Tab 既有 DOM 的兼容层（面板 / 行 / 按钮 / 开关 / 表格…）
+ *
+ * 铁律：
+ * - 颜色只用令牌（--ds-* / --st-* / --role-*），不写 hex；
+ * - 字号只用 --fs-*，不写裸 px；
+ * - 新增类名一律 kv- 前缀；旧 ds-cfg-* 类保留是因为 Tab 的 TSX 仍引用它们
+ *   （check_ui_classes 要求每个引用的类都在 CSS 里有落点）。
  */
 
-/*
- * ---------- 保留原因：模板字符串拼接的类名 ----------
- * 下面这些修饰类在 TSX 里是「前缀 + 变量」拼出来的，静态搜索只见前缀，
- * 删掉样式不会报任何错，只会在运行时静默失效。清理死样式时按此清单豁免：
- *
- *   ds-cfg-status--${tone}           → .ds-cfg-status--ok/--fail/--warn/--idle
- *                                      （ToolsTab.tsx、AccountTab.tsx oauthStateTone、ModelsTab.tsx badge.tone）
- *   ds-cfg-diag-card is-${tone}      → .ds-cfg-diag-card.is-ok/.is-fail
- *                                      （ModelsTab.tsx 连接测试卡，tone ∈ idle/ok/fail）
- *   ds-cfg-diag-card__ico is-${tone} → .ds-cfg-diag-card.is-ok/.is-fail .ds-cfg-diag-card__ico
- *   ds-cfg-tag.is-risk-${level}      → .ds-cfg-tag.is-risk-high/--medium/--low（ExtensionsTab.tsx）
- *   ds-role-notice is-${tone}        → .ds-role-notice.is-ok/.is-fail（RolesTab.tsx）
- *
- * 2026-12-03 死样式清理：ds-cfg-provider*（7 条）、ds-cfg-diag 与 ds-cfg-diag__*（6 条）、
- * .ds-settings__close、.ds-cfg-dot.is-error，以及 @media (max-width:1180px) 里只剩 provider 的整块规则，
- * 均已 rg 确认 0 引用后删除；现役连接测试样式是 ds-cfg-diag-card* / ds-cfg-diag-row*。
- */
+/* ==========================================================================
+   0. 壳
+   ========================================================================== */
 
-.ds-settings-scrim {
+.kv-settings-scrim {
   position: fixed;
   inset: 0;
   z-index: 90;
   display: flex;
-  background: var(--ds-bg-canvas);
+  background: var(--bg);
   overflow: hidden;
-  /* 标题栏的 -webkit-app-region: drag 是**按几何并集**生效的，不随 z-index 让位：
-     弹窗铺满全屏后，顶部 36px 仍然是原生拖动/标题区，真实鼠标点会被窗口拖动吞掉
-     （Esc 和 Playwright 合成点击都能过，只有真鼠标点不动）。这里整块声明 no-drag，
-     把这个洞打穿，弹窗内所有控件才能收到真实鼠标事件。 */
+  /* 标题栏的 -webkit-app-region: drag 按几何并集生效，全屏弹窗铺上去后顶部
+     仍是原生拖动区；整块声明 no-drag，再用 kv-settings__drag 单独留一条拖动带。 */
   -webkit-app-region: no-drag;
 }
 
-/* The overlay sets no-drag on itself, which killed window dragging (real report 2026-12-05:
-   "window cannot be moved"). Restore a 36px transparent drag strip at the top; header
-   controls stay no-drag so clicks are not swallowed by the drag region. */
-.ds-settings__drag {
+.kv-settings {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.kv-settings__drag {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: var(--ds-titlebar-h);
+  height: var(--titlebar-h);
   z-index: 0;
   -webkit-app-region: drag;
 }
 
-.ds-settings__head {
+/* ---------- 标题栏 ---------- */
+
+.kv-titlebar {
   position: relative;
   z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  height: var(--titlebar-h);
+  padding: 0 var(--sp-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.ds-settings__head button,
-.ds-settings__head a,
-.ds-settings__head input,
-.ds-settings__head [role='button'] {
+.kv-titlebar button,
+.kv-titlebar label,
+.kv-titlebar input {
   -webkit-app-region: no-drag;
 }
 
-.ds-settings {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  background: var(--ds-bg-canvas);
-  color: var(--ds-text);
-}
-
-.ds-settings__head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-5);
-  border-bottom: 1px solid var(--ds-border);
-  background: var(--ds-surface-0);
-}
-
-.ds-cfg-back {
+.kv-titlebar__back {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: var(--row-h);
-  height: var(--row-h);
-  padding: 0;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-1);
-  color: var(--ds-accent);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.ds-cfg-back:hover {
-  background: var(--ds-accent-soft);
-}
-
-.ds-settings__titles {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
   gap: var(--sp-3);
+  height: 32px;
+  padding: 0 var(--sp-5) 0 var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--fs-11);
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
 
-.ds-settings__titles h2 {
-  margin: 0;
-  flex: none;
-  font-size: var(--fs-display);
-  line-height: var(--lh-title);
-  font-weight: 650;
+.kv-titlebar__back:hover {
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--fg);
 }
 
-.ds-settings__titles p {
-  margin: 0;
-  min-width: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ds-settings__state {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
-  white-space: nowrap;
-}
-
-.ds-settings__body {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: var(--ds-left-w) minmax(0, 1fr);
-  overflow: hidden;
-}
-
-/* Left column = scrollable nav + pinned footer (od-14 variant C). */
-.ds-settings__sidebar {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--ds-border);
-  background: var(--ds-surface-1);
-}
-
-.ds-settings__tabs {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: var(--sp-2);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ds-border-strong) transparent;
-}
-
-/* Search box: 28 high, surface-2 fill, no border, leading magnifier. */
-.ds-settings__search {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  height: 28px;
-  margin-bottom: var(--sp-3);
-  padding: 0 var(--sp-2);
-  border-radius: var(--ds-radius-sm);
-  background: var(--ds-surface-2);
-  color: var(--ds-text-muted);
-}
-
-.ds-settings__search:focus-within {
-  outline: 2px solid var(--ds-ring);
+.kv-titlebar__back:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.ds-settings__search-icon {
-  flex: none;
+.kv-titlebar__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.ds-settings__search-input {
+.kv-titlebar__name {
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--fg);
+}
+
+.kv-titlebar__sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+}
+
+.kv-titlebar__app {
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  color: var(--muted);
+}
+
+/* Search sits in the title bar (design); filtering itself lives in the nav. */
+.kv-titlebar__search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: min(300px, 32vw);
+  height: 32px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.kv-titlebar__search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.kv-titlebar__search input {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ds-text);
+  color: var(--fg);
   font-family: inherit;
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   outline: none;
 }
 
-.ds-settings__search-input::placeholder {
-  color: var(--ds-text-muted);
+.kv-titlebar__search input::placeholder {
+  color: var(--muted);
 }
 
-.ds-settings__nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.kv-titlebar__search kbd {
+  flex: none;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  color: var(--muted);
 }
 
-.ds-settings__nav-group + .ds-settings__nav-group {
-  margin-top: var(--sp-4);
-}
-
-/* Group heading is the collapse control: 11px, .08em tracking, muted. */
-.ds-settings__nav-head {
-  display: flex;
+.kv-save-state {
+  display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-1) var(--sp-2);
-  border: 0;
-  border-radius: var(--card-r-sm);
-  background: transparent;
-  color: var(--ds-text-muted);
-  font-family: inherit;
-  font-size: var(--fs-meta);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-align: left;
-  cursor: pointer;
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  white-space: nowrap;
 }
 
-.ds-settings__nav-head:hover {
-  color: var(--ds-text-secondary);
+.kv-save-state__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ok);
 }
 
-.ds-settings__nav-head:focus-visible {
-  outline: 2px solid var(--ds-ring);
-  outline-offset: 2px;
-}
-
-.ds-settings__nav-label {
-  flex: 1;
-  min-width: 0;
+/* Right edge: which page you are on (the design's avatar slot). */
+.kv-titlebar__page {
+  flex: none;
+  max-width: 220px;
   overflow: hidden;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  font-size: var(--fs-10);
+  line-height: 1.9;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.ds-settings__nav-chevron {
-  flex: none;
-  opacity: 0.7;
-  transition: transform 150ms ease-out;
+/* ---------- 主体 ---------- */
+
+.kv-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  overflow: hidden;
 }
 
-.ds-settings__nav-head[data-collapsed="true"] .ds-settings__nav-chevron {
-  transform: rotate(-90deg);
-}
+/* ==========================================================================
+   1. 左导航
+   ========================================================================== */
 
-.ds-settings__nav-empty {
-  margin: 0;
-  padding: var(--sp-2) var(--sp-3);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
-}
-
-/* Version pinned to the bottom of the column; no help link until it has a target. */
-.ds-settings__navfoot {
-  flex: none;
+.kv-nav {
+  min-height: 0;
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-top: 1px solid var(--ds-border);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  flex-direction: column;
+  padding: var(--sp-4) var(--sp-3) var(--sp-3);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
 }
 
-.ds-settings__navfoot-version {
+.kv-nav__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.kv-nav__group {
+  padding-bottom: var(--sp-2);
+}
+
+.kv-nav__group + .kv-nav__group {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.kv-nav__group-label {
+  margin: 0;
+  padding: 0 var(--sp-3) var(--sp-2);
   font-family: var(--font-mono);
-  letter-spacing: 0.02em;
+  font-size: var(--fs-9-5);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
-/* NavItem：32 高 / 左内边距 12；选中 = 3px accent 竖条 + surface-2 底 + 字重 500。
-   hover 只改底色，焦点用 2px ring；不再出现描边式选中态。 */
-.ds-settings__tab {
+.kv-nav__item {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: var(--sp-2);
+  gap: var(--sp-4);
   width: 100%;
-  /* 行高走令牌：--row-h(30px) + 2px 内衬，避免各处再写死 32px。 */
-  height: calc(var(--row-h) + 2px);
-  padding: 0 var(--sp-2);
+  height: 32px;
+  padding: 0 var(--sp-3);
   border: 0;
-  border-radius: var(--card-r-sm);
+  border-radius: var(--r-ctl);
   background: transparent;
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-body);
-  font-weight: 400;
+  color: var(--muted-2);
+  font-family: inherit;
+  font-size: var(--fs-12-5);
   text-align: left;
   cursor: pointer;
-  transition: background-color 160ms ease-out;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
 
-/* Icon block 20×20, radius 6, tinted from the group hue token (no new hex). */
-.ds-settings__tab[data-nav-hue="general"] {
-  --nav-hue: var(--ds-idle);
+.kv-nav__item:hover {
+  background: var(--surface-3);
+  color: var(--fg);
 }
 
-.ds-settings__tab[data-nav-hue="modelAccount"] {
-  --nav-hue: var(--ds-accent);
+.kv-nav__item.is-active {
+  background: var(--surface-3);
+  color: var(--fg);
+  font-weight: 500;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.ds-settings__tab[data-nav-hue="agent"] {
-  --nav-hue: var(--role-researcher);
+.kv-nav__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
-.ds-settings__tab[data-nav-hue="capability"] {
-  --nav-hue: var(--role-backend);
-}
-
-.ds-settings__tab[data-nav-hue="team"] {
-  --nav-hue: var(--role-architect);
-}
-
-.ds-settings__tab[data-nav-hue="about"] {
-  --nav-hue: var(--ds-done);
-}
-
-
-/* 图标前景用同色相的深值，避免彩色小图标发灰。 */
-.ds-settings__tab[data-nav-hue="agent"] { --nav-hue-fg: var(--role-researcher-deep); }
-.ds-settings__tab[data-nav-hue="capability"] { --nav-hue-fg: var(--role-backend-deep); }
-.ds-settings__tab[data-nav-hue="team"] { --nav-hue-fg: var(--role-architect-deep); }
-.ds-settings__tab[data-nav-hue="modelAccount"] { --nav-hue-fg: var(--ds-accent-hover); }
-.ds-settings__tab[data-nav-hue="general"] { --nav-hue-fg: var(--ds-text-secondary); }
-.ds-settings__tab[data-nav-hue="about"] { --nav-hue-fg: var(--ds-done); }
-
-.ds-settings__tab-icon svg { color: var(--nav-hue-fg, var(--nav-hue)); }
-
-.ds-settings__tab-icon {
+.kv-nav__icon {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--ds-radius-sm);
-  background: color-mix(in srgb, var(--nav-hue) 12%, transparent);
-  color: var(--nav-hue);
+  opacity: 0.7;
 }
 
-.ds-settings__tab-text {
+.kv-nav__item.is-active .kv-nav__icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.kv-nav__text {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.ds-settings__tab:hover {
-  background: var(--ds-surface-2);
-}
-
-.ds-settings__tab.is-active {
-  background: var(--ds-surface-2);
-  color: var(--ds-text);
-  font-weight: 500;
-}
-
-.ds-settings__tab.is-active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: var(--sp-1);
-  bottom: var(--sp-1);
-  width: 3px;
-  border-radius: var(--r-pill);
-  background: var(--ds-accent);
-}
-
-.ds-settings__tab:focus-visible {
-  outline: 2px solid var(--ds-ring);
-  outline-offset: 2px;
-}
-
-.ds-settings__tab-count {
+.kv-nav__badge {
+  margin-left: auto;
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
-  background: var(--ds-surface-2);
-  border-radius: var(--r-pill);
-  padding: 0 var(--sp-1);
+  font-size: var(--fs-10);
+  color: var(--muted);
 }
 
-.ds-cfg-pane {
+.kv-nav__empty {
+  padding: var(--sp-7) var(--sp-3);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.kv-nav__empty p {
+  margin: 0;
+}
+
+.kv-nav__clear {
+  margin-top: var(--sp-3);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.kv-nav__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.kv-nav__path,
+.kv-nav__version {
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  color: var(--muted);
+}
+
+.kv-nav__path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   2. 内容区与页头
+   ========================================================================== */
+
+.kv-content {
   min-width: 0;
   min-height: 0;
-  padding: var(--sp-3) var(--sp-5) var(--sp-4);
-  background: var(--ds-bg-canvas);
-  overflow: hidden;
+  overflow-y: auto;
+  padding: var(--sp-9) clamp(20px, 3.4vw, 44px) 60px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
+
+.kv-content__inner {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.kv-page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-7);
+  padding-bottom: var(--sp-7);
+  margin-bottom: var(--sp-6);
+  border-bottom: 1px solid var(--border);
+}
+
+.kv-page-head__text {
+  min-width: 0;
+}
+
+.kv-page-head__eyebrow {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-9-5);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.kv-page-head h1 {
+  margin: var(--sp-2) 0 var(--sp-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-22);
+  font-weight: 600;
+  line-height: var(--lh-title);
+  letter-spacing: -0.015em;
+}
+
+.kv-page-head p {
+  margin: 0;
+  max-width: 600px;
+  color: var(--muted);
+  font-size: var(--fs-12-5);
+  line-height: var(--lh-body);
+}
+
+/* ==========================================================================
+   3. 「模型与路由」一屏两视图
+   ========================================================================== */
+
+/*「模型与路由」的视图切换：几何来自 index.css 的 .kv-seg 基元，这里只补位置。 */
+.kv-models-switch {
+  width: fit-content;
+  margin: 0 0 var(--sp-5) auto;
+}
+
+.kv-pane[hidden] {
+  display: none;
+}
+
+/* ==========================================================================
+   4. 各 Tab 的兼容层（面板 / 行 / 控件）
+   --------------------------------------------------------------------------
+   这些类名仍由各 Tab 的 TSX 引用（check_ui_classes 要求有落点），这里只负责
+   把它们画成新规格：面板 = 描边 + 14 圆角；行 = 1fr/auto 网格 + 上下细线。
+   ========================================================================== */
 
 .ds-cfg-page {
-  height: 100%;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-5);
+  min-width: 0;
 }
 
-.ds-cfg-page--models {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  overflow-y: auto;
-  padding-right: var(--sp-1);
-}
-
-.ds-cfg-page--roles {
-  gap: var(--sp-2);
-}
-
+.ds-cfg-page--models,
+.ds-cfg-page--roles,
+.ds-cfg-page--general,
+.ds-cfg-page--about,
+.ds-cfg-page--account,
+.ds-cfg-page--tools,
 .ds-cfg-page--extensions {
   display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
 }
 
-.ds-cfg-page--general,
-.ds-cfg-page--about {
-  align-items: stretch;
+.ds-cfg-scroll {
+  min-height: 0;
 }
+
+/* ---------- 面板 ---------- */
 
 .ds-cfg-sec {
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--card-pad);
-  background: var(--card-bg);
-  border: var(--card-border);
-  border-radius: var(--card-r);
-  box-shadow: var(--card-shadow);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
 }
 
 .ds-cfg-sec--grow {
   flex: 1;
 }
 
-.ds-cfg-sec--import {
+/* 变体只调弹性；描边 / 圆角 / 底色统一走 .ds-cfg-sec。 */
+.ds-cfg-sec--import,
+.ds-cfg-sec--presets,
+.ds-cfg-sec--diag {
   flex: none;
-  gap: var(--sp-1);
 }
 
+/* 面板内除「头 / 行 / 表格」之外的直接子节点（工具条、空态、键值块、导入网格…）
+   统一补左右留白，避免 panel padding 归零后贴边；表格保持满宽，单元格自带内边距。 */
+.ds-cfg-sec > :not(.ds-cfg-head):not(.ds-cfg-row):not(.ds-cfg-facts):not(.ds-cfg-table) {
+  padding-left: var(--sp-7);
+  padding-right: var(--sp-7);
+}
+
+.ds-cfg-sec > :first-child:not(.ds-cfg-head) {
+  padding-top: var(--sp-6);
+}
+
+.ds-cfg-sec > :last-child:not(.ds-cfg-row):not(.ds-cfg-head) {
+  padding-bottom: var(--sp-6);
+}
+
+/* ---------- 面板头 ---------- */
+
 .ds-cfg-head {
-  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  padding-bottom: var(--sp-1);
-  border-bottom: 1px solid var(--ds-border);
+  padding: var(--sp-6) var(--sp-7) var(--sp-5);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-head__titles {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
 .ds-cfg-eyebrow {
-  font-size: var(--fs-eyebrow);
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 500;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ds-text-muted);
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .ds-cfg-head h2 {
   margin: 0;
-  font-size: var(--fs-title);
+  font-size: var(--fs-13);
+  font-weight: 600;
   line-height: var(--lh-title);
-  font-weight: 650;
-  white-space: nowrap;
 }
 
 .ds-cfg-count {
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  font-weight: 600;
-  color: var(--ds-text-secondary);
-  background: var(--ds-surface-2);
-  border-radius: var(--r-pill);
-  padding: 1px var(--sp-2);
+  font-size: var(--fs-10);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* 说明文字独占一行（设计里说明在标题下方，不挤在右侧）。 */
+.ds-cfg-head > .ds-cfg-hint {
+  order: 3;
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.ds-cfg-head__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
 }
 
 .ds-cfg-hint {
   margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
-.ds-cfg-head .ds-cfg-hint {
-  margin-left: auto;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* ---------- 行 ---------- */
+
+.ds-cfg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-6);
+  align-items: center;
+  padding: var(--sp-6) var(--sp-7);
+  border-top: 1px solid var(--border);
 }
 
-.ds-cfg-head__actions {
-  flex: none;
+.ds-cfg-row:first-child,
+.ds-cfg-head + .ds-cfg-row {
+  border-top: 0;
+}
+
+.ds-cfg-row__label {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--fs-12-5);
+  font-weight: 500;
+}
+
+.ds-cfg-row > :last-child:not(:first-child) {
+  justify-self: end;
+  min-width: 0;
+}
+
+.ds-cfg-row > div:last-child:not(:first-child) {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-3);
 }
 
-.ds-cfg-scroll {
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ds-border-strong) transparent;
-}
+/* ---------- 空态 / 提示 / 错误 ---------- */
 
 .ds-cfg-empty {
   margin: 0;
-  padding: var(--sp-2) 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
-  text-align: left;
+  padding: var(--sp-5) var(--sp-6);
+  color: var(--muted);
+  font-size: var(--fs-11);
 }
 
 .ds-cfg-notice {
-  margin: 0;
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--card-r-sm);
-  background: var(--st-live-soft);
-  color: var(--st-live);
-  font-size: var(--fs-meta);
+  margin: var(--sp-3) var(--sp-6);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-ctl);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: var(--fs-11);
 }
 
 .ds-cfg-error {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--st-error-soft);
-  border-radius: var(--card-r-sm);
-  background: var(--st-error-soft);
-  color: var(--st-error);
-  font-size: var(--fs-meta);
+  gap: var(--sp-3);
+  margin: var(--sp-3) var(--sp-6);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--r-ctl);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
 .ds-cfg-error__code {
   flex: none;
   font-family: var(--font-mono);
+  font-size: var(--fs-10);
   font-weight: 700;
-  font-size: var(--fs-eyebrow);
-  border-radius: var(--sp-1);
-  background: var(--ds-surface-0);
-  padding: 0 var(--sp-1);
 }
 
 .ds-cfg-error__text {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ds-cfg-error__status {
   margin-left: auto;
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
 }
+
+/* ---------- 按钮 ---------- */
 
 .ds-cfg-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-0);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
-  font-weight: 600;
+  gap: var(--sp-2);
+  height: 32px;
+  padding: 0 var(--sp-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-3);
+  color: var(--muted-2);
+  font-family: inherit;
+  font-size: var(--fs-11);
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, color var(--dur-1) ease;
 }
 
 .ds-cfg-btn:hover:not(:disabled) {
-  border-color: var(--ds-accent);
-  color: var(--ds-text);
+  background: var(--surface-3);
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+.ds-cfg-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .ds-cfg-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .ds-cfg-btn--primary {
-  background: var(--ds-accent);
-  border-color: var(--ds-accent);
-  color: var(--ds-accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
 }
 
 .ds-cfg-btn--primary:hover:not(:disabled) {
-  background: var(--ds-accent-hover);
-  color: var(--ds-accent-fg);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-ink);
 }
+
+.ds-cfg-btn--sm {
+  height: 26px;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-10);
+}
+
+.ds-cfg-btn--danger-solid {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.ds-cfg-btn--danger-solid:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--surface);
+}
+
+.ds-cfg-linkbtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: var(--fs-11);
+  cursor: pointer;
+}
+
+.ds-cfg-linkbtn--danger {
+  color: var(--danger);
+}
+
+.ds-cfg-link {
+  color: var(--accent);
+  font-size: var(--fs-11);
+  text-decoration: none;
+}
+
+/* ---------- 分段选择（原 radiogroup 一并画成分段控件） ---------- */
+
+.ds-cfg-choices {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+}
+
+.ds-cfg-choice {
+  height: 26px;
+  padding: 0 var(--sp-4);
+  border: 0;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--fs-11);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.ds-cfg-choice:hover:not(.is-active) {
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.ds-cfg-choice.is-active {
+  background: var(--surface-3);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.ds-cfg-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------- 开关 ---------- */
+
+.ds-cfg-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+
+.ds-cfg-switch span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform var(--dur-1) ease, background-color var(--dur-1) ease;
+}
+
+.ds-cfg-switch.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.ds-cfg-switch.is-on span {
+  transform: translateX(16px);
+  background: var(--accent-ink);
+}
+
+.ds-cfg-switch:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ds-cfg-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ds-cfg-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- 输入 / 下拉 ---------- */
+
+.ds-cfg-input,
+.ds-cfg-select {
+  height: 32px;
+  min-width: 120px;
+  max-width: 100%;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--fs-12-5);
+  outline: none;
+}
+
+.ds-cfg-select {
+  padding-right: var(--sp-7);
+}
+
+.ds-cfg-input--mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.ds-cfg-input:focus,
+.ds-cfg-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ds-cfg-input:disabled,
+.ds-cfg-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ---------- 徽标 / 状态 ---------- */
 
 .ds-cfg-chip {
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--sp-1);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--sp-1);
-  background: var(--ds-surface-2);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-eyebrow);
+  gap: var(--sp-2);
+  height: 21px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }
 
@@ -641,76 +901,57 @@
 .ds-cfg-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-pill);
-  background: var(--st-live-soft);
-  color: var(--st-live);
-  font-size: var(--fs-eyebrow);
-  font-weight: 700;
+  height: 19px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }
 
 .ds-cfg-tag.is-top {
-  background: var(--ds-accent);
-  color: var(--ds-accent-fg);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .ds-cfg-tag.is-risk-high {
-  background: var(--st-blocked-soft);
-  color: var(--st-blocked);
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 
 .ds-cfg-tag.is-risk-medium {
-  background: var(--st-review-soft);
-  color: var(--st-review);
+  border-color: var(--info);
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .ds-cfg-tag.is-risk-low {
-  background: var(--st-idle-soft);
-  color: var(--ds-text-muted);
+  border-color: var(--border);
+  background: var(--surface-3);
+  color: var(--muted);
 }
 
-.ds-cfg-dot {
-  width: var(--dot-size);
-  height: var(--dot-size);
-  border-radius: 50%;
-  background: var(--st-idle);
-  flex: none;
-}
-
-.ds-cfg-dot.is-live {
-  background: var(--st-live);
-}
-
-.ds-cfg-dot.is-ok {
-  background: var(--st-live);
-  box-shadow: 0 0 0 3px var(--st-live-soft);
-}
-
-.ds-cfg-dot.is-blocked {
-  background: var(--st-blocked);
-}
-
-.ds-cfg-mono {
-  font-family: var(--font-mono);
-}
-
-/* ---------- 状态徽标 ---------- */
-
+/* 状态用形状 + 颜色双编码：圆点 + 文字，不靠底色深浅猜意思。 */
 .ds-cfg-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
-  border-radius: var(--r-pill);
-  padding: 0 var(--sp-2);
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  font-weight: 700;
+  gap: var(--sp-2);
+  height: 21px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }
 
 .ds-cfg-status::before {
-  content: "";
+  content: '';
   width: var(--dot-size);
   height: var(--dot-size);
   border-radius: 50%;
@@ -718,109 +959,187 @@
 }
 
 .ds-cfg-status--ok {
-  background: var(--st-live-soft);
-  color: var(--st-live);
+  border-color: var(--ok);
+  color: var(--ok);
 }
 
 .ds-cfg-status--fail {
-  background: var(--st-error-soft);
-  color: var(--st-error);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .ds-cfg-status--warn {
-  background: var(--st-review-soft);
-  color: var(--st-review);
+  border-color: var(--amber);
+  color: var(--amber);
 }
 
 .ds-cfg-status--idle {
-  background: var(--st-idle-soft);
-  color: var(--ds-text-muted);
+  color: var(--muted);
 }
 
+.ds-cfg-dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.ds-cfg-dot.is-live {
+  background: var(--ok);
+}
+
+.ds-cfg-dot.is-ok {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+
+.ds-cfg-dot.is-blocked {
+  background: var(--amber);
+}
+
+.ds-cfg-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.ds-cfg-code {
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+/* ---------- 键值块 ---------- */
+
 .ds-cfg-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
   min-width: 0;
 }
 
 .ds-cfg-field__k {
-  display: block;
-  font-size: var(--fs-eyebrow);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ds-text-muted);
+  color: var(--muted);
 }
 
 .ds-cfg-field__v {
-  display: block;
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
-  color: var(--ds-text);
+  font-size: var(--fs-11);
+  color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ds-cfg-field__v.is-ok {
-  color: var(--st-live);
+  color: var(--ok);
 }
 
 .ds-cfg-field__v.is-muted {
-  color: var(--ds-text-muted);
+  color: var(--muted);
 }
 
-.ds-cfg-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 26px;
-  height: 15px;
-  flex: none;
-  padding: 0;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--r-pill);
-  background: var(--ds-surface-3);
-  cursor: pointer;
+.ds-cfg-facts {
+  display: grid;
+  gap: 0;
+  margin: 0;
 }
 
-.ds-cfg-switch span {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--ds-surface-0);
-  box-shadow: var(--card-shadow);
+.ds-cfg-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-5);
+  padding: var(--sp-5) var(--sp-6);
+  border-top: 1px solid var(--border);
 }
 
-.ds-cfg-switch.is-on {
-  background: var(--ds-accent);
-  border-color: var(--ds-accent);
+.ds-cfg-facts > div:first-child {
+  border-top: 0;
 }
 
-.ds-cfg-switch.is-on span {
-  transform: translateX(11px);
+.ds-cfg-facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-12-5);
 }
 
-.ds-cfg-switch:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.ds-cfg-facts dd {
+  margin: 0;
+  font-size: var(--fs-12-5);
 }
 
-/* 交互态：hover 提边框到 accent（off/on 都可见）；焦点统一 2px ring。
-   off 态不改底色：surface-3 → surface-2 在深色主题里方向相反，会显得“变暗”。 */
-.ds-cfg-switch:hover:not(:disabled) {
-  border-color: var(--ds-accent);
+.ds-cfg-skel {
+  display: block;
+  border-radius: var(--r-xs);
+  background: var(--surface-3);
 }
 
-.ds-cfg-switch.is-on:hover:not(:disabled) {
-  border-color: var(--ds-accent-hover);
-  background: var(--ds-accent-hover);
+.ds-cfg-skel--label {
+  width: 40%;
+  height: 10px;
 }
 
-.ds-cfg-switch:focus-visible {
-  outline: 2px solid var(--ds-ring);
-  outline-offset: 2px;
+.ds-cfg-skel--control {
+  width: 96px;
+  height: 26px;
+}
+
+/* ==========================================================================
+   5. 窄窗：先交留白，再交文字
+   ========================================================================== */
+
+@media (max-width: 1080px) {
+  .kv-body {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .kv-body {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .kv-nav {
+    padding: var(--sp-3) var(--sp-2);
+  }
+
+  .kv-nav__group-label,
+  .kv-nav__text,
+  .kv-nav__badge,
+  .kv-nav__foot {
+    display: none;
+  }
+
+  .kv-nav__item {
+    justify-content: center;
+    padding: 0;
+    height: 36px;
+  }
+
+  .kv-content {
+    padding: var(--sp-5) var(--sp-5) 40px;
+  }
+
+  .kv-titlebar__search,
+  .kv-titlebar__page,
+  .kv-save-state {
+    display: none;
+  }
+
+  .ds-cfg-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .ds-cfg-row > :last-child:not(:first-child) {
+    justify-self: start;
+  }
 }
 
 /* ---------- import ---------- */
@@ -828,7 +1147,7 @@
 .ds-cfg-import-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-import-row {
@@ -838,11 +1157,11 @@
     "name state action"
     "path path action";
   align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  padding: var(--sp-2);
-  border: var(--card-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
 }
 
 .ds-cfg-import-row.is-missing {
@@ -851,14 +1170,14 @@
 
 .ds-cfg-import-row__name {
   grid-area: name;
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   font-weight: 700;
 }
 
 .ds-cfg-import-row__state {
   grid-area: state;
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
+  font-size: var(--fs-10);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -866,8 +1185,8 @@
   grid-area: path;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
+  font-size: var(--fs-10);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -880,22 +1199,22 @@
 .ds-cfg-import-confirm {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
 }
 
 .ds-cfg-import-confirm__head {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-2);
-  font-size: var(--fs-meta);
+  gap: var(--sp-3);
+  font-size: var(--fs-11);
 }
 
 .ds-cfg-import-confirm__head span {
-  color: var(--ds-text-muted);
+  color: var(--muted);
 }
 
 .ds-cfg-import-items {
@@ -906,17 +1225,17 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-import-items li {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-secondary);
+  font-size: var(--fs-10);
+  color: var(--muted-2);
 }
 
 .ds-cfg-import-items li span:last-child {
@@ -929,7 +1248,7 @@
 .ds-cfg-import-confirm__acts {
   display: flex;
   justify-content: flex-end;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 /* ---------- presets / roles ---------- */
@@ -938,17 +1257,17 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--card-border);
-  border-radius: var(--card-r);
-  background: var(--card-bg);
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface);
 }
 
 .ds-cfg-preset-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-preset {
@@ -957,23 +1276,23 @@
   align-items: flex-start;
   gap: 1px;
   min-width: 0;
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
   text-align: left;
   cursor: pointer;
 }
 
 .ds-cfg-preset strong {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-weight: 700;
 }
 
 .ds-cfg-preset span {
   min-width: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
   white-space: nowrap;
   overflow: hidden;
@@ -981,26 +1300,26 @@
 }
 
 .ds-cfg-preset.is-active {
-  border-color: var(--ds-accent);
-  background: var(--ds-accent-soft);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* 未选中卡片：hover 提边框并抬底色；选中态保持 accent 配色不变。
    焦点环内缩：预设列表是 overflow:auto 的可滚动区，外扩环会被容器边缘裁掉。 */
 .ds-cfg-preset:hover:not(.is-active) {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-2);
+  border-color: var(--border-strong);
+  background: var(--surface-3);
 }
 
 .ds-cfg-preset:focus-visible {
-  outline: 2px solid var(--ds-ring);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .ds-cfg-preset-note {
   margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
 }
 
@@ -1009,8 +1328,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: min-content;
-  gap: var(--sp-2) var(--sp-3);
-  padding-right: var(--sp-1);
+  gap: var(--sp-3) var(--sp-4);
+  padding-right: var(--sp-2);
 }
 
 .ds-role-card {
@@ -1018,24 +1337,24 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--ds-border);
-  border-left: 2px solid var(--rc-tint, var(--ds-accent));
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--rc-tint, var(--accent));
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
 }
 
 .ds-role-card.is-primary {
-  background: var(--ds-surface-0);
-  border-color: var(--ds-border-strong);
-  box-shadow: var(--card-shadow);
+  background: var(--surface);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-1);
 }
 
 .ds-role-card__head {
   display: grid;
   grid-template-columns: 32px minmax(70px, 1fr) auto minmax(120px, 1.1fr);
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
@@ -1047,7 +1366,7 @@
 }
 
 .ds-role-card__id strong {
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1056,8 +1375,8 @@
 
 .ds-role-card__id span {
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
+  font-size: var(--fs-10);
+  color: var(--muted);
   white-space: nowrap;
 }
 
@@ -1067,49 +1386,49 @@
 
 .ds-role-card__model select {
   width: 100%;
-  padding: 2px var(--sp-5) 2px var(--sp-1);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--sp-1);
-  background: var(--ds-surface-0);
-  color: var(--ds-text);
-  font-size: var(--fs-eyebrow);
+  padding: 2px var(--sp-6) 2px var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--sp-2);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-10);
   font-weight: 600;
 }
 
 .ds-role-card__tools {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   flex-wrap: wrap;
 }
 
 .ds-role-tool {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-role-tool__label {
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
+  font-size: var(--fs-10);
+  color: var(--muted);
   white-space: nowrap;
 }
 
 .ds-role-tool.is-locked .ds-role-tool__label {
-  color: var(--st-blocked);
+  color: var(--amber);
 }
 
 .ds-role-lock {
   margin: 0;
-  color: var(--st-blocked);
-  font-size: var(--fs-eyebrow);
+  color: var(--amber);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
 }
 
 .ds-role-card__instructions {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-role-card__instructions textarea {
@@ -1118,43 +1437,43 @@
   min-height: 22px;
   height: 22px;
   resize: none;
-  padding: 1px var(--sp-1);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-0);
-  color: var(--ds-text);
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  color: var(--fg);
   font-family: var(--font-sans);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
 }
 
 .ds-role-card__instructions .ds-cfg-btn {
   flex: none;
-  padding: 1px var(--sp-2);
+  padding: 1px var(--sp-3);
 }
 
 .ds-role-notice {
   max-width: 40%;
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ds-role-notice.is-ok {
-  color: var(--st-live);
+  color: var(--ok);
 }
 
 .ds-role-notice.is-fail {
-  color: var(--st-error);
+  color: var(--danger);
 }
 
 /* ---------- permission matrix ---------- */
 
 .ds-cfg-matrix {
   flex: none;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
 }
 
 .ds-cfg-matrix__wrap {
@@ -1165,22 +1484,22 @@
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
 }
 
 .ds-matrix th,
 .ds-matrix td {
-  padding: 2px var(--sp-1);
-  border-bottom: 1px solid var(--ds-border);
+  padding: 2px var(--sp-2);
+  border-bottom: 1px solid var(--border);
   text-align: center;
   vertical-align: middle;
 }
 
 .ds-matrix thead th {
-  background: var(--ds-surface-1);
-  border-bottom: 1px solid var(--ds-border-strong);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-size: var(--fs-10);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1189,7 +1508,7 @@
 .ds-matrix td:first-child {
   width: 170px;
   text-align: left;
-  padding-left: var(--sp-1);
+  padding-left: var(--sp-2);
 }
 
 .ds-matrix tbody tr:last-child td {
@@ -1199,7 +1518,7 @@
 .ds-matrix__role {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
@@ -1210,62 +1529,62 @@
 }
 
 .ds-matrix__role b {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-weight: 700;
 }
 
 .ds-matrix__role em {
   font-family: var(--font-mono);
   font-style: normal;
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
+  font-size: var(--fs-10);
+  color: var(--muted);
 }
 
 .ds-matrix td.is-locked {
-  background: var(--st-blocked-soft);
+  background: var(--amber-soft);
 }
 
 .ds-mx-cell {
   width: 22px;
   height: 20px;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--sp-1);
-  background: var(--ds-surface-0);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  border: 1px solid var(--border);
+  border-radius: var(--sp-2);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: 1;
   cursor: pointer;
 }
 
 .ds-mx-cell.is-on {
-  border-color: var(--st-live);
-  background: var(--st-live-soft);
-  color: var(--st-live);
+  border-color: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
   font-weight: 700;
 }
 
 .ds-mx-cell.is-locked {
-  border-color: var(--st-blocked);
-  background: var(--ds-surface-2);
-  color: var(--st-blocked);
+  border-color: var(--amber);
+  background: var(--surface-3);
+  color: var(--amber);
   cursor: not-allowed;
 }
 
 /* 可点格子的 hover；已勾选(is-on)保持 live 配色，只靠光标与焦点环提示。 */
 .ds-mx-cell:hover:not(:disabled):not(.is-on) {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-2);
+  border-color: var(--border-strong);
+  background: var(--surface-3);
 }
 
 .ds-mx-cell:focus-visible {
-  outline: 2px solid var(--ds-ring);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .ds-cfg-matrix__note {
   margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
 }
 
@@ -1279,35 +1598,35 @@
   /* 行高按内容走，不要用 1fr 把两张卡撑成整屏高（会留下大片空白）。 */
   grid-auto-rows: min-content;
   align-content: start;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-ext-card {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
 }
 
 .ds-ext-card.is-installed {
-  border-color: var(--st-live);
-  background: var(--st-live-soft);
+  border-color: var(--ok);
+  background: var(--ok-soft);
 }
 
 .ds-ext-card__head {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
 .ds-ext-card__head strong {
   min-width: 0;
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1316,8 +1635,8 @@
 
 .ds-ext-card__desc {
   margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
   overflow: hidden;
 }
@@ -1325,25 +1644,25 @@
 .ds-ext-card__roles {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   flex-wrap: wrap;
 }
 
 .ds-ext-card__label {
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--ds-text-muted);
+  color: var(--muted);
 }
 
 .ds-ext-card__meta {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
-  color: var(--ds-text-muted);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
 }
 
 .ds-ext-card__meta > span:first-child {
@@ -1366,93 +1685,40 @@
   margin-top: auto;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-eyebrow);
+  gap: var(--sp-2);
+  color: var(--muted-2);
+  font-size: var(--fs-10);
 }
 
 .ds-ext-card__acts {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-ext-card .ds-cfg-error {
-  padding: 0 var(--sp-1);
+  padding: 0 var(--sp-2);
 }
 
 .ds-cfg-sec__foot {
   margin: 0;
-  padding-top: var(--sp-1);
-  border-top: 1px dashed var(--ds-border);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
 }
 
 /* ---------- general / about ---------- */
 
-.ds-cfg-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-6);
-  padding-block: var(--sp-2);
-  border-bottom: 1px solid var(--ds-border);
-}
-
-.ds-cfg-row:last-child {
-  border-bottom: 0;
-}
-
-.ds-cfg-row__label {
-  margin: 0 0 2px;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.ds-cfg-choices {
-  display: inline-flex;
-  gap: var(--sp-1);
-  padding: 2px;
-  border: var(--card-border);
-  border-radius: var(--r-pill);
-}
-
-.ds-cfg-choice {
-  padding: 2px var(--sp-3);
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
-  cursor: pointer;
-}
-
-.ds-cfg-choice.is-active {
-  background: var(--ds-text);
-  color: var(--ds-surface-0);
-}
-
-/* 未选中项 hover 抬底色；焦点环内缩 1px，避免溢出胶囊容器。 */
-.ds-cfg-choice:hover:not(.is-active) {
-  background: var(--ds-surface-2);
-  color: var(--ds-text);
-}
-
-.ds-cfg-choice:focus-visible {
-  outline: 2px solid var(--ds-ring);
-  outline-offset: 1px;
-}
-
 .ds-cfg-soon {
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   letter-spacing: 0.04em;
-  color: var(--st-blocked);
-  border: 1px solid var(--st-blocked-soft);
+  color: var(--amber);
+  border: 1px solid var(--amber-soft);
   border-radius: var(--r-pill);
-  padding: 1px var(--sp-2);
+  padding: 1px var(--sp-3);
   white-space: nowrap;
 }
 
@@ -1470,41 +1736,41 @@
 .ds-cfg-engine__actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-engine__state {
   flex: none;
-  padding: 1px var(--sp-2);
-  border: 1px solid var(--ds-border);
+  padding: 1px var(--sp-3);
+  border: 1px solid var(--border);
   border-radius: var(--r-pill);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
 .ds-cfg-engine__state.is-live {
-  color: var(--st-live);
-  border-color: var(--st-live-soft);
-  background: var(--st-live-soft);
+  color: var(--ok);
+  border-color: var(--ok-soft);
+  background: var(--ok-soft);
 }
 
 .ds-cfg-engine__state.is-unknown {
-  color: var(--ds-text-muted);
-  border-color: var(--ds-border);
-  background: var(--ds-surface-2);
+  color: var(--muted);
+  border-color: var(--border);
+  background: var(--surface-3);
 }
 
 .ds-cfg-engine__state.is-down {
-  color: var(--st-error);
-  border-color: var(--st-error-soft);
-  background: var(--st-error-soft);
+  color: var(--danger);
+  border-color: var(--danger-soft);
+  background: var(--danger-soft);
 }
 
 .ds-cfg-engine__latency {
-  margin-left: var(--sp-2);
+  margin-left: var(--sp-3);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-engine__reason {
@@ -1513,37 +1779,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   opacity: 0.85;
-}
-
-.ds-cfg-facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-2);
-  margin: 0;
-  padding: var(--sp-2) 0;
-}
-
-.ds-cfg-facts div {
-  padding: var(--sp-2);
-  border: var(--card-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
-}
-
-.ds-cfg-facts dt {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.ds-cfg-facts dd {
-  margin: 2px 0 0;
-  font-size: var(--fs-meta);
-  color: var(--ds-text);
-  word-break: break-all;
 }
 
 /* ---------- B-D1b：工具行 / Provider 表格 / 预设列表 / 连接测试 ---------- */
@@ -1552,21 +1789,21 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding-bottom: var(--sp-1);
-  border-bottom: 1px solid var(--ds-border);
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-toolrow__title {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
 .ds-cfg-toolrow__title h2 {
   margin: 0;
-  font-size: var(--fs-title);
+  font-size: var(--fs-14);
   line-height: var(--lh-title);
   font-weight: 650;
   white-space: nowrap;
@@ -1584,7 +1821,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-table {
@@ -1600,15 +1837,15 @@
     minmax(150px, 1.1fr) minmax(0, 1.7fr) 44px minmax(104px, 0.9fr)
     minmax(90px, 0.7fr) 300px;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-table__head {
-  padding: 2px var(--sp-2);
-  border-bottom: 1px solid var(--ds-border-strong);
-  background: var(--ds-surface-1);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  padding: 2px var(--sp-3);
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-10);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1616,8 +1853,8 @@
 
 .ds-cfg-table__row {
   min-height: var(--row-h);
-  padding: 2px var(--sp-2);
-  border-bottom: 1px solid var(--ds-border);
+  padding: 2px var(--sp-3);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-table__row:last-child {
@@ -1625,7 +1862,7 @@
 }
 
 .ds-cfg-table__row:hover {
-  background: var(--ds-surface-1);
+  background: var(--surface-2);
 }
 
 /* 工具与密钥：5 列（名称 / 类型 · 端点说明 / 密钥 / 状态 / 操作） */
@@ -1639,20 +1876,20 @@
 .ds-cfg-table__status {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
 .ds-cfg-table__id {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
 .ds-cfg-table__name {
   min-width: 0;
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1662,8 +1899,8 @@
 .ds-cfg-table__url {
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
-  color: var(--ds-text-secondary);
+  font-size: var(--fs-11);
+  color: var(--muted-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1671,51 +1908,51 @@
 
 .ds-cfg-table__count {
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
-  color: var(--ds-text);
+  font-size: var(--fs-11);
+  color: var(--fg);
 }
 
 .ds-cfg-table__key {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
 .ds-cfg-mask {
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   letter-spacing: 0.06em;
-  color: var(--ds-text-secondary);
+  color: var(--muted-2);
 }
 
 /* 设备码行：一次性代码 + 验证链接（Nous 等设备码流程）。 */
 .ds-cfg-device {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
 }
 
 .ds-cfg-code {
   flex: none;
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--ds-text);
+  color: var(--fg);
 }
 
 .ds-cfg-table__acts {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-table__acts .ds-cfg-btn {
-  padding: 1px var(--sp-2);
-  font-size: var(--fs-eyebrow);
+  padding: 1px var(--sp-3);
+  font-size: var(--fs-10);
 }
 
 /* ---------------------------------------------------------------------------
@@ -1727,17 +1964,17 @@
 .ds-cfg-table--providers .ds-cfg-table__row {
   grid-template-columns:
     minmax(260px, 1.35fr) minmax(238px, 1fr) minmax(300px, 1.45fr);
-  gap: var(--sp-3);
-  padding: 0 var(--sp-2);
+  gap: var(--sp-4);
+  padding: 0 var(--sp-3);
 }
 
 .ds-cfg-table--providers .ds-cfg-table__head {
   height: 32px;
   min-height: 32px;
   background: transparent;
-  border-bottom: 1px solid var(--ds-border-strong);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--muted-2);
+  font-size: var(--fs-11);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -1746,12 +1983,12 @@
 .ds-cfg-table--providers .ds-cfg-table__row {
   height: 56px;
   min-height: 56px;
-  border-bottom: 1px solid var(--ds-border);
+  border-bottom: 1px solid var(--border);
   transition: background-color 0.15s ease;
 }
 
 .ds-cfg-table--providers .ds-cfg-table__row:hover {
-  background: var(--ds-surface-2);
+  background: var(--surface-3);
 }
 
 .ds-cfg-table--providers .ds-cfg-table__row:last-child {
@@ -1761,14 +1998,14 @@
 .ds-cfg-table__svc {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
 .ds-cfg-table__svc-main {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1776,21 +2013,21 @@
 .ds-cfg-table__svc-side {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   flex: none;
 }
 
 .ds-cfg-table__models {
-  color: var(--ds-text-muted);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
 }
 
 .ds-cfg-table__statusacts {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
@@ -1800,16 +2037,16 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-prov-stat {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
+  color: var(--muted-2);
+  font-size: var(--fs-11);
   line-height: 1.6;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -1822,27 +2059,27 @@
   height: var(--dot-size);
   flex: none;
   border-radius: 50%;
-  background: var(--st-idle);
+  background: var(--muted);
 }
 
 .ds-cfg-prov-stat--ok {
-  color: var(--ds-text);
+  color: var(--fg);
 }
 
 .ds-cfg-prov-stat--ok .ds-cfg-prov-stat__dot {
-  background: var(--st-live);
+  background: var(--ok);
 }
 
 .ds-cfg-prov-stat--fail {
-  color: var(--st-error);
+  color: var(--danger);
 }
 
 .ds-cfg-prov-stat--fail .ds-cfg-prov-stat__dot {
-  background: var(--st-error);
+  background: var(--danger);
 }
 
 .ds-cfg-prov-stat--busy .ds-cfg-prov-stat__dot {
-  background: var(--ds-accent);
+  background: var(--accent);
   animation: ds-cfg-prov-pulse 1s ease-in-out infinite;
 }
 
@@ -1852,8 +2089,8 @@
 }
 
 .ds-cfg-table--providers .ds-cfg-btn {
-  padding: 0 var(--sp-3);
-  font-size: var(--fs-meta);
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-11);
 }
 
 .ds-cfg-table--providers .ds-cfg-chip {
@@ -1864,25 +2101,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--sp-1);
+  padding: 0 var(--sp-2);
   border: 0;
-  border-radius: var(--card-r-sm);
+  border-radius: var(--r-chip);
   background: none;
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
+  color: var(--muted-2);
+  font-size: var(--fs-11);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .ds-cfg-linkbtn:hover:not(:disabled) {
-  color: var(--ds-text);
+  color: var(--fg);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .ds-cfg-linkbtn--danger {
-  color: var(--ds-danger);
+  color: var(--danger);
 }
 
 .ds-cfg-linkbtn:disabled {
@@ -1893,14 +2130,14 @@
 .ds-cfg-prov-empty {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-2);
-  border-bottom: 1px solid var(--ds-border);
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-3);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-prov-empty__text {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-body);
+  color: var(--muted);
+  font-size: var(--fs-12-5);
 }
 
 @keyframes ds-cfg-prov-pulse {
@@ -1921,50 +2158,26 @@
 
 .ds-cfg-sec--providers {
   flex: none;
-  gap: var(--sp-1);
-}
-
-.ds-cfg-input,
-.ds-cfg-select {
-  min-width: 0;
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-0);
-  color: var(--ds-text);
-  font-family: var(--font-sans);
-  font-size: var(--fs-meta);
-}
-
-.ds-cfg-input--mono {
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-}
-
-.ds-cfg-input:focus,
-.ds-cfg-select:focus {
-  outline: none;
-  border-color: var(--ds-accent);
 }
 
 /* ---------- 预设列表（就地展开） ---------- */
 
 .ds-cfg-sec--presets {
   flex: 0 1 auto;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-preset-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-height: 0;
 }
 
 .ds-cfg-preset-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-preset-search {
@@ -1976,13 +2189,13 @@
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border: var(--card-border);
+  border: 1px solid var(--border);
   border-radius: var(--r-pill);
 }
 
 .ds-cfg-preset-groups .ds-cfg-choice {
-  padding: 1px var(--sp-2);
-  font-size: var(--fs-eyebrow);
+  padding: 1px var(--sp-3);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-preset-list {
@@ -1991,31 +2204,31 @@
   gap: 2px;
   max-height: 46vh;
   overflow: auto;
-  padding-right: var(--sp-1);
+  padding-right: var(--sp-2);
 }
 
 .ds-cfg-preset-item {
   flex: none;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
 }
 
 .ds-cfg-preset-item.is-custom {
-  border-color: var(--ds-accent);
-  background: var(--ds-accent-soft);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .ds-cfg-preset-item.is-open {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-0);
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .ds-cfg-preset-row {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 2px var(--sp-2);
+  gap: var(--sp-3);
+  padding: 2px var(--sp-3);
   min-height: var(--row-h);
 }
 
@@ -2023,18 +2236,18 @@
   flex: 1;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ds-text);
+  color: var(--fg);
   text-align: left;
   cursor: pointer;
 }
 
 .ds-cfg-preset-row__name {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -2043,14 +2256,14 @@
 
 .ds-cfg-preset-row__state {
   margin-left: auto;
-  padding-left: var(--sp-2);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  padding-left: var(--sp-3);
+  color: var(--muted);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }
 
 .ds-cfg-preset-row__state.is-ok {
-  color: var(--st-live);
+  color: var(--ok);
 }
 
 .ds-cfg-preset-row__key {
@@ -2064,23 +2277,23 @@
 }
 
 .ds-cfg-preset-row__nokey {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }
 
 .ds-cfg-preset-expand {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2);
-  border-top: 1px dashed var(--ds-border);
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-top: 1px dashed var(--border);
 }
 
 .ds-cfg-preset-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-preset-fields .ds-cfg-input,
@@ -2091,7 +2304,7 @@
 .ds-cfg-preset-acts {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-preset-acts .ds-cfg-link,
@@ -2100,8 +2313,8 @@
 }
 
 .ds-cfg-link {
-  color: var(--ds-accent);
-  font-size: var(--fs-eyebrow);
+  color: var(--accent);
+  font-size: var(--fs-10);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -2112,15 +2325,15 @@
 
 .ds-cfg-preset-reason {
   margin-left: auto;
-  color: var(--st-blocked);
-  font-size: var(--fs-eyebrow);
+  color: var(--amber);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }
 
 .ds-cfg-preset-note {
   margin: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   line-height: var(--lh-meta);
 }
 
@@ -2128,47 +2341,47 @@
 
 .ds-cfg-sec--diag {
   flex: none;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-diag-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-diag-card {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r);
-  background: var(--card-bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
   overflow: hidden;
 }
 
 .ds-cfg-diag-card.is-ok {
-  border-color: var(--st-live);
+  border-color: var(--ok);
 }
 
 .ds-cfg-diag-card.is-fail {
-  border-color: var(--st-error);
+  border-color: var(--danger);
 }
 
 .ds-cfg-diag-card__head {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: 1px solid var(--ds-border);
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-diag-card.is-ok .ds-cfg-diag-card__head {
-  background: var(--st-live-soft);
+  background: var(--ok-soft);
 }
 
 .ds-cfg-diag-card.is-fail .ds-cfg-diag-card__head {
-  background: var(--st-error-soft);
+  background: var(--danger-soft);
 }
 
 .ds-cfg-diag-card__ico {
@@ -2178,21 +2391,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--sp-1);
-  background: var(--st-idle-soft);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  border-radius: var(--sp-2);
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: var(--fs-10);
   font-weight: 700;
 }
 
 .ds-cfg-diag-card.is-ok .ds-cfg-diag-card__ico {
-  background: var(--st-live);
-  color: var(--ds-surface-0);
+  background: var(--ok);
+  color: var(--surface);
 }
 
 .ds-cfg-diag-card.is-fail .ds-cfg-diag-card__ico {
-  background: var(--st-error);
-  color: var(--ds-surface-0);
+  background: var(--danger);
+  color: var(--surface);
 }
 
 .ds-cfg-diag-card__titles {
@@ -2203,59 +2416,59 @@
 .ds-cfg-diag-card__titles b {
   display: block;
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-weight: 700;
 }
 
 .ds-cfg-diag-card.is-ok .ds-cfg-diag-card__titles b {
-  color: var(--st-live);
+  color: var(--ok);
 }
 
 .ds-cfg-diag-card.is-fail .ds-cfg-diag-card__titles b {
-  color: var(--st-error);
+  color: var(--danger);
 }
 
 .ds-cfg-diag-card__titles span {
   display: block;
   min-width: 0;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ds-cfg-diag-card__head .ds-cfg-btn {
-  padding: 1px var(--sp-2);
-  font-size: var(--fs-eyebrow);
+  padding: 1px var(--sp-3);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-diag-card__body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
 }
 
 .ds-cfg-diag-row {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
 .ds-cfg-diag-row__k {
   flex: none;
   width: 48px;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-diag-row__v {
   min-width: 0;
-  color: var(--ds-text-secondary);
+  color: var(--muted-2);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2266,7 +2479,7 @@
 }
 
 .ds-cfg-diag-card.is-fail .ds-cfg-diag-row__v {
-  color: var(--st-error);
+  color: var(--danger);
 }
 
 /* 提供方品牌图标：离线真图 / 两字缩写兜底，表格行与预设行共用。 */
@@ -2275,7 +2488,7 @@
   flex: 0 0 auto;
   object-fit: contain;
   vertical-align: middle;
-  border-radius: var(--ds-radius-sm);
+  border-radius: var(--r-chip);
 }
 
 .ds-cfg-logo--mono {
@@ -2302,9 +2515,9 @@
 .ds-cfg-page--account {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   overflow-y: auto;
-  padding-right: var(--sp-1);
+  padding-right: var(--sp-2);
 }
 
 .ds-cfg-page--tools > .ds-cfg-toolrow,
@@ -2315,7 +2528,7 @@
 .ds-cfg-sec--tools,
 .ds-cfg-sec--account {
   flex: none;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 /* 组内列头与模型页共享行高与分隔线，只是列宽按各自内容收窄。 */
@@ -2341,19 +2554,19 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 var(--sp-1);
+  padding: 0 var(--sp-2);
   font-weight: 600;
 }
 
 /* ---------- 账号风险确认（B-D7） ---------- */
 
 .ds-cfg-risk__lede {
-  margin: 0 var(--sp-2) var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-left: 3px solid var(--ds-blocked);
-  background: var(--ds-surface-1);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
+  margin: 0 var(--sp-3) var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 3px solid var(--amber);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  font-size: var(--fs-11);
   line-height: 1.5;
 }
 
@@ -2361,34 +2574,34 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--sp-1) var(--sp-2);
-  margin: 0 var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--ds-border);
-  background: var(--ds-surface-1);
-  font-size: var(--fs-meta);
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0 var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: var(--fs-11);
 }
 
 .ds-cfg-risk__label {
   flex: none;
   font-weight: 600;
-  color: var(--ds-blocked);
+  color: var(--amber);
 }
 
 .ds-cfg-risk__text {
   flex: 1 1 320px;
   min-width: 0;
   margin: 0;
-  color: var(--ds-text-secondary);
+  color: var(--muted-2);
   line-height: 1.5;
 }
 
 .ds-cfg-risk__ack {
   display: inline-flex;
   align-items: flex-start;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   flex: 1 1 100%;
-  color: var(--ds-text-secondary);
+  color: var(--muted-2);
   cursor: pointer;
 }
 
@@ -2402,20 +2615,20 @@
 .ds-cfg-search-list {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--ds-border);
+  border-top: 1px solid var(--border);
 }
 
 .ds-cfg-search-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--sp-4);
-  padding: var(--sp-3) var(--sp-2);
-  border-bottom: 1px solid var(--ds-border);
+  gap: var(--sp-5);
+  padding: var(--sp-4) var(--sp-3);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-search-row:hover {
-  background: var(--ds-surface-1);
+  background: var(--surface-2);
 }
 
 .ds-cfg-search-row__main {
@@ -2428,37 +2641,37 @@
 .ds-cfg-search-row__acts {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   flex: none;
 }
 
 .ds-cfg-search-row__probe {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-search-row__probe.is-ok {
-  color: var(--st-live);
+  color: var(--ok);
 }
 
 .ds-cfg-search-row__probe.is-fail {
-  color: var(--st-blocked);
+  color: var(--amber);
 }
 
 .ds-cfg-search-chain {
   display: flex;
   align-items: baseline;
-  gap: var(--sp-2);
-  padding-top: var(--sp-2);
-  border-top: 1px dashed var(--ds-border);
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px dashed var(--border);
 }
 
 .ds-cfg-search-try {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding-top: var(--sp-2);
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
 }
 
 .ds-cfg-search-try .ds-cfg-input {
@@ -2469,43 +2682,43 @@
 .ds-cfg-search-trace {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding-top: var(--sp-2);
-  border-top: 1px dashed var(--ds-border);
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px dashed var(--border);
 }
 
 .ds-cfg-search-trace__conclusion {
   margin: 0;
-  color: var(--ds-text);
+  color: var(--fg);
 }
 
 .ds-cfg-search-trace__details {
-  color: var(--ds-text-secondary);
+  color: var(--muted-2);
 }
 
 .ds-cfg-search-trace__sum {
   cursor: pointer;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-search-trace__rows {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-top: var(--sp-1);
+  padding-top: var(--sp-2);
 }
 
 .ds-cfg-search-trace__row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-search-trace__name {
-  color: var(--ds-text);
+  color: var(--fg);
 }
 
 .ds-cfg-limits {
@@ -2513,20 +2726,20 @@
   flex-direction: column;
   gap: 2px;
   margin: 0;
-  padding-left: var(--sp-4);
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  padding-left: var(--sp-5);
+  color: var(--muted);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-dot.is-ok {
-  background: var(--st-live);
+  background: var(--ok);
 }
 
 /* 供应商行：密钥内联表单 + 删除按钮（od-04 补救） */
 .ds-cfg-table__key {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -2535,7 +2748,7 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   padding: 4px 0 6px;
 }
 
@@ -2545,23 +2758,23 @@
 
 .ds-cfg-btn--sm {
   padding: 1px 6px;
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
 }
 
 .ds-cfg-btn--danger {
-  color: var(--ds-danger);
-  border-color: var(--ds-danger);
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .ds-cfg-btn--danger:hover {
-  background: var(--ds-danger-soft);
+  background: var(--danger-soft);
 }
 
 /* 模型列：数量 + 「读取」按钮 */
 .ds-cfg-table__count {
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 /* ---------------------------------------------------------------------------
@@ -2577,59 +2790,59 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--sp-4);
-  background: color-mix(in oklab, var(--ds-text) 32%, transparent);
+  padding: var(--sp-5);
+  background: color-mix(in oklab, var(--fg) 32%, transparent);
   -webkit-app-region: no-drag;
 }
 
 .ds-cfg-dialog {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   width: min(400px, 100%);
-  padding: var(--sp-5);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r);
-  background: var(--ds-surface-0);
-  box-shadow: var(--ds-shadow-2);
+  padding: var(--sp-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
 
 .ds-cfg-dialog__title {
   margin: 0;
-  color: var(--ds-text);
-  font-size: var(--fs-title);
+  color: var(--fg);
+  font-size: var(--fs-14);
   line-height: var(--lh-title);
 }
 
 .ds-cfg-dialog__body {
   margin: 0;
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-body);
+  color: var(--muted-2);
+  font-size: var(--fs-12-5);
   line-height: var(--lh-body);
 }
 
 .ds-cfg-dialog__acts {
   display: flex;
   justify-content: flex-end;
-  gap: var(--sp-2);
-  margin-top: var(--sp-1);
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
 }
 
 .ds-cfg-dialog .ds-cfg-btn:focus-visible {
-  outline: 2px solid var(--ds-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .ds-cfg-btn--danger-solid {
-  border-color: var(--ds-danger);
-  background: var(--ds-danger);
-  color: var(--ds-surface-0);
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
 }
 
 .ds-cfg-btn--danger-solid:hover:not(:disabled) {
-  border-color: var(--ds-danger);
-  background: var(--ds-danger);
-  color: var(--ds-surface-0);
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
   opacity: 0.9;
 }
 /* ---------- 长期记忆：只读预览 + 占用 + 清空 ---------- */
@@ -2637,44 +2850,44 @@
 .ds-cfg-memory-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
 }
 
 .ds-cfg-memory {
-  border: var(--card-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg-sunken);
-  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  padding: var(--sp-3);
 }
 
 .ds-cfg-memory__head {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
 }
 
 .ds-cfg-memory__label {
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   font-weight: 700;
-  color: var(--ds-text);
+  color: var(--fg);
 }
 
 .ds-cfg-memory__usage {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  color: var(--ds-text-muted);
+  font-size: var(--fs-10);
+  color: var(--muted);
 }
 
 .ds-cfg-memory__preview {
-  margin: var(--sp-2) 0 0;
-  padding: var(--sp-2);
-  border: var(--card-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg);
-  color: var(--ds-text);
-  font-size: var(--fs-meta);
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-11);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 240px;
@@ -2682,9 +2895,9 @@
 }
 
 .ds-cfg-memory__missing {
-  margin: var(--sp-2) 0 0;
-  font-size: var(--fs-meta);
-  color: var(--ds-text-muted);
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-11);
+  color: var(--muted);
 }
 
 /* ---------- 对话与上下文（od-16）---------- */
@@ -2697,10 +2910,19 @@
 .ds-cfg-chat__page,
 .ds-cfg-config__page {
   width: 100%;
-  max-width: 760px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
+}
+
+/* 对话 / 网关 / 权限 / 子代理 / 终端 共用：整页就是一块面板，标题即面板头。 */
+.ds-cfg-chat__page,
+.ds-cfg-config__page {
+  max-width: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
 }
 
 .ds-cfg-chat__head,
@@ -2708,41 +2930,58 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--sp-6);
-  padding-bottom: var(--sp-5);
-  border-bottom: 1px solid var(--ds-border);
+  gap: var(--sp-7);
+  padding-bottom: var(--sp-6);
+  border-bottom: 1px solid var(--border);
+}
+
+.ds-cfg-chat__head,
+.ds-cfg-config__head {
+  align-items: center;
+  padding: var(--sp-6) var(--sp-7) var(--sp-5);
+  border-bottom: 1px solid var(--border);
 }
 
 .ds-cfg-chat__title,
 .ds-cfg-config__title {
   margin: 0;
-  color: var(--ds-text);
-  font-size: var(--fs-title);
-  font-weight: 500;
+  color: var(--fg);
+  font-size: var(--fs-13);
+  font-weight: 600;
   line-height: var(--lh-title);
   white-space: nowrap;
 }
 
 .ds-cfg-chat__save,
 .ds-cfg-config__save {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-body);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: var(--lh-body);
   white-space: nowrap;
 }
 
 .ds-cfg-chat__card,
 .ds-cfg-config__card {
-  margin-top: var(--sp-6);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r);
-  background: var(--ds-surface-1);
+  margin-top: var(--sp-7);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
   overflow: hidden;
+}
+
+/* 页面已经是面板：内部卡片不再画第二层描边。 */
+.ds-cfg-chat__card,
+.ds-cfg-config__card {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 /* One-line page description under the title (see GatewayTab). */
 .ds-cfg-config__hint {
-  margin-top: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-4) var(--sp-7) 0;
 }
 
 /* Reusable row: 56px tall, hairline divider, right-aligned control. */
@@ -2751,16 +2990,16 @@
 }
 
 .ds-cfg-configrow + .ds-cfg-configrow {
-  border-top: 1px solid var(--ds-border);
+  border-top: 1px solid var(--border);
 }
 
 .ds-cfg-configrow__main {
-  height: 56px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-6);
-  padding: 0 var(--sp-7);
+  gap: var(--sp-7);
+  padding: var(--sp-5) var(--sp-7);
 }
 
 .ds-cfg-configrow__labelwrap {
@@ -2771,14 +3010,14 @@
 }
 
 .ds-cfg-configrow__label {
-  color: var(--ds-text);
-  font-size: var(--fs-body);
+  color: var(--fg);
+  font-size: var(--fs-12-5);
   line-height: var(--lh-body);
 }
 
 .ds-cfg-configrow__hint {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
@@ -2793,10 +3032,10 @@
   margin: 0;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 0 var(--sp-7) var(--sp-3);
-  color: var(--st-error);
-  font-size: var(--fs-meta);
+  gap: var(--sp-3);
+  padding: 0 var(--sp-7) var(--sp-5);
+  color: var(--danger);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
@@ -2805,8 +3044,8 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--st-error);
-  font-size: var(--fs-meta);
+  color: var(--danger);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -2818,12 +3057,12 @@
   height: 28px;
   box-sizing: border-box;
   padding: 0 9px;
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-0);
-  color: var(--ds-text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  color: var(--fg);
   font-family: var(--font-sans);
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   font-variant-numeric: tabular-nums;
   appearance: textfield;
   -moz-appearance: textfield;
@@ -2837,12 +3076,12 @@
 }
 
 .ds-cfg-chat__num:hover:not(:disabled) {
-  border-color: var(--ds-text-muted);
+  border-color: var(--muted);
 }
 
 .ds-cfg-chat__num:focus-visible {
-  border-color: var(--ds-accent);
-  outline: 2px solid var(--ds-accent-soft);
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
   outline-offset: 1px;
 }
 
@@ -2854,8 +3093,8 @@
 .ds-cfg-chat__unit {
   min-width: 28px;
   flex: none;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
   text-align: right;
   white-space: nowrap;
@@ -2867,7 +3106,7 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--card-r-sm);
+  border-radius: var(--r-chip);
   background: transparent;
   display: grid;
   place-items: center;
@@ -2880,30 +3119,30 @@
   padding: 0 2px;
   display: flex;
   align-items: center;
-  border: 1px solid var(--ds-border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-pill);
-  background: var(--ds-surface-2);
+  background: var(--surface-3);
   transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .ds-cfg-chat__switch-knob {
   width: 12px;
   height: 12px;
-  border: 1px solid var(--ds-border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-pill);
-  background: var(--ds-surface-0);
+  background: var(--surface);
   transform: translateX(0);
   transition: transform 0.18s ease, border-color 0.18s ease;
 }
 
 .ds-cfg-chat__switch[aria-checked="true"] .ds-cfg-chat__switch-track {
-  background: var(--ds-accent);
-  border-color: var(--ds-accent);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .ds-cfg-chat__switch[aria-checked="true"] .ds-cfg-chat__switch-knob {
   transform: translateX(16px);
-  border-color: var(--ds-accent);
+  border-color: var(--accent);
 }
 
 .ds-cfg-chat__switch:disabled {
@@ -2912,13 +3151,13 @@
 }
 
 .ds-cfg-chat__switch:focus-visible {
-  outline: 2px solid var(--ds-accent-soft);
+  outline: 2px solid var(--accent-soft);
   outline-offset: 1px;
 }
 
 /* Advanced drawer */
 .ds-cfg-chat__adv {
-  margin-top: var(--sp-6);
+  margin-top: var(--sp-7);
 }
 
 .ds-cfg-chat__adv-toggle {
@@ -2928,11 +3167,11 @@
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: var(--card-r-sm);
+  border-radius: var(--r-chip);
   background: none;
-  color: var(--ds-accent);
+  color: var(--accent);
   font-family: var(--font-sans);
-  font-size: var(--fs-body);
+  font-size: var(--fs-12-5);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -2953,36 +3192,36 @@
 }
 
 .ds-cfg-chat__adv-toggle:focus-visible {
-  outline: 2px solid var(--ds-accent-soft);
+  outline: 2px solid var(--accent-soft);
   outline-offset: 2px;
 }
 
 .ds-cfg-chat__adv-panel {
-  margin-top: var(--sp-4);
+  margin-top: var(--sp-5);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-6);
-  padding: var(--sp-4) var(--sp-5);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r);
-  background: var(--ds-surface-1);
+  gap: var(--sp-7);
+  padding: var(--sp-5) var(--sp-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
 }
 
 .ds-cfg-chat__adv-text {
   min-width: 0;
   margin: 0;
-  color: var(--ds-text-muted);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
   overflow-wrap: anywhere;
 }
 
 .ds-cfg-chat__adv-error {
-  margin: var(--sp-2) 0 0;
-  color: var(--st-error);
-  font-size: var(--fs-meta);
+  margin: var(--sp-3) 0 0;
+  color: var(--danger);
+  font-size: var(--fs-11);
 }
 
 /* ---------- Agent group config pages (permissions / delegate / runtime) ---------- */
@@ -2990,8 +3229,8 @@
 .ds-cfg-config__select {
   min-width: 168px;
   height: 28px;
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-body);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-12-5);
 }
 
 .ds-cfg-choice:disabled {
@@ -3000,23 +3239,6 @@
 }
 
 /* First-read skeleton: same 56px rhythm as a loaded row, never a blank card. */
-.ds-cfg-skel {
-  display: block;
-  border-radius: var(--r-pill);
-  background: var(--ds-surface-2);
-  animation: ds-cfg-skel-pulse 1.4s ease-in-out infinite;
-}
-
-.ds-cfg-skel--label {
-  width: 132px;
-  height: 12px;
-}
-
-.ds-cfg-skel--control {
-  width: 64px;
-  height: 18px;
-}
-
 @keyframes ds-cfg-skel-pulse {
   0%,
   100% {
@@ -3038,11 +3260,11 @@
 .ds-cfg-table__switch {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
 .ds-cfg-table__switch-label {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
   white-space: nowrap;
 }

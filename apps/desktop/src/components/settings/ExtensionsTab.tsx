@@ -1403,7 +1403,7 @@ export default function ExtensionsTab(): JSX.Element {
   }
 
   return (
-    <div className="ds-cfg-page ds-cfg-page--extensions">
+    <div className="ds-cfg-page ds-cfg-page--extensions" data-pane="extensions">
       <section className="ds-cfg-sec ds-cfg-sec--grow" aria-label={t('settings.ext2.eyebrow')}>
         <header className="ds-cfg-head" data-ext-head="true">
           <div className="ds-cfg-head__titles">

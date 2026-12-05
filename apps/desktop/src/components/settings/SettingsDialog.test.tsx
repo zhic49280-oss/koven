@@ -1,9 +1,9 @@
 /**
- * 设置面板行为测试（W-002）。
+ * Settings shell tests (UI 重写 W1).
  *
- * 覆盖：关闭时不渲染、打开后能选语言、切语言后文案跟着变，
- * 以及设置壳的左导航分组 / 选中态 / 不再内嵌「存储位置」块。
- * 用 SSR 渲染，不依赖 jsdom。
+ * 覆盖：关闭时不渲染、标题栏（返回 / 搜索 / 当前页）、页头（分组 + 标题 + 说明）、
+ * 左导航 7 组 14 入口、团队组按工作模式过滤、以及「模型与路由」一屏两视图
+ * （`providers` 不再占导航，但仍能落到第二视图）。用 SSR 渲染，不依赖 jsdom。
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,7 +16,7 @@ afterEach(() => {
   settingsStore.close()
 })
 
-function render(locale: 'zh-CN' | 'en-US'): string {
+function render(locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
   return renderToStaticMarkup(
     <I18nProvider initialLocale={locale}>
       <SettingsDialog />
@@ -24,25 +24,47 @@ function render(locale: 'zh-CN' | 'en-US'): string {
   )
 }
 
-/** 只取左导航，避免把内容区的同名字样误当成导航断言。 */
 function navOf(html: string): string {
-  return html.match(/<nav class="ds-settings__tabs"[\s\S]*?<\/nav>/)?.[0] ?? ''
+  return html.match(/<nav class="kv-nav__scroll"[\s\S]*?<\/nav>/)?.[0] ?? ''
 }
 
 function tabButtonOf(nav: string, id: string): string {
   return nav.match(new RegExp(`<button[^>]*id="settings-tab-${id}"[^>]*>`))?.[0] ?? ''
 }
 
-describe('SettingsDialog', () => {
+/** The `<div class="kv-pane" ...>` open tag of one models view. */
+function paneTag(html: string, view: 'assign' | 'providers'): string {
+  return html.match(new RegExp(`<div class="kv-pane"[^>]*data-model-view="${view}"[^>]*>`))?.[0] ?? ''
+}
+
+describe('settings shell', () => {
   it('关闭时什么都不渲染', () => {
-    expect(render('zh-CN')).toBe('')
+    expect(render()).toBe('')
   })
 
-  it('打开后显示设置与语言选项', () => {
+  it('渲染自带标题栏：返回、标题、搜索、当前页', () => {
     settingsStore.open('general')
-    expect(settingsStore.getSnapshot().open).toBe(true)
-    const html = render('zh-CN')
-    expect(html).toContain('设置')
+    const html = render()
+    expect(html).toContain('class="kv-titlebar"')
+    expect(html).toContain('data-testid="settings-close"')
+    expect(html).toContain('kv-titlebar__search')
+    expect(html).toContain('data-current-page="general"')
+    expect(html).toContain('kv-nav')
+    expect(html).toContain('kv-content__inner')
+  })
+
+  it('页头给出分组小标题、页面标题与说明', () => {
+    settingsStore.open('general')
+    const html = render()
+    expect(html).toContain('kv-page-head__eyebrow')
+    expect(html).toContain('工作台')
+    expect(html).toMatch(/<h1>通用与外观<\/h1>/)
+    expect(html).toContain('数据目录')
+  })
+
+  it('打开后显示通用页内容（语言选项仍在）', () => {
+    settingsStore.open('general')
+    const html = render()
     expect(html).toContain('界面语言')
     expect(html).toContain('中文')
     expect(html).toContain('English')
@@ -53,117 +75,71 @@ describe('SettingsDialog', () => {
     const html = render('en-US')
     expect(html).toContain('Settings')
     expect(html).toContain('Language')
+    expect(html).toContain('General &amp; appearance')
   })
 
-  it('页签可切换：打开模型页后导航与内容同步', () => {
+  it('普通模式左导航六组，团队组不出现', () => {
     settingsStore.open('general')
-    expect(render('zh-CN')).toContain('data-settings-tab="general"')
-    settingsStore.setTab('models')
-    const html = render('zh-CN')
-    expect(html).toContain('data-settings-tab="models"')
-    expect(html).toContain('团队默认模型')
-    expect(html).toContain('aria-selected="true"')
-    expect(html).not.toContain('还在开发中')
-  })
-
-  it('提供方与搜索是独立页签，不挤在模型页里', () => {
-    settingsStore.open('providers')
-    const providers = render('zh-CN')
-    expect(providers).toContain('data-pane="providers"')
-    expect(providers).toContain('提供方')
-
-    settingsStore.setTab('search')
-    const search = render('zh-CN')
-    expect(search).toContain('data-pane="search"')
-    expect(search).toContain('搜索来源')
-  })
-
-  it('普通模式左导航五组渲染，团队组不出现', () => {
-    settingsStore.open('general')
-    const nav = navOf(render('zh-CN'))
+    const nav = navOf(render())
     expect(nav).not.toBe('')
-
-    const labels = [...nav.matchAll(/class="ds-settings__nav-label">([^<]+)</g)].map(
-      (match) => match[1]
-    )
-    expect(labels).toEqual(['基础', '模型与账号', '代理', '能力', '关于'])
-    expect(nav).toContain('data-nav-group="general"')
-    expect(nav).toContain('data-nav-group="modelAccount"')
-    expect(nav).toContain('data-nav-group="agent"')
-    expect(nav).toContain('data-nav-group="capability"')
-    // 团队（角色 / 团队预设 / 权限矩阵）只在开发模式出现。
-    expect(nav).not.toContain('data-nav-group="team"')
-    expect(nav).toContain('data-nav-group="about"')
-    expect(nav).not.toContain('data-nav-group="basic"')
-
-    // 键盘顺序与视觉顺序一致：账号页跟在模型/提供方之后，能力组在团队组之前。
-    const ids = [...nav.matchAll(/id="settings-tab-([a-z]+)"/g)].map((match) => match[1])
-    expect(ids).toEqual([
-      'general',
-      'gateway',
-      'models',
-      'providers',
-      'account',
-      'chat',
-      'permissions',
-      'delegate',
-      'runtime',
-      'memory',
-      'tools',
-      'search',
-      'extensions',
-      'about',
-    ])
-  })
-
-  it('账号页归入模型与账号组，并改名「登录与订阅」', () => {
-    settingsStore.open('account')
-    const html = render('zh-CN')
-    const nav = navOf(html)
-
-    const group =
-      nav.match(
-        /<div class="ds-settings__nav-group" data-nav-group="modelAccount">[\s\S]*?<\/div>/
-      )?.[0] ?? ''
-    expect(group).toContain('id="settings-tab-account"')
-    expect(group).not.toContain('id="settings-tab-roles"')
-
-    // 导航、页内标题都改新名，旧名不再出现在设置界面里。
-    expect(nav).toContain('登录与订阅')
-    expect(html).toContain('data-pane="account"')
-    expect(html).toContain('登录与订阅')
-    expect(html).not.toContain('账号与登录')
-  })
-
-  it('英文导航同样按五组渲染并改名', () => {
-    settingsStore.open('account')
-    const nav = navOf(render('en-US'))
-    expect(nav).toContain('General')
-    expect(nav).toContain('Models &amp; accounts')
-    expect(nav).toContain('Sign-in &amp; subscription')
-    expect(nav).not.toContain('Accounts')
+    const groups = [...nav.matchAll(/data-nav-group="([a-z]+)"/g)].map((match) => match[1])
+    expect(groups).toEqual(['workbench', 'sources', 'agent', 'runtime', 'tools', 'about'])
+    expect(nav).not.toContain('settings-tab-roles')
   })
 
   it('当前页签带 aria-current 与 data-active，其它页签不带', () => {
     settingsStore.open('models')
-    const nav = navOf(render('zh-CN'))
-
+    const nav = navOf(render())
     const active = tabButtonOf(nav, 'models')
     expect(active).toContain('aria-selected="true"')
     expect(active).toContain('aria-current="page"')
     expect(active).toContain('data-active="true"')
 
-    const inactive = tabButtonOf(nav, 'general')
+    const inactive = tabButtonOf(nav, 'gateway')
     expect(inactive).toContain('aria-selected="false"')
     expect(inactive).not.toContain('aria-current')
     expect(inactive).not.toContain('data-active')
   })
 
-  it('侧栏不再包含「存储位置」大块', () => {
-    settingsStore.open('general')
-    const nav = navOf(render('zh-CN'))
-    expect(nav).not.toContain('存储位置')
-    expect(nav).not.toContain('%LOCALAPPDATA%')
-    expect(nav).not.toContain('ds-settings__nav-foot')
+  it('日常模式下 roles 落到通用页，不会渲染团队配置', () => {
+    settingsStore.open('roles')
+    const html = render()
+    expect(html).toContain('data-settings-tab="general"')
+    expect(html).not.toContain('角色与预设')
+  })
+})
+
+describe('「模型与路由」一屏两视图', () => {
+  it('models 页有切换器，默认停在「模型分配」', () => {
+    settingsStore.open('models')
+    const html = render()
+    expect(html).toContain('data-settings-tab="models"')
+    expect(html).toMatch(/<h1>模型与路由<\/h1>/)
+    expect(html).toContain('data-model-pane="assign"')
+    expect(html).toContain('data-model-pane="providers"')
+    // 默认停在「模型分配」：assign 按下、providers 未按下。
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*data-model-pane="assign">/)
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*data-model-pane="providers">/)
+    expect(paneTag(html, 'providers')).toContain('hidden')
+    expect(paneTag(html, 'assign')).not.toContain('hidden')
+  })
+
+  it('providers 页签不占导航，但落到第二视图并高亮 models', () => {
+    settingsStore.open('providers')
+    const html = render()
+    const nav = navOf(html)
+    expect(nav).not.toContain('settings-tab-providers')
+    expect(tabButtonOf(nav, 'models')).toContain('aria-current="page"')
+    expect(html).toContain('data-model-view="providers"')
+    expect(paneTag(html, 'providers')).not.toContain('hidden')
+    expect(html).toContain('data-pane="providers"')
+  })
+
+  it('两个视图不会同时发请求：第二视图首次访问才挂载', () => {
+    settingsStore.open('models')
+    const html = render()
+    // 默认只挂载「模型分配」，来源视图在首次切换前不渲染内容。
+    expect(html).toContain('data-pane="models"')
+    expect(html).not.toContain('data-pane="providers"')
   })
 })
