@@ -425,9 +425,9 @@ const initial = Array.from(name.trim())[0] ?? '?'
 
 | 批次 | 只碰这些文件 | 内容 | 依赖 | 验收 |
 |---|---|---|---|---|
-| **1 对话流 + 团队状态** | `chat/TranscriptFeed.tsx`、`chat/format.ts`、`chat/toolSummary.ts`、`stores/teamStore.ts`、`sprites/RoleAvatar.tsx`、`index.css`（消息/团队段） | A1 A2 A3 A4 A5 F0 F1 | 无 | 一屏 ≥6 条；无 `#seq`；待命无 Zzz；decision 卡可发送 |
+| **1 对话流 + 团队面板** | `chat/TranscriptFeed.tsx`、`chat/toolSummary.ts`、`stores/teamStore.ts`、`sprites/RoleAvatar.tsx`、`team/TeamPanel.tsx`、`index.css`（消息/团队段） | A1 A2 A3 A4 A5 F0 F1 F2-F5 + 审计 P0-1 | 无 | 一屏 ≥6 条；无 `#seq`；待命无 Zzz；decision 卡可发送 |
 | **2 输入区一体** | `chat/Composer.tsx`、`chat/ModelPicker.tsx`、`chat/composer.css`（新）、`api/sessionUsage.ts`（新）、`chat/slash.ts` | C D E A6 | 确认 `cancel` 路由 | 状态行生效；输入区 ≤96px；`/usage` 不打日志 |
-| **3 设置/扩展 + 审计 P0** | `settings/ExtensionsTab.tsx`、`settings/ToolsTab.tsx`、`settings/toolIcons.ts`（新）、`settings/extensions.css`、`settings/settings.css`、`team/TeamPanel.tsx` | B1-B4 + 审计 P0-1/4/5 | 无 | 0 汉字方块；`check_ui_density` 回绿 |
+| **3 设置/扩展** | `settings/ExtensionsTab.tsx`、`settings/ToolsTab.tsx`、`settings/toolIcons.ts`（新）、`settings/extensions.css`、`settings/settings.css` | B1-B4 + 审计 P0-4/5 | 无 | 0 汉字方块；`check_ui_density` 回绿 |
 | **4 门禁** | `scripts/check_ui_*.py`、`scripts/check_css_*.py`（新）、`.github/workflows/ci.yml` | §I 的 5 条 | 批次 1-3 完成 | 新增检查能红 |
 | **5 `[后端]`** | snapshot 组装处（`api/` + `core/`） | F6 presence / last_active_at | 后端 | 字段返回到 snapshot |
 
@@ -437,7 +437,7 @@ const initial = Array.from(name.trim())[0] ?? '?'
 
 | 审计 P0 | 本计划位置 |
 |---|---|
-| `.ds-btn` 原生按钮 | 批次 3（`TeamPanel.tsx:424,433`） |
+| `.ds-btn` 原生按钮 | 批次 1（`TeamPanel.tsx:424,433`） |
 | `.ds-msg-actions` 隐形占位 | A2 / 批次 1 |
 | `.ds-toolsum` 虚线 | A3 / 批次 1 |
 | `settings.css:232` 裸字号 | 批次 3 |
