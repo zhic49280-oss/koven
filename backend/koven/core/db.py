@@ -2589,6 +2589,69 @@ class SwarmDB:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def latest_llm_request(
+        self, session_id: str, *, lookback: int = 50
+    ) -> Optional[dict[str, Any]]:
+        """最近一条**成功**调用（``error_code = ''``）的用量行；没有则 ``None``。
+
+        ``lookback`` 限制回溯范围：只在「该会话最近 ``lookback`` 条台账」里找
+        成功行，防止一次失败风暴之后去翻一条早已过期的历史（也不需要全表扫描
+        一个长会话）。默认 50 覆盖常见的 fallback / 重试链。
+
+        返回字段：``id / provider / model / prompt_tokens / completion_tokens /
+        cached_tokens / latency_ms / created_at``。失败行（``error_code`` 非空）
+        **绝不**被当成「最近成功行」——那样会把 429 的空用量显示成真实 0。
+        """
+        sid = require_session_id(session_id)
+        span = max(1, int(lookback))
+        with self._lock:
+            row = self._get_conn().execute(
+                """
+                SELECT id, provider, model, prompt_tokens, completion_tokens,
+                       cached_tokens, latency_ms, created_at
+                FROM (
+                    SELECT * FROM llm_requests
+                    WHERE session_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                )
+                WHERE error_code = ''
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (sid, span),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def llm_request_totals(self, session_id: str) -> dict[str, Any]:
+        """会话台账聚合（全部行，成功与失败都算）：条数与各字段求和。
+
+        空会话返回全 0（求和恒等元；调用方若需要区分「没有数据」请先看
+        :meth:`latest_llm_request` 或 ``requests`` 是否为 0）。本方法当前只供
+        后续成本/回放统计使用，REST 不直接暴露。
+        """
+        sid = require_session_id(session_id)
+        with self._lock:
+            row = self._get_conn().execute(
+                """
+                SELECT COUNT(*) AS requests,
+                       COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                       COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                       COALESCE(SUM(cached_tokens), 0) AS cached_tokens,
+                       COALESCE(SUM(latency_ms), 0) AS latency_ms
+                FROM llm_requests
+                WHERE session_id = ?
+                """,
+                (sid,),
+            ).fetchone()
+        return dict(row) if row else {
+            "requests": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "cached_tokens": 0,
+            "latency_ms": 0,
+        }
+
     # ---- Workspace locks ---------------------------------------------
 
     def acquire_lock(
