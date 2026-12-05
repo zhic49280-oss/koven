@@ -156,6 +156,11 @@ export function SettingsNavView({
 export interface SettingsNavProps {
   tab: SettingsTab
   query: string
+  /**
+   * Real data directory (`GET /system/paths` → `home`), read by the dialog when
+   * it opens. `null` keeps the bundled copy shipped in the locale table.
+   */
+  storagePath?: string | null
   onClearSearch: () => void
   onSelect: (tab: SettingsTab) => void
 }
@@ -164,6 +169,7 @@ export interface SettingsNavProps {
 export default function SettingsNav({
   tab,
   query,
+  storagePath = null,
   onClearSearch,
   onSelect,
 }: SettingsNavProps): JSX.Element {
@@ -174,7 +180,7 @@ export default function SettingsNav({
       tab={tab}
       groups={groups}
       query={query}
-      storagePath={t('settings.storagePath')}
+      storagePath={storagePath ?? t('settings.storagePath')}
       onClearSearch={onClearSearch}
       onSelect={onSelect}
     />

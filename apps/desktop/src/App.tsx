@@ -32,12 +32,8 @@ import { listProviders } from './components/onboarding/onboardingApi'
 import type { ProviderSummary } from './components/onboarding/onboardingApi'
 import { fetchProjectGitStatus, forkSwarmSession, listSessions } from './components/sidebar/sidebarApi'
 import type { ForkOptions } from './components/sidebar/sidebarApi'
-import {
-  defaultProjectOf,
-  projectIdForMode,
-  readWorkMode,
-  writeWorkMode,
-} from './components/sidebar/workMode'
+import { defaultProjectOf, readWorkMode, writeWorkMode } from './components/sidebar/workMode'
+import { resolveProjectForMode } from './components/studio/studioProject'
 import type { WorkMode } from './components/sidebar/workMode'
 import { regroundSession } from './components/chat/chatApi'
 import { locateCardInBoard } from './components/chat/locateCard'
@@ -143,6 +139,13 @@ export default function App(): JSX.Element {
 
   const snapshotAbort = useRef<AbortController | null>(null)
   const settingsWasOpen = useRef(false)
+  /** True while a user-requested boot retry is in flight (guards double clicks). */
+  const retryPending = useRef(false)
+  /** Latest translator: boot errors must not re-run boot when the locale changes. */
+  const tRef = useRef(t)
+  tRef.current = t
+  const [retryNonce, setRetryNonce] = useState(0)
+  const [retrying, setRetrying] = useState(false)
 
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? null
   // Normal mode always renders the default workspace, even before the selection
@@ -181,38 +184,71 @@ export default function App(): JSX.Element {
 
   /* ------------------------------- boot -------------------------------- */
 
-  // First boot: the project list and the model sources decide the empty state and
-  // the first-run guide, so they are read together and once.
-  useEffect(() => {
-    const controller = new AbortController()
-    workspaceStore.setLoading({ projects: true })
-    void (async () => {
+  /**
+   * One boot pass: project list + model sources. Re-entrant on purpose — the
+   * error banner's "retry" runs it again through `retryNonce`; nothing else
+   * schedules it, so a failure cannot turn into a request storm.
+   */
+  const bootstrap = useCallback(
+    async (signal: AbortSignal): Promise<boolean> => {
+      workspaceStore.setLoading({ projects: true })
       try {
         const [list, providerList] = await Promise.all([
-          listProjects(controller.signal),
-          listProviders(undefined, controller.signal).catch(() => null),
+          listProjects(signal),
+          listProviders(undefined, signal).catch(() => null),
         ])
-        if (controller.signal.aborted) {
-          return
+        if (signal.aborted) {
+          return false
         }
         workspaceStore.setProjects(list)
         workspaceStore.setLoading({ projects: false })
         setProviders(providerList)
         setBoot('ready')
+        return true
       } catch (error) {
-        if (controller.signal.aborted) {
-          return
+        if (signal.aborted) {
+          return false
         }
-        workspaceStore.setError(describeError(error, t))
+        workspaceStore.setError(describeError(error, tRef.current))
         workspaceStore.setLoading({ projects: false })
         setBoot('offline')
+        return false
       }
-    })()
+    },
+    []
+  )
+
+  // First boot and every explicit retry share this effect: one run per nonce.
+  useEffect(() => {
+    const controller = new AbortController()
+    void bootstrap(controller.signal).then((ok) => {
+      if (controller.signal.aborted) {
+        return
+      }
+      setRetrying(false)
+      if (retryPending.current) {
+        // One retry per click, success or not: a failed retry must stay retryable.
+        retryPending.current = false
+        if (ok) {
+          // The retry worked: the failure that raised the banner is gone.
+          workspaceStore.setError(null)
+        }
+      }
+    })
     return () => {
       controller.abort()
     }
-    // Boot runs once; the settings-close effect refreshes the same data later.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootstrap, retryNonce])
+
+  /** Error-banner action: re-run the boot once, guarded against double clicks. */
+  const handleRetryBoot = useCallback((): void => {
+    if (retryPending.current) {
+      return
+    }
+    retryPending.current = true
+    setRetrying(true)
+    setBoot('connecting')
+    setRetryNonce((nonce) => nonce + 1)
   }, [])
 
   // Space preference is local-only: the server has no "mode" field.
@@ -221,9 +257,11 @@ export default function App(): JSX.Element {
   }, [workMode])
 
   // Mode → project. Normal always lands on the default workspace; dev keeps the
-  // user's pick but never treats `default` as a user project.
+  // user's pick but never treats `default` as a user project. The one exception
+  // (see `studioProject.ts`): with no user project yet, the studio keeps the
+  // default workspace so the session built in 日常 is still there.
   useEffect(() => {
-    const target = projectIdForMode(projects, workMode, activeProjectId)
+    const target = resolveProjectForMode(projects, workMode, activeProjectId)
     if (target !== activeProjectId) {
       workspaceStore.setActiveProject(target)
     }
@@ -302,7 +340,7 @@ export default function App(): JSX.Element {
     return () => {
       controller.abort()
     }
-  }, [activeProjectId, loadSnapshot, t])
+  }, [activeProjectId, loadSnapshot, retryNonce, t])
 
   // Real branch / dirty flag for the crumbs; a git failure is not worth a banner.
   useEffect(() => {
@@ -637,6 +675,9 @@ export default function App(): JSX.Element {
               tone="danger"
               title={t('app.error.title')}
               description={lastError}
+              actionLabel={t('common.retry')}
+              onAction={handleRetryBoot}
+              busy={retrying}
               onDismiss={() => {
                 workspaceStore.setError(null)
               }}

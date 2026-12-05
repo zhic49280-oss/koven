@@ -65,10 +65,16 @@ describe('TitleBar 结构与真实数据', () => {
   })
 
   it('非 git 项目显示文件夹角标，不编造分支', () => {
-    const html = render({ branch: null, projectName: '' })
+    const html = render({ branch: null, projectName: 'koven-agent' })
     expect(html).toContain('文件夹')
-    expect(html).toContain('还没有项目')
     expect(html).not.toContain('kv-titlebar__branch')
+  })
+
+  it('还没有项目时不画「文件夹」角标（避免「还没有项目 · 文件夹」）', () => {
+    const html = render({ branch: null, projectName: '' })
+    expect(html).toContain('还没有项目')
+    expect(html).not.toContain('kv-titlebar__folder')
+    expect(html).not.toContain('文件夹')
   })
 
   it('运行 chip 用快照里的 phase 与 run id；空闲时不编造', () => {

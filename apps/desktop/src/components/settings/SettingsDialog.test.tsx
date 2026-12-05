@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '@/i18n'
 import { settingsStore } from '@/stores/settingsStore'
+import { WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
 import SettingsDialog from './SettingsDialog'
 
 afterEach(() => {
@@ -106,6 +107,16 @@ describe('settings shell', () => {
     const html = render()
     expect(html).toContain('data-settings-tab="general"')
     expect(html).not.toContain('角色与预设')
+  })
+
+  it('标题栏右侧给原生窗口按钮留白，拖动带也不压按钮', () => {
+    settingsStore.open('general')
+    const html = render()
+    // The reserve comes from shared/titlebar, not a magic number here.
+    expect(html).toContain(`padding-right:${WINDOW_CONTROLS_RESERVED_PX}px`)
+    expect(html).toMatch(
+      new RegExp(`class="kv-settings__drag"[^>]*right:${WINDOW_CONTROLS_RESERVED_PX}px`)
+    )
   })
 })
 

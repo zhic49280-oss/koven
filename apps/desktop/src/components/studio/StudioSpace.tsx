@@ -23,6 +23,7 @@ import {
   ArrowUpRight,
   Clock,
   Columns3,
+  FolderPlus,
   GitMerge,
   LayoutList,
   MessageSquare,
@@ -49,6 +50,7 @@ import {
   forkSwarmSession,
   pickAndAddProject,
 } from '@/components/sidebar/sidebarApi'
+import { DEFAULT_PROJECT_ID } from '@/components/sidebar/workMode'
 import { fetchRoles } from '@/components/settings/settingsApi'
 import { steerActiveRun, stopRun } from '@/components/workspace/sessionActions'
 import { settingsStore } from '@/stores/settingsStore'
@@ -442,7 +444,16 @@ export default function StudioSpace({
   const teammateCount = members.length
   const status = studioSessionStatus(activeSession?.status)
   const branch = branchStatus ?? branchLabel(activeSession, activeProject?.default_base_branch)
-  const projectName = activeProject?.name ?? activeSession?.project_id ?? t('studio.common.unknown')
+  // The project header must never say "未知" for a session that lives in the
+  // default workspace (no project row yet): the name is a real, localized one.
+  const headerProjectId = activeProject?.id ?? activeSession?.project_id ?? activeProjectId ?? null
+  const projectName =
+    activeProject?.name ??
+    (headerProjectId === DEFAULT_PROJECT_ID
+      ? t('studio.nav.defaultWorkspace')
+      : (headerProjectId ?? t('studio.common.unknown')))
+  const noProjects = projects.length === 0
+  const addProjectLabel = addingProject ? t('common.loading') : t('studio.nav.addProject')
   const projectMeta =
     branch !== null && branch.length > 0
       ? t('studio.nav.projectMeta', { branch, count: sessions.length })
@@ -853,6 +864,23 @@ export default function StudioSpace({
           <span>{t('studio.nav.newSession')}</span>
         </button>
 
+        {/* Empty workspace: the next step is one click away, not only inside
+            the project three-dot menu. */}
+        {noProjects ? (
+          <button
+            type="button"
+            className="kv-studio__add-proj"
+            data-testid="studio-add-project-nav"
+            disabled={addingProject}
+            onClick={() => {
+              void handleAddProject()
+            }}
+          >
+            <FolderPlus size={13} aria-hidden="true" />
+            <span>{addProjectLabel}</span>
+          </button>
+        ) : null}
+
         <div className="kv-studio__group">
           <div className="kv-studio__nav-label">
             <span>{t('studio.nav.views')}</span>
@@ -972,7 +1000,21 @@ export default function StudioSpace({
             {activeSession === null ? (
               <div className="kv-empty">
                 <h2 className="kv-studio__empty-title">{t('studio.head.noSession')}</h2>
-                <p>{t('studio.head.empty')}</p>
+                <p>{noProjects ? t('studio.head.emptyNoProject') : t('studio.head.empty')}</p>
+                {noProjects ? (
+                  <button
+                    type="button"
+                    className="kv-btn kv-btn--primary kv-btn--sm"
+                    data-testid="studio-add-project-empty"
+                    disabled={addingProject}
+                    onClick={() => {
+                      void handleAddProject()
+                    }}
+                  >
+                    <FolderPlus size={13} aria-hidden="true" />
+                    {addProjectLabel}
+                  </button>
+                ) : null}
               </div>
             ) : (
               <>
@@ -1218,10 +1260,17 @@ export default function StudioSpace({
           >
             <div className="kv-studio__rail-head">
               <h2>{t('studio.rail.title')}</h2>
-              <span className="kv-studio__live">
-                <i className="kv-studio__dot" data-status={working.length > 0 ? 'live' : 'idle'} aria-hidden="true" />
-                {liveLabel}
-              </span>
+              {/* No session = no stream, so don't report "已断开/尚未连接" as a fault. */}
+              {activeSessionId !== null ? (
+                <span className="kv-studio__live">
+                  <i
+                    className="kv-studio__dot"
+                    data-status={working.length > 0 ? 'live' : 'idle'}
+                    aria-hidden="true"
+                  />
+                  {liveLabel}
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="kv-icon-btn kv-studio__rail-close"

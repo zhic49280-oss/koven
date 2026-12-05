@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { ChevronLeft, Search } from 'lucide-react'
+import { WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
 
 import { useI18n } from '@/i18n'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
@@ -34,6 +35,7 @@ import AgentDelegateTab from './AgentDelegateTab'
 import AgentPermissionsTab from './AgentPermissionsTab'
 import AgentRuntimeTab from './AgentRuntimeTab'
 import MemoryTab from './MemoryTab'
+import { fetchSystemPaths } from './settingsApi'
 import { readWorkMode } from '../sidebar/workMode'
 import SettingsNav from './SettingsNav'
 import { groupOf } from './navModel'
@@ -98,7 +100,7 @@ function ModelsRoute({ initialPane }: { initialPane: ModelPane }): JSX.Element {
 }
 
 /** Pane body for a tab id. `providers` renders inside the models screen. */
-function paneFor(tab: SettingsTab, modelPane: ModelPane): JSX.Element {
+function paneFor(tab: SettingsTab, modelPane: ModelPane, storagePath: string | null): JSX.Element {
   switch (tab) {
     case 'models':
       return <ModelsRoute initialPane={modelPane} />
@@ -123,7 +125,7 @@ function paneFor(tab: SettingsTab, modelPane: ModelPane): JSX.Element {
     case 'extensions':
       return <ExtensionsTab />
     case 'about':
-      return <AboutTab />
+      return <AboutTab storagePath={storagePath} />
     case 'gateway':
       return <GatewayTab />
     case 'general':
@@ -136,7 +138,27 @@ export default function SettingsDialog(): JSX.Element | null {
   const { open, tab } = useSettings()
   const { t } = useI18n()
   const [query, setQuery] = useState('')
+  const [homePath, setHomePath] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+
+  // Real data directory for the nav footer. Read once per open; a failure keeps
+  // the bundled copy (`settings.storagePath`) instead of an empty footer.
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+    const controller = new AbortController()
+    void fetchSystemPaths(controller.signal)
+      .then((paths) => {
+        if (!controller.signal.aborted && paths.home.length > 0) {
+          setHomePath(paths.home)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      controller.abort()
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) {
@@ -189,10 +211,15 @@ export default function SettingsDialog(): JSX.Element | null {
         aria-label={t('settings.title')}
         data-settings-tab={navTab}
       >
-        {/* Drag strip: the overlay covers the title bar, so without this the window cannot move. */}
-        <div className="kv-settings__drag" aria-hidden="true" />
+        {/* Drag strip: the overlay covers the title bar, so without this the window cannot move.
+            It stops before the native buttons so a drag can never eat their clicks. */}
+        <div
+          className="kv-settings__drag"
+          aria-hidden="true"
+          style={{ right: WINDOW_CONTROLS_RESERVED_PX }}
+        />
 
-        <header className="kv-titlebar">
+        <header className="kv-titlebar" style={{ paddingRight: WINDOW_CONTROLS_RESERVED_PX }}>
           <button
             type="button"
             className="kv-titlebar__back"
@@ -244,6 +271,7 @@ export default function SettingsDialog(): JSX.Element | null {
           <SettingsNav
             tab={navTab}
             query={query}
+            storagePath={homePath}
             onClearSearch={() => setQuery('')}
             onSelect={(item) => settingsStore.setTab(item)}
           />
@@ -262,7 +290,7 @@ export default function SettingsDialog(): JSX.Element | null {
                   <p>{t(`settings.kv.desc.${navTab}` as never)}</p>
                 </div>
               </header>
-              {paneFor(navTab, modelPane)}
+              {paneFor(navTab, modelPane, homePath)}
             </div>
           </main>
         </div>

@@ -1777,4 +1777,6 @@ export const enUS: Record<MessageKey, string> = {
   'app.confirm.stop.confirm': 'Stop this round',
   'app.toast.stopRequested.title': 'Stop requested',
   'app.toast.stopRequested.desc': 'This round will wrap up shortly; the closure card shows the result.',
+  // --- UI redesign: polish ---
+  'studio.nav.defaultWorkspace': 'Default workspace',
 }

@@ -173,11 +173,7 @@ export default function TitleBar({
           )}
           <span>{projectName.length > 0 ? projectName : t('app.noProject')}</span>
         </span>
-        {branch === null ? (
-          <span className="kv-titlebar__folder" title={t('titlebar.folderHint')}>
-            {t('titlebar.folder')}
-          </span>
-        ) : (
+        {branch !== null ? (
           <span
             className="kv-titlebar__branch"
             data-dirty={dirty ? 'true' : 'false'}
@@ -186,7 +182,11 @@ export default function TitleBar({
             {branch}
             {dirty ? '*' : null}
           </span>
-        )}
+        ) : projectName.length > 0 ? (
+          <span className="kv-titlebar__folder" title={t('titlebar.folderHint')}>
+            {t('titlebar.folder')}
+          </span>
+        ) : null}
       </div>
 
       <div className="kv-titlebar__right">

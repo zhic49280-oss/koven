@@ -1774,4 +1774,6 @@ export const zhCN = {
   'app.confirm.stop.confirm': '停止这一轮',
   'app.toast.stopRequested.title': '已请求停止',
   'app.toast.stopRequested.desc': '这一轮会尽快收尾，结果出现在收口卡里。',
+  // --- UI redesign: polish ---
+  'studio.nav.defaultWorkspace': '默认工作区',
 } as const

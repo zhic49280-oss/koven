@@ -15,6 +15,7 @@ import { renderMarkup } from '@/test/render'
 import { teamStore } from '@/stores/teamStore'
 import type { LiveActivity, ToolLogView } from '@/stores/teamStore'
 import { workspaceStore } from '@/stores/workspaceStore'
+import { DEFAULT_PROJECT_ID } from '@/components/sidebar/workMode'
 import StudioSpace from './StudioSpace'
 import { confirmAndMerge, deleteSwarmSession, sendMemberSteer } from './studioActions'
 import {
@@ -396,5 +397,60 @@ describe('studio model helpers', () => {
     expect(handoff?.to).toBe('backend')
     expect(handoff?.body).toContain('唯一索引')
     expect(latestHandoff([])).toBeNull()
+  })
+})
+
+describe('studio empty-workspace next step', () => {
+  it('offers a real add-project action in the nav and in the canvas', () => {
+    // No project at all (the default workspace is registered by the engine, so
+    // this is a genuinely empty install): the next step must not hide in the
+    // project three-dot menu.
+    const html = renderStudio('mainline')
+    expect(html).toContain('data-testid="studio-add-project-nav"')
+    expect(html).toContain('data-testid="studio-add-project-empty"')
+    expect(html).toContain(zhCN['studio.nav.addProject'])
+    // The canvas says what to do, not just "pick a session".
+    expect(html).toContain(zhCN['studio.head.emptyNoProject'])
+  })
+
+  it('hides the add-project action once a project exists', () => {
+    hydrate()
+    const html = renderStudio('mainline')
+    expect(html).not.toContain('studio-add-project')
+  })
+})
+
+describe('studio project header', () => {
+  it('names the default workspace instead of 未知 when the project row is missing', () => {
+    const session: SwarmSession = {
+      ...SESSION,
+      id: 'sd',
+      project_id: DEFAULT_PROJECT_ID,
+      title: '日常里建的会话',
+    }
+    workspaceStore.setProjects([])
+    workspaceStore.setActiveProject(DEFAULT_PROJECT_ID)
+    workspaceStore.setSessions([session])
+    workspaceStore.setActiveSession('sd')
+
+    const html = renderStudio('mainline')
+    expect(html).toContain(zhCN['studio.nav.defaultWorkspace'])
+    expect(html).toContain('日常里建的会话')
+    expect(html).not.toContain(zhCN['studio.common.unknown'])
+  })
+})
+
+describe('studio live rail connection state', () => {
+  it('does not report a disconnect when no session is selected', () => {
+    // Empty stores: there is no stream to be connected to, so "已断开" would be
+    // a false report; the rail keeps only its static body.
+    const html = renderStudio('mainline')
+    expect(html).not.toContain(zhCN['team.conn.closed'])
+    expect(html).not.toContain('kv-studio__live')
+  })
+
+  it('still shows the live state once a session is selected', () => {
+    hydrate()
+    expect(renderStudio('mainline')).toContain('kv-studio__live')
   })
 })

@@ -205,8 +205,31 @@
 }
 
 .kv-studio__new:disabled,
-.kv-studio__nav-add:disabled {
+.kv-studio__nav-add:disabled,
+.kv-studio__add-proj:disabled {
   opacity: 0.45;
+}
+
+/* Empty workspace: the primary next step, right under "new session". */
+.kv-studio__add-proj {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: var(--ctl-h);
+  margin-top: var(--sp-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--fs-11-5);
+  transition: background var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.kv-studio__add-proj:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .kv-studio__group {

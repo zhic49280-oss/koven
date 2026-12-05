@@ -294,7 +294,12 @@ export function GeneralTab(): JSX.Element {
   )
 }
 
-export function AboutTab(): JSX.Element {
+export function AboutTab({
+  storagePath = null,
+}: {
+  /** Real data directory from `GET /system/paths`; `null` keeps the bundled copy. */
+  storagePath?: string | null
+}): JSX.Element {
   const { t } = useI18n()
   return (
     <div className="ds-cfg-page ds-cfg-page--about" data-pane="about">
@@ -307,7 +312,7 @@ export function AboutTab(): JSX.Element {
           </div>
           <div>
             <dt>{t('settings.about.storage')}</dt>
-            <dd className="ds-cfg-mono">{t('settings.storagePath')}</dd>
+            <dd className="ds-cfg-mono">{storagePath ?? t('settings.storagePath')}</dd>
           </div>
           <div>
             <dt>{t('settings.about.keys')}</dt>
