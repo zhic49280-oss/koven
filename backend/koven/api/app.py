@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from koven.api.attachments import router as attachments_router
 from koven.api.auth import BearerAuthMiddleware
@@ -60,6 +61,12 @@ from koven.api.ws import router as ws_router
 #: 之前写死 "0.1.0-dev"，导致关于页与健康检查永远显示 0.1.0。
 APP_VERSION = __version__
 
+#: 允许跨域的页面 origin（唯一事实源，测试直接引用本常量）。
+#: - dev：``http://localhost:5173`` / ``http://127.0.0.1:5173``（electron-vite HMR 端口可变）
+#: - 打包态：``file://`` 页面发出的 ``Origin: null``
+#: 之外的 origin（含 ``https://evil.example``）一律不回 ACAO。
+CORS_ALLOW_ORIGIN_REGEX = r"^(http://(localhost|127\.0\.0\.1)(:\d+)?|null)$"
+
 
 def _record_engine_error(request: Request, exc: Exception) -> Path:
     """把未处理异常追加到 ``<home>/logs/engine.log``，返回日志路径。
@@ -97,6 +104,24 @@ def create_app() -> FastAPI:
     )
     # 先装中间件再挂路由：所有 /api/v1/*（health 除外）都过 Bearer 校验。
     app.add_middleware(BearerAuthMiddleware)
+    # CORS 必须**后**加：Starlette 把后加的中间件放在最外层，于是 OPTIONS 预检
+    # 在 BearerAuthMiddleware 之前返回 200，不会被 401 拦掉（浏览器因此不会回放
+    # 真实请求）。顺序反了 = 预检 401 = 首屏「连接不上本地服务」。
+    #
+    # 安全边界：CORS 只是**浏览器**策略，不是鉴权。放开 localhost / file:// 的
+    # origin 只决定浏览器是否把响应交给页面脚本；真正的门仍是 Bearer token——
+    # 它只存在于主进程内存，经 preload IPC（``koven.engine``）交给受信任渲染层，
+    # 任意外部网页拿不到，也就无法伪造请求。因此这里**不放宽** token 校验，并
+    # ``allow_credentials=False``（不携带 cookie，避免跨源可读同源会话）。
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[],  # 只认正则；空列表确保不会退化成 "*" 通配
+        allow_origin_regex=CORS_ALLOW_ORIGIN_REGEX,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        allow_credentials=False,
+        max_age=600,
+    )
     app.include_router(auth_router)
     app.include_router(ws_router)
     app.include_router(attachments_router)
