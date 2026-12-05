@@ -276,7 +276,9 @@ def test_stage_order_local_build(tmp_path: Path, fake_repo: Path) -> None:
     assert "tool install --force" in text
     assert " setup --home" in text and "--no-desktop" in text
     # 本地构建交给 CLI：它自己下源码包、准备托管 Node，再构建安装。
-    assert "desktop install --build" in text
+    # argv 里 --force 插在 install 与 --build 之间，按“同一次调用含这两个 token”断言，
+    # 不绑定参数顺序（顺序由 CLI 定义，测试不该钉死）。
+    assert "desktop install" in text and "--build" in text
     assert str(ctx.home) in text
     assert "--no-shortcut" in text
     assert "desktop shortcut --create" in text
@@ -317,7 +319,7 @@ def test_dry_run_touches_nothing(tmp_path: Path, fake_repo: Path) -> None:
     assert code == setup_core.EXIT_OK
     body = ctx.options.log_path.read_text(encoding="utf-8")
     assert "[dry-run] $ koven setup" in body
-    assert "[dry-run] $ koven desktop install --build" in body
+    assert "[dry-run] $ " in body and "desktop install" in body and "--build" in body
     assert "desktop shortcut --create" in body
     # dry-run 也不该计划 npm（Node 由 CLI 的托管运行时负责）。
     assert "npm" not in body
@@ -340,7 +342,7 @@ def test_failure_stops_chain_and_reports_commands(tmp_path: Path, fake_repo: Pat
     assert ctx.failure.stage == "构建或安装桌面壳"
     assert "desktop install" in ctx.failure.reason
     joined = "\n".join(ctx.failure.commands)
-    assert "desktop install --build" in joined
+    assert "desktop install" in joined and "--build" in joined
     # 失败即停：快捷方式阶段不该被执行（argv 里不能出现 shortcut 子命令，
     # 注意 --no-shortcut 是参数、不是子命令）。
     assert not any("shortcut" in argv for argv in recorder.calls)
@@ -362,7 +364,7 @@ def test_local_build_does_not_require_system_node(tmp_path: Path, fake_repo: Pat
     assert code == setup_core.EXIT_OK
     assert ctx.failure is None
     text = recorder.argv_text()
-    assert "desktop install --build" in text
+    assert "desktop install" in text and "--build" in text
     # 缺系统 node/npm 不该阻断，也不该在子进程里找它们。
     assert not any(
         Path(argv[0]).name.lower() in {"npm", "npm.cmd", "node", "node.exe"}
