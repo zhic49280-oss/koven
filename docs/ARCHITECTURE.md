@@ -218,6 +218,40 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 
 ---
 
+### 4.6 上下文与压缩（**agent 的核心**，改动前先读这一节）
+
+上下文 = 每次请求真正发出去的 `messages`。它不是一个池子，而是**两条流合并**：
+
+| 流 | 权威位置 | 谁维护 |
+|---|---|---|
+| 对话正文 | `chat_turns.content` | `_chat_history`（`api/swarm_service.py`） |
+| 工具调用与结果 | `chat_turns.segments` + `tool_execution_logs.result_summary` | 同上，`role=tool` + `tool_calls` 成对注入 |
+
+- **工具结果必须跨轮保留**：只回传正文等于让 agent 忘掉自己查过什么（会重复搜索、结论失真）。
+  注入时读的是 `result_summary`，所以被 `/prune` 换成占位行的，下一轮注入的就是占位行。
+- **体积上限三层**（对齐 Hermes 的工具结果管理实现）：
+  1. 单条工具输出 100,000 字符、单轮合计 200,000，按窗口 15%/30% 缩放（下限 8k/16k）；
+  2. 超限写 `<home>/cache/spillover/<sha1>.txt`，结果里换成「已落盘 + 路径 + 头尾预览 + `read_file` 续读」；
+  3. 注入预算是 `CHAT_TOOL_HISTORY_CHARS = 60000`，超了**成对淘汰最旧工具消息**（assistant.tool_calls 与 role=tool 必须一起删，否则 provider 400），正文不截。
+- **token 口径以 provider 为锚**：`providers/gateway.py` 拿到真实 `prompt_tokens` 后经
+  `providers/usage_hooks.py` 交给 `core/token_meter.record_provider_usage`，锚点带内容指纹
+  （seq + role + content + is_compacted + 长度）。历史被压缩/裁剪/重生成 → 指纹不匹配 → 锚自动失效，
+  退回估算（`baseline="estimated"`），绝不会拿旧的 `prompt_tokens` 覆盖已经变短的历史。
+- **压缩只有两条腿，顺序固定**：
+  1. `POST /api/v1/sessions/{id}/prune`：裁「可重放」的旧工具输出（`tools/prune_policy.py` 从注册表按
+     `activity_kind ∈ {reading, searching}` 推导），保留最近 3 轮、失败结果、`run_command`（DoD 证据）、
+     `koven_*` 与 `memory` 一律不动；每次裁剪写 `tool_prune_runs` 审计表。
+  2. `POST /api/v1/sessions/{id}/compact`：`fold(force=True)` 折叠早期正文（`core/memory_compactor.py`），
+     窗口只认 `model_catalog`，查不到时 `window=null` 且不给百分比。
+- **不许静默**：两个接口都返回真实 `before/after`；`pruned_items=0` 必须带 `reason`；
+  手动与自动共用同一套算法，差别只是触发时机。
+- **会话用量**：`GET /api/v1/sessions/{id}/usage`（`api/session_usage.py`）返回
+  `context{used_tokens,window,ratio,baseline,anchored_at_seq}` / `cache{prompt_tokens,cached_tokens,hit_ratio}` /
+  `speed{completion_tokens,latency_ms,tokens_per_second}`。**没有数据就是 `null`**，窗口查不到时
+  `sources.window="unavailable"`，UI 必须显示「未知」而不是 0%。
+- 排查工具：`python scripts/dump_prompt.py "<一句话>"` 会按真实装配链路打印某条消息完整的 payload
+  （`messages` + `tools`），想核对「到底发给了什么」只看它。
+
 ## 5. 扩展点手册（加东西时照这个改，不要另起炉灶）
 
 ### 5.1 加一个角色（如 `mobile`）
