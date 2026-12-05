@@ -27,6 +27,7 @@ from koven.api.imports import router as imports_router
 from koven.api.mcp import router as mcp_router
 from koven.api.memory import router as memory_router
 from koven.api.merges import router as merges_router
+from koven.api.models import router as models_router
 from koven import __version__
 from koven.api.nous_auth import router as nous_auth_router
 from koven.api.oauth import router as oauth_router
@@ -105,6 +106,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(turns_router)
     app.include_router(merges_router)
+    app.include_router(models_router)
     app.include_router(providers_router)
     app.include_router(secrets_router)
     app.include_router(oauth_router)

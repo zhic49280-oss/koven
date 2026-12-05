@@ -248,6 +248,24 @@ def build_parser() -> argparse.ArgumentParser:
     skills_list.add_argument("--json", action="store_true", help="以 JSON 输出")
     skills_list.add_argument("--home", default="", help="数据根（默认 KOVEN_HOME / %%LOCALAPPDATA%%）")
 
+    models = sub.add_parser("models", help="模型窗口元数据：查看 / 刷新 context_window")
+    models_sub = models.add_subparsers(dest="models_command", required=True)
+    models_list = models_sub.add_parser("list", help="列出已缓存的模型窗口（未知不显示假数字）")
+    models_list.add_argument("--json", action="store_true", help="以 JSON 输出")
+    models_list.add_argument("--home", default="", help="数据根（默认 KOVEN_HOME / %%LOCALAPPDATA%%）")
+    models_refresh = models_sub.add_parser(
+        "refresh", help="从供应商端点 / models.dev 采集窗口并写入目录"
+    )
+    models_refresh.add_argument(
+        "--source",
+        choices=["endpoint", "models-dev", "all"],
+        default="all",
+        help="采集来源（默认 all：两者都跑）",
+    )
+    models_refresh.add_argument("--provider", default="", help="只刷新一个 provider id")
+    models_refresh.add_argument("--json", action="store_true", help="以 JSON 输出")
+    models_refresh.add_argument("--home", default="", help="数据根（默认 KOVEN_HOME / %%LOCALAPPDATA%%）")
+
     tools = sub.add_parser("tools", help="工具调试：直接跑注册表，不经过模型")
     tools_sub = tools.add_subparsers(dest="tools_command", required=True)
     tools_test = tools_sub.add_parser("test", help="跑单个工具并打印 ok/content/meta 的 JSON")
@@ -1214,8 +1232,102 @@ def _cmd_skills(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
-# tools test（直接跑注册表，不经过模型）
+# models（模型窗口元数据：维护命令）
 # ---------------------------------------------------------------------------
+
+
+def _models_targets(home: Path) -> list[Any]:
+    """读 providers.json，组装可采集目标；只读打开，不触发目录播种。"""
+
+    from koven.providers.model_metadata import targets_from_configs
+    from koven.providers.store import ProviderStore
+    from koven.storage.paths import AppPaths
+
+    store = ProviderStore(AppPaths(home, create=False))
+    return targets_from_configs(store.configs(), store.vault)
+
+
+def _cmd_models(args: argparse.Namespace) -> int:
+    if args.models_command == "list":
+        return _cmd_models_list(args)
+    if args.models_command == "refresh":
+        return _cmd_models_refresh(args)
+    raise CliUsageError(f"未知 models 子命令：{args.models_command}")  # pragma: no cover
+
+
+def _cmd_models_list(args: argparse.Namespace) -> int:
+    from koven.storage import model_catalog
+
+    home = _home(args)
+    rows = model_catalog.load(home)
+    if args.json:
+        payload = {
+            "home": str(home),
+            "path": str(model_catalog.catalog_path(home)),
+            "models": rows,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+    print(f"模型窗口目录：{model_catalog.catalog_path(home)}")
+    if not rows:
+        print("尚无模型元数据（先运行 koven models refresh；未知模型不会显示假数字）")
+        return 0
+    for key in sorted(rows):
+        record = rows[key]
+        output = record.get("max_output")
+        output_text = str(output) if output else "未知"
+        print(
+            f"{key}  context={record['context_window']}  "
+            f"output={output_text}  source={record['source']}  at={record['verified_at']}"
+        )
+    print(f"共 {len(rows)} 条")
+    return 0
+
+
+def _cmd_models_refresh(args: argparse.Namespace) -> int:
+    from koven.providers.model_metadata import refresh
+    from koven.storage import model_catalog
+
+    home = _home(args)
+    targets = _models_targets(home)
+    provider_filter = str(getattr(args, "provider", "") or "").strip()
+    if provider_filter:
+        targets = [target for target in targets if target.id == provider_filter]
+        if not targets:
+            print(f"✗ 没有可刷新的供应商 {provider_filter}（未配置 base_url 或类型不支持）")
+            return 1
+    if not targets:
+        print("→ 没有可刷新的供应商：先在设置里配置 base_url / API Key")
+        return 0
+
+    result = refresh(targets, args.source, paths=home)
+    if args.json:
+        print(json.dumps({"home": str(home), **result}, ensure_ascii=False, indent=2))
+    else:
+        print(f"→ 采集模型窗口（来源：{args.source}，供应商 {len(targets)} 个）")
+        for report in result["providers"]:
+            if report["updated"]:
+                print(f"✓ {report['id']} 更新 {report['updated']} 条")
+            elif report["errors"]:
+                for reason in report["errors"]:
+                    print(f"✗ {reason}")
+            else:
+                note = "；".join(report["notes"]) or "没有新增数据"
+                print(f"→ {report['id']} {note}")
+            for note in (report["notes"] if report["updated"] else ()):
+                print(f"  ↳ {note}")
+        for source in result["sources"]:
+            if source["error"]:
+                print(f"✗ {source['error']}")
+            elif source["updated"]:
+                cached = "，缓存" if source["cached"] else ""
+                print(f"✓ models.dev 更新 {source['updated']} 条{cached}")
+        print(f"合计：更新 {result['updated']} 条（目录：{model_catalog.catalog_path(home)}）")
+
+    if result["updated"] == 0 and result["errors"]:
+        return 1
+    return 0
+
 
 
 def _cmd_tools(args: argparse.Namespace) -> int:
@@ -5457,6 +5569,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "doctor",
         "config",
         "skills",
+        "models",
         "tools",
         "setup",
         "setup-browser",
@@ -5506,6 +5619,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "doctor": _cmd_doctor,
         "config": _cmd_config,
         "skills": _cmd_skills,
+        "models": _cmd_models,
         "tools": _cmd_tools,
         "setup": _cmd_setup,
         "setup-browser": _cmd_setup_browser,
