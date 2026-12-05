@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from koven.providers.catalog import build_catalog, catalog_ids
+from koven.providers.catalog import SURFACES, build_catalog, catalog_ids
 from koven.providers.oauth import PROVIDER_SPECS
 from koven.secrets.cli_import import CLI_SOURCES
 
@@ -58,3 +58,26 @@ def test_every_entry_has_a_logo_id() -> None:
 def test_catalog_is_non_empty_and_has_oauth() -> None:
     assert catalog_ids()
     assert any(entry.auth_kind == "oauth" for entry in CATALOG)
+
+
+def test_surface_values_are_known() -> None:
+    for entry in CATALOG:
+        assert entry.surface in SURFACES, entry.id
+
+
+def test_surface_follows_the_product_not_the_auth_mechanism() -> None:
+    """OpenRouter 用 OAuth 换 Key，但它不是订阅，入口必须落在 API Key 栏。"""
+
+    assert BY_ID["openrouter"].auth_kind == "oauth"
+    assert BY_ID["openrouter"].surface == "api_key"
+
+    for provider in ("nous", "xai", "minimax"):
+        assert BY_ID[provider].surface == "subscription_login", provider
+
+    assert BY_ID["codex"].surface == "official_cli"
+
+
+def test_subscription_login_surface_has_no_key_exchange_entries() -> None:
+    keys_via_oauth = {e.id for e in CATALOG if e.auth_kind == "oauth" and e.surface == "api_key"}
+
+    assert keys_via_oauth == {"openrouter"}

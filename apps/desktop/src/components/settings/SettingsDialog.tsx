@@ -127,6 +127,8 @@ export default function SettingsDialog(): JSX.Element | null {
         aria-label={t('settings.title')}
         data-settings-tab={activeTab}
       >
+        {/* Drag strip: the overlay covers the title bar, so without this the window cannot move while settings is open. */}
+        <div className="ds-settings__drag" aria-hidden="true" />
         <header className="ds-settings__head">
           <button
             type="button"

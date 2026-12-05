@@ -26,8 +26,16 @@ from .oauth.registry import PROVIDER_SPECS
 
 __all__ = ["ProviderEntry", "build_catalog", "catalog_ids"]
 
-#: ``auth_kind`` 取值（前端按它分组，不再自己判断）。
+#: ``auth_kind`` 取值（**认证方式**：怎么拿到凭据）。
 AUTH_KINDS: Final[tuple[str, ...]] = ("oauth", "cli", "subscription", "api_key", "local")
+
+#: ``surface`` 取值（**用户看到的入口在哪一栏**）。和 ``auth_kind`` 不是一回事：
+#: OpenRouter 的 OAuth 换回的就是普通 API Key —— 认证方式 oauth，入口却是「提供方 / API Key」，
+#: 放进「登录与订阅」等于告诉用户"这是个订阅"，真机 2026-12-05 用户原话：想一出是一出。
+SURFACES: Final[tuple[str, ...]] = ("subscription_login", "official_cli", "api_key", "local")
+
+#: OAuth 里"换回来的是 Key、不是订阅额度"的 provider：入口归 API Key 栏。
+_KEY_EXCHANGE_OAUTH: Final[frozenset[str]] = frozenset({"openrouter"})
 
 #: 登录方式优先级：小 = 更"官方"，同一 id 只保留最高优先级那条。
 _RANK: Final[dict[str, int]] = {"oauth": 0, "cli": 1, "subscription": 2, "api_key": 3, "local": 4}
@@ -50,6 +58,8 @@ class ProviderEntry:
     cli_source: str = ""
     #: provider_presets.json 里的 preset id（``auth_kind`` 为 api_key/local）。
     preset_id: str = ""
+    #: 入口归属：决定它出现在设置页的哪一栏（前端只按它分组）。
+    surface: str = "api_key"
     #: False = 官方明确不支持第三方接入：**不进入任何可登录列表**，只用于解释。
     supported: bool = True
     #: 一句话说明（"先在终端运行 codex login" 之类），由各来源提供。
@@ -61,6 +71,7 @@ class ProviderEntry:
             "label": self.label,
             "logo_id": self.logo_id,
             "auth_kind": self.auth_kind,
+            "surface": self.surface,
             "oauth_provider": self.oauth_provider,
             "cli_source": self.cli_source,
             "preset_id": self.preset_id,
@@ -80,6 +91,7 @@ def _oauth_entries() -> Iterable[ProviderEntry]:
             logo_id=name,
             auth_kind="oauth",
             oauth_provider=name,
+            surface="api_key" if name in _KEY_EXCHANGE_OAUTH else "subscription_login",
             supported=True,
             how_to="点登录后在浏览器完成授权",
         )
@@ -106,6 +118,7 @@ def _cli_entries() -> Iterable[ProviderEntry]:
             logo_id=logo_id,
             auth_kind="cli",
             cli_source=source,
+            surface="official_cli",
             supported=True,
             how_to=how_to,
         )
@@ -127,6 +140,7 @@ def _preset_entries() -> Iterable[ProviderEntry]:
             logo_id=preset_id,
             auth_kind="api_key",
             preset_id=preset_id,
+            surface="api_key",
             supported=True,
             how_to="填 API Key",
         )

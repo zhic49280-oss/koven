@@ -37,7 +37,33 @@
   -webkit-app-region: no-drag;
 }
 
+/* The overlay sets no-drag on itself, which killed window dragging (real report 2026-12-05:
+   "window cannot be moved"). Restore a 36px transparent drag strip at the top; header
+   controls stay no-drag so clicks are not swallowed by the drag region. */
+.ds-settings__drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--ds-titlebar-h);
+  z-index: 0;
+  -webkit-app-region: drag;
+}
+
+.ds-settings__head {
+  position: relative;
+  z-index: 1;
+}
+
+.ds-settings__head button,
+.ds-settings__head a,
+.ds-settings__head input,
+.ds-settings__head [role='button'] {
+  -webkit-app-region: no-drag;
+}
+
 .ds-settings {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
