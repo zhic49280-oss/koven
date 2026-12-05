@@ -60,7 +60,9 @@ export interface ThemeStore {
 export function createThemeStore(deps: ThemeDeps): ThemeStore {
   const listeners = new Set<() => void>()
 
-  const initialPreference = readThemePreference(deps.storage) ?? 'system'
+  // UI 重写（2026-12）：设计稿的默认外观是「深色工坊」，所以首次启动不跟随
+  // 系统浅色；用户仍可在设置 › 通用与外观里改成「跟随系统」或「浅色」。
+  const initialPreference = readThemePreference(deps.storage) ?? 'dark'
   let state: ThemeState = {
     preference: initialPreference,
     resolved: resolveTheme(initialPreference, deps.mediaQuery?.matches === true),

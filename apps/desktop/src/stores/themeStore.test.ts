@@ -144,11 +144,15 @@ describe('persistence helpers', () => {
 })
 
 describe('theme store', () => {
-  it('defaults to system and paints the current OS palette on init', () => {
-    const { store, root, media } = storeWith({ systemDark: true })
-    expect(store.getSnapshot()).toEqual({ preference: 'system', resolved: 'dark' })
+  it('defaults to the dark workshop regardless of the OS palette', () => {
+    const { store, root, media } = storeWith({ systemDark: false })
+    expect(store.getSnapshot()).toEqual({ preference: 'dark', resolved: 'dark' })
     expect(root.dataset.theme).toBe('dark')
-    expect(media.listenerCount).toBe(1)
+    // 系统切到深/浅色都不应改变默认选择。
+    media.set(true)
+    expect(store.getSnapshot().resolved).toBe('dark')
+    media.set(false)
+    expect(store.getSnapshot().resolved).toBe('dark')
   })
 
   it('restores the persisted choice before first paint (restart)', () => {
@@ -174,6 +178,7 @@ describe('theme store', () => {
 
   it('follows the OS only while the preference is system', () => {
     const { store, root, media } = storeWith({ systemDark: false })
+    store.setPreference('system')
     media.set(true)
     expect(store.getSnapshot()).toEqual({ preference: 'system', resolved: 'dark' })
     expect(root.dataset.theme).toBe('dark')
@@ -200,10 +205,10 @@ describe('theme store', () => {
     const { store } = storeWith({ systemDark: false })
     const listener = vi.fn()
     store.subscribe(listener)
-    store.setPreference('dark')
+    store.setPreference('light')
     expect(listener).toHaveBeenCalledTimes(1)
     store.dispose()
-    store.setPreference('light')
+    store.setPreference('dark')
     expect(listener).toHaveBeenCalledTimes(1)
   })
 })
