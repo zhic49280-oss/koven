@@ -697,6 +697,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  position: relative;
   max-width: 680px;
   min-width: 0;
   padding: var(--card-pad);
@@ -951,30 +952,136 @@ button {
   padding: 0;
 }
 
-.ds-roster {
+/* 队列表（F2-F5）：右栏 372px，卡片自适应 2 列（每列约 168），不写死列宽。
+   选择器带 .ds-team-panel 前缀：team.css 里有一份同名的旧 4 列定义，
+   这里用更高优先级保证队列表按本批规格渲染，不依赖样式注入顺序。 */
+.ds-team-panel .ds-roster {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--sp-2);
 }
 
-.ds-roster-tile {
+.ds-team-panel .ds-roster-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--ds-border);
+  border-left: 2px solid transparent;
+  border-radius: var(--card-r);
+  background: var(--ds-surface-1);
+  color: var(--ds-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    border-color 80ms ease;
+}
+
+.ds-team-panel .ds-roster-tile[data-member-state='working'] {
+  border-left-color: var(--st-live);
+  background: var(--st-live-soft);
+}
+
+.ds-team-panel .ds-roster-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--ds-border-strong);
+  box-shadow: var(--card-shadow);
+}
+
+.ds-team-panel .ds-roster-tile[data-activity='blocked'] {
+  border-color: var(--ds-blocked);
+}
+
+.ds-team-panel .ds-roster-tile[data-activity='done'] {
+  border-color: var(--ds-done);
+}
+
+.ds-team-panel .ds-roster-main {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 7px 4px 6px;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-1);
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
 }
 
-.ds-roster-name {
-  max-width: 100%;
+.ds-team-panel .ds-roster-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.ds-team-panel .ds-roster-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--ds-text-secondary);
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  white-space: nowrap;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ds-text);
+}
+
+.ds-team-panel .ds-roster-action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态点：待命=中性实心；工作中=--st-live + 1.8s 呼吸。没有 presence 就不画离线灰点。 */
+.ds-team-panel .ds-roster-status {
+  position: static;
+  flex: none;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 50%;
+  background: var(--ds-text-muted);
+}
+
+.ds-team-panel .ds-roster-status.is-working {
+  background: var(--st-live);
+  animation: ds-roster-breathe 1.8s ease-in-out infinite;
+}
+
+.ds-team-panel .ds-roster-status.ds-activity-blocked {
+  background: var(--st-blocked);
+}
+
+.ds-team-panel .ds-roster-status.ds-activity-done {
+  background: var(--st-done);
+}
+
+.ds-team-panel .ds-roster-note {
+  margin: var(--sp-2) 0 0;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+}
+
+@keyframes ds-roster-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-team-panel .ds-roster-tile,
+  .ds-team-panel .ds-roster-status.is-working {
+    transition: none;
+    animation: none;
+  }
 }
 
 .ds-right-fill {
@@ -1603,9 +1710,34 @@ button {
 /* --- 对话流 ------------------------------------------------------------- */
 
 .ds-msg-markdown {
+  max-width: 680px;
   font-size: var(--fs-body);
-  line-height: var(--lh-body);
+  line-height: 1.5;
+  text-align: left;
   word-break: break-word;
+}
+
+/* 超过 3 行折叠：只夹正文，不夹工具行；展开由 data-clamped 切回 auto。 */
+.ds-msg-markdown[data-clamped='true'] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.ds-msg-more {
+  align-self: flex-start;
+  margin-top: var(--sp-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-accent);
+  font-size: var(--fs-eyebrow);
+  cursor: pointer;
+}
+
+.ds-msg-more:hover {
+  text-decoration: underline;
 }
 
 .ds-msg-markdown p {
@@ -1674,13 +1806,9 @@ button {
   border-top: 1px dashed var(--ds-border-strong);
 }
 
-.ds-msg-seq,
 .ds-msg-time {
   color: var(--ds-text-muted);
   font-size: var(--fs-eyebrow);
-}
-
-.ds-msg-time {
   margin-left: auto;
 }
 
@@ -1712,9 +1840,14 @@ button {
    per-tool 卡片行（.ds-tool-summary）结构都是 <summary>，共用这一套规则，
    避免同一个 feed 里两种工具行 hover/排版各写一遍、逐渐跑偏。 */
 .ds-toolsum {
-  border: 1px dashed var(--ds-border-strong);
+  border: 1px solid var(--ds-border-strong);
   border-radius: var(--card-r-sm);
   background: var(--card-bg);
+}
+
+/* 只有「真的没有调用」的空态才用虚线，避免正常一行看着像占位框。 */
+.ds-toolsum.is-empty {
+  border-style: dashed;
 }
 
 .ds-toolsum[open] {
@@ -1828,10 +1961,14 @@ button {
   word-break: break-word;
 }
 
+/* 消息操作脱离文档流：悬停菜单不再从每张卡底部吃掉一行高度。 */
 .ds-msg-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: var(--sp-1);
+  position: absolute;
+  right: var(--sp-2);
+  bottom: var(--sp-1);
+  margin: 0;
   /* 每条消息都常驻一个按钮会变成噪音；悬停/聚焦时才露出。 */
   opacity: 0;
   transition: opacity 120ms ease;
@@ -1840,6 +1977,66 @@ button {
 .ds-msg:hover .ds-msg-actions,
 .ds-msg:focus-within .ds-msg-actions {
   opacity: 1;
+}
+
+/* 决策卡（A4）：标题 + 2–3 个选项按钮；选项复用 ds-btn-quiet/ds-btn-sm。 */
+.ds-msg-decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ds-msg-decision-title {
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  color: var(--ds-text);
+}
+
+.ds-msg-decision-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.ds-msg-decision-error {
+  color: var(--st-blocked);
+  font-size: var(--fs-eyebrow);
+}
+
+/* 空态示例目标（A5）：一句标题 + 3 个可点的起始目标。 */
+.ds-msg-starter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--card-pad);
+}
+
+.ds-msg-starter-title {
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-body);
+}
+
+.ds-msg-starter-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.ds-msg-starter-example {
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--r-pill);
+  background: var(--ds-surface-1);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.ds-msg-starter-example:hover {
+  border-color: var(--ds-border-strong);
+  color: var(--ds-text);
 }
 
 .ds-wave-list {

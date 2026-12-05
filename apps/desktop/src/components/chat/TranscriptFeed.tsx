@@ -13,7 +13,7 @@ import type { MessageKey } from '@/i18n/types'
 import type { ChatTurn, ChatTurnSegments, CardRejection } from '@/types/swarm'
 import { canonicalToolName } from '@/types/swarm'
 import RoleAvatar from '@/components/sprites/RoleAvatar'
-import { useRelativeLabel } from '@/components/sidebar/format'
+import { relativeTime, useRelativeLabel } from '@/components/sidebar/format'
 import { fetchSessionSnapshot } from '@/api/client'
 import { workspaceStore } from '@/stores/workspaceStore'
 import { renderMarkdown } from './markdown'
@@ -26,11 +26,11 @@ import {
   formatDuration,
   searchEngineBadge,
   summarizeToolRun,
+  summarizeToolRunText,
   toolDurationMs,
   toolParamsSummary,
   toolResultFirstLine,
 } from './toolSummary'
-import type { ToolGroup } from './toolSummary'
 import type { WaveCardData } from './waves'
 
 /** 生产默认：按附件 id 带 Bearer 下载为 objectURL；失败由缩略图组件退回 chip。 */
@@ -262,12 +262,46 @@ function roleText(role: string, t: Translate): string {
   return role === 'user' ? t('roles.you') : t(roleKey(role))
 }
 
-const TOOL_GROUP_KEYS: Record<ToolGroup, MessageKey> = {
-  read: 'tool.sum.read',
-  write: 'tool.sum.write',
-  run: 'tool.sum.run',
-  search: 'tool.sum.search',
-  other: 'tool.sum.other',
+/** 后端时间戳是 Unix 秒；渲染层是毫秒。与 sidebar/format.ts 同一判定。 */
+function timeMillis(timestamp: number): number {
+  return timestamp > 0 && timestamp < 1_000_000_000_000 ? timestamp * 1000 : timestamp
+}
+
+export interface MessageTimeLabel {
+  key: MessageKey
+  vars: Record<string, string>
+}
+
+/**
+ * 消息时间分级（A1）：
+ * - 1 小时内 → 相对时间（`8 分钟前`）；
+ * - 当天 → `14:32`；
+ * - 昨天 → `昨天 14:32`；
+ * - 更早 → `10-03 14:32`。
+ * 纯函数返回 i18n key + 变量，组件里再翻译（可单测、不拼死文案）。
+ */
+export function messageTimestampLabel(timestamp: number, now = Date.now()): MessageTimeLabel {
+  const millis = timeMillis(timestamp)
+  const ageMs = Math.max(0, now - millis)
+  if (ageMs < 60 * 60 * 1000) {
+    const rel = relativeTime(timestamp, now)
+    return { key: rel.key, vars: rel.vars }
+  }
+  const date = new Date(millis)
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const today = new Date(now)
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
+  if (millis >= startOfToday) {
+    return { key: 'chat.time.clock', vars: { time: clock } }
+  }
+  if (millis >= startOfToday - 24 * 60 * 60 * 1000) {
+    return { key: 'chat.time.yesterday', vars: { time: clock } }
+  }
+  return {
+    key: 'chat.time.date',
+    vars: { date: `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`, time: clock },
+  }
 }
 
 /** 后端 `web_extract` 把逐 URL 结果放在 `meta.results[]`；历史名先经 canonicalToolName 归一。 */
@@ -484,10 +518,10 @@ export function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element
   // 展开状态是纯本地 UI 状态：不进全局 store，轮询刷新消息列表时也不会丢。
   const [expanded, setExpanded] = useState(false)
   const run = summarizeToolRun(tools)
-  const duration = run.durationMs === null ? '' : formatDuration(run.durationMs)
+  const summary = summarizeToolRunText(run, t)
   return (
     <details
-      className="ds-toolsum"
+      className={`ds-toolsum${tools.length === 0 ? ' is-empty' : ''}`}
       data-testid="tool-summary"
       data-expanded={expanded ? 'true' : 'false'}
       open={expanded}
@@ -507,11 +541,7 @@ export function ToolCallGroup({ tools }: { tools: ToolCallView[] }): JSX.Element
           ⚙
         </span>
         <span className="ds-toolsum-text">
-          {t('chat.toolGroup.summary', { count: run.total })}
-          {run.groups.map((item) => (
-            <span key={item.group}> · {t(TOOL_GROUP_KEYS[item.group], { n: item.count })}</span>
-          ))}
-          {duration.length > 0 ? <span> · {duration}</span> : null}
+          {summary.length > 0 ? summary : t('chat.toolGroup.empty')}
         </span>
         <span className="ds-toolsum-caret" aria-hidden="true">
           ›
@@ -812,11 +842,239 @@ const MSG_MENU_TOGGLE_STYLE: CSSProperties = {
   padding: '0 var(--sp-1)',
 }
 
+/* --------------------------- A2: 3 行折叠正文 --------------------------- */
+
+/**
+ * 正文块：用 CSS `line-clamp` 收 3 行，只在文本确实较长时给「展开 / 收起」。
+ * 判定用字符数/换行数而非 DOM 测量——SSR 单测没有布局信息，且首屏不闪烁。
+ */
+export const CLAMP_CHARS = 180
+export const CLAMP_LINES = 3
+
+export function isClampable(content: string): boolean {
+  return content.trim().length > CLAMP_CHARS || content.split(/\r?\n/).length > CLAMP_LINES
+}
+
+function MessageText({ content }: { content: string }): JSX.Element {
+  const t = useT()
+  const [expanded, setExpanded] = useState(false)
+  const clampable = isClampable(content)
+  return (
+    <div className="ds-msg-block">
+      <div
+        className="ds-msg-markdown"
+        data-clamped={clampable && !expanded ? 'true' : 'false'}
+        // 安全前提：renderMarkdown 先全量转义 HTML，再仅还原白名单标签。
+        dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
+      />
+      {clampable ? (
+        <button
+          type="button"
+          className="ds-msg-more"
+          data-testid="message-toggle"
+          onClick={() => {
+            setExpanded((value) => !value)
+          }}
+        >
+          {t(expanded ? 'chat.msg.collapse' : 'chat.msg.expand')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/* ----------------------------- A4: 决策卡 ----------------------------- */
+
+export interface DecisionChoice {
+  key: string
+  label: string
+}
+
+export interface DecisionPrompt {
+  title: string
+  choices: DecisionChoice[]
+}
+
+function parseJsonUnknown(value: string): unknown {
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return null
+  }
+}
+
+function decisionChoiceOf(value: unknown, index: number): DecisionChoice | null {
+  if (typeof value === 'string') {
+    const label = value.trim()
+    return label.length > 0 ? { key: `choice-${String(index)}`, label } : null
+  }
+  if (isRecord(value)) {
+    const label = pickString(value, ['label', 'text', 'title', 'value'])
+    if (label.length > 0) {
+      return { key: pickString(value, ['key', 'id']) || `choice-${String(index)}`, label }
+    }
+  }
+  return null
+}
+
+/**
+ * 对话轮次里的决策卡。后端当前只会产出普通 chat turn（`BoardMessageKind.decision`
+ * 属于看板消息，不是 chat turn），所以这里只解析显式 `kind === 'decision'` +
+ * `options/choices/decision_options` 的结构；没有选项就返回 null，按普通正文渲染，
+ * 绝不凭空造一条决策。
+ */
+export function decisionPromptOf(turn: ChatTurn): DecisionPrompt | null {
+  const record = turn as unknown as Record<string, unknown>
+  const kind = typeof record.kind === 'string' ? record.kind.trim().toLowerCase() : ''
+  if (kind !== 'decision') {
+    return null
+  }
+  let raw: unknown =
+    record.options ?? record.choices ?? record.decision_options ?? record.decisions
+  if (typeof raw === 'string') {
+    raw = parseJsonUnknown(raw)
+  }
+  if (!Array.isArray(raw)) {
+    return null
+  }
+  const choices = raw
+    .map((item, index) => decisionChoiceOf(item, index))
+    .filter((item): item is DecisionChoice => item !== null)
+  if (choices.length === 0) {
+    return null
+  }
+  const title = pickString(record, ['title', 'prompt']).trim() || turn.content.trim()
+  return { title, choices }
+}
+
+/** 点决策选项 = 发一条普通回复（走现有 sendTurn + 快照重载），不新增后端契约。 */
+export async function sendDecisionChoice(
+  turn: ChatTurn,
+  label: string,
+  deps: { send?: RetrySend; reload?: (sessionId: string) => Promise<void> } = {}
+): Promise<void> {
+  const sessionId = turn.session_id.trim()
+  if (sessionId.length === 0) {
+    throw new Error('decision needs a session id')
+  }
+  const send = deps.send ?? sendTurn
+  const reload = deps.reload ?? reloadActiveSession
+  await send(sessionId, buildTurnBody(label, []))
+  await reload(sessionId)
+}
+
+function DecisionCard({
+  prompt,
+  onChoose,
+}: {
+  prompt: DecisionPrompt
+  onChoose: (label: string) => Promise<void>
+}): JSX.Element {
+  const t = useT()
+  const [busy, setBusy] = useState('')
+  const [failed, setFailed] = useState('')
+  return (
+    <div className="ds-msg-decision" data-testid="decision-card">
+      <div className="ds-msg-decision-title">{prompt.title}</div>
+      <div className="ds-msg-decision-options" role="group" aria-label={t('chat.decision.aria')}>
+        {prompt.choices.map((choice) => (
+          <button
+            key={choice.key}
+            type="button"
+            className="ds-btn-quiet ds-btn-sm"
+            data-testid="decision-choice"
+            data-choice={choice.label}
+            disabled={busy !== ''}
+            onClick={() => {
+              setBusy(choice.key)
+              setFailed('')
+              void onChoose(choice.label)
+                .catch((error: unknown) => {
+                  setFailed(error instanceof Error ? error.message : String(error))
+                })
+                .finally(() => {
+                  setBusy('')
+                })
+            }}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+      {failed.length > 0 ? (
+        <div className="ds-msg-decision-error" data-testid="decision-error">
+          {t('chat.decision.failed', { message: failed })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/* ----------------------------- A5: 空态示例 ----------------------------- */
+
+/**
+ * 把示例目标填进输入框。Composer 不在本批允许改动范围，这里按它固定的
+ * `data-testid="composer-input"` 契约写入：用原生 setter 触发 React 的 onChange，
+ * 再聚焦。找不到输入框就返回 false（不抛错、不假装成功）。
+ */
+export function fillComposerInput(
+  text: string,
+  doc: Document | null = typeof document === 'undefined' ? null : document
+): boolean {
+  const input = doc?.querySelector<HTMLTextAreaElement>('[data-testid="composer-input"]') ?? null
+  if (input === null) {
+    return false
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(input) as object,
+    'value'
+  )
+  if (descriptor?.set !== undefined) {
+    descriptor.set.call(input, text)
+  } else {
+    input.value = text
+  }
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.focus()
+  return true
+}
+
+const STARTER_EXAMPLES: ReadonlyArray<MessageKey> = [
+  'chat.empty.example1',
+  'chat.empty.example2',
+  'chat.empty.example3',
+]
+
+function ChatStarter({ showTitle }: { showTitle: boolean }): JSX.Element {
+  const t = useT()
+  return (
+    <div className="ds-msg-starter" data-testid="chat-starter">
+      {showTitle ? <span className="ds-msg-starter-title">{t('chat.empty.title')}</span> : null}
+      <div className="ds-msg-starter-examples">
+        {STARTER_EXAMPLES.map((key) => (
+          <button
+            key={key}
+            type="button"
+            className="ds-msg-starter-example"
+            data-testid="starter-example"
+            onClick={() => {
+              fillComposerInput(t(key))
+            }}
+          >
+            {t(key)}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function MessageRow({
   turn,
   onForkTurn,
   retrySource = null,
   onRetry,
+  onDecisionSend,
   attachmentUrls,
   loadAttachment,
 }: {
@@ -825,13 +1083,16 @@ function MessageRow({
   /** User turn to resend when this round failed; null when nothing to resend. */
   retrySource?: ChatTurn | null
   onRetry?: (source: ChatTurn) => Promise<void>
+  /** Decision card send; defaults to `sendDecisionChoice` (normal turn endpoint). */
+  onDecisionSend?: (turn: ChatTurn, label: string) => Promise<void>
   attachmentUrls?: Record<string, string>
   loadAttachment?: (id: string) => Promise<string | null>
 }): JSX.Element {
   const t = useT()
-  const timeLabel = useRelativeLabel()
+  const time = messageTimestampLabel(turn.created_at)
   const mine = turn.role === 'user'
   const blocks = buildTurnBlocks(turn)
+  const decision = decisionPromptOf(turn)
   const attachments = messageAttachmentItems(turn.attachments_json)
   const failure = turnFailureOf(turn)
   const [retrying, setRetrying] = useState(false)
@@ -865,21 +1126,28 @@ function MessageRow({
               {t(roleLabel)}
             </span>
           )}
-          <span className="ds-msg-seq">#{String(turn.seq)}</span>
-          <span className="ds-msg-time">{timeLabel(turn.created_at)}</span>
+          <span className="ds-msg-time" data-testid="message-time">
+            {t(time.key, time.vars)}
+          </span>
         </div>
 
-        {/* body block first, then the tool group: body stays whole, group follows it */}
-        {blocks.map((block) =>
-          block.kind === 'text' ? (
-            <div
-              key={block.key}
-              className="ds-msg-markdown"
-              // 安全前提：renderMarkdown 先全量转义 HTML，再仅还原白名单标签。
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(block.content) }}
-            />
-          ) : (
-            <ToolCallGroup key={block.key} tools={block.tools} />
+        {/* 决策卡只显示标题 + 选项；普通消息按正文块 / 工具组渲染。 */}
+        {decision !== null ? (
+          <DecisionCard
+            prompt={decision}
+            onChoose={(label) =>
+              onDecisionSend === undefined
+                ? sendDecisionChoice(turn, label)
+                : onDecisionSend(turn, label)
+            }
+          />
+        ) : (
+          blocks.map((block) =>
+            block.kind === 'text' ? (
+              <MessageText key={block.key} content={block.content} />
+            ) : (
+              <ToolCallGroup key={block.key} tools={block.tools} />
+            )
           )
         )}
 
@@ -1075,6 +1343,8 @@ export interface TranscriptFeedProps {
    * (normal send endpoint + snapshot reload); tests inject a spy.
    */
   onRetry?: (source: ChatTurn) => Promise<void>
+  /** 决策卡选项发送；缺省走 `sendDecisionChoice`（普通 turn 端点 + 快照重载）。 */
+  onDecisionSend?: (turn: ChatTurn, label: string) => Promise<void>
   /** 已解析好的附件 objectURL（按附件 id）；缺省时按 id 自行下载。 */
   attachmentUrls?: Record<string, string>
   /** 单测注入点；生产默认走 `fetchAttachmentObjectUrl`。 */
@@ -1092,12 +1362,18 @@ export default function TranscriptFeed({
   onForkWave,
   onLocateCard,
   onRetry = retryTurnFor,
+  onDecisionSend,
   attachmentUrls,
   loadAttachment,
 }: TranscriptFeedProps): JSX.Element {
   const t = useT()
   const feedRef = useRef<HTMLDivElement>(null)
   const compactionDividers = compactionDividerMap(messages)
+  const isEmpty =
+    messages.length === 0 &&
+    waves.length === 0 &&
+    rejections.length === 0 &&
+    localLines.length === 0
 
   // 新消息到达时贴底；用户向上翻阅历史时不打断（距底 < 80px 才算"在底部"）。
   useEffect(() => {
@@ -1114,12 +1390,9 @@ export default function TranscriptFeed({
   return (
     <div className="ds-feed" data-testid="transcript-feed" ref={feedRef}>
       <div className="ds-feed__inner">
-        {messages.length === 0 &&
-        waves.length === 0 &&
-        rejections.length === 0 &&
-        localLines.length === 0
-          ? empty
-          : null}
+        {isEmpty ? (empty ?? <ChatStarter showTitle />) : null}
+        {/* 上层已有空态（App 的 EmptyFeed）时只补 3 个示例目标，不再重复标题。 */}
+        {isEmpty && empty !== undefined ? <ChatStarter showTitle={false} /> : null}
 
         {messages.map((turn, index) => {
           const group = compactionDividers.get(turn.id)
@@ -1132,6 +1405,7 @@ export default function TranscriptFeed({
                 onForkTurn={onForkTurn}
                 retrySource={hasFailure ? retrySourceFor(messages, index) : null}
                 onRetry={onRetry}
+                onDecisionSend={onDecisionSend}
                 attachmentUrls={attachmentUrls}
                 loadAttachment={loadAttachment}
               />
@@ -1144,7 +1418,7 @@ export default function TranscriptFeed({
             <div className="ds-msg-body">
               <div className="ds-msg-role">
                 <span className="ds-msg-who">{roleText('user', t)}</span>
-                <span className="ds-msg-seq">{t('chat.sending')}</span>
+                <span className="ds-msg-time">{t('chat.sending')}</span>
               </div>
               <div className="ds-msg-text">{pendingText}</div>
             </div>

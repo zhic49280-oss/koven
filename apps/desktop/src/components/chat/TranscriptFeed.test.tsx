@@ -5,7 +5,14 @@
 import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
 import type { ChatTurnSegment, SegmentedChatTurn } from '@/types/swarm'
-import TranscriptFeed, { summarizeToolCalls, ToolCallGroup } from './TranscriptFeed'
+import TranscriptFeed, {
+  decisionPromptOf,
+  isClampable,
+  messageTimestampLabel,
+  sendDecisionChoice,
+  summarizeToolCalls,
+  ToolCallGroup,
+} from './TranscriptFeed'
 import { renderMarkdown } from './markdown'
 import type { WaveCardData } from './waves'
 
@@ -101,8 +108,9 @@ describe('TranscriptFeed', () => {
     ]
     const html = renderMarkup(<TranscriptFeed messages={[turn({ tool_calls_json: raw })]} waves={[]} />)
     expect(html).toContain('data-testid="tool-summary"')
-    // 折叠组的统计文案（i18n: chat.toolGroup.summary）
-    expect(html).toContain('调用了 4 次工具')
+    // 折叠组的统计文案：按分组动词 + 真实总耗时，不再出现「调用了 N 次工具」。
+    expect(html).toContain('读 2 · 写 1 · 跑 1 · 2m20s')
+    expect(html).not.toContain('调用了 4 次工具')
     // 明细仍在（原文 JSON 展开后可见）
     expect(html).toContain('&quot;pytest -q&quot;')
   })
@@ -375,7 +383,8 @@ describe('按 segments_json 还原真实顺序', () => {
       />
     )
     expect(emptySegments).toContain('旧数据正文')
-    expect(emptySegments).toContain('调用了 1 次工具')
+    expect(emptySegments).toContain('读 1')
+    expect(emptySegments).not.toContain('调用了 1 次工具')
     expect(summaryCount(emptySegments)).toBe(1)
     expect(emptySegments.indexOf('旧数据正文')).toBeLessThan(
       emptySegments.indexOf('data-testid="tool-summary"')
@@ -398,7 +407,7 @@ describe('按 segments_json 还原真实顺序', () => {
       <TranscriptFeed messages={[turn({ segments_json: segments })]} waves={[]} />
     )
     expect(summaryCount(html)).toBe(1)
-    expect(html).toContain('调用了 2 次工具')
+    expect(html).toContain('读 2')
   })
 
   it('片段工具按 call_id 复用扁平明细的真实参数与状态', () => {
@@ -437,5 +446,157 @@ describe('本地系统行（/ 命令结果）', () => {
     expect(html).toMatch(/data-ok="true"/)
     expect(html).toMatch(/data-ok="false"[^>]*class="ds-command-line is-error"|class="ds-command-line is-error"[^>]*data-ok="false"/)
     expect(html).not.toContain('message-role-label')
+  })
+})
+
+describe('A1 消息元信息', () => {
+  const now = new Date(2026, 11, 5, 14, 40, 0).getTime()
+
+  it('1 小时内显示相对时间；当天显示时刻；昨天带「昨天」；更早带日期', () => {
+    expect(messageTimestampLabel(now - 8 * 60 * 1000, now)).toEqual({
+      key: 'time.minutesAgo',
+      vars: { n: '8' },
+    })
+    expect(messageTimestampLabel(now - 2 * 60 * 60 * 1000, now)).toEqual({
+      key: 'chat.time.clock',
+      vars: { time: '12:40' },
+    })
+    expect(messageTimestampLabel(now - 25 * 60 * 60 * 1000, now)).toEqual({
+      key: 'chat.time.yesterday',
+      vars: { time: '13:40' },
+    })
+    expect(messageTimestampLabel(new Date(2026, 11, 3, 9, 5, 0).getTime(), now)).toEqual({
+      key: 'chat.time.date',
+      vars: { date: '12-03', time: '09:05' },
+    })
+  })
+
+  it('消息头只出现角色 + 时间，不再渲染内部序号', () => {
+    const html = renderMarkup(
+      <TranscriptFeed
+        messages={[turn({ seq: 42, created_at: Date.now() - 8 * 60 * 1000, content: '你好' })]}
+        waves={[]}
+      />
+    )
+    expect(html).not.toContain('#42')
+    expect(html).not.toContain('ds-msg-seq')
+    expect(html).toMatch(/data-testid="message-time">8 分钟前/)
+  })
+})
+
+describe('A2 三行折叠', () => {
+  it('短正文不出现展开按钮；长正文默认夹住并给出展开文案', () => {
+    expect(isClampable('短句')).toBe(false)
+    expect(isClampable('a'.repeat(200))).toBe(true)
+
+    const short = renderMarkup(<TranscriptFeed messages={[turn({ content: '短句' })]} waves={[]} />)
+    expect(short).not.toContain('data-testid="message-toggle"')
+
+    const long = renderMarkup(
+      <TranscriptFeed messages={[turn({ content: '长'.repeat(220) })]} waves={[]} />
+    )
+    expect(long).toContain('data-clamped="true"')
+    expect(long).toContain('data-testid="message-toggle"')
+    expect(long).toContain('展开')
+  })
+})
+
+describe('A3 工具行统计文案', () => {
+  it('只显示 count>0 的分组；没有耗时就不显示时长', () => {
+    const html = renderMarkup(
+      <ToolCallGroup
+        tools={[
+          { key: '1', name: 'web_search', status: 'done', payload: {} },
+          { key: '2', name: 'read_file', status: 'done', payload: {} },
+        ]}
+      />
+    )
+    expect(html).toContain('读 1 · 查 1')
+    expect(html).not.toContain('其它')
+    expect(html).not.toMatch(/\d+(\.\d+)?s\b/)
+  })
+
+  it('空调用用虚线空态，正常行默认 solid', () => {
+    const empty = renderMarkup(<ToolCallGroup tools={[]} />)
+    expect(empty).toContain('ds-toolsum is-empty')
+    expect(empty).toContain('暂无工具调用')
+
+    const solid = renderMarkup(
+      <ToolCallGroup tools={[{ key: '1', name: 'read_file', status: 'done', payload: {} }]} />
+    )
+    expect(solid).not.toContain('is-empty')
+  })
+})
+
+describe('A4 决策卡（显式 kind=decision 才渲染）', () => {
+  const decisionTurn = {
+    ...turn({ id: 'd1', content: '选择合并策略' }),
+    kind: 'decision',
+    options: ['逐个合入', '一次性合入'],
+  } as unknown as SegmentedChatTurn
+
+  it('后端普通 turn 不带 kind 时不渲染决策卡（不造假数据）', () => {
+    const html = renderMarkup(
+      <TranscriptFeed messages={[turn({ content: '普通回复' })]} waves={[]} />
+    )
+    expect(html).not.toContain('data-testid="decision-card"')
+    expect(decisionPromptOf(turn({ content: '普通回复' }))).toBeNull()
+  })
+
+  it('decision turn 渲染标题 + 选项按钮', () => {
+    expect(decisionPromptOf(decisionTurn)).toEqual({
+      title: '选择合并策略',
+      choices: [
+        { key: 'choice-0', label: '逐个合入' },
+        { key: 'choice-1', label: '一次性合入' },
+      ],
+    })
+    const html = renderMarkup(<TranscriptFeed messages={[decisionTurn]} waves={[]} />)
+    expect(html).toContain('data-testid="decision-card"')
+    expect(html).toContain('选择合并策略')
+    expect(html.match(/data-testid="decision-choice"/g)?.length).toBe(2)
+  })
+
+  it('点选项走真实发送端点（普通 turn + 快照重载）', async () => {
+    const sent: Array<{ sessionId: string; body: unknown }> = []
+    const reloaded: string[] = []
+    await sendDecisionChoice(decisionTurn, '一次性合入', {
+      send: async (sessionId, body) => {
+        sent.push({ sessionId, body })
+        return {}
+      },
+      reload: async (sessionId) => {
+        reloaded.push(sessionId)
+      },
+    })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.sessionId).toBe('s1')
+    expect(JSON.stringify(sent[0]?.body)).toContain('一次性合入')
+    expect(reloaded).toEqual(['s1'])
+  })
+})
+
+describe('A5 空态示例目标', () => {
+  it('没有上层空态时显示标题 + 3 个示例（都 ≤18 字）', () => {
+    const html = renderMarkup(<TranscriptFeed messages={[]} waves={[]} />)
+    expect(html).toContain('data-testid="chat-starter"')
+    expect(html).toContain('从一个目标开始')
+    const examples = [...html.matchAll(/data-testid="starter-example"[^>]*>([^<]+)</g)].map(
+      (match) => match[1] ?? ''
+    )
+    expect(examples).toHaveLength(3)
+    for (const label of examples) {
+      expect([...label].length).toBeLessThanOrEqual(18)
+    }
+  })
+
+  it('上层已给空态时只补示例，不重复标题', () => {
+    const html = renderMarkup(
+      <TranscriptFeed messages={[]} waves={[]} empty={<span>空对话</span>} />
+    )
+    expect(html).toContain('空对话')
+    expect(html).toContain('data-testid="chat-starter"')
+    expect(html.match(/data-testid="starter-example"/g)?.length).toBe(3)
+    expect(html).not.toContain('从一个目标开始')
   })
 })

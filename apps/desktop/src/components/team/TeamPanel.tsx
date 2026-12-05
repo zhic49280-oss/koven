@@ -17,7 +17,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { JSX } from 'react'
-import RoleAvatar from '@/components/sprites/RoleAvatar'
+import RoleAvatar, { ACTIVITY_LABEL_KEYS } from '@/components/sprites/RoleAvatar'
+import { summarizeToolRun, summarizeToolRunText } from '@/components/chat/toolSummary'
+import type { ToolCallView } from '@/components/chat/TranscriptFeed'
 import { ROLE_IDS } from '@/types/swarm'
 import { ApiError, advanceRun, fetchSessionSnapshot, mergeSession, postJson } from '@/api/client'
 import { WsClient } from '@/api/wsClient'
@@ -38,6 +40,7 @@ import {
   liveFeedActivities,
   resolveActivityCardTitle,
   runPhaseKey,
+  sortMembersForRoster,
   selectConnection,
   selectMergeQueue,
   selectSteerNotice,
@@ -59,6 +62,7 @@ import type {
   TeamCardView,
   TeamMemberView,
   TeamRunView,
+  ToolLogView,
 } from '@/stores/teamStore'
 import './team.css'
 
@@ -159,6 +163,7 @@ function Overview({
   cards,
   members,
   activities,
+  toolLogs,
   run,
   loading,
   error,
@@ -169,6 +174,7 @@ function Overview({
   cards: TeamCardView[]
   members: TeamMemberView[]
   activities: LiveActivity[]
+  toolLogs: ToolLogView[]
   run: TeamRunView | null
   loading: boolean
   error: string | null
@@ -190,6 +196,46 @@ function Overview({
   const activeCount = counts.working
   const total = counts.total
   const done = counts.done
+
+  // 每个角色最近的工具调用（真实 toolLogs 聚合；没有就返回空，绝不编数字）。
+  const toolCallsByRole = useMemo(() => {
+    const map = new Map<string, ToolCallView[]>()
+    for (const log of toolLogs) {
+      if (log.role === null) {
+        continue
+      }
+      const calls = map.get(log.role) ?? []
+      calls.push({
+        key: log.id,
+        name: log.tool,
+        status: log.status,
+        payload: log.durationMs === null ? {} : { duration_ms: log.durationMs },
+      })
+      map.set(log.role, calls)
+    }
+    return map
+  }, [toolLogs])
+
+  // 排序只分层（工作中 → 待命），同档保持 ROLE_ORDER；7 个角色全部保留。
+  const roster = useMemo(() => sortMembersForRoster(members), [members])
+  const allIdle = roster.every((member) => member.activity === 'idle')
+
+  const secondLine = (member: TeamMemberView): string => {
+    if (member.activity === 'idle') {
+      return t('activity.idle')
+    }
+    const toolSummary = summarizeToolRunText(
+      summarizeToolRun(toolCallsByRole.get(member.role) ?? []),
+      t
+    )
+    if (toolSummary.length > 0) {
+      return toolSummary
+    }
+    if (member.action.length > 0) {
+      return member.action
+    }
+    return t(ACTIVITY_LABEL_KEYS[member.activity])
+  }
 
   const segment = (value: number): string =>
     total === 0 ? '0%' : `${String(Math.round((value / total) * 100))}%`
@@ -248,9 +294,11 @@ function Overview({
           </button>
         </div>
         <div className="ds-roster">
-          {ROLE_IDS.map((role) => {
-            const member = members.find((item) => item.role === role)
-            const activity = member?.activity ?? 'idle'
+          {roster.map((member) => {
+            const role = member.role
+            const activity = member.activity
+            const working = activity !== 'idle'
+            const line = secondLine(member)
             return (
               <button
                 type="button"
@@ -258,18 +306,35 @@ function Overview({
                 className="ds-roster-tile"
                 data-roster-role={role}
                 data-activity={activity}
-                title={`${t(`roles.${role}`)} · ${member?.action ?? t('activity.idle')}`}
+                data-member-state={working ? 'working' : 'idle'}
+                data-testid="roster-tile"
+                title={`${t(`roles.${role}`)} · ${line}`}
                 onClick={() => {
                   teamStore.focusMember(role)
                 }}
               >
                 <RoleAvatar role={role} size={32} activity={activity} />
-                <span className="ds-roster-name">{t(`roles.${role}`)}</span>
-                <span className={`ds-roster-status ds-activity-${activity}`} aria-hidden="true" />
+                <span className="ds-roster-main">
+                  <span className="ds-roster-line">
+                    <span className="ds-roster-name">{t(`roles.${role}`)}</span>
+                    <span
+                      className={`ds-roster-status ds-activity-${activity}${working ? ' is-working' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="ds-roster-action" data-testid="roster-action">
+                    {line}
+                  </span>
+                </span>
               </button>
             )
           })}
         </div>
+        {allIdle ? (
+          <p className="ds-roster-note" data-testid="roster-all-idle">
+            {t('team.membersIdle', { count: ROLE_IDS.length })}
+          </p>
+        ) : null}
       </section>
 
       <section className="ds-section" aria-label={t('team.activityAria')}>
@@ -421,7 +486,7 @@ function RunActions({ sessionId, run }: { sessionId: string; run: TeamRunView | 
     <div className="ds-run-actions">
       <button
         type="button"
-        className="ds-btn"
+        className="ds-btn-primary"
         data-run-advance
         disabled={busy !== '' || !['running', 'planning', 'contract_locked'].includes(run.phase)}
         onClick={() => void advance()}
@@ -430,7 +495,7 @@ function RunActions({ sessionId, run }: { sessionId: string; run: TeamRunView | 
       </button>
       <button
         type="button"
-        className="ds-btn"
+        className="ds-btn-quiet"
         data-run-merge
         disabled={busy !== '' || run.phase !== 'completed'}
         onClick={() => void merge()}
@@ -724,6 +789,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
               cards={cards}
               members={members}
               activities={activities}
+              toolLogs={toolLogs}
               run={run}
               loading={loading}
               error={error}

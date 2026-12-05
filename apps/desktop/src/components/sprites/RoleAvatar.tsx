@@ -40,7 +40,7 @@ export interface RoleAvatarProps {
 }
 
 /** 动作 → 文案 key（界面文案一律走 i18n；下面的中文表仅保留给旧测试/调试）。 */
-const ACTIVITY_KEY: Record<ActivityKind, MessageKey> = {
+export const ACTIVITY_LABEL_KEYS: Record<ActivityKind, MessageKey> = {
   reading: 'activity.reading',
   writing: 'activity.writing',
   running_cmd: 'activity.running_cmd',
@@ -131,12 +131,9 @@ function ActivityOverlay({ activity }: { activity: ActivityKind }): JSX.Element 
     case 'blocked':
       return <span className="sp-alert" aria-hidden="true" />
     case 'idle':
-      return (
-        <span className="sp-zzz" aria-hidden="true">
-          <i>z</i>
-          <i>Z</i>
-        </span>
-      )
+      // 待命不是睡觉：前端没有 presence 字段（后端未提供），没有「离线」就绝不画 Zzz。
+      // 只有显式 offline 的存在感才允许出 Zzz；当前一律按在线处理。
+      return null
     case 'done':
       return (
         <span className="sp-done" aria-hidden="true">
@@ -174,7 +171,7 @@ export default function RoleAvatar({
   const label =
     sprite === undefined
       ? t('roles.unknown')
-      : `${t(ROLE_KEY[role] ?? 'roles.unknown')} · ${t(ACTIVITY_KEY[activity])}`
+      : `${t(ROLE_KEY[role] ?? 'roles.unknown')} · ${t(ACTIVITY_LABEL_KEYS[activity])}`
 
   return (
     <span
@@ -188,7 +185,7 @@ export default function RoleAvatar({
       title={
         sprite === undefined
           ? undefined
-          : `${t(ROLE_KEY[role] ?? 'roles.unknown')} — ${t(ACTIVITY_KEY[activity])}`
+          : `${t(ROLE_KEY[role] ?? 'roles.unknown')} — ${t(ACTIVITY_LABEL_KEYS[activity])}`
       }
     >
       <svg

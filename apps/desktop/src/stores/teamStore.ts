@@ -152,7 +152,10 @@ export interface ToolLogView {
 export interface TeamMemberView {
   role: RoleId
   activity: ActivityKind
+  /** 已本地化的动作句由渲染层翻译 `actionKey`；`action` 只放后端真实文本。 */
   action: string
+  /** 没有真实动作时的 i18n 文案（例如 `activity.idle`），store 不写死中文。 */
+  actionKey?: MessageKey
   cardId: string | null
   cardCount: number
   doneCount: number
@@ -540,18 +543,30 @@ export function deriveMembers(
     const detected = activityFromCards(roleCards)
     const signal = signals[role]
     const activity = signal?.activity ?? detected.activity
-    const action = signal?.action ?? detected.card?.title ?? '待命中'
+    const action = signal?.action ?? detected.card?.title ?? ''
     const cardId = signal?.cardId ?? detected.card?.id ?? null
     return {
       role,
       activity,
       action,
+      // 没有真实动作时交给 i18n（「待命」），store 不再写死「待命中」。
+      actionKey: action.length > 0 ? undefined : 'activity.idle',
       cardId,
       cardCount: roleCards.length,
       doneCount: roleCards.filter((card) => card.column === 'done').length,
       lastMessageSeq: null,
     }
   })
+}
+
+/**
+ * 队列表排序：工作中 → 待命。两个档位内部保持 `ROLE_IDS` 的原始顺序
+ * （`deriveMembers` 已按 ROLE_ORDER 产出，稳定排序不会打乱）。
+ * 当前没有 presence 字段，所有成员按在线处理，不区分离线。
+ */
+export function sortMembersForRoster(members: readonly TeamMemberView[]): TeamMemberView[] {
+  const tier = (member: TeamMemberView): number => (member.activity === 'idle' ? 1 : 0)
+  return [...members].sort((left, right) => tier(left) - tier(right))
 }
 
 /* ----------------------------- 动作句 ----------------------------- */
@@ -894,7 +909,7 @@ export class TeamStore {
       const detected = activityFromCards(roleCards)
       signals[role] = {
         activity: detected.activity,
-        action: detected.card?.title ?? '待命中',
+        action: detected.card?.title ?? '',
         cardId: detected.card?.id ?? null,
         at: detected.card?.updatedAt ?? Date.now(),
       }

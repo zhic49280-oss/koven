@@ -57,7 +57,7 @@ describe('snapshot.messages 契约直接渲染（无兼容层）', () => {
     )
     expect(html).toContain('data-testid="tool-summary"')
     expect(html).toContain('read_file')
-    expect(html).toContain('调用了 1 次工具')
+    expect(html).toContain('读 1')
   })
 
   it('segments_json（后端数组）按真实顺序交错正文与工具', () => {

@@ -97,15 +97,15 @@ describe('RoleAvatar', () => {
     expect(large).toContain('data-compact="false"')
   })
 
-  it('8 种 activity_kind 各自输出动画 class 与 overlay', () => {
-    const overlayByKind: Record<string, string> = {
+  it('8 种 activity_kind 各自输出动画 class 与 overlay（idle 不再画 Zzz）', () => {
+    const overlayByKind: Record<string, string | null> = {
       reading: 'sp-beam',
       writing: 'sp-nib',
       running_cmd: 'sp-cursor',
       searching: 'sp-radar',
       thinking: 'sp-breath',
       blocked: 'sp-alert',
-      idle: 'sp-zzz',
+      idle: null,
       done: 'sp-done',
     }
     for (const activity of ACTIVITY_KINDS) {
@@ -114,7 +114,13 @@ describe('RoleAvatar', () => {
       )
       expect(html).toContain(`ds-activity--${activity}`)
       expect(html).toContain(`data-activity="${activity}"`)
-      expect(html).toContain(overlayByKind[activity])
+      const overlay = overlayByKind[activity]
+      if (overlay === null) {
+        // 前端没有 presence 字段：待命 ≠ 睡觉，任何情况下都不许出 Zzz。
+        expect(html).not.toContain('sp-zzz')
+      } else {
+        expect(html).toContain(overlay as string)
+      }
       expect(html).toContain('data-sprite-theme="dark"')
     }
   })

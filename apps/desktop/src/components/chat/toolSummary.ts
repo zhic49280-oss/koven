@@ -12,6 +12,7 @@
  */
 
 import type { ToolCallView } from './TranscriptFeed'
+import type { MessageKey } from '@/i18n/types'
 import { canonicalToolName } from '@/types/swarm'
 
 // 历史别名表放在 types/swarm.ts（渲染层共用）；这里转出保持既有调用方可用。
@@ -417,6 +418,33 @@ export function summarizeToolRun(calls: readonly ToolCallView[]): ToolRunSummary
       : null
 
   return { total: calls.length, groups, durationMs }
+}
+
+/** 分组 → 单行动词文案；只用于渲染一行统计，不参与归类。 */
+const GROUP_LABEL_KEYS: Record<ToolGroup, MessageKey> = {
+  read: 'chat.toolGroup.read',
+  write: 'chat.toolGroup.write',
+  run: 'chat.toolGroup.run',
+  search: 'chat.toolGroup.search',
+  other: 'chat.toolGroup.other',
+}
+
+export type ToolLabel = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+/**
+ * 一行工具统计：`读 2 · 写 1 · 跑 1 · 3.4s`。
+ * 顺序固定 TOOL_GROUP_ORDER；count=0 的组不出现；`durationMs=null` 时整段不含耗时。
+ * 空调用返回空串（调用方显示「暂无工具调用」，不显示 `0`）。
+ */
+export function summarizeToolRunText(run: ToolRunSummary, t: ToolLabel): string {
+  const parts = run.groups.map((item) => t(GROUP_LABEL_KEYS[item.group], { n: item.count }))
+  if (run.durationMs !== null) {
+    const duration = formatDuration(run.durationMs)
+    if (duration.length > 0) {
+      parts.push(duration)
+    }
+  }
+  return parts.join(' · ')
 }
 
 /** `2m18s` / `18.4s` / `940ms`；负值或非有限值返回空串（调用方据此省略）。 */
