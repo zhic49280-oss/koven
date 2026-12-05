@@ -59,6 +59,26 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 - **工具名**：对外统一 `web_extract`；`web_fetch` 只是兼容别名，新代码不要再用。
 - **迁移**：`core/migrations.py` 只允许追加 `(version, SCHEMA_Vn, description)`，已发布的 SQL 与版本号不可改。
 
+## 结构与资源（架构的可执行部分）
+
+目录本身就是架构：`backend/koven` 是引擎、`apps/desktop` 是壳、`docs/design` 只读底稿。
+**资源目录同属架构**，一条概念只允许一个落点：
+
+- 提供方品牌图：`apps/desktop/src/assets/providers/<catalog_id>.<png|ico>`，id 只能来自
+  `backend/koven/providers/catalog.py`；国内/国际站共用一张图，不按站点复制。
+- 工具图标若与 provider 重复，删掉，用 `logo_id` 指向 providers。
+- 产品自身 logo 放 `assets/brand/`（不属于 provider 域）。
+- 新增一个概念（provider / 工具 / 设置项 / 列表）时，**先回答三个问题**再动手：
+  1. 这个概念还会出现在哪几个页面/端点？
+  2. 唯一事实源放在哪一层？
+  3. 哪条测试会在它漂移时变红？
+
+## 派单纪律（默认值）
+
+- 审计/扫描跨 2 个以上文件、跨层改动、批量验证 —— **默认派子代理**，不要自己逐个读。
+- 主会话只做编排、合并、验收：子代理回报必须自己回读一次真实输出才算证据。
+- 每修完一类问题，**必须新增一条会红的检查**（脚本或测试），否则同类问题会回来。
+
 ## 测试与门禁
 
 ```bash
