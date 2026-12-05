@@ -41,21 +41,22 @@
 层内职责（目录即架构）：
 
 ```
-api (4)           routes · deps · ws 适配
+api (4)           routes · deps · ws 适配 · models（模型元数据入口）
 
 runtime (3)       agent_runtime · worker_loop · controller_loop · tool_sandbox
                   verifier_flow · event_bus · interfaces
 
 harness (3)       loop · tools(REGISTRY) · executor · guardrails · delegation
+tools (3)         builtin_tools · web_tools · disabled（tools.disabled 生效值）
 
 core (2)          db · migrations · orchestrator · mode_policy · session_manager
                   merge_queue · evidence_gate · skill_loader · lock_manager · worktree
-                  token_meter · memory_compactor
+                  token_meter · memory_compactor · session_export
                   四道防线：path_guard · ownership · write_guard · tool_guard · guard_errors
 
 storage (1)       paths · app_config · model_catalog · layout · runtime_settings
 providers (1)     vault · gateway · catalog · model_metadata · reasoning · adapters/
-integrations (1)  web_search · mcp_catalog · mcp_client · browser_runtime
+integrations (1)  web_search · mcp_catalog · mcp_client · browser_runtime · browser_engine
 secrets (1)       catalog · service · probe · cli_import
 
 schemas (0)       唯一横切层：谁都可以 import，它不 import 任何人
@@ -87,6 +88,10 @@ schemas (0)       唯一横切层：谁都可以 import，它不 import 任何�
 - `core/*` **不允许** `await` LLM 或子进程；它是同步、可单测的领域逻辑。
 - 写库只走 `core/db.py` 与 `core/migrations.py`；任何模块不得自建 sqlite 连接（`storage/paths` 除外）。
 - 所有 LLM 调用只走 `providers/gateway.py`；任何适配器不得被 `runtime` 直接 import（只允许 `stream_chat` 接口）。
+- 运行时设置的生效值只经 `backend/koven/storage/runtime_settings.py` 读取（terminal / browser /
+  `web.extract.char_limit` / `tools.disabled` / `plugins.enabled`）；工具与集成层不再各留一份默认值。
+- 浏览器候选与降级只在 `backend/koven/integrations/browser_engine.py` 一份：搜索的 browser 档与
+  内置 MCP 浏览器都调它，`browser.engine`（`auto` / `chromium` / `chrome` / `msedge`）的语义不在两处各写一遍。
 - **工具执行的拦截逻辑不在 `tools/`，也不各写一份**：四道防线（ownership 判定 / Write-Before-Fresh-Read /
   canonical 路径围禁 / 执行后重扫）的唯一实现在 `core/`——
   `backend/koven/core/path_guard.py`、`backend/koven/core/ownership.py`、
@@ -134,6 +139,8 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 | WS 事件 | `backend/koven/schemas.py` 的 `WsEventType` / `WsEventEnvelope` | `apps/desktop/src/types/swarm.ts` 联合类型 + `wsClient` reducer | `scripts/check_schema_sync.py` |
 | 提供方入口 | `backend/koven/providers/catalog.py` 的 `ProviderEntry` | 前端只消费 `GET /api/v1/providers/catalog` | `scripts/check_assets.py`（`logo_id` ↔ 图标文件） |
 | 模型上下文窗口 | `backend/koven/storage/model_catalog.py`（`<home>/model_catalog.json`） | 无（运行时单点查询） | `pytest backend/tests/test_model_catalog.py` |
+| 运行时设置生效值 | `backend/koven/storage/runtime_settings.py`（`describe_runtime_settings`） | 启动日志 / 工具 / 浏览器 / 插件加载 | 各消费点单测 + `scripts/check_settings_consumers.py` |
+| 搜索降级轨迹 | `backend/koven/integrations/web_search.py` 的 `SearchOutcome` | `POST /api/v1/search` 原样返回 `source` / `degraded` / `attempt_details` / `failures` / `skipped` | 搜索路由与 UI 轨迹单测 |
 
 > 通信协议的权威定义在 `docs/design/06_interaction_and_comms.md`；`board_messages` 的 `kind` 枚举在 `schemas.py` 与 DB CHECK 约束两处必须一致。
 
@@ -175,6 +182,39 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 - 产品自身 logo 放 `apps/desktop/src/assets/brand/`（不属于 provider 域）。
 - 门禁：`scripts/check_assets.py`——文件名必须是 catalog id、内容不得重复（md5）、
   缺图必须显式走 monogram 豁免、`providerIcons.ts` 的别名表必须与 `logo_id` 完全一致。
+
+### 4.4 资源与元数据的唯一事实源
+
+同一个概念只允许一个落点；下面四类东西改之前先对照，别在 `api/`、前端或工具层再复制一份：
+
+- **提供方目录与品牌图**：目录唯一事实源是 `backend/koven/providers/catalog.py`（`build_catalog()` 产出
+  `ProviderEntry`），图标是 `apps/desktop/src/assets/providers/<catalog_id>.<png|ico>`，文件名必须等于
+  `logo_id`；前端 `providerIcons.ts` 是生成物，不手写 id → 图片映射。门禁 `scripts/check_assets.py`。
+- **模型窗口**：唯一事实源是 `backend/koven/storage/model_catalog.py`，落点 `<home>/model_catalog.json`，
+  key 为 `<provider_id>/<model>@<base_url>`；采集只发生在 `backend/koven/providers/model_metadata.py`
+  （供应商 `/models` + models.dev，4 小时缓存），入口 `backend/koven/api/models.py` 与 `koven models` 子命令。
+  未知模型返回 `None`，**不补「差不多」的默认窗口**。
+- **运行时设置**：`backend/koven/storage/runtime_settings.py` 是唯一读取口径——默认值、越界夹紧、
+  `browser.engine` 旧值别名都在这里；启动时 `describe_runtime_settings` 打印实际生效值。
+  `backend/koven/storage/app_config.py` 只负责 schema / 默认模板，不算消费点。
+- **插件启停**：界面开关持久化在 `<home>/config/plugins.json`；`config.yaml` 的 `plugins.enabled` 是
+  加载白名单，两者是**交集**，互不覆盖。
+
+新增一个概念（provider / 工具 / 设置项 / 列表）前先回答三个问题：还会出现在哪些页面/端点；
+唯一事实源放哪一层；哪条测试或门禁会在它漂移时变红。
+
+### 4.5 搜索降级轨迹（`POST /api/v1/search`）
+
+搜索不再用 5xx 表示「全挂了」。全部源失败时返回 200 + 空 `results`，并带上可解释的轨迹：
+
+- `source` / `used_source`：真正命中的源（回退后也能看出是哪一家，不是只看首选）；
+- `degraded`：本次是否发生过回退；
+- `attempt_details`：每档一条 `{source, ok, count, latency_ms, ...}`；
+- `failures`：失败源的结构化 `{source, code, message, status_code, latency_ms}`；
+- `skipped`：配置态跳过（`DISABLED` / `MISSING_KEY`），不是运行时失败。
+
+实现入口是 `backend/koven/integrations/web_search.py` 的 `SearchOutcome`；`backend/koven/api/search.py`
+只做 HTTP 映射。前端搜索页与聊天工具行直接展示这份轨迹，不自行推断「为什么没结果」。
 
 ---
 
@@ -243,12 +283,14 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 
 ## 7. 门禁清单（何时跑）
 
+**提交门禁共七条**（下表前七行，CI 同样全跑）；其余脚本按需手动跑。
+
 | 脚本 | 作用 | 何时 |
 |---|---|---|
-| `scripts/check_i18n.py` | 中英 key 集合一致；`--strict` 额外扫硬编码中文 | 改文案（四门禁之一） |
-| `scripts/check_ui_copy.py` | 用户可见文案不得是工程黑话（含 JSX 注释） | 改 UI 文案（四门禁之一） |
-| `scripts/check_schema_sync.py` | Pydantic ↔ TS 契约（枚举/字段/可选性） | 改 `schemas.py`（四门禁之一） |
-| `scripts/check_import_layers.py` | 后端分层与环依赖 | 改后端代码（四门禁之一） |
+| `scripts/check_i18n.py` | 中英 key 集合一致；`--strict` 额外扫硬编码中文 | 改文案（七门禁之一） |
+| `scripts/check_ui_copy.py` | 用户可见文案不得是工程黑话（含 JSX 注释） | 改 UI 文案（七门禁之一） |
+| `scripts/check_schema_sync.py` | Pydantic ↔ TS 契约（枚举/字段/可选性） | 改 `schemas.py`（七门禁之一） |
+| `scripts/check_import_layers.py` | 后端分层与环依赖 | 改后端代码（七门禁之一） |
 | `scripts/check_settings_consumers.py` | 设置页能改的键必须有运行时消费点 | 新增/改动设置项 |
 | `scripts/check_assets.py` | 图标 = catalog `logo_id`、无重复图片、无静默缺图 | 改 provider / 图标 |
 | `scripts/check_doc_refs.py` | 本文与 `INSTALL.md` 的路径/符号必须存在 | 改这两份文档 |
@@ -266,10 +308,11 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 `scripts/verify_mcp_catalog.py`、`scripts/measure_baseline.py`、`scripts/run_eval.py`、
 `scripts/fetch_provider_logos.py` / `scripts/fetch_ripgrep.py` / `scripts/make_icon.py`（一次性资源生成）。
 
-**提交前最小集合**（与 `AGENTS.md` 一致）：四个门禁全过——
-`check_i18n.py --strict`、`check_ui_copy.py`、`check_schema_sync.py`、`check_import_layers.py`；
-再跑相关 pytest。改设置项加 `check_settings_consumers.py`，改 provider/图标加 `check_assets.py`，
-改本文/`INSTALL.md` 加 `check_doc_refs.py`。
+**提交前最小集合**（与 `AGENTS.md` 一致）：**七条门禁全过**——
+`check_i18n.py --strict`、`check_ui_copy.py`、`check_schema_sync.py`、`check_import_layers.py`、
+`check_assets.py`、`check_settings_consumers.py`、`check_doc_refs.py`；再跑相关 pytest。
+CI 跑同一组，任何一条红都不合并。改设置项必须同时接消费点，改 provider/图标同步 `logo_id` 与图片，
+改本文/`INSTALL.md` 要保证路径引用仍能落地。
 
 > **新增设置项必须同时有消费点**：写进设置页/白名单的键，必须在 `core/ runtime/ harness/ tools/`
 > 里有真实读取处；否则 `check_settings_consumers.py` 会红。`api/system_config.py`、

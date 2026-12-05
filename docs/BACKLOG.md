@@ -271,3 +271,10 @@ worktree 与分支已删（`sa-0-e8ec9231` 目录因被占用残留，下次清�
 
 - 开发模式对话 500（`Internal Server Error`）——已加引擎 5xx 日志（`<home>/logs/engine.log` + `detail.hint`），**根因待查**
 - 会话缺「删除 / 归档」入口——后端 `PATCH/DELETE /api/v1/sessions/{id}` 已有，前端未接
+
+### 2026-12-05 全仓审计汇总
+
+后端一致性、前端（图标 / 清单 / 拖动 / 状态）、文档 vs 代码三条审计线的真实输出汇总在
+[`.hermes/audit/2026-12-05-consolidated.md`](../.hermes/audit/2026-12-05-consolidated.md)
+，按「P0 必须修 / P1 该修 / P2 文档 / 待决定」分组，每条带 `file:line`。
+后续收口时以该文件的条目标记为索引，在这里或对应卡片上更新状态。

@@ -187,8 +187,9 @@ koven serve --host 0.0.0.0 --port 8765 --token-file ~/.koven/token
 
 ### 1.5 命令面（全部子命令）
 
-`run`、`status`、`doctor`、`config get|set`、`skills list`、`tools test`、
-`setup`、`setup-browser`、`setup-node`、`serve`。常用：
+`run`、`status`、`doctor`、`config get|set`、`skills list`、`models list|refresh`、`tools test`、
+`sessions export`、`setup`、`setup-browser`、`setup-node`、`serve`、`desktop`、`update`、`uninstall`
+（完整参数见 `koven --help`）。常用：
 
 ```bash
 koven config get model.provider
@@ -436,7 +437,7 @@ KOVEN_CLI 环境变量
 - 桌面和 CLI 必须指向**同一个**家目录；不要只给桌面单独设 `KOVEN_HOME`，
   否则会出现「桌面看不到 CLI 那边配置的模型」。
 - 桌面包不带浏览器，也**不会**自动执行 `setup-browser`。要浏览器档：
-  先 `koven setup-browser`，再让引擎进程带上 `PLAYWRIGHT_BROWSERS_PATH`（见 §4.4 / §5-1）。
+  先 `koven setup-browser`，再让引擎进程带上 `PLAYWRIGHT_BROWSERS_PATH`（见 §4.5 / §5-1）。
 - 壳和数据目录是分开的：`koven desktop` 管壳，卸载壳不删家目录；CLI 是独立产品，可继续用。
 
 ---
@@ -549,7 +550,7 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
 ```text
 <home>/
   config.yaml              用户配置（唯一可写的 YAML；改完重启引擎生效）
-  model_catalog.json       模型窗口目录（`koven models refresh` 采集；key = provider/model@base_url）
+  model_catalog.json       模型窗口目录（`koven models refresh` 采集；key = <provider_id>/<model>@<base_url>）
   .env                     密钥（唯一可写的密钥文件；不进 config.yaml）
   AGENTS.md                全局规则模板（播种用，见下方说明）
   memories/
@@ -563,6 +564,7 @@ E2E 不在每次改 UI 后跑，策略见 [`testing-policy.md`](testing-policy.m
   skills/examples/         示例技能
   workspaces/              会话工作区（新建会话不指定路径时自动建 workspaces/<session_id>）
   sessions/                预留目录（当前没有写入方）
+  exports/                 会话导出输出（koven sessions export 默认写 exports/sessions-<时间戳>/）
   attachments/             附件文件根目录
   wt/                      git worktree（<proj>/<sess>）
   snapshots/               文件快照（<proj>/<sess>/wave_<n>）
@@ -608,8 +610,9 @@ DEEPSEEK_API_KEY='<你的 Key>'
 
 ### 4.3 `config.yaml` 能改什么（按运行时真实读取点标注）
 
-下表每一行都有运行时消费点（`scripts/check_settings_consumers.py` 会核对设置页里的键）。
-读它的位置在代码里，不在本文；「改完哪里生效」以这一列为准。
+下表每一行都有运行时消费点（`scripts/check_settings_consumers.py` 会核对设置页里的键），
+默认值来自 `storage/app_config.py` 的 `DEFAULT_CONFIG`。读它的位置在代码里，不在本文；
+「改完哪里生效」以这一列为准。写入后需重启引擎/桌面 App 才生效。
 
 | 键 | 默认 | 实际作用 |
 |---|---|---|
@@ -629,11 +632,15 @@ DEEPSEEK_API_KEY='<你的 Key>'
 | `delegation.worktree_isolation` | `false` | `true` 时给子会话建独立 git worktree；非 git 仓或建失败会回落并说明 |
 | `terminal.shell` | `auto` | 命令跑在哪个 shell：`auto` / `pwsh` / `powershell` / `cmd`；优先级 工具入参 > `KOVEN_SHELL` > 这一项 > 自动探测（pwsh → powershell → cmd） |
 | `terminal.timeout_s` | `120` | 单条命令的默认超时秒数（工具入参可覆盖） |
+| `browser.engine` | `auto` | 自动化用哪个浏览器二进制：`auto` = 自带 Chromium → 系统 Chrome → 系统 Edge；`chromium` = 只用自带 Chromium（缺失时装一次）；`chrome` / `msedge` = 只用对应系统通道，起不来才回落 `auto` 并报原因。旧值 `playwright`（框架名）按 `auto` 处理。搜索的 browser 档与内置 MCP 浏览器共用 `integrations/browser_engine.py` 这一份选择/降级 |
 | `browser.headless` | `true` | 浏览器是否无头运行；想在桌面看页面就设 `false` |
 | `browser.timeout_s` | `30` | 页面导航与操作的超时秒数 |
 | `web.search.primary` | `firecrawl` | 搜索首选源；合法值只有 `firecrawl` / `tavily` / `brave` / `exa` / `builtin` / `browser` |
 | `web.search.order` | 同上的完整顺序 | `primary` 提到第一位后的其余顺序（去重） |
+| `web.extract.char_limit` | `15000` | `web_extract` 未显式传 `char_limit` 时的正文预算；越界夹到 `2000`–`500000`，类型非法回落默认值。工具入参始终优先；全文总会落盘到 `cache/`，不靠配置开关 |
 | `tools.computer_use` | `false` | 是否在能力清单里放开「操作鼠标键盘」；只翻开关，不安装任何依赖，真实后端仍按探测结果 |
+| `tools.disabled` | `[]` | 全局工具黑名单：列出的工具在 schema 层不展示、执行层也直接拒绝（harness 与 runtime 两条路径共用 `tools/disabled.py`）。未知工具名只 warning 并忽略，不会静默「看似禁用」 |
+| `plugins.enabled` | `[]` | 插件加载闸门：只有同时「在这里列出」且「`config/plugins.json` 里已启用」的插件才真正加载；空清单 = 不额外限制，仍以界面开关（plugins.json）为准 |
 | `compression.max_context_ratio` | `0.75` | 上下文占用达到窗口的这个比例就触发压缩/折叠（实际生效值会记进压缩日志） |
 | `compression.keep_recent_turns` | `12` | 折叠时保留最近多少条消息原样 |
 | `streaming.enabled` | `true` | 设 `false` 后不再逐块推 delta，每轮只发一条完整文本（工具事件与 `turn.end` 不变） |
@@ -651,10 +658,10 @@ DEEPSEEK_API_KEY='<你的 Key>'
 - `koven config set` 会把**整个文件重写**（旧文件备份为 `config.yaml.bak`），
   **注释会丢**；想保留注释就手工编辑。
 
-模板里还留着几项**目前没有运行时读取点**的键，改了不会改变行为：
-`browser.engine`（只支持 Playwright）、`web.extract.*`（提取预算是工具入参 + 代码默认值）、
-`tools.disabled`、`sessions.export_jsonl`、`plugins.enabled`（插件启停写的是
-`<家目录>/config/plugins.json`，不是 `config.yaml`）。
+模板与设置页里的键都在上表，写进去就有运行时读取点。两个**没有真实消费点**的旧键已经删除：
+`web.extract.save_full_text`（全文始终落盘，不需要开关）与 `sessions.export_jsonl`
+（导出改为用户主动执行的命令，见 §4.4）。删掉后若旧 `config.yaml` 里还留着它们，
+解析会忽略未知键，不影响启动。
 
 另外支持环境变量覆盖（双下划线分段、段名小写），优先级高于 `config.yaml`：
 
@@ -662,7 +669,27 @@ DEEPSEEK_API_KEY='<你的 Key>'
 export KOVEN__WEB__SEARCH__PRIMARY=builtin
 ```
 
-### 4.4 可选依赖：搜索与浏览器
+### 4.4 会话导出（`koven sessions export`）
+
+导出是用户主动执行的命令，不是配置项（旧键 `sessions.export_jsonl` 已删除）：
+
+```bash
+koven sessions export <session-id>                    # 单个会话
+koven sessions export --all                           # 全部会话（含已归档）
+koven sessions export --all --out ./sessions --format md
+```
+
+- `<session-id>` 与 `--all` **二选一**，同时给或都不给都是用法错误（exit 2）；
+- `--format` 只有 `jsonl`（默认）/ `md`；`--out DIR` 覆盖默认输出目录；
+- 默认输出 `<家目录>/exports/sessions-<YYYYmmdd-HHMMSS>/`，每次新建时间戳目录，不覆盖上一次；
+- 每个会话一个文件：`<session_id>.jsonl` / `<session_id>.md`。jsonl 第一行是会话头
+  `{"type":"session", ...}`，之后每轮一行 `{"type":"turn", ...}`（`id` / `seq` / `role` /
+  `content` / `created_at`，有工具调用时带 `tool_calls`）；md 是 `# 标题` + 元信息 +
+  每轮一个 `## <序号>. <role>`；
+- 只读：不改库、不动会话 `updated_at`；没有任何会话时只打印「没有会话」，**不建空文件**；
+- 完成时逐行打印真实落盘路径与轮数，最后一行是「共导出 N 个会话（M 轮）→ 目录」。
+
+### 4.5 可选依赖：搜索与浏览器
 
 | extra | 内容 | 不装的后果 |
 |---|---|---|
@@ -710,7 +737,7 @@ Windows cmd：`set "PLAYWRIGHT_BROWSERS_PATH=%LOCALAPPDATA%\Koven\runtime\browse
 - `browser` 档被跳过，`GET /api/v1/capabilities` 里浏览器能力标 `degraded`；
 - 服务启动不受影响。
 
-要补：`koven setup-browser`，并给引擎进程设 `PLAYWRIGHT_BROWSERS_PATH`（§4.4）。
+要补：`koven setup-browser`，并给引擎进程设 `PLAYWRIGHT_BROWSERS_PATH`（§4.5）。
 
 ### 2) `koven doctor` 的 9 项是什么？
 
@@ -789,5 +816,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -SkipSet
 1. `playwright` 能 import（`koven setup-browser` 会装；也可 `pip install -e "backend[browser]"`）；
 2. 引擎进程能找到 Chromium：设 `PLAYWRIGHT_BROWSERS_PATH=<home>/runtime/browser`，
    或让 Playwright 默认目录（`%LOCALAPPDATA%\ms-playwright` 等）里有 chromium / chrome / msedge。
+
+用哪一类由 `browser.engine` 决定（§4.3）：`chrome` / `msedge` 只用系统已装浏览器，不需要下载
+Chromium；`chromium` 只认 `koven setup-browser` 装的那份；`auto` 按「自带 → Chrome → Edge」回落。
 
 `runtime/browser.json` 只用于 doctor 与能力上报，不会自动改环境变量。
