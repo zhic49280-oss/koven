@@ -201,7 +201,7 @@ async def test_executor_exception_is_structured() -> None:
     assert "boom" in messages[0]["content"]
 
 
-async def test_executor_truncates_and_saves_full_text(tmp_path) -> None:
+async def test_executor_spills_oversized_result_and_saves_full_text(tmp_path) -> None:
     full_text = "x" * 500
 
     async def dispatch(call, *, session_id, policy):  # noqa: ARG001
@@ -209,14 +209,14 @@ async def test_executor_truncates_and_saves_full_text(tmp_path) -> None:
 
     executor = ToolExecutor(dispatch=dispatch, max_chars=50, cache_dir=tmp_path)
     messages = await executor.run_all(
-        "s1", [_call("big-call", "read_file", path="a.py")], RunPolicy()
+        "s1", [_call("big-call", "list_dir")], RunPolicy()
     )
     content = messages[0]["content"]
-    assert content.startswith("x" * 50)
-    assert "[TRUNCATED]" in content
-    saved = tmp_path / "big-call.txt"
-    assert saved.exists()
-    assert saved.read_text(encoding="utf-8") == full_text
+    assert content.startswith("[已落盘 500 字符：")
+    assert full_text in content
+    saved = list((tmp_path / "spillover").glob("*.txt"))
+    assert len(saved) == 1
+    assert saved[0].read_text(encoding="utf-8") == full_text
 
 
 async def test_executor_blocks_unknown_and_forbidden_tools() -> None:

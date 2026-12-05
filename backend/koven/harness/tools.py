@@ -8,8 +8,9 @@
 - ``activity``：前端精灵动画用的 ``activity_kind``（来自 ``tools/base.py``）。
 - ``module``：来源模块名，排错与 capabilities 展示用。
 
-``select_tools(role, mode)`` 负责下发给模型的工具集：角色白名单 + 只读模式 +
-静态写权限红线（architect / researcher / security 物理拿不到写工具）。
+``select_tools(role, mode)`` 负责下发给模型的工具集：模式归属（``ToolSpec.modes``）
++ 角色白名单 + 只读模式 + 静态写权限红线（architect / researcher / security
+物理拿不到写工具）。
 本模块不导入任何 runtime 循环，只依赖工具层的静态声明。
 """
 
@@ -63,6 +64,7 @@ class ToolBinding:
     handler: Callable[[ToolContext, Mapping[str, Any]], Any]
     write: bool
     roles: tuple[str, ...]
+    modes: tuple[str, ...]
     activity: str
 
     @property
@@ -105,6 +107,7 @@ def _build_registry(modules: tuple[Any, ...]) -> dict[str, ToolBinding]:
                 handler=_handler_for(module, spec.name),
                 write=bool(spec.write),
                 roles=tuple(spec.roles or ()),
+                modes=tuple(spec.modes or ()),
                 activity=str(spec.activity_kind),
             )
     return registry
@@ -161,10 +164,12 @@ def select_tools(
     过滤顺序（任一不满足即剔除）：
 
     0. ``tools.disabled`` 黑名单（``disabled`` 显式给出时不读配置）；
-    1. ``spec.roles`` 非空时，角色必须在其中（如 ``delete_file`` 只给 frontend/backend）；
-    2. 静态写权限红线角色（architect/researcher/security）拿不到 ``write=True`` 的工具；
-    3. ``mode='audit'`` 时同样剔除写工具（只读审计）；
-    4. ``allowed`` 显式给出时再取交集（RunPolicy.tools 用）。
+    1. ``spec.modes`` 非空时，当前 ``mode`` 必须在其中（``chat`` 不下发协作编排
+       工具；归属写在 spec 上，选择器不按工具名前缀硬编码）；
+    2. ``spec.roles`` 非空时，角色必须在其中（如 ``delete_file`` 只给 frontend/backend）；
+    3. 静态写权限红线角色（architect/researcher/security）拿不到 ``write=True`` 的工具；
+    4. ``mode='audit'`` 时同样剔除写工具（只读审计）；
+    5. ``allowed`` 显式给出时再取交集（RunPolicy.tools 用）。
 
     ``mode`` 非法直接 ``ValueError``，绝不静默回落为 chat。
     """
@@ -187,6 +192,8 @@ def select_tools(
     selected: list[ToolSpec] = []
     for binding in REGISTRY.values():
         if binding.name in disabled_set:
+            continue
+        if binding.modes and normalized_mode not in binding.modes:
             continue
         if binding.roles and normalized_role not in binding.roles:
             continue

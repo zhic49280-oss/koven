@@ -31,6 +31,7 @@ from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
 from .reasoning import normalize_reasoning_effort
 
 from .types import CHUNK_USAGE, NormalizedChunk, ProviderConfig, TokenUsage
+from .usage_hooks import emit_provider_usage
 from .vault import SecretVault
 
 #: 传输层错误：重试前必须换新连接，否则会一直打在同一条死 keep-alive 上。
@@ -75,6 +76,7 @@ class LLMGateway:
         rng: Callable[[], float] | None = None,
         on_context_overflow: ContextOverflowHook | None = None,
         max_context_compactions: int = 1,
+        usage_sink: Callable[..., Any] | None = None,
     ) -> None:
         self._providers = [p for p in providers if p.id]
         self._vault = vault
@@ -92,6 +94,7 @@ class LLMGateway:
         self._rng = rng or random.random
         self._on_context_overflow = on_context_overflow
         self._max_context_compactions = max(0, int(max_context_compactions))
+        self._usage_sink = usage_sink
     # ---- 配置与解析 -------------------------------------------------
     def providers(self) -> list[ProviderConfig]:
         return list(self._providers)
@@ -208,6 +211,42 @@ class LLMGateway:
         except Exception:
             return
 
+    def _report_usage(
+        self,
+        *,
+        cfg: Mapping[str, Any],
+        usage: TokenUsage,
+        session_id: str,
+        run_id: str,
+        purpose: str,
+    ) -> None:
+        """把一次**成功**调用回报的真实 usage 广播给旁路计量（落 usage 锚点）。
+
+        - 只广播 ``prompt_tokens > 0`` 且带会话 id 的调用：没有真实用量 / 不属于
+          任何会话（``probe`` 之类）时落锚只会编数；
+        - 先调注入的 ``usage_sink``，再广播给 ``providers.usage_hooks`` 注册表
+          （``core.token_meter`` 在那里登记了默认落锚点）；
+        - 全程 fire-and-forget：任何异常都吞掉，正文流不受影响。
+        """
+        if int(usage.prompt_tokens) <= 0 or not str(session_id or "").strip():
+            return
+        payload = {
+            "session_id": str(session_id),
+            "provider": str(cfg.get("provider") or ""),
+            "model": str(cfg.get("model") or ""),
+            "purpose": str(purpose or ""),
+            "run_id": str(run_id or ""),
+            "prompt_tokens": int(usage.prompt_tokens),
+            "completion_tokens": int(usage.completion_tokens),
+            "cached_tokens": int(usage.cached_tokens),
+        }
+        if self._usage_sink is not None:
+            try:
+                self._usage_sink(**payload)
+            except Exception:  # noqa: BLE001 - 旁路计量失败必须静默
+                pass
+        emit_provider_usage(**payload)
+
     @staticmethod
     def _cost_usd(cfg: Mapping[str, Any], usage: TokenUsage) -> float:
         in_rate = cfg.get("input_rate")
@@ -301,6 +340,13 @@ class LLMGateway:
                         attempt_no=attempt,
                     )
                     self._bill(cfg, usage, session_id=session_id, run_id=run_id, card_id=card_id)
+                    self._report_usage(
+                        cfg=cfg,
+                        usage=usage,
+                        session_id=session_id,
+                        run_id=run_id,
+                        purpose=purpose,
+                    )
                     return
                 except GeneratorExit:
                     raise

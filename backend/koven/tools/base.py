@@ -110,6 +110,10 @@ class ToolSpec:
     parameters: Mapping[str, Any]
     write: bool = False
     roles: tuple[str, ...] = ()  # 空 = 全部角色可用
+    #: 该工具可见的 RunPolicy.mode 集合；空 = 所有模式可见。
+    #: 取值与 ``koven.harness.tools.MODES`` 同源，但工具层不反向依赖 harness，
+    #: 因此这里只存字符串，由 ``select_tools`` 做匹配。
+    modes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.name.strip():

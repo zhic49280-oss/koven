@@ -89,6 +89,13 @@ JSON_OUTPUT_LIMIT = 1900
 #: 卡片摘要上限（``cards.summary`` 列能放 4000）。
 _CARD_SUMMARY_LIMIT = 4_000
 
+#: 7 个总控编排工具可见的 RunPolicy.mode 集合。
+#: ``chat`` 是普通对话，不承载 Run/Wave/Card 编排，因此不下发这些工具；
+#: ``audit``/``collab``/``goal``/``batch`` 都需要编排能力，保持原样。
+#: 归属写在 ``ToolSpec.modes`` 上，由 ``harness.tools.select_tools`` 统一过滤，
+#: 不在选择器里按名字前缀黑名单硬编码。
+ORCHESTRATION_TOOL_MODES: tuple[str, ...] = ("audit", "collab", "goal", "batch")
+
 SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="koven_pin_memory",
@@ -178,6 +185,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_init_run",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "建一个 Koven Run（可选同时落卡）。mode 只能取 audit/collab/goal/batch；"
             "返回 run_id、当前 wave 与卡片 id。"
@@ -212,6 +220,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_lock_contract",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "锁定 Run 的契约文本与写入边界（ownership），返回 contract_sha256。"
             "cards 非空时落卡；省略 cards 但库里已有卡时只锁契约、不重复造卡。"
@@ -242,6 +251,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_dispatch_wave",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "派发当前 wave 的 ready 卡（依赖未完成则进 blocked_by_deps），"
             "逐卡写 handoff 消息。写模式缺 ownership 的卡会被整体拒绝（MISSING_OWNERSHIP）。"
@@ -257,6 +267,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_advance",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "推进波形：wave 未结算则拒绝；已结算时按策略启动 verifier / 收口 review 卡 / "
             "在无剩余工作时把 Run 置 completed。返回 advanced 与新状态。"
@@ -279,6 +290,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_card_update",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "人工/总控回写卡片状态；只允许状态机里的合法转换（否则 BAD_TRANSITION）。"
             "置 blocked 时必须给 summary 说明原因。"
@@ -302,6 +314,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_post_message",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "向协作板写一条消息并返回 seq。kind 取 06 §2.1 枚举（默认 progress）；"
             "body ≤ 2000 字符。"
@@ -331,6 +344,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="koven_status",
+        modes=ORCHESTRATION_TOOL_MODES,
         description=(
             "只读汇总：波形/卡计数/成本/活跃 worker。给 run_id 看单 Run，缺省看本会话最近 Run。"
         ),

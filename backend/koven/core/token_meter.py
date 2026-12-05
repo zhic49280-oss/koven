@@ -11,6 +11,17 @@
   历史；之后新增的 turn 才用估算补齐（:attr:`TokenMeasurement.surface_delta`）。
   锚点没有携带 ``based_on_seq`` 时不猜——直接退回全量估算并在结果标
   ``baseline='estimated'``，避免把真实用量错误地贴到别的历史快照上。
+- **口径（重要）**：provider 的 ``prompt_tokens`` 天然包含 system prompt、
+  工具 schema 与工具结果，不是「``chat_turns`` 的总字符数」。所以压缩阈值
+  （P3-03 的 80%）与状态栏占比都必须用 ``measure().total_tokens`` 这个口径，
+  不要另算一遍字符估算——两套口径必然漂移。
+- **锚点绑定内容指纹**：一次真实用量只对它当时**已计价的那段消息**成立。锚点
+  落库时记下 ``(based_on_seq, content_fingerprint)``；之后再测量时，只要
+  ``seq<=based_on_seq`` 的消息有任何一个被改写、删掉或折叠（prune / fold /
+  重生成），指纹就不匹配，锚点**作废**并退回全量估算——否则会拿旧的真实
+  用量去覆盖新的、更短的历史，系统性低估上下文。
+- **进程内**：锚点表是进程内字典（一个进程只有一个测量阅读者）；跨进程
+  （CLI 与 sidecar 各算各的）不共享，各自下一次真实调用就会重新落锚。
 - **纯读**：只调用 ``SwarmDB`` 的 SELECT 类接口（``list_turns``），不进入
   ``tx()``、不写任何表；数据库文件不存在或会话不存在时返回空测量。
 
@@ -28,24 +39,32 @@ ASCII         4 chars ≈ 1 token          英文 BPE 常见压缩比
 
 from __future__ import annotations
 
+import hashlib
 import math
+import threading
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from koven.core.db import SwarmDB, require_session_id
+from koven.providers.usage_hooks import register_usage_sink as _register_usage_sink
 
 __all__ = [
     "BASELINE_ESTIMATED",
     "BASELINE_USAGE",
     "ROLE_FRAME_TOKENS",
+    "ProviderAnchor",
     "ProviderUsage",
     "TokenMeasurement",
     "TokenMeter",
     "TokenNode",
+    "anchor_for",
+    "clear_anchors",
+    "content_fingerprint",
     "estimate_message",
     "estimate_text",
     "measure",
     "pressure",
+    "record_provider_usage",
 ]
 
 BASELINE_ESTIMATED = "estimated"
@@ -165,6 +184,32 @@ class ProviderUsage:
 
 
 @dataclass(frozen=True)
+class ProviderAnchor:
+    """一次真实用量落下的锚点：``prompt_tokens`` 覆盖 ``seq<=based_on_seq`` 的消息。
+
+    ``fingerprint`` 是那段消息的 :func:`content_fingerprint`；``turn_count`` /
+    ``char_count`` 保留下来只为可观测（排查「为什么锚失效了」），判定只看指纹。
+    """
+
+    prompt_tokens: int
+    cached_tokens: int
+    based_on_seq: int
+    fingerprint: str
+    turn_count: int = 0
+    char_count: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "prompt_tokens": self.prompt_tokens,
+            "cached_tokens": self.cached_tokens,
+            "based_on_seq": self.based_on_seq,
+            "fingerprint": self.fingerprint,
+            "turn_count": self.turn_count,
+            "char_count": self.char_count,
+        }
+
+
+@dataclass(frozen=True)
 class TokenNode:
     """surface 上的单个节点单价（对应 ``chat_turns`` 的一行）。"""
 
@@ -189,6 +234,9 @@ class TokenMeasurement:
     provider_prompt_tokens: Optional[int] = None
     cached_tokens: int = 0
     provider_anchor_seq: Optional[int] = None
+    #: 生效锚点的内容指纹（``baseline='estimated'`` 时为 ``None``）；
+    #: 调用方显式传 ``provider_usage`` 时无法核验指纹，也留 ``None``。
+    anchor_fingerprint: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -206,6 +254,7 @@ class TokenMeasurement:
             "provider_prompt_tokens": self.provider_prompt_tokens,
             "cached_tokens": self.cached_tokens,
             "provider_anchor_seq": self.provider_anchor_seq,
+            "anchor_fingerprint": self.anchor_fingerprint,
         }
 
 
@@ -226,6 +275,247 @@ def _coerce_usage(
     raise TypeError("provider_usage 必须是 ProviderUsage 或含 prompt_tokens 的映射")
 
 
+# ---------------------------------------------------------------------------
+# 锚点：真实用量 + 内容指纹（只在指纹不变时才对锚点加增量估算）
+# ---------------------------------------------------------------------------
+
+#: 已计价消息的指纹。改这里等于换锚点语义，老锚点会自然全部失效。
+_FINGERPRINT_VERSION = b"koven-anchor-v1"
+
+
+def _content_text(content: Any) -> str:
+    """把 turn 的 ``content`` 收敛成字符串（与 :func:`estimate_message` 同口径）。"""
+    if content is None:
+        return ""
+    return content if isinstance(content, str) else str(content)
+
+
+def content_fingerprint(
+    turns: Iterable[Mapping[str, Any]], upto_seq: Optional[int] = None
+) -> str:
+    """``seq<=upto_seq`` 那段消息的内容指纹（sha256 十六进制）。
+
+    参与哈希的字段：``seq`` / ``role`` / ``content`` 正文 / ``is_compacted``
+    折叠标记，以及尾部的 ``(条数, 总字符数)``。因此下面几种变化都会换指纹：
+
+    - 正文被改写（prune 占位、重生成、编辑历史）；
+    - 某条被删除（条数 / 字符数变化）；
+    - 某条被折叠（``is_compacted`` 0→1，真实 prompt 里它已被机械索引取代）；
+    - seq 重排（顺序即 surface 顺序，不能被静默重排）。
+
+    只追加 ``seq>upto_seq`` 的新消息**不影响**指纹——那正是「增量估算」的部分。
+    """
+    limit = None if upto_seq is None else int(upto_seq)
+    rows: list[tuple[int, str, str, str]] = []
+    for turn in turns:
+        seq = int(turn.get("seq") or 0)
+        if limit is not None and seq > limit:
+            continue
+        rows.append(
+            (
+                seq,
+                str(turn.get("role") or ""),
+                _content_text(turn.get("content")),
+                "1" if int(turn.get("is_compacted") or 0) else "0",
+            )
+        )
+    rows.sort(key=lambda row: row[0])
+
+    digest = hashlib.sha256(_FINGERPRINT_VERSION)
+    chars = 0
+    for seq, role, text, compacted in rows:
+        chars += len(text)
+        digest.update(f"{seq}\x1f{role}\x1f{compacted}\x1f{len(text)}\x1f".encode("utf-8"))
+        digest.update(text.encode("utf-8", "surrogatepass"))
+        digest.update(b"\x1e")
+    digest.update(f"{len(rows)}\x1f{chars}".encode("utf-8"))
+    return digest.hexdigest()
+
+
+#: 进程内锚点表：``session_id -> ProviderAnchor``。跨进程不共享（见模块 docstring）。
+_ANCHORS: dict[str, ProviderAnchor] = {}
+_ANCHOR_LOCK = threading.RLock()
+#: 锚点表上限（长跑进程会切很多会话，超了就丢最早的，锚点丢了只是退回估算）。
+_MAX_ANCHORS = 4096
+
+
+def load_turns(
+    session_id: str, db: Optional[SwarmDB] = None
+) -> list[dict[str, Any]]:
+    """只读取一个会话的 ``chat_turns``（库不存在 = 空，不建库/不迁移）。
+
+    注入 ``db`` 时走 DAL；否则打开默认库文件的**裸连接**只做 SELECT——
+    这条路径由用量旁路（网关每次成功调用）触发，绝不能因为「量一下」而给
+    用户库跑建表/迁移。
+    """
+    sid = require_session_id(session_id)
+    if db is not None:
+        return db.list_turns(sid, limit=_MAX_TURNS)
+    from koven.storage.paths import AppPaths
+
+    db_path = AppPaths().db_path
+    # 库不存在 = 从未有过会话：空测量，绝不为了「读」而建库。
+    if not db_path.exists():
+        return []
+    return _select_turns_raw(db_path, sid)
+
+
+def _select_turns_raw(db_path: Any, session_id: str) -> list[dict[str, Any]]:
+    """裸连接只读 ``chat_turns``（不发 DDL、不跑迁移；任何失败都当空）。"""
+    import sqlite3
+
+    conn: Any = None
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=0.5)
+        rows = conn.execute(
+            "SELECT seq, role, content, is_compacted FROM chat_turns "
+            "WHERE session_id = ? ORDER BY seq ASC LIMIT ?",
+            (session_id, _MAX_TURNS),
+        ).fetchall()
+    except (sqlite3.Error, OSError):
+        return []
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+    return [
+        {
+            "seq": row[0],
+            "role": row[1],
+            "content": row[2],
+            "is_compacted": row[3] if len(row) > 3 else 0,
+        }
+        for row in rows
+    ]
+
+
+def record_provider_usage(
+    session_id: str,
+    usage: Any,
+    seq: Optional[int] = None,
+    *,
+    turns: Optional[Sequence[Mapping[str, Any]]] = None,
+    db: Optional[SwarmDB] = None,
+) -> Optional[ProviderAnchor]:
+    """把一次**真实的** provider 用量落成锚点；落不了锚时返回 ``None``。
+
+    调用点：``providers.gateway`` 在成功调用结束后广播 usage，本模块注册的
+    默认 sink 转调这里（见 :func:`_default_usage_sink`）。
+
+    ``seq`` 是这次请求真正发出去的最后一条消息的 ``seq``（``based_on_seq``）；
+    不给时取当前快照的最大 ``seq``——gateway 在流式返回、调用方写回本轮回复
+    **之前**落锚，所以这两者相等。
+
+    拒绝落锚（返回 ``None``，不写任何状态）的情形：
+
+    - ``prompt_tokens <= 0``：provider 没报真实用量，拿它当锚等于编数；
+    - 没有已计价消息（``seq <= 0``）或 ``seq`` 超过快照最大 seq：锚点声称覆盖
+      的路由不存在的消息，贴上去只会错；
+    - 会话 id 非法。
+    """
+    try:
+        sid = require_session_id(session_id)
+    except ValueError:
+        return None
+    try:
+        record = _coerce_usage(usage)
+    except (TypeError, ValueError):
+        return None
+    if record is None or int(record.prompt_tokens) <= 0:
+        return None
+
+    snapshot = list(turns) if turns is not None else load_turns(sid, db)
+    max_seq = max((int(turn.get("seq") or 0) for turn in snapshot), default=0)
+    anchor_seq = int(seq) if seq is not None else max_seq
+    if anchor_seq <= 0 or anchor_seq > max_seq:
+        return None
+    priced = [turn for turn in snapshot if int(turn.get("seq") or 0) <= anchor_seq]
+    if not priced:
+        return None
+
+    anchor = ProviderAnchor(
+        prompt_tokens=int(record.prompt_tokens),
+        cached_tokens=int(record.cached_tokens),
+        based_on_seq=anchor_seq,
+        fingerprint=content_fingerprint(priced, anchor_seq),
+        turn_count=len(priced),
+        char_count=sum(len(_content_text(turn.get("content"))) for turn in priced),
+    )
+    with _ANCHOR_LOCK:
+        _ANCHORS[sid] = anchor
+        while len(_ANCHORS) > _MAX_ANCHORS:
+            _ANCHORS.pop(next(iter(_ANCHORS)), None)
+    return anchor
+
+
+def anchor_for(session_id: str) -> Optional[ProviderAnchor]:
+    """当前生效（尚未被测量判定失效）的锚点；没有则 ``None``。"""
+    with _ANCHOR_LOCK:
+        return _ANCHORS.get(str(session_id))
+
+
+def clear_anchors(session_id: Optional[str] = None) -> int:
+    """丢掉锚点（``session_id=None`` 清空全部）；返回被丢掉的数量。"""
+    with _ANCHOR_LOCK:
+        if session_id is None:
+            removed = len(_ANCHORS)
+            _ANCHORS.clear()
+            return removed
+        return 1 if _ANCHORS.pop(str(session_id), None) is not None else 0
+
+
+def _drop_anchor(session_id: str) -> None:
+    with _ANCHOR_LOCK:
+        _ANCHORS.pop(session_id, None)
+
+
+def _usable_anchor(
+    session_id: str, turns: Sequence[Mapping[str, Any]], based_on_seq: int
+) -> Optional[ProviderAnchor]:
+    """取锚点并核验指纹；不可用就地作废（返回 ``None``）。
+
+    失效规则（任一命中就作废，退回全量估算）：
+
+    1. 锚点覆盖到 ``based_on_seq`` 之后（历史被裁到比锚点更短）；
+    2. ``seq<=based_on_seq`` 的消息指纹变了（改写 / 删除 / 折叠 / 重排）。
+    """
+    anchor = anchor_for(session_id)
+    if anchor is None:
+        return None
+    if anchor.based_on_seq > int(based_on_seq):
+        _drop_anchor(session_id)
+        return None
+    if content_fingerprint(turns, anchor.based_on_seq) != anchor.fingerprint:
+        _drop_anchor(session_id)
+        return None
+    return anchor
+
+
+def _default_usage_sink(**payload: Any) -> None:
+    """``core.token_meter`` 注册到 ``providers.usage_hooks`` 的默认落锚点。
+
+    gateway 每次**成功**调用结束时广播一次；这里只做「落锚」，失败静默。
+    """
+    session_id = str(payload.get("session_id") or "").strip()
+    if not session_id:
+        return
+    try:
+        prompt_tokens = int(payload.get("prompt_tokens") or 0)
+        cached_tokens = int(payload.get("cached_tokens") or 0)
+    except (TypeError, ValueError):
+        return
+    record_provider_usage(
+        session_id,
+        ProviderUsage(prompt_tokens=prompt_tokens, cached_tokens=cached_tokens),
+    )
+
+
+#: 导入本模块即在网关用量钩子上挂默认落锚点（幂等：模块只导入一次）。
+_USAGE_SINK_UNREGISTER = _register_usage_sink(_default_usage_sink)
+
+
 class TokenMeter:
     """只读的上下文计量器：注入 ``SwarmDB`` 或按需打开默认库。
 
@@ -240,19 +530,7 @@ class TokenMeter:
     # ---- 读路径 -------------------------------------------------------
 
     def _load_turns(self, session_id: str) -> list[dict[str, Any]]:
-        if self._db is not None:
-            return self._db.list_turns(session_id, limit=_MAX_TURNS)
-        from koven.storage.paths import AppPaths
-
-        db_path = AppPaths().db_path
-        # 库不存在 = 从未有过会话：空测量，绝不为了「读」而建库/迁移。
-        if not db_path.exists():
-            return []
-        db = SwarmDB(db_path)
-        try:
-            return db.list_turns(session_id, limit=_MAX_TURNS)
-        finally:
-            db.close()
+        return load_turns(session_id, self._db)
 
     def measure(
         self,
@@ -268,8 +546,13 @@ class TokenMeter:
         - ``surface_delta``：本次相对锚点新增的估算量（无锚点时等于全量）；
         - ``total_tokens``：锚点可用时 = ``prompt_tokens + surface_delta +
           output_reserve``，否则 = ``surface_tokens + output_reserve``；
-        - usage 的 ``based_on_seq`` 缺失或超过当前 ``based_on_seq`` 时**不采用**
-          该锚点，``baseline`` 标 ``estimated``（宁可重算，也不贴错历史）。
+        - 锚点来源：显式 ``provider_usage`` 优先；不给时用
+          :func:`record_provider_usage` 落下的进程内锚点（须通过内容指纹核验）。
+          进程内锚点只对真 ``SwarmDB`` 投影生效；注入内存快照（worker_loop 的
+          ``_SurfaceTurns``）时必须显式传 ``provider_usage``，否则一律按估算。
+        - usage 的 ``based_on_seq`` 缺失、超过当前 ``based_on_seq``，或锚点
+          覆盖的消息指纹已变时**不采用**该锚点，``baseline`` 标 ``estimated``
+          （宁可重算，也不贴错历史）。
         """
         sid = require_session_id(session_id)
         if output_reserve < 0:
@@ -290,6 +573,20 @@ class TokenMeter:
         surface_tokens = sum(node.tokens for node in nodes)
 
         usage = _coerce_usage(provider_usage)
+        anchor_fingerprint: Optional[str] = None
+        # 进程内锚点表只对「同一个 DB 投影」成立：worker_loop 注入的是内存
+        # messages 快照（``_SurfaceTurns``，seq/正文都与 chat_turns 不同域），
+        # 拿它去核验 DB 锚点必然不匹配——那会把真实锚点误删，所以只对真库启用。
+        db_domain = self._db is None or isinstance(self._db, SwarmDB)
+        if usage is None and db_domain:
+            stored = _usable_anchor(sid, turns, based_on_seq)
+            if stored is not None:
+                usage = ProviderUsage(
+                    prompt_tokens=stored.prompt_tokens,
+                    cached_tokens=stored.cached_tokens,
+                    based_on_seq=stored.based_on_seq,
+                )
+                anchor_fingerprint = stored.fingerprint
         aligned = (
             usage is not None
             and usage.based_on_seq is not None
@@ -310,6 +607,7 @@ class TokenMeter:
             provider_prompt_tokens = None
             cached_tokens = 0
             provider_anchor_seq = None
+            anchor_fingerprint = None
 
         return TokenMeasurement(
             session_id=sid,
@@ -324,6 +622,7 @@ class TokenMeter:
             provider_prompt_tokens=provider_prompt_tokens,
             cached_tokens=cached_tokens,
             provider_anchor_seq=provider_anchor_seq,
+            anchor_fingerprint=anchor_fingerprint,
         )
 
     def pressure(self, session_id: str, context_window: int) -> float:
