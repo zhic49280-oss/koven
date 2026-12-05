@@ -572,8 +572,9 @@
 
 .ds-role-rail {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-1);
-  overflow-x: auto;
+  overflow-x: hidden;
   padding-bottom: 2px;
 }
 

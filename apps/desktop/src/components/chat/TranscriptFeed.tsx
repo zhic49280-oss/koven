@@ -24,6 +24,7 @@ import { buildTurnBody, fetchAttachmentObjectUrl, sendTurn } from './chatApi'
 import type { TurnBody } from './chatApi'
 import {
   formatDuration,
+  isOrchestrateTool,
   searchEngineBadge,
   summarizeToolRun,
   summarizeToolRunText,
@@ -234,11 +235,29 @@ const TOOL_NAME_KEYS: Record<string, MessageKey> = {
   search_code: 'tools.search_code',
   web_search: 'tools.web_search',
   web_extract: 'tools.web_extract',
+  // 协作编排：后端 tools/swarm_tools.py 注册的 koven_* 工具，给具体名字，
+  // 不落回 tools.other。
+  koven_init_run: 'tools.koven_init_run',
+  koven_lock_contract: 'tools.koven_lock_contract',
+  koven_dispatch_wave: 'tools.koven_dispatch_wave',
+  koven_advance: 'tools.koven_advance',
+  koven_card_update: 'tools.koven_card_update',
+  koven_delegate: 'tools.koven_delegate',
+  koven_post_message: 'tools.koven_post_message',
+  koven_submit_card_result: 'tools.koven_submit_card_result',
+  koven_pin_memory: 'tools.koven_pin_memory',
+  koven_status: 'tools.koven_status',
 }
 
 function toolNameLabel(name: string, t: Translate): string {
   // 历史消息可能仍是 web_fetch；先归一成注册名再取文案。
-  return t(TOOL_NAME_KEYS[canonicalToolName(name)] ?? 'tools.other')
+  const canonical = canonicalToolName(name)
+  const key = TOOL_NAME_KEYS[canonical]
+  if (key !== undefined) {
+    return t(key)
+  }
+  // 未知的 koven_* 由前缀兜底（新工具不该显示成「执行工具」）。
+  return t(isOrchestrateTool(canonical) ? 'tools.koven_tool' : 'tools.other')
 }
 
 function toolStatusLabel(status: string, t: Translate): string {

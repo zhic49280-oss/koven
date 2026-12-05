@@ -7,8 +7,10 @@ import {
   canonicalToolName,
   formatDuration,
   groupOfTool,
+  isOrchestrateTool,
   searchEngineBadge,
   summarizeToolRun,
+  TOOL_GROUP_ORDER,
   toolDurationMs,
   toolParamsSummary,
   toolResultFirstLine,
@@ -72,6 +74,41 @@ describe('groupOfTool', () => {
     expect(groupOfTool('search_code')).toBe('search')
     expect(groupOfTool('web_fetch')).toBe('search')
     expect(groupOfTool('nope')).toBe('other')
+  })
+})
+
+describe('协作编排工具（koven_*）', () => {
+  it('排在本职工作之后、搜索之前，不与「其它」混在一起', () => {
+    expect(TOOL_GROUP_ORDER.indexOf('orchestrate')).toBeGreaterThan(
+      TOOL_GROUP_ORDER.indexOf('run')
+    )
+    expect(TOOL_GROUP_ORDER.indexOf('orchestrate')).toBeLessThan(
+      TOOL_GROUP_ORDER.indexOf('search')
+    )
+  })
+
+  it('已知的 koven_* 归「调度」，不落 other', () => {
+    expect(groupOfTool('koven_init_run')).toBe('orchestrate')
+    expect(groupOfTool('koven_lock_contract')).toBe('orchestrate')
+    expect(groupOfTool('koven_dispatch_wave')).toBe('orchestrate')
+    expect(groupOfTool('koven_advance')).toBe('orchestrate')
+  })
+
+  it('后端新增的未知 koven_* 也按前缀归「调度」，不必逐个登记', () => {
+    expect(isOrchestrateTool('koven_brand_new_tool')).toBe(true)
+    expect(groupOfTool('koven_brand_new_tool')).toBe('orchestrate')
+    expect(isOrchestrateTool('read_file')).toBe(false)
+    expect(groupOfTool('mystery_tool')).toBe('other')
+  })
+
+  it('一轮协作调用折叠成「调度 3」，不再出「其它」', () => {
+    const run = summarizeToolRun([
+      call('koven_init_run'),
+      call('koven_lock_contract', {}, 1),
+      call('koven_dispatch_wave', {}, 2),
+    ])
+    expect(run.total).toBe(3)
+    expect(run.groups).toEqual([{ group: 'orchestrate', count: 3 }])
   })
 })
 

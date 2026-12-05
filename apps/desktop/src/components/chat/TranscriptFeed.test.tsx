@@ -526,6 +526,37 @@ describe('A3 工具行统计文案', () => {
     )
     expect(solid).not.toContain('is-empty')
   })
+
+  it('koven_* 协作工具折叠成「调度 3」，明细行给具体动作名', () => {
+    const html = renderMarkup(
+      <ToolCallGroup
+        tools={[
+          { key: '1', name: 'koven_init_run', status: 'done', payload: {} },
+          { key: '2', name: 'koven_lock_contract', status: 'done', payload: {} },
+          { key: '3', name: 'koven_dispatch_wave', status: 'done', payload: {} },
+        ]}
+      />
+    )
+    expect(html).toContain('调度 3')
+    expect(html).not.toContain('其它 3')
+    expect(html).toContain('初始化 Run')
+    expect(html).toContain('锁定契约')
+    expect(html).toContain('派发波次')
+    // 具体动作名优先，不落「执行工具」/「调度工具」兜底。
+    expect(html).not.toContain('执行工具')
+    expect(html).not.toContain('调度工具')
+  })
+
+  it('未知 koven_* 仍归「调度」并用「调度工具」兜底，不落「其它」', () => {
+    const html = renderMarkup(
+      <ToolCallGroup
+        tools={[{ key: '1', name: 'koven_brand_new_tool', status: 'done', payload: {} }]}
+      />
+    )
+    expect(html).toContain('调度 1')
+    expect(html).toContain('调度工具')
+    expect(html).not.toContain('其它 1')
+  })
 })
 
 describe('A4 决策卡（显式 kind=decision 才渲染）', () => {

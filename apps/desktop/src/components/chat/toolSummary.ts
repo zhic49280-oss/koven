@@ -18,10 +18,17 @@ import { canonicalToolName } from '@/types/swarm'
 // 历史别名表放在 types/swarm.ts（渲染层共用）；这里转出保持既有调用方可用。
 export { canonicalToolName } from '@/types/swarm'
 
-export type ToolGroup = 'read' | 'write' | 'run' | 'search' | 'other'
+export type ToolGroup = 'read' | 'write' | 'run' | 'orchestrate' | 'search' | 'other'
 
-/** 顺序即渲染顺序：读 → 写 → 跑 → 查 → 其他。 */
-export const TOOL_GROUP_ORDER: readonly ToolGroup[] = ['read', 'write', 'run', 'search', 'other']
+/** 顺序即渲染顺序：读 → 写 → 跑 → 调度 → 查 → 其他。 */
+export const TOOL_GROUP_ORDER: readonly ToolGroup[] = [
+  'read',
+  'write',
+  'run',
+  'orchestrate',
+  'search',
+  'other',
+]
 
 const GROUP_BY_TOOL: Record<string, ToolGroup> = {
   read_file: 'read',
@@ -37,6 +44,17 @@ const GROUP_BY_TOOL: Record<string, ToolGroup> = {
   web_extract: 'search',
 }
 
+/**
+ * 协作编排工具的统一前缀（`koven_init_run` / `koven_lock_contract` /
+ * `koven_dispatch_wave` / `koven_advance` …）。
+ *
+ * 按前缀归类而不是逐个登记：后端加一个 `koven_*` 工具时这里不用改，
+ * 否则每加一个工具折叠行就会掉进「其它」。
+ */
+export function isOrchestrateTool(name: string): boolean {
+  return canonicalToolName(name).startsWith('koven_')
+}
+
 export interface ToolRunSummary {
   total: number
   /** 只含 count > 0 的类别，按 TOOL_GROUP_ORDER 排列。 */
@@ -46,6 +64,9 @@ export interface ToolRunSummary {
 }
 
 export function groupOfTool(name: string): ToolGroup {
+  if (isOrchestrateTool(name)) {
+    return 'orchestrate'
+  }
   return GROUP_BY_TOOL[canonicalToolName(name)] ?? 'other'
 }
 
@@ -425,6 +446,7 @@ const GROUP_LABEL_KEYS: Record<ToolGroup, MessageKey> = {
   read: 'chat.toolGroup.read',
   write: 'chat.toolGroup.write',
   run: 'chat.toolGroup.run',
+  orchestrate: 'chat.toolGroup.orchestrate',
   search: 'chat.toolGroup.search',
   other: 'chat.toolGroup.other',
 }

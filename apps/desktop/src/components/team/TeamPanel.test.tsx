@@ -258,6 +258,20 @@ describe('TeamPanel Board', () => {
     expect(html).toContain(zhCN['empty.noTasks'])
     expect(html).not.toContain('data-board-column="todo"')
   })
+
+  it('成员 chips 换行收进 372px，不允许横向滚动条（看板列自己可滚）', () => {
+    teamStore.hydrateSnapshot(makeSnapshot(FIVE_CARDS))
+    teamStore.setTab('board')
+    const html = render()
+    // 全部 + 7 个角色：一行放不下，只能换行。
+    expect((html.match(/class="ds-role-chip/g) ?? []).length).toBe(8)
+
+    const css = readFileSync(new URL('./team.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.ds-role-rail\s*\{[^}]*flex-wrap:\s*wrap/s)
+    expect(css).not.toMatch(/\.ds-role-rail\s*\{[^}]*overflow-x:\s*(auto|scroll)/s)
+    // 看板列自身的横向滚动是有意保留的。
+    expect(css).toMatch(/\.ds-board-columns\s*\{[^}]*overflow-x:\s*auto/s)
+  })
 })
 
 describe('Live Activity 原子动作流', () => {
