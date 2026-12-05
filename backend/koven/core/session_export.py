@@ -29,6 +29,7 @@ __all__ = [
     "ExportResult",
     "SessionExport",
     "collect_sessions",
+    "export_session",
     "export_sessions",
     "render_jsonl",
     "render_markdown",
@@ -60,6 +61,8 @@ class SessionExport:
     title: str
     path: Path
     turns: int
+    #: 落盘后的真实字节数（HTTP 层直接回读，避免 api 层做文件 IO）。
+    size_bytes: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -67,6 +70,7 @@ class SessionExport:
             "title": self.title,
             "path": str(self.path),
             "turns": self.turns,
+            "size_bytes": self.size_bytes,
         }
 
 
@@ -215,6 +219,42 @@ def _default_out_dir(base: Path) -> Path:
     return base / f"sessions-{stamp}"
 
 
+def _resolve_out_dir(out_dir: str | Path | None, base_dir: str | Path | None) -> Path:
+    if out_dir is not None:
+        return Path(out_dir)
+    return _default_out_dir(Path(base_dir) if base_dir is not None else Path.cwd())
+
+
+def _write_session(
+    directory: Path,
+    fmt: str,
+    session: dict[str, Any],
+    turns: Sequence[dict[str, Any]],
+) -> SessionExport:
+    """渲染并落盘**单个**会话（CLI 与 HTTP 的唯一写盘路径）。
+
+    调用方保证目录已存在；``OSError`` 统一转成 ``EXPORT_WRITE_FAILED``，
+    不吞异常、不写半截结果（单文件写入失败即整体失败）。
+    """
+
+    sid = str(session.get("id") or "").strip()
+    suffix = "jsonl" if fmt == "jsonl" else "md"
+    body = render_jsonl(session, turns) if fmt == "jsonl" else render_markdown(session, turns)
+    path = directory / f"{_safe_filename(sid)}.{suffix}"
+    try:
+        path.write_text(body, encoding="utf-8")
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ExportError("EXPORT_WRITE_FAILED", f"写入导出文件失败：{exc}") from exc
+    return SessionExport(
+        session_id=sid,
+        title=str(session.get("title") or ""),
+        path=path,
+        turns=len(turns),
+        size_bytes=size,
+    )
+
+
 def export_sessions(
     db: Any,
     sessions: Sequence[dict[str, Any]],
@@ -231,30 +271,47 @@ def export_sessions(
 
     fmt = _normalize_format(format)
     rows = list(sessions or [])
-    directory = Path(out_dir) if out_dir is not None else _default_out_dir(
-        Path(base_dir) if base_dir is not None else Path.cwd()
-    )
+    directory = _resolve_out_dir(out_dir, base_dir)
     if not rows:
         return ExportResult(out_dir=directory, format=fmt, sessions=())
 
-    directory.mkdir(parents=True, exist_ok=True)
-    suffix = "jsonl" if fmt == "jsonl" else "md"
-    exported: list[SessionExport] = []
     try:
-        for session in rows:
-            sid = str(session.get("id") or "").strip()
-            turns = _turns_for(db, sid)
-            body = render_jsonl(session, turns) if fmt == "jsonl" else render_markdown(session, turns)
-            path = directory / f"{_safe_filename(sid)}.{suffix}"
-            path.write_text(body, encoding="utf-8")
-            exported.append(
-                SessionExport(
-                    session_id=sid,
-                    title=str(session.get("title") or ""),
-                    path=path,
-                    turns=len(turns),
-                )
-            )
+        directory.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise ExportError("EXPORT_WRITE_FAILED", f"写入导出文件失败：{exc}") from exc
+        raise ExportError("EXPORT_WRITE_FAILED", f"创建导出目录失败：{exc}") from exc
+
+    exported: list[SessionExport] = []
+    for session in rows:
+        sid = str(session.get("id") or "").strip()
+        exported.append(_write_session(directory, fmt, session, _turns_for(db, sid)))
     return ExportResult(out_dir=directory, format=fmt, sessions=tuple(exported))
+
+
+def export_session(
+    db: Any,
+    session_id: str,
+    *,
+    format: str = "jsonl",
+    out_dir: str | Path | None = None,
+    base_dir: str | Path | None = None,
+) -> SessionExport | None:
+    """导出**单个**会话，供 CLI 与 ``POST /sessions/{id}/export`` 共用。
+
+    * 会话不存在 → ``ExportError(SESSION_NOT_FOUND)``；
+    * **没有轮次 → 返回 ``None``**，且不建目录、不写空文件（调用方回 ``no_turns``）；
+    * 目录默认 ``<base_dir>/sessions-<时间戳>/``，``out_dir`` 覆盖。
+    """
+
+    fmt = _normalize_format(format)
+    row = collect_sessions(db, session_id=session_id, limit=1)[0]
+    sid = str(row.get("id") or "").strip()
+    turns = _turns_for(db, sid)
+    if not turns:
+        return None
+
+    directory = _resolve_out_dir(out_dir, base_dir)
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ExportError("EXPORT_WRITE_FAILED", f"创建导出目录失败：{exc}") from exc
+    return _write_session(directory, fmt, row, turns)

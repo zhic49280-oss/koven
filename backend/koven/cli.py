@@ -1359,7 +1359,12 @@ def _cmd_sessions(args: argparse.Namespace) -> int:
         raise CliUsageError(f"未知 sessions 子命令：{args.sessions_command}")
 
     from koven.core.db import SwarmDB
-    from koven.core.session_export import ExportError, collect_sessions, export_sessions
+    from koven.core.session_export import (
+        ExportError,
+        collect_sessions,
+        export_session,
+        export_sessions,
+    )
 
     session_id = str(getattr(args, "session_id", "") or "").strip()
     export_all = bool(getattr(args, "all", False))
@@ -1376,18 +1381,36 @@ def _cmd_sessions(args: argparse.Namespace) -> int:
         print(f"没有会话可导出：数据库尚未创建（{db_path}）")
         return 0
 
+    out_dir = str(getattr(args, "out", "") or "").strip() or None
+    fmt = str(getattr(args, "format", "jsonl") or "jsonl")
     try:
         with SwarmDB(db_path) as db:
-            sessions = collect_sessions(db, session_id=session_id)
+            if session_id:
+                # 单会话走 export_session：与 HTTP 导出共用同一份渲染/写盘逻辑。
+                single = export_session(
+                    db,
+                    session_id,
+                    format=fmt,
+                    out_dir=out_dir,
+                    base_dir=paths.root / "exports",
+                )
+                if single is None:
+                    print(f"没有可导出的轮次：会话 {session_id} 还没有对话，未生成文件")
+                    return 0
+                print(f"✓ {single.session_id}（{single.turns} 轮）→ {single.path}")
+                print(f"✓ 共导出 1 个会话（{single.turns} 轮）→ {single.path.parent}")
+                return 0
+
+            sessions = collect_sessions(db)
             if not sessions:
                 print(f"没有会话可导出：{db_path} 里还没有任何会话")
                 return 0
             result = export_sessions(
                 db,
                 sessions,
-                out_dir=str(getattr(args, "out", "") or "").strip() or None,
+                out_dir=out_dir,
                 base_dir=paths.root / "exports",
-                format=str(getattr(args, "format", "jsonl") or "jsonl"),
+                format=fmt,
             )
     except ExportError as exc:
         print(f"✗ {exc.message}（{exc.code}）", file=sys.stderr)
