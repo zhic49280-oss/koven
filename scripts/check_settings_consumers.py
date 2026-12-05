@@ -37,6 +37,10 @@ _SCAN_DIRS = ("core", "runtime", "harness", "tools", "providers", "integrations"
 
 
 def _iter_backend_files():
+    # 包根目录下的模块也算消费方（`cli.py` 就是 gateway.host/port 的唯一解析点）
+    for path in BACKEND.glob("*.py"):
+        if path not in _NOT_CONSUMERS:
+            yield path
     for sub in _SCAN_DIRS:
         base = BACKEND / sub
         if not base.is_dir():
@@ -61,15 +65,26 @@ def _consumer_evidence(key: str, sources: dict[Path, str]) -> str:
     literal = re.compile(re.escape(key))
     attr_chain = re.compile(rf"\bconfig\.{chain}\b|\.{chain}\b")
     leaf_getattr = re.compile(rf'(?:getattr\([^)]*,\s*"{re.escape(leaf)}"|\.{re.escape(leaf)}\b)')
-    root_hint = re.compile(rf"\b{re.escape(parts[0])}\b")
+    # dict 读法：`gateway.get("host")` / `data["gateway"]["host"]` —— 处理器只认「同一段代码里
+    # 同时出现根段名」，避免把任意 .get("host") 当成消费点。
+    dict_get = re.compile(rf'(?:\.get\(\s*"{re.escape(leaf)}"\s*\)|\[\s*"{re.escape(leaf)}"\s*\])')
+    root_hint = re.compile(rf'\b{re.escape(parts[0])}\b|"{re.escape(parts[0])}"')
 
     for path, text in sources.items():
-        for lineno, line in enumerate(text.splitlines(), 1):
+        lines = text.splitlines()
+        file_has_root = bool(root_hint.search(text))
+        for index, line in enumerate(lines):
             if literal.search(line) or attr_chain.search(line):
-                return f"{path.relative_to(ROOT).as_posix()}:{lineno}"
+                return f"{path.relative_to(ROOT).as_posix()}:{index + 1}"
             # getattr(config.agent, "max_turns") 这类：本行有 leaf 读取，且文件里出现过根段名
-            if leaf_getattr.search(line) and root_hint.search(text):
-                return f"{path.relative_to(ROOT).as_posix()}:{lineno}"
+            if leaf_getattr.search(line) and file_has_root:
+                return f"{path.relative_to(ROOT).as_posix()}:{index + 1}"
+            # 字典读法：前后 15 行里出现根段名（`gateway = data.get("gateway")` 与
+            # `host = gateway.get("host")` 常相邻）
+            if dict_get.search(line):
+                window = "\n".join(lines[max(0, index - 15) : index + 15])
+                if root_hint.search(window):
+                    return f"{path.relative_to(ROOT).as_posix()}:{index + 1}"
     return ""
 
 
