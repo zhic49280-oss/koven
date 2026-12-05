@@ -1443,10 +1443,15 @@ class SwarmDB:
         segments: Optional[list[dict[str, Any]]] = None,
         token_count: int = 0,
         turn_id: str | None = None,
+        created_at: Optional[float] = None,
     ) -> dict[str, Any]:
+        """追加一条对话轮次（``seq`` 自增）。
+
+        ``created_at`` 允许调用方给定确定时序（导入/回填/测试）；不传则取当前时间。
+        """
         sid = require_session_id(session_id)
         tid = turn_id or _new_id("turn", 6)
-        ts = _now()
+        ts = float(created_at) if created_at is not None else _now()
         # 不传 segments 时写入空串，与迁移默认值一致：旧调用方保持旧格式，
         # 读取时统一解析成 []；显式传 [] 则落 "[]"，可区分「明确无片段」。
         segments_json = "" if segments is None else _json_dumps(segments)
@@ -2324,8 +2329,16 @@ class SwarmDB:
         result_summary: str = "",
         status: str = "ok",
         duration_ms: int = 0,
+        created_at: Optional[float] = None,
     ) -> dict[str, Any]:
+        """写一条工具执行日志（``result_summary`` 是持久化的工具输出）。
+
+        ``created_at`` 允许调用方给定确定时序（导入/回填/测试）；不传则用当前时间。
+        该时间同时是 :meth:`prune_session_tool_outputs` 判定「本条属于哪一轮」的依据。
+        """
+
         sid = require_session_id(session_id)
+        ts = float(created_at) if created_at is not None else _now()
         with self.tx() as conn:
             cur = conn.execute(
                 """
@@ -2345,7 +2358,7 @@ class SwarmDB:
                     result_summary,
                     status,
                     int(duration_ms),
-                    _now(),
+                    ts,
                 ),
             )
             row = conn.execute(
@@ -2370,6 +2383,74 @@ class SwarmDB:
         for row in rows:
             data = dict(row)
             data["args"] = _json_loads(data.pop("args_json", "{}"), {})
+            out.append(data)
+        return out
+
+    def overwrite_tool_log_summary(self, log_id: int, summary: str) -> bool:
+        """把一条工具日志的 ``result_summary`` 换成裁剪占位行（只改这一列）。
+
+        返回是否命中了一行。裁剪是破坏性操作，调用方必须先用
+        :meth:`record_tool_prune_run` 留痕再改写；这里只做最小 UPDATE。
+        """
+
+        with self.tx() as conn:
+            cur = conn.execute(
+                "UPDATE tool_execution_logs SET result_summary = ? WHERE id = ?",
+                (str(summary), int(log_id)),
+            )
+            return int(cur.rowcount or 0) > 0
+
+    def record_tool_prune_run(
+        self,
+        *,
+        session_id: str,
+        turn_seq: int,
+        tool: str,
+        chars: int,
+        created_at: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """追加一条裁剪审计（只 INSERT，不改历史行）。
+
+        ``turn_seq`` 是 ``chat_turns.seq`` 口径（该工具输出所属的 user 轮）；
+        无法定位所属轮时写 ``0``，不编一个轮号。
+        """
+
+        sid = require_session_id(session_id)
+        ts = float(created_at) if created_at is not None else _now()
+        with self.tx() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO tool_prune_runs (session_id, turn_seq, tool, chars, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (sid, int(turn_seq), str(tool or ""), int(chars), ts),
+            )
+            row = conn.execute(
+                "SELECT * FROM tool_prune_runs WHERE id = ?", (int(cur.lastrowid or 0),)
+            ).fetchone()
+        data = dict(row) if row else {}
+        data["chars"] = int(data.get("chars") or 0)
+        data["turn_seq"] = int(data.get("turn_seq") or 0)
+        return data
+
+    def list_tool_prune_runs(self, session_id: str, *, limit: int = 10_000) -> list[dict[str, Any]]:
+        """按会话列出裁剪审计行（时间升序），供 UI/排障回读。"""
+
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    "SELECT * FROM tool_prune_runs WHERE session_id = ? ORDER BY id ASC LIMIT ?",
+                    (sid, int(limit)),
+                )
+                .fetchall()
+            )
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            data = dict(row)
+            data["chars"] = int(data.get("chars") or 0)
+            data["turn_seq"] = int(data.get("turn_seq") or 0)
             out.append(data)
         return out
 

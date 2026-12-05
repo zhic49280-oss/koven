@@ -56,6 +56,7 @@ EXPECTED_TABLES = {
     "compaction_runs",
     "anchor_events",
     "card_rejections",
+    "tool_prune_runs",
 }
 
 REQUIRED_INDEXES = {
@@ -91,6 +92,7 @@ REQUIRED_INDEXES = {
     "idx_anchor_events_seq",
     "idx_rejections_session",
     "idx_rejections_card",
+    "idx_tool_prune_session",
 }
 
 

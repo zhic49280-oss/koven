@@ -701,6 +701,27 @@ CREATE INDEX IF NOT EXISTS idx_rejections_card
     ON card_rejections(card_id, id);
 """
 
+# ---------------------------------------------------------------------------
+# v13：工具输出裁剪审计（POST /sessions/{id}/prune 的账本）
+# ---------------------------------------------------------------------------
+#: 裁剪是**破坏性**操作（把可重放的旧工具输出换成一行占位），事后必须能回答
+#: 「哪一轮、哪个工具、裁掉多少字符」。本表只 INSERT，不改历史行；一次裁剪一行。
+#: ``turn_seq`` 用 ``chat_turns.seq`` 口径（该工具输出所属的 user 轮），
+#: 找不到所属轮时为 0——宁可留空也不编一个轮号。
+SCHEMA_V13: Final = """
+CREATE TABLE IF NOT EXISTS tool_prune_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES swarm_sessions(id) ON DELETE CASCADE,
+    turn_seq INTEGER NOT NULL DEFAULT 0,
+    tool TEXT NOT NULL DEFAULT '',
+    chars INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tool_prune_session
+    ON tool_prune_runs(session_id, id);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -715,6 +736,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (10, SCHEMA_V10, "v10: swarm_sessions agent_mode + workspace_path for chat-first sessions"),
     (11, SCHEMA_V11, "v11: chat_turns.segments_json ordered text/tool segments"),
     (12, SCHEMA_V12, "v12: card_rejections append-only log for B-A4 rejection cards"),
+    (13, SCHEMA_V13, "v13: tool_prune_runs audit log for POST /sessions/{id}/prune"),
 ]
 
 

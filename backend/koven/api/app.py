@@ -39,6 +39,7 @@ from koven.api.search import router as search_router
 from koven.api.secrets import router as secrets_router
 from koven.api.session_export import router as session_export_router
 from koven.api.sessions import router as sessions_router
+from koven.api.session_maintenance import router as session_maintenance_router
 from koven.api.session_usage import router as session_usage_router
 import traceback
 from pathlib import Path
@@ -108,6 +109,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(session_export_router)
     app.include_router(session_usage_router)
+    app.include_router(session_maintenance_router)
     app.include_router(turns_router)
     app.include_router(merges_router)
     app.include_router(models_router)
