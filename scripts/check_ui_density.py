@@ -26,7 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "apps" / "desktop" / "src"
 
-#: 卡片选择器（UI_SPEC §3）：这些规则的 padding 不允许 ≥ 20px。
+#: 卡片选择器（UI_SPEC §3 / UI 重写后）：这些规则的 padding 不允许 ≥ 20px。
+#: `ds-*` 是重写前的旧壳；新界面统一 `kv-*`，两套都留一份，避免新增卡片逃过检查。
 CARD_SELECTORS = (
     ".ds-project",
     ".ds-session-item",
@@ -40,6 +41,16 @@ CARD_SELECTORS = (
     ".ds-onb-step",
     ".ds-settings-entry",
     ".ds-newdialog",
+    ".kv-msg",
+    ".kv-thread",
+    ".kv-decision",
+    ".kv-closure",
+    ".kv-card",
+    ".kv-studio__kcard",
+    ".kv-studio__rail-card",
+    ".kv-studio__sess",
+    ".kv-solo-empty",
+    ".kv-composer",
 )
 
 FONT_SIZE = re.compile(r"font-size\s*:\s*([^;]+);")
