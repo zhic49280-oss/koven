@@ -105,13 +105,14 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- role tints ---------- */
-.role-architect { --tint: #eceffc; --tone: #3b4ca8; }
-.role-researcher { --tint: #e9f4fe; --tone: #2c6da8; }
-.role-frontend { --tint: #ebf1fe; --tone: #2f5fb6; }
-.role-backend { --tint: #e9f4ee; --tone: #2a6b4c; }
-.role-security { --tint: #fbf1e6; --tone: #96601e; }
-.role-docs { --tint: #f3effc; --tone: #6548a8; }
-.role-verifier { --tint: #e8f5f1; --tone: #24705c; }
+/* 角色色 = 产品令牌 tokens.css 的 --role-*（设计稿必须与产品同色，否则落地会变样） */
+.role-architect { --tone: #d97706; --tint: color-mix(in srgb, #d97706 10%, #fff); }
+.role-researcher { --tone: #0284c7; --tint: color-mix(in srgb, #0284c7 10%, #fff); }
+.role-frontend { --tone: #db2777; --tint: color-mix(in srgb, #db2777 10%, #fff); }
+.role-backend { --tone: #6d28d9; --tint: color-mix(in srgb, #6d28d9 10%, #fff); }
+.role-security { --tone: #059669; --tint: color-mix(in srgb, #059669 10%, #fff); }
+.role-docs { --tone: #2563eb; --tint: color-mix(in srgb, #2563eb 10%, #fff); }
+.role-verifier { --tone: #dc2626; --tint: color-mix(in srgb, #dc2626 10%, #fff); }
 
 /* ---------- app shell ---------- */
 .app { display: grid; grid-template-rows: 56px minmax(0, 1fr); height: 100vh; overflow: hidden; }
@@ -212,7 +213,7 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .chat-head .ch-right { margin-left: auto; font-size: 10.5px; color: var(--muted); display: flex; gap: 6px; flex: none; }
 .chat-head .danger-text { color: var(--danger); }
 .chat-scroll { overflow-y: auto; min-height: 0; }
-.thread-inner { max-width: 780px; margin: 0 auto; padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
+.thread-inner { max-width: 880px; margin: 0 auto; padding: 16px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
 
 /* messages */
 .msg { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
@@ -301,7 +302,7 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 
 /* composer */
 .composer { padding: 10px 20px 14px; border-top: 1px solid var(--line); background: var(--surface); }
-.composer-inner { max-width: 780px; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 7px 10px 6px; display: grid; gap: 5px; }
+.composer-inner { max-width: 880px; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); padding: 7px 10px 6px; display: grid; gap: 5px; }
 .composer-inner:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 #composer-input { width: 100%; height: 52px; border: 0; outline: none; resize: none; background: transparent; font-size: 12.5px; line-height: 1.55; color: var(--ink); }
 #composer-input::placeholder { color: var(--faint); }
