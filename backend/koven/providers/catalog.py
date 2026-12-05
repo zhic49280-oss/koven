@@ -40,6 +40,15 @@ _KEY_EXCHANGE_OAUTH: Final[frozenset[str]] = frozenset({"openrouter"})
 #: 登录方式优先级：小 = 更"官方"，同一 id 只保留最高优先级那条。
 _RANK: Final[dict[str, int]] = {"oauth": 0, "cli": 1, "subscription": 2, "api_key": 3, "local": 4}
 
+#: 同品牌多入口共用一张图：图标文件名 = 这里的 ``logo_id``（= 仓库 assets/providers/<id>.*）。
+#: 规则是「一个 concept 一个 catalog id」，所以国内/国际站、兼容端点都不许各复制一份图。
+_LOGO_ALIASES: Final[dict[str, str]] = {
+    "gemini-openai": "gemini",
+    "minimax-cn": "minimax",
+    "minimax-intl": "minimax",
+    "moonshot-intl": "moonshot",
+}
+
 #: 内置配置目录（两份副本必须逐字节一致，见 docs/packaging.md §4）。
 _CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
@@ -136,8 +145,8 @@ def _preset_entries() -> Iterable[ProviderEntry]:
             continue
         yield ProviderEntry(
             id=preset_id,
-            label=str(preset.get("label") or preset_id),
-            logo_id=preset_id,
+            label=str(preset.get("label") or preset.get("name") or preset_id),
+            logo_id=_LOGO_ALIASES.get(preset_id, preset_id),
             auth_kind="api_key",
             preset_id=preset_id,
             surface="api_key",
@@ -149,12 +158,15 @@ def _preset_entries() -> Iterable[ProviderEntry]:
 def build_catalog() -> tuple[ProviderEntry, ...]:
     """合并三类来源，按 :data:`_RANK` 去重，返回稳定排序的目录。"""
 
-    best: dict[str, ProviderEntry] = {}
+    # 去重键是 (id, auth_kind)：同一个 provider 可以**同时**有订阅登录和 API Key 两种入口
+    # （xai / anthropic / openrouter 都是这样）。只按 id 去重会把 Key 入口吞掉——
+    # 真机 2026-12-05 审计实测：anthropic 只剩 cli、xai 只剩 oauth、openrouter 只剩 OAuth。
+    best: dict[tuple[str, str], ProviderEntry] = {}
     for entry in (*_oauth_entries(), *_cli_entries(), *_preset_entries()):
-        current = best.get(entry.id)
-        if current is None or _RANK[entry.auth_kind] < _RANK[current.auth_kind]:
-            best[entry.id] = entry
-    return tuple(sorted(best.values(), key=lambda item: (item.auth_kind, item.id)))
+        best.setdefault((entry.id, entry.auth_kind), entry)
+    return tuple(
+        sorted(best.values(), key=lambda item: (item.surface, _RANK[item.auth_kind], item.id))
+    )
 
 
 @lru_cache(maxsize=1)

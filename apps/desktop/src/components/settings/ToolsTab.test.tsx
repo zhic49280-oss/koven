@@ -168,11 +168,12 @@ describe('ToolRow', () => {
     expect(render(<ToolRow item={secret({ id: 'replicate' })} {...handlers()} />)).toContain(
       'assets/tools/replicate.png'
     )
+    // 同品牌只留一份图：openai / gemini 的 tools 副本已删，统一用 providers 下的
     expect(render(<ToolRow item={secret({ id: 'openai-image' })} {...handlers()} />)).toContain(
-      'assets/tools/openai-image.ico'
+      'assets/providers/openai.ico'
     )
     expect(render(<ToolRow item={secret({ id: 'gemini-image' })} {...handlers()} />)).toContain(
-      'assets/tools/gemini-image.png'
+      'assets/providers/gemini.png'
     )
   })
 

@@ -11,20 +11,31 @@ from koven.providers.oauth import PROVIDER_SPECS
 from koven.secrets.cli_import import CLI_SOURCES
 
 CATALOG = build_catalog()
-BY_ID = {entry.id: entry for entry in CATALOG}
 
 
-def test_ids_are_unique() -> None:
-    ids = [entry.id for entry in CATALOG]
+def entry(provider_id: str, auth_kind: str):
+    for item in CATALOG:
+        if item.id == provider_id and item.auth_kind == auth_kind:
+            return item
+    raise AssertionError(f"catalog 缺少 {provider_id}/{auth_kind}")
 
-    assert len(ids) == len(set(ids))
+
+BY_ID = {f"{e.id}/{e.auth_kind}": e for e in CATALOG}
+
+
+def test_id_and_auth_kind_pairs_are_unique() -> None:
+    """同一个 provider 允许有两种入口（订阅登录 + API Key），但不能同种重复。"""
+
+    pairs = [(entry.id, entry.auth_kind) for entry in CATALOG]
+
+    assert len(pairs) == len(set(pairs))
 
 
 def test_every_supported_oauth_provider_is_in_catalog() -> None:
     missing = {
         spec.name
         for spec in PROVIDER_SPECS.values()
-        if spec.flow != "unsupported" and spec.name not in BY_ID
+        if spec.flow != "unsupported" and f"{spec.name}/oauth" not in BY_ID
     }
 
     assert missing == set()
@@ -34,9 +45,7 @@ def test_every_supported_cli_source_is_in_catalog() -> None:
     for source in CLI_SOURCES:
         if not source.supported:
             continue
-        entry = BY_ID.get(source.id)
-        assert entry is not None, source.id
-        assert entry.auth_kind in {"cli", "oauth"}, (source.id, entry.auth_kind)
+        assert f"{source.id}/cli" in BY_ID or f"{source.id}/oauth" in BY_ID, source.id
 
 
 def test_unsupported_sources_never_show_as_cli() -> None:
@@ -45,9 +54,7 @@ def test_unsupported_sources_never_show_as_cli() -> None:
     for source in CLI_SOURCES:
         if source.supported:
             continue
-        entry = BY_ID.get(source.id)
-        if entry is not None:
-            assert entry.auth_kind != "cli", source.id
+        assert f"{source.id}/cli" not in BY_ID, source.id
 
 
 def test_every_entry_has_a_logo_id() -> None:
@@ -68,16 +75,24 @@ def test_surface_values_are_known() -> None:
 def test_surface_follows_the_product_not_the_auth_mechanism() -> None:
     """OpenRouter 用 OAuth 换 Key，但它不是订阅，入口必须落在 API Key 栏。"""
 
-    assert BY_ID["openrouter"].auth_kind == "oauth"
-    assert BY_ID["openrouter"].surface == "api_key"
+    assert entry("openrouter", "oauth").surface == "api_key"
 
     for provider in ("nous", "xai", "minimax"):
-        assert BY_ID[provider].surface == "subscription_login", provider
+        assert entry(provider, "oauth").surface == "subscription_login", provider
 
-    assert BY_ID["codex"].surface == "official_cli"
+    assert entry("codex", "cli").surface == "official_cli"
+    assert entry("xai", "api_key").surface == "api_key"
 
 
 def test_subscription_login_surface_has_no_key_exchange_entries() -> None:
     keys_via_oauth = {e.id for e in CATALOG if e.auth_kind == "oauth" and e.surface == "api_key"}
 
     assert keys_via_oauth == {"openrouter"}
+
+
+def test_provider_with_both_login_and_key_keeps_both() -> None:
+    """xai / anthropic / openrouter 既能登录又能填 Key：两条入口都必须保留。"""
+
+    for provider in ("xai", "anthropic", "openrouter"):
+        kinds = {e.auth_kind for e in CATALOG if e.id == provider}
+        assert {"api_key"} <= kinds, (provider, kinds)

@@ -118,12 +118,17 @@ export function toolLogoSrc(id: string): string | undefined {
   return TOOL_ICON_SRC[id]
 }
 
-/** 没有自带同名图的 id 复用 assets/providers 里已有的同品牌图标；仍没有就交给 monogram。 */
+/**
+ * 没有自带同名图的 id 复用 assets/providers 里已有的同品牌图标（文件名 = 后端 catalog id）；
+ * 仍没有就交给 monogram。这里只写「工具 id → 品牌 id」，同品牌内的入口别名（codex→openai 等）
+ * 由 catalog 生成的 PROVIDER_LOGO_ALIAS 处理，前端不再重复一份。
+ */
 const TOOL_LOGO_ID: Record<string, string> = {
   'openai-image': 'openai',
   'gemini-image': 'gemini',
   'google-image-sub': 'gemini',
   'codex-image': 'openai',
+  'hermes-image': 'nous',
 }
 
 export function toolLogoId(item: SecretCatalogItem): string {

@@ -20,10 +20,67 @@ import {
   startOauth,
   toCliSources,
   toOAuthProviders,
+  toProviderCatalog,
 } from './settingsApi'
 
 const getMock = vi.mocked(getJson)
 const postMock = vi.mocked(postJson)
+
+describe('toProviderCatalog', () => {
+  it('keeps the fields the account page groups and renders by', () => {
+    const rows = toProviderCatalog([
+      {
+        id: 'codex',
+        label: 'Codex CLI',
+        logo_id: 'openai',
+        auth_kind: 'cli',
+        surface: 'official_cli',
+        oauth_provider: '',
+        cli_source: 'codex',
+        preset_id: '',
+        supported: true,
+        how_to: '先在终端运行 codex login',
+        access_token: 'must-not-leak',
+      },
+    ])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      id: 'codex',
+      logo_id: 'openai',
+      auth_kind: 'cli',
+      surface: 'official_cli',
+      cli_source: 'codex',
+    })
+    expect(rows[0]).not.toHaveProperty('access_token')
+  })
+
+  it('never de-duplicates by id: (id, auth_kind) is the identity', () => {
+    const rows = toProviderCatalog([
+      { id: 'xai', label: 'xAI Grok', auth_kind: 'oauth', surface: 'subscription_login' },
+      { id: 'xai', label: 'xAI Grok', auth_kind: 'api_key', surface: 'api_key' },
+    ])
+    expect(rows.map((row) => `${row.id}:${row.auth_kind}`)).toEqual([
+      'xai:oauth',
+      'xai:api_key',
+    ])
+  })
+
+  it('drops rows without an id and treats a missing supported flag as supported', () => {
+    const rows = toProviderCatalog([
+      { label: 'no id' },
+      { id: 'nous', label: 'Nous Portal', auth_kind: 'oauth' },
+    ])
+    expect(rows).toHaveLength(1)
+    expect(rows[0].id).toBe('nous')
+    expect(rows[0].supported).toBe(true)
+    expect(rows[0].surface).toBe('api_key')
+  })
+
+  it('returns an empty list for malformed payloads', () => {
+    expect(toProviderCatalog(null)).toEqual([])
+    expect(toProviderCatalog({ entries: [] })).toEqual([])
+  })
+})
 
 describe('toOAuthProviders', () => {
   it('keeps risk_note and drops unknown fields', () => {

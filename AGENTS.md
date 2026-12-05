@@ -40,6 +40,9 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 
 ## 提交纪律（血泪教训）
 
+- **不本地构建任何安装包**：`scripts/build_installer.py` / `build_setup_exe.py` / `electron-vite build`
+  一律本地不跑；出包只走 GitHub Actions（`git tag` 触发）。本地只做 `tsc --noEmit` + 定向 vitest + pytest。
+- **push 前必须用户确认**：本地 commit 可以攒，`git push`（含打 tag）要用户明确说"推/发"。
 - **每合并完一批（3–5 个子代理产物 / 一个功能闭环）就提交一次**，不要攒几十个文件再提交：没有提交点 = 没有回退点。
 - 里程碑打 `git tag -a <name>`（如 `nightly-2026-12-04`），回退一律用 tag 或 commit hash，不用工作树猜。
 - `git reset --hard <sha>` 之前先确认：目标 commit 已在 tag/reflog 上（`git reflog` 可查全部历史）。

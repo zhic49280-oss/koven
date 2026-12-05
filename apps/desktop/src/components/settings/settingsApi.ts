@@ -621,6 +621,55 @@ export interface OAuthProviderRecord {
   risk_note: string
 }
 
+/**
+ * `GET /providers/catalog` 的一项：后端唯一的提供方目录。
+ *
+ * `surface` 决定它出现在设置页哪一栏（入口归属），`auth_kind` 只说明怎么认证。
+ * 例：OpenRouter 的 `auth_kind` 是 `oauth`，`surface` 却是 `api_key`——它换回来的是
+ * 普通 Key，不是订阅额度。界面只按 `surface` 分组，不按 `auth_kind` 猜。
+ */
+export interface ProviderCatalogEntry {
+  id: string
+  label: string
+  /** 已打包的品牌图 id（`assets/providers/<logo_id>.*`）；界面直接用，不再自建映射。 */
+  logo_id: string
+  auth_kind: string
+  surface: string
+  oauth_provider: string
+  cli_source: string
+  preset_id: string
+  /** false = 官方不支持第三方接入：不进任何可操作列表。 */
+  supported: boolean
+  how_to: string
+}
+
+/** 逐字段收窄 `/providers/catalog`；`id` 为空的条目丢弃（没有 id 无法渲染也无法操作）。 */
+export function toProviderCatalog(payload: unknown): ProviderCatalogEntry[] {
+  if (!Array.isArray(payload)) {
+    return []
+  }
+  return payload
+    .filter(isRecord)
+    .map((row) => ({
+      id: asString(row.id),
+      label: asString(row.label),
+      logo_id: asString(row.logo_id),
+      auth_kind: asString(row.auth_kind),
+      surface: asString(row.surface, 'api_key'),
+      oauth_provider: asString(row.oauth_provider),
+      cli_source: asString(row.cli_source),
+      preset_id: asString(row.preset_id),
+      // Missing `supported` is treated as supported: older backends omit the field.
+      supported: row.supported === undefined ? true : asBoolean(row.supported),
+      how_to: asString(row.how_to),
+    }))
+    .filter((entry) => entry.id !== '')
+}
+
+export async function fetchProviderCatalog(signal?: AbortSignal): Promise<ProviderCatalogEntry[]> {
+  return toProviderCatalog(await getJson<unknown>('/providers/catalog', signal))
+}
+
 export interface OAuthStatusRecord {
   provider: string
   label: string
