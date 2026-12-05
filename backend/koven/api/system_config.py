@@ -53,7 +53,7 @@ router = APIRouter(prefix="/api/v1/system", tags=["system"])
 #: 允许界面写入的配置键（白名单）。键必须与 :class:`AppConfig` 的点路径一一对应；
 #: 增删键时同步补测试，不要从请求里透传任意路径。
 #: ``float`` 与 ``int`` 严格分开：bool 不算数字，字符串数字也不做隐式转换。
-Kind = Literal["int", "float", "bool", "str", "enum"]
+Kind = Literal["int", "float", "bool", "str", "enum", "list"]
 
 
 @dataclass(frozen=True)
@@ -100,6 +100,13 @@ WHITELIST: Final[dict[str, FieldSpec]] = {
     "browser.headless": FieldSpec("bool"),
     "browser.timeout_s": FieldSpec("int", minimum=5, maximum=600),
     "tools.computer_use": FieldSpec("bool"),
+    # --- 浏览器引擎 / 提取预算 / 列表型开关 ---
+    # ``browser.engine`` 的取值与 ``integrations/browser_engine.py`` 一致；
+    # 旧值 ``playwright`` 由 AppConfig 归为 ``auto``，这里只放合法值。
+    "browser.engine": FieldSpec("enum", ("auto", "chromium", "chrome", "msedge")),
+    "web.extract.char_limit": FieldSpec("int", minimum=2000, maximum=500000),
+    "tools.disabled": FieldSpec("list"),
+    "plugins.enabled": FieldSpec("list"),
 }
 
 #: 密钥类键的识别词（大小写/分隔符不敏感：``api_key``、``api-key``、``apiKey`` 都命中）。
@@ -192,6 +199,24 @@ def _validate_value(key: str, spec: FieldSpec, value: Any) -> list[dict[str, str
             errors.append({"field": key, "message": f"不能小于 {_number_text(spec.minimum)}"})
         elif spec.maximum is not None and value > spec.maximum:
             errors.append({"field": key, "message": f"不能大于 {_number_text(spec.maximum)}"})
+    elif spec.kind == "list":
+        # 列表型：必须是字符串数组；空串/纯空白一律拒绝（避免 "a,,b" 这种静默脏值）。
+        if not isinstance(value, list):
+            errors.append({"field": key, "message": "必须是字符串数组"})
+        elif len(value) > 200:
+            errors.append({"field": key, "message": "最多 200 项"})
+        else:
+            for index, item in enumerate(value):
+                if not isinstance(item, str):
+                    errors.append({"field": key, "message": f"第 {index + 1} 项必须是字符串"})
+                    break
+                if not item.strip():
+                    errors.append({"field": key, "message": f"第 {index + 1} 项是空字符串"})
+                    break
+                if len(item) > 100:
+                    errors.append({"field": key, "message": f"第 {index + 1} 项超过 100 字"})
+                    break
+
     elif spec.kind == "float":
         # bool 是 int 子类，必须显式排除；整数值（如 1）视为合法数字，
         # 但字符串 "0.5" 一律拒绝，避免隐式转换掩盖前端传参错误。

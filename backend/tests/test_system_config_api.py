@@ -295,6 +295,10 @@ NEW_KEYS: tuple[tuple[str, Any], ...] = (
     ("browser.headless", False),
     ("browser.timeout_s", 45),
     ("tools.computer_use", True),
+    ("browser.engine", "chrome"),
+    ("web.extract.char_limit", 24000),
+    ("tools.disabled", ["web_search"]),
+    ("plugins.enabled", ["demo"]),
 )
 
 #: 原有 8 键的类型/范围契约，本次扩容不得改动。
@@ -322,8 +326,8 @@ def _app_config_field_exists(path: str) -> bool:
     return True
 
 
-def test_whitelist_covers_26_keys_and_each_exists_in_app_config() -> None:
-    assert len(WHITELIST) == 26
+def test_whitelist_covers_all_keys_and_each_exists_in_app_config() -> None:
+    assert len(WHITELIST) == 30
     assert set(k for k, _ in NEW_KEYS) | set(LEGACY_SPECS) == set(WHITELIST)
     for key in WHITELIST:
         assert _app_config_field_exists(key), f"AppConfig 里没有 {key}，不能进白名单"
