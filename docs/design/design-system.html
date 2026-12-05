@@ -12,181 +12,332 @@
       任何一边改了值而另一边没跟，门禁变红。
    ========================================================================== */
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  --ds-bg-canvas: #f2f5f9;
-  --ds-surface-0: #ffffff;
-  --ds-surface-1: #f7f9fc;
-  --ds-surface-2: #edf1f7;
-  --ds-surface-3: #e2e8f0;
-  --ds-border: #e2e8f0;
-  --ds-border-strong: #c8d3e2;
-  --ds-shadow-1: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px -16px rgba(15, 23, 42, .35);
-  --ds-shadow-2: 0 12px 40px -12px rgba(15, 23, 42, .28);
-  /* 遮罩（附件预览等全屏压暗层）：浅色主题用品牌墨蓝压暗，暗色主题纯黑 */
-  --ds-scrim: rgba(15, 23, 42, .55);
-  --ds-text: #0f172a;
-  --ds-text-secondary: #3f4c60;
-  --ds-text-muted: #64748b;
-  --ds-text-inverse: #f8fafc;
-  --ds-accent: #0f766e;
-  --ds-accent-hover: #0b5d57;
-  --ds-accent-soft: #d6f1ec;
-  --ds-accent-fg: #ffffff;
-  --ds-working: #059669;
-  --ds-working-soft: #d9f4e7;
-  --ds-idle: #64748b;
-  --ds-idle-soft: #e9edf3;
-  --ds-blocked: #d97706;
-  --ds-blocked-soft: #fdf0d9;
-  --ds-danger: #dc2626;
-  --ds-danger-soft: #fde4e4;
-  --ds-done: #0d9488;
-  --ds-done-soft: #d5f2ef;
-  --ds-info: #2563eb;
-  --ds-info-soft: #e0eaff;
-  --role-architect: #d97706;
-  --role-architect-soft: #fbbf24;
-  --role-architect-deep: #78350f;
-  --role-researcher: #0284c7;
-  --role-researcher-soft: #38bdf8;
-  --role-researcher-deep: #0c4a6e;
-  --role-frontend: #db2777;
-  --role-frontend-soft: #f472b6;
-  --role-frontend-deep: #9f1239;
-  --role-backend: #6d28d9;
-  --role-backend-soft: #a78bfa;
-  --role-backend-deep: #4c1d95;
-  --role-security: #059669;
-  --role-security-soft: #34d399;
-  --role-security-deep: #064e3b;
-  --role-docs: #2563eb;
-  --role-docs-soft: #60a5fa;
-  --role-docs-deep: #1e3a8a;
-  --role-verifier: #dc2626;
-  --role-verifier-soft: #f87171;
-  --role-verifier-deep: #7f1d1d;
-  --role-all: #0f766e;
-  --role-all-soft: #5eead4;
-  --role-all-deep: #134e4a;
-  --role-silhouette: #1e293b;
-  --role-silhouette-deep: #0f172a;
+  /* ---- 画布与层级（深色工坊） ---------------------------------------- */
+  --bg: oklch(16.8% 0.016 261.5);          /* #0b0f16 应用画布 */
+  --surface: oklch(20.4% 0.024 262.3);     /* #111722 面板 / 卡片 */
+  --surface-2: oklch(23% 0.027 262.5);     /* 二级面（输入、轨道） */
+  --surface-3: oklch(26.5% 0.03 262);      /* 三级面（悬停、选中块） */
+  --fg: oklch(94.4% 0.015 257.2);          /* #e6edf7 主文字 */
+  --muted: oklch(67.3% 0.033 258.9);       /* #8a97ab 次要文字 / 元信息 */
+  /* 原稿只给 --muted；--muted-2 是「比 muted 更近主文字一档」的次级文本，
+     用于标题下的说明、表头等中间层级（由旧 --ds-text-secondary 换算）。 */
+  --muted-2: oklch(80% 0.026 258);
+  --border: oklch(29.2% 0.03 260.5);       /* #232c3b 分隔 / 输入框 */
+  --border-soft: oklch(25.2% 0.026 261);
+  --border-strong: oklch(37% 0.036 260);
+  --scrim: rgb(0 0 0 / 0.72);
 
-  /* 语义微动效的派生 token：不新增色板，只做语义别名。 */
-  --ds-beam: var(--ds-accent);
-  --ds-ring: var(--ds-accent);
-  --ds-cursor: var(--ds-accent);
-  --ds-warn: var(--ds-blocked);
-  --ds-done-fg: var(--ds-accent-fg);
+  /* ---- 强调与语义 ------------------------------------------------------ */
+  --accent: oklch(78.5% 0.133 181.9);      /* #2dd4bf 唯一强调色 */
+  --accent-ink: oklch(21% 0.04 195);       /* 强调色上的文字 */
+  --accent-soft: oklch(30% 0.05 190);
+  --accent-hover: oklch(84% 0.12 181);
+  --amber: oklch(81.3% 0.145 78);
+  --amber-soft: oklch(32% 0.06 78);
+  --danger: oklch(70% 0.161 24.3);
+  --danger-soft: oklch(30% 0.075 25);
+  --ok: oklch(80% 0.182 151.7);
+  --ok-soft: oklch(29% 0.06 160);
+  --info: oklch(72% 0.12 250);
+  --info-soft: oklch(29% 0.05 255);
 
-  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --font-sans: "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
-  --ds-radius-sm: 6px;
-  --ds-radius: 10px;
-  --ds-radius-lg: 14px;
-  /* 4px 最小圆角：徽标/小方块（tag、checkbox、缩略图）统一走这一个阶梯 */
-  --r-xs: 4px;
-  --ds-titlebar-h: 36px;
-  --ds-window-controls-w: 138px;
-  --ds-z-titlebar: 60;
-  --ds-left-w: 272px;
-  --ds-right-w: 372px;
-  --ds-right-min: 22rem;
-  --ds-center-min: 420px;
+  /* ---- 角色身份色（7 个，值冻结；check_role_palette 对账） ------------- */
+  --role-architect: oklch(66.6% 0.157 58.3);
+  --role-researcher: oklch(70% 0.14 242);
+  --role-frontend: oklch(70% 0.19 0.6);
+  --role-backend: oklch(70.9% 0.159 293.5);
+  --role-security: oklch(77.3% 0.153 163.2);
+  --role-docs: oklch(71.4% 0.143 254.6);
+  --role-verifier: oklch(71.1% 0.166 22.2);
+
+  /* 角色色的浅/深衍生：只给旧组件的 -soft / -deep 引用兜底，新代码别用。 */
+  --role-architect-soft: color-mix(in oklab, var(--role-architect) 22%, transparent);
+  --role-architect-deep: var(--role-architect);
+  --role-researcher-soft: color-mix(in oklab, var(--role-researcher) 22%, transparent);
+  --role-researcher-deep: var(--role-researcher);
+  --role-frontend-soft: color-mix(in oklab, var(--role-frontend) 22%, transparent);
+  --role-frontend-deep: var(--role-frontend);
+  --role-backend-soft: color-mix(in oklab, var(--role-backend) 22%, transparent);
+  --role-backend-deep: var(--role-backend);
+  --role-security-soft: color-mix(in oklab, var(--role-security) 22%, transparent);
+  --role-security-deep: var(--role-security);
+  --role-docs-soft: color-mix(in oklab, var(--role-docs) 22%, transparent);
+  --role-docs-deep: var(--role-docs);
+  --role-verifier-soft: color-mix(in oklab, var(--role-verifier) 22%, transparent);
+  --role-verifier-deep: var(--role-verifier);
+
+  /* ---- 字体（文件本地化在 assets/fonts，见 theme/fonts.css） ----------- */
+  --font-display: "Space Grotesk", "Microsoft YaHei", sans-serif;
+  --font-body: "IBM Plex Sans", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", "Microsoft YaHei", monospace;
+
+  /* ---- 圆角（面板 14 / 卡片 12 / 控件 8 / 徽章 6） -------------------- */
+  --r-panel: 14px;
+  --r-card: 12px;
+  --r-ctl: 8px;
+  --r-chip: 6px;
+  --r-pill: 999px;
+
+  /* ---- 高度分层：阴影只给浮层与抽屉 ---------------------------------- */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.42);
+  --shadow-pop: 0 18px 44px -18px rgb(0 0 0 / 0.78), 0 2px 8px rgb(0 0 0 / 0.4);
+  --shadow-sheet: -24px 0 64px -24px rgb(0 0 0 / 0.72);
+
+  /* ---- 布局骨架 -------------------------------------------------------- */
+  --titlebar-h: 52px;
+  --nav-w: 248px;
+  --rail-w: 320px;
+  --solo-rail-w: 64px;
+  --solo-side-w: 280px;
+  --stream-w: 760px;
+
+  /* ---- 动效（交接线 420ms，其余 120ms 淡入） --------------------------- */
+  --dur-1: 120ms;
+  --dur-2: 420ms;
+
+  /* ---- 形象插画调色板（assets 里的 8 枚半身像；组件不写 hex） ----------
+     这些是插画固有色，不随主题变化：深色衣料 + 肤色五官在明暗两套底色上
+     都成立。组件通过 .kv-pt__* 类取用，值只在这里出现一次。 */
+  --pt-ink: #1c2029;          /* 瞳孔 */
+  --pt-line: #3d4a5e;         /* 深色镜框 */
+  --pt-glass: #cbd5e1;        /* 浅色镜框（docs） */
+  --pt-glass-2: #c8d2e0;      /* 浅色镜框（verifier） */
+
+  --pt-architect-skin: #e9c3a0;
+  --pt-architect-shade: #c99a72;
+  --pt-architect-garment: #1a2536;
+  --pt-architect-garment-2: #22304a;
+  --pt-architect-hair: #241d18;
+
+  --pt-researcher-skin: #c78a63;
+  --pt-researcher-shade: #a06a48;
+  --pt-researcher-garment: #1b2a31;
+  --pt-researcher-garment-2: #233a42;
+  --pt-researcher-hair: #22333b;
+  --pt-researcher-hair-2: #241d18;
+
+  --pt-frontend-skin: #f2d6bd;
+  --pt-frontend-shade: #d3ac8e;
+  --pt-frontend-garment: #26202e;
+  --pt-frontend-garment-2: #332a3d;
+  --pt-frontend-hair: #2f3a52;
+  --pt-frontend-hair-2: #202a3c;
+
+  --pt-backend-skin: #c08a60;
+  --pt-backend-shade: #98643f;
+  --pt-backend-garment: #1c2433;
+  --pt-backend-garment-2: #253349;
+  --pt-backend-garment-3: #2a3a52;
+  --pt-backend-hair: #1c1815;
+
+  --pt-security-skin: #e0b78d;
+  --pt-security-shade: #b98a63;
+  --pt-security-garment: #182a2b;
+  --pt-security-garment-2: #22393a;
+  --pt-security-garment-3: #203a3a;
+  --pt-security-hair: #191d24;
+
+  --pt-docs-skin: #f0dcc8;
+  --pt-docs-shade: #d1b49c;
+  --pt-docs-garment: #1e2537;
+  --pt-docs-garment-2: #2a3450;
+  --pt-docs-hair: #3a2a20;
+
+  --pt-verifier-skin: #cf9a70;
+  --pt-verifier-shade: #a87049;
+  --pt-verifier-garment: #221f2e;
+  --pt-verifier-garment-2: #2e2a3d;
+  --pt-verifier-garment-3: #2c2a44;
+  --pt-verifier-hair: #151a21;
+
+  --pt-neutral-skin: #d3b79c;
+  --pt-neutral-shade: #a88a70;
+  --pt-neutral-garment: #1f2839;
+  --pt-neutral-garment-2: #2a3549;
+  --pt-neutral-hair: #232c3b;
+
+
+  /* ---- 旧令牌兼容层（W4 删除；并入首个 :root 以便规格页门禁能解析） ---- */
+    --ds-bg-canvas: var(--bg);
+    --ds-surface-0: var(--surface);
+    --ds-surface-1: var(--surface-2);
+    --ds-surface-2: var(--surface-3);
+    --ds-surface-3: var(--surface-3);
+    --ds-border: var(--border);
+    --ds-border-strong: var(--border-strong);
+    --ds-shadow-1: var(--shadow-1);
+    --ds-shadow-2: var(--shadow-pop);
+    --ds-scrim: var(--scrim);
+    --ds-text: var(--fg);
+    --ds-text-secondary: var(--muted-2);
+    --ds-text-muted: var(--muted);
+    --ds-text-inverse: var(--accent-ink);
+    --ds-accent: var(--accent);
+    --ds-accent-hover: var(--accent-hover);
+    --ds-accent-soft: var(--accent-soft);
+    --ds-accent-fg: var(--accent-ink);
+    --ds-working: var(--ok);
+    --ds-working-soft: var(--ok-soft);
+    --ds-idle: var(--muted);
+    --ds-idle-soft: var(--surface-3);
+    --ds-blocked: var(--amber);
+    --ds-blocked-soft: var(--amber-soft);
+    --ds-danger: var(--danger);
+    --ds-danger-soft: var(--danger-soft);
+    --ds-done: var(--accent);
+    --ds-done-soft: var(--accent-soft);
+    --ds-done-fg: var(--accent-ink);
+    --ds-info: var(--info);
+    --ds-info-soft: var(--info-soft);
+    --ds-warn: var(--amber);
+    --ds-beam: var(--accent);
+    --ds-ring: var(--accent);
+    --ds-cursor: var(--accent);
+    --ds-font-ui: var(--font-body);
+    --font-sans: var(--font-body);
+    --ds-radius-sm: var(--r-chip);
+    --ds-radius: var(--r-card);
+    --ds-radius-lg: var(--r-panel);
+    --ds-titlebar-h: var(--titlebar-h);
+    --ds-window-controls-w: 138px;
+    --ds-z-titlebar: 60;
+    --ds-left-w: var(--nav-w);
+    --ds-right-w: var(--rail-w);
+    --ds-right-min: 22rem;
+    --ds-center-min: 420px;
+    --r-xs: 4px;
+    --role-all: var(--muted);
 }
 :root {
-  /* 字号阶梯 */
-  --fs-eyebrow: 10px;
-  --fs-meta: 11px;
-  --fs-body: 12.5px;
-  --fs-title: 14px;
-  --fs-display: 18px;
+  /* ---- 字号阶梯（9 → 44，覆盖元信息到展示标题） --------------------- */
+  --fs-9: 9px;
+  --fs-9-5: 9.5px;
+  --fs-10: 10px;
+  --fs-10-5: 10.5px;
+  --fs-11: 11px;
+  --fs-11-5: 11.5px;
+  --fs-12: 12px;
+  --fs-12-5: 12.5px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-22: 22px;
+  --fs-28: 28px;
+  --fs-32: 32px;
+  --fs-40: 40px;
+  --fs-44: 44px;
+
+  /* ---- 间距阶梯（2 → 32；--sp-N 是字号之外的唯一留白单位） ----------- */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 10px;
+  --sp-6: 12px;
+  --sp-7: 16px;
+  --sp-8: 20px;
+  --sp-9: 24px;
+  --sp-10: 32px;
+
+  /* ---- 行高 ---------------------------------------------------------- */
   --lh-meta: 1.45;
   --lh-body: 1.6;
   --lh-title: 1.3;
-
-  /* 间距阶梯 */
-  --sp-1: 4px;
-  --sp-2: 6px;
-  --sp-3: 8px;
-  --sp-4: 10px;
-  --sp-5: 12px;
-  --sp-6: 16px;
-  --sp-7: 20px;
-  --row-h: 30px;
-
-  /* 卡片 */
-  --card-r: 10px;
-  --card-pad: var(--sp-4) var(--sp-5);
-  --card-border: 1px solid var(--ds-border);
-  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-  --r-pill: 999px;
-
-  /* 状态语义（区别于品牌色：这里只表达状态） */
-  --st-live: #16a34a;
-  --st-idle: #94a3b8;
-  --st-blocked: #d97706;
-  --st-error: #dc2626;
-  --st-review: #2563eb;
-  --st-live-soft: rgb(22 163 74 / 0.1);
-  --st-blocked-soft: rgb(217 119 6 / 0.12);
-  --st-error-soft: rgb(220 38 38 / 0.1);
-  --st-review-soft: rgb(37 99 235 / 0.1);
-
-  /* 语义类可直接用的组合 */
-  --dot-size: 6px;
-
-  /* ---- P4-04b 追加（不改上面的阶梯，只补卡片/行内卡与实心色别名）---- */
-  --card-r-sm: var(--sp-2);                 /* 6px：行内小卡（工具折叠行） */
-  --card-border-strong: 1px solid var(--ds-border-strong);
-  --card-bg: var(--ds-surface-0);
-  --card-bg-sunken: var(--ds-surface-1);
-  --card-pad-sm: var(--sp-2) var(--sp-3);   /* 6px 8px：工具折叠行/明细行 */
-  --card-pad-lg: var(--sp-4) var(--sp-5);   /* 10px 12px：引导大卡 */
-  --card-gap: var(--sp-1);                  /* 4px：同分区卡片间距 */
+  --lh-toast: 1.5;
   --lh-tight: var(--lh-title);
   --lh-normal: 1.5;
-  --st-done: var(--ds-done);
-  --st-done-soft: var(--ds-done-soft);
-  --st-idle-soft: var(--ds-idle-soft);
 
-  /* ---- 切换器 / 下拉 / 列表行高（docs/design/design-system.html 定稿）----
-     为什么补：这两类控件此前各只在一个组件里手写过一遍——tab 只有
-     `.ds-drawer-tabs`（11px / gap 2 / 无定高），下拉只有 `.ds-model-pop`
-     （10px 圆角 + shadow-2）。同一个「切视图」在两个面板长得不一样，
-     所以把数值收敛成唯一一组，组件只允许引用这里的令牌。 */
+  /* ---- 字母别名（保留给旧 CSS 兼容；新代码直接用数字档） --------------
+     数字阶梯是事实源，组件 CSS 直接写 var(--fs-13) / var(--fs-10-5)；
+     scripts/check_ui_density.py 已支持数字档。字母名只为旧文件兼容保留。 */
+  --fs-micro: var(--fs-9);
+  --fs-nano: var(--fs-9-5);
+  --fs-tiny: var(--fs-10-5);
+  --fs-caption: var(--fs-11-5);
+  --fs-ui: var(--fs-12);
+  --fs-prose: var(--fs-13);
+  --fs-lead: var(--fs-15);
+  --fs-subhead: var(--fs-16);
+  --fs-headline: var(--fs-22);
+  --fs-title-xl: var(--fs-28);
+  --fs-hero: var(--fs-32);
+  --fs-mega: var(--fs-40);
+  --fs-giant: var(--fs-44);
 
-  /* tab 型：同级视图切换（底部 2px 色条） */
-  --tabs-h: 32px;                        /* 含底边线在内的条高 */
-  --tabs-gap: var(--sp-7);               /* 20px：标签之间，不给单项左右内边距 */
-  --tabs-bar: 2px;                       /* 选中态底部色条 */
-  --tabs-fs: var(--fs-body);             /* 12.5px：12px 档不存在（阶梯只有 5 档） */
-  --tabs-fg: var(--ds-text-muted);
-  --tabs-fg-hover: var(--ds-text);
-  --tabs-fg-active: var(--ds-text);
+  /* ---- 旧语义字号别名（W4 删除） ------------------------------------ */
+  --fs-eyebrow: var(--fs-10);
+  --fs-meta: var(--fs-11);
+  --fs-body: var(--fs-12-5);
+  --fs-title: var(--fs-14);
+  --fs-display: var(--fs-18);
 
-  /* 分段型：二选一的属性开关（外框 + 内嵌选中块，无阴影、无 pill） */
+  /* ---- 卡片（W1 的 .kv-card 也走这里） ------------------------------ */
+  --card-r: var(--r-card);
+  --card-r-sm: var(--r-chip);
+  --card-pad: var(--sp-5) var(--sp-6);
+  --card-pad-sm: var(--sp-3) var(--sp-4);
+  --card-pad-lg: var(--sp-6) var(--sp-7);
+  --card-gap: var(--sp-2);
+  --card-bg: var(--surface);
+  --card-bg-sunken: var(--surface-2);
+  --card-border: 1px solid var(--border);
+  --card-border-strong: 1px solid var(--border-strong);
+  --card-shadow: var(--shadow-1);
+
+  /* ---- 控件尺寸 ------------------------------------------------------ */
+  --row-h: 30px;
+  --dot-size: 6px;
+  --ctl-h: 32px;
+  --ctl-h-sm: 26px;
+
+  /* ---- 状态语义（只表达状态，不参与品牌色） -------------------------- */
+  --st-live: var(--ok);
+  --st-idle: var(--muted);
+  --st-blocked: var(--amber);
+  --st-error: var(--danger);
+  --st-review: var(--info);
+  --st-done: var(--accent);
+  --st-live-soft: var(--ok-soft);
+  --st-idle-soft: var(--surface-3);
+  --st-blocked-soft: var(--amber-soft);
+  --st-error-soft: var(--danger-soft);
+  --st-review-soft: var(--info-soft);
+  --st-done-soft: var(--accent-soft);
+
+  /* ---- tab 型切换器（底部 2px 色条） -------------------------------- */
+  --tabs-h: 32px;
+  --tabs-gap: var(--sp-8);
+  --tabs-bar: 2px;
+  --tabs-fs: var(--fs-12-5);
+  --tabs-fg: var(--muted);
+  --tabs-fg-hover: var(--fg);
+  --tabs-fg-active: var(--fg);
+
+  /* ---- 分段控件（外框 + 内嵌选中块，无阴影） ------------------------ */
   --seg-h: 28px;
-  --seg-pad: 2px;                        /* 外框与选中块之间 */
-  --seg-r: var(--ds-radius-sm);          /* 6px 外框 */
-  --seg-item-r: var(--r-xs);             /* 4px 选中块 */
-  --seg-bg: var(--ds-surface-2);
-  --seg-item-bg: var(--ds-surface-0);
-  --seg-fg: var(--ds-text-muted);
-  --seg-fg-active: var(--ds-text);
+  --seg-pad: 2px;
+  --seg-r: var(--r-ctl);
+  --seg-item-r: var(--r-chip);
+  --seg-bg: var(--surface-2);
+  --seg-item-bg: var(--surface-3);
+  --seg-fg: var(--muted);
+  --seg-fg-active: var(--fg);
 
-  /* 下拉：trigger 与浮起一层的面板 */
-  --dd-r: var(--card-r);                 /* 10px：8px 不在圆角阶梯里（见规格页偏差登记） */
-  --dd-pad: var(--sp-2);                 /* 6px 面板内边距 */
-  --dd-gap: 1px;                         /* 选项之间 */
+  /* ---- 下拉浮层 ------------------------------------------------------ */
+  --dd-r: var(--r-card);
+  --dd-pad: var(--sp-3);
+  --dd-gap: 1px;
   --dd-opt-h: 26px;
-  --dd-offset: var(--sp-1);              /* 4px：trigger 与面板的间距 */
-  --dd-shadow: var(--ds-shadow-1);
+  --dd-offset: var(--sp-2);
+  --dd-shadow: var(--shadow-pop);
 
-  /* 列表行高：只允许两档，禁止逐处写 height */
-  --list-h-tight: 56px;                  /* 紧凑：单行标题 + 一行 meta */
-  --list-h-loose: 68px;                  /* 标准：标题 + meta + 证据 chip */
+  /* ---- 列表行高（只允许两档） --------------------------------------- */
+  --list-h-tight: 56px;
+  --list-h-loose: 68px;
 }
 
 /* ==========================================================================

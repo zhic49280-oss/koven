@@ -157,6 +157,58 @@
   --pt-neutral-garment: #1f2839;
   --pt-neutral-garment-2: #2a3549;
   --pt-neutral-hair: #232c3b;
+
+
+  /* ---- 旧令牌兼容层（W4 删除；并入首个 :root 以便规格页门禁能解析） ---- */
+    --ds-bg-canvas: var(--bg);
+    --ds-surface-0: var(--surface);
+    --ds-surface-1: var(--surface-2);
+    --ds-surface-2: var(--surface-3);
+    --ds-surface-3: var(--surface-3);
+    --ds-border: var(--border);
+    --ds-border-strong: var(--border-strong);
+    --ds-shadow-1: var(--shadow-1);
+    --ds-shadow-2: var(--shadow-pop);
+    --ds-scrim: var(--scrim);
+    --ds-text: var(--fg);
+    --ds-text-secondary: var(--muted-2);
+    --ds-text-muted: var(--muted);
+    --ds-text-inverse: var(--accent-ink);
+    --ds-accent: var(--accent);
+    --ds-accent-hover: var(--accent-hover);
+    --ds-accent-soft: var(--accent-soft);
+    --ds-accent-fg: var(--accent-ink);
+    --ds-working: var(--ok);
+    --ds-working-soft: var(--ok-soft);
+    --ds-idle: var(--muted);
+    --ds-idle-soft: var(--surface-3);
+    --ds-blocked: var(--amber);
+    --ds-blocked-soft: var(--amber-soft);
+    --ds-danger: var(--danger);
+    --ds-danger-soft: var(--danger-soft);
+    --ds-done: var(--accent);
+    --ds-done-soft: var(--accent-soft);
+    --ds-done-fg: var(--accent-ink);
+    --ds-info: var(--info);
+    --ds-info-soft: var(--info-soft);
+    --ds-warn: var(--amber);
+    --ds-beam: var(--accent);
+    --ds-ring: var(--accent);
+    --ds-cursor: var(--accent);
+    --ds-font-ui: var(--font-body);
+    --font-sans: var(--font-body);
+    --ds-radius-sm: var(--r-chip);
+    --ds-radius: var(--r-card);
+    --ds-radius-lg: var(--r-panel);
+    --ds-titlebar-h: var(--titlebar-h);
+    --ds-window-controls-w: 138px;
+    --ds-z-titlebar: 60;
+    --ds-left-w: var(--nav-w);
+    --ds-right-w: var(--rail-w);
+    --ds-right-min: 22rem;
+    --ds-center-min: 420px;
+    --r-xs: 4px;
+    --role-all: var(--muted);
 }
 
 /* ==========================================================================
@@ -211,53 +263,4 @@
    仍引用 --ds-*：全部映射到新令牌，避免「变量未定义 → 颜色静默失效」。
    ========================================================================== */
 
-:root {
-  --ds-bg-canvas: var(--bg);
-  --ds-surface-0: var(--surface);
-  --ds-surface-1: var(--surface-2);
-  --ds-surface-2: var(--surface-3);
-  --ds-surface-3: var(--surface-3);
-  --ds-border: var(--border);
-  --ds-border-strong: var(--border-strong);
-  --ds-shadow-1: var(--shadow-1);
-  --ds-shadow-2: var(--shadow-pop);
-  --ds-scrim: var(--scrim);
-  --ds-text: var(--fg);
-  --ds-text-secondary: var(--muted-2);
-  --ds-text-muted: var(--muted);
-  --ds-text-inverse: var(--accent-ink);
-  --ds-accent: var(--accent);
-  --ds-accent-hover: var(--accent-hover);
-  --ds-accent-soft: var(--accent-soft);
-  --ds-accent-fg: var(--accent-ink);
-  --ds-working: var(--ok);
-  --ds-working-soft: var(--ok-soft);
-  --ds-idle: var(--muted);
-  --ds-idle-soft: var(--surface-3);
-  --ds-blocked: var(--amber);
-  --ds-blocked-soft: var(--amber-soft);
-  --ds-danger: var(--danger);
-  --ds-danger-soft: var(--danger-soft);
-  --ds-done: var(--accent);
-  --ds-done-soft: var(--accent-soft);
-  --ds-done-fg: var(--accent-ink);
-  --ds-info: var(--info);
-  --ds-info-soft: var(--info-soft);
-  --ds-warn: var(--amber);
-  --ds-beam: var(--accent);
-  --ds-ring: var(--accent);
-  --ds-cursor: var(--accent);
-  --ds-font-ui: var(--font-body);
-  --font-sans: var(--font-body);
-  --ds-radius-sm: var(--r-chip);
-  --ds-radius: var(--r-card);
-  --ds-radius-lg: var(--r-panel);
-  --ds-titlebar-h: var(--titlebar-h);
-  --ds-window-controls-w: 138px;
-  --ds-z-titlebar: 60;
-  --ds-left-w: var(--nav-w);
-  --ds-right-w: var(--rail-w);
-  --ds-right-min: 22rem;
-  --ds-center-min: 420px;
-  --r-xs: 4px;
-}
+
