@@ -568,9 +568,9 @@ export default function App(): JSX.Element {
 
   const feedEmpty =
     activeSession === null ? (
-      <EmptyFeed title={t('empty.noMessages')} text={t('empty.noMessagesHint')} />
+      <EmptyFeed title={t('chat.empty.title')} text={t('chat.empty.hint')} />
     ) : messages.length === 0 ? (
-      <EmptyFeed title={t('empty.noMessages')} text={t('empty.noMessagesHint')} />
+      <EmptyFeed title={t('chat.empty.title')} text={t('chat.empty.hint')} />
     ) : undefined
 
   const titleBarBranch =
@@ -768,6 +768,14 @@ export default function App(): JSX.Element {
                 if (activeSessionId !== null) {
                   void loadSnapshot(activeSessionId)
                 }
+              }}
+              onSnapshotStale={() => {
+                if (activeSessionId !== null) {
+                  void loadSnapshot(activeSessionId)
+                }
+              }}
+              onManageModels={() => {
+                settingsStore.open('models')
               }}
               onLocalLine={(line) => {
                 const key = activeSessionId ?? '__none__'

@@ -1,0 +1,507 @@
+/**
+ * 输入区一体（批次 2）的样式。
+ *
+ * 为什么单独一层：`index.css` 里的 `.ds-composer*` 是旧的两行结构（模式行 + 输入行，
+ * 高约 120px）。新结构收敛成「一块输入框 + 一行状态」，类名全部用 `ds-cbar-*` /
+ * `ds-model-*`，不与 `index.css` 抢同名选择器。
+ *
+ * 约束：颜色只走 `var(--ds-*)` / `var(--st-*)`，字号只走 `var(--fs-*)`，
+ * 间距只走 `var(--sp-*)`；尺寸（宽/高/圆角/描边）用 px 是允许的。
+ */
+
+/* ------------------------------------ 外壳 ------------------------------------ */
+
+.ds-cbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  border-top: 1px solid var(--ds-border);
+  background: var(--ds-surface-1);
+}
+
+/* 输入框本体：折叠态约 36px 高，加外壳与状态行仍 ≤96px。 */
+.ds-cbar-box {
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--ds-border-strong);
+  border-radius: var(--card-r);
+  background: var(--card-bg);
+}
+
+.ds-cbar-box:focus-within {
+  border-color: var(--ds-accent);
+}
+
+.ds-cbar-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  min-height: 26px;
+}
+
+.ds-cbar-attach {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-self: flex-end;
+}
+
+.ds-cbar-input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.ds-cbar-text {
+  width: 100%;
+  min-height: 20px;
+  max-height: 120px;
+  padding: 2px 0;
+  overflow-y: auto;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+  font-size: var(--fs-body);
+  line-height: var(--lh-normal);
+}
+
+.ds-cbar-text:focus-visible {
+  outline: none;
+}
+
+.ds-cbar-text::placeholder {
+  color: var(--ds-text-muted);
+}
+
+.ds-cbar-hint {
+  flex: none;
+  align-self: center;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-cbar-send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  align-self: flex-end;
+  border: 0;
+  border-radius: var(--card-r-sm);
+  background: var(--ds-accent);
+  color: var(--ds-accent-fg);
+  font-size: var(--fs-body);
+  line-height: 1;
+}
+
+.ds-cbar-send:hover:not(:disabled) {
+  background: var(--ds-accent-hover);
+}
+
+.ds-cbar-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ds-cbar-send--stop {
+  background: var(--st-error);
+  color: var(--ds-text-inverse);
+}
+
+.ds-cbar-send--stop:hover:not(:disabled) {
+  background: var(--st-error);
+  filter: brightness(1.1);
+}
+
+/* ------------------------------- 执行态 / 反馈 ------------------------------- */
+
+.ds-cbar-busy {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+}
+
+.ds-cbar-busy-dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: var(--r-pill);
+  background: var(--st-live);
+  animation: ds-cbar-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ds-cbar-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ds-cbar-toast {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--card-r-sm);
+  background: var(--ds-surface-2);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-cbar-toast.is-error {
+  border-color: var(--st-error);
+  background: var(--st-error-soft);
+  color: var(--st-error);
+}
+
+/* --------------------------------- 状态行 --------------------------------- */
+
+.ds-cbar-status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 16px;
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-meta);
+}
+
+.ds-cbar-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-cbar-usage:hover {
+  color: var(--ds-text-secondary);
+}
+
+.ds-cbar-usage[aria-expanded='true'] {
+  color: var(--ds-accent);
+}
+
+/* 详情弹层：从状态行向上展开，宽度对齐设计稿 320–360px。 */
+.ds-cbar-detail {
+  position: absolute;
+  bottom: calc(100% + var(--sp-2));
+  left: 0;
+  z-index: 40;
+  width: 340px;
+  max-width: 90vw;
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--ds-surface-0);
+  box-shadow: var(--ds-shadow-2);
+}
+
+.ds-cbar-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+
+.ds-cbar-detail-title {
+  color: var(--ds-text);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.ds-cbar-detail-close {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  line-height: 1;
+}
+
+.ds-cbar-detail-close:hover {
+  background: var(--ds-surface-2);
+  color: var(--ds-text);
+}
+
+.ds-cbar-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+.ds-cbar-detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-cbar-detail-row dt {
+  flex: none;
+  color: var(--ds-text-muted);
+}
+
+.ds-cbar-detail-row dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ds-text);
+  font-family: var(--font-mono);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-cbar-detail-empty {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+}
+
+/* ------------------------------- 思考档位（弹层内） ------------------------------- */
+
+.ds-cbar-reasoning {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.ds-cbar-reasoning-label {
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.4px;
+}
+
+.ds-cbar-reasoning-row {
+  display: flex;
+  gap: var(--sp-1);
+}
+
+.ds-cbar-pill {
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--r-pill);
+  background: var(--card-bg);
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: 1.7;
+}
+
+.ds-cbar-pill:hover {
+  border-color: var(--ds-border-strong);
+  color: var(--ds-text-secondary);
+}
+
+.ds-cbar-pill.is-active {
+  border-color: var(--ds-accent);
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-weight: 600;
+}
+
+/* --------------------------------- 模型弹层 --------------------------------- */
+
+.ds-model {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  max-width: 45%;
+}
+
+.ds-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ds-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  line-height: var(--lh-meta);
+  white-space: nowrap;
+}
+
+.ds-model-btn:hover:not(:disabled) {
+  color: var(--ds-text);
+}
+
+.ds-model-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ds-model-btn-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-model-btn-caret {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-model-pop {
+  position: absolute;
+  bottom: calc(100% + var(--sp-2));
+  left: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 340px;
+  max-width: 90vw;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  border: var(--card-border);
+  border-radius: var(--card-r);
+  background: var(--ds-surface-0);
+  box-shadow: var(--ds-shadow-2);
+}
+
+.ds-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.ds-model-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ds-model-group-title {
+  padding: 0 var(--sp-2) var(--sp-1);
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.4px;
+}
+
+.ds-model-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--card-r-sm);
+  background: transparent;
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.ds-model-row:hover {
+  background: var(--ds-surface-2);
+  color: var(--ds-text);
+}
+
+.ds-model-row.is-active {
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
+  font-weight: 600;
+}
+
+.ds-model-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-model-row-provider {
+  flex: none;
+  color: var(--ds-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-eyebrow);
+}
+
+.ds-model-empty {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-model-extra {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--ds-border);
+}
+
+.ds-model-notice {
+  color: var(--ds-text-muted);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-model-notice.is-error {
+  color: var(--st-error);
+}
+
+.ds-model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--ds-border);
+}
+
+.ds-model-action {
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--card-r-sm);
+  background: var(--card-bg);
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+
+.ds-model-action:hover:not(:disabled) {
+  border-color: var(--ds-accent);
+  color: var(--ds-accent);
+}
+
+.ds-model-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

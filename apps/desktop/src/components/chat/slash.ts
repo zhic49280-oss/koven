@@ -9,6 +9,7 @@
  */
 
 import type { MessageKey } from '@/i18n/types'
+import { formatUsageLine } from './sessionUsage'
 import type {
   ModelsRefreshResult,
   ProviderModels,
@@ -39,10 +40,15 @@ export interface SlashLine {
   ok: boolean
 }
 
-/** 命令执行结果：`message` 非空时作为本地系统行显示（ok=false 用错误样式）。 */
+/** 命令执行结果：`message` 非空时作为本地反馈显示（ok=false 用错误样式）。 */
 export interface SlashResult {
   ok: boolean
   message: string
+  /**
+   * 可机器判断的失败原因：`not_found` 表示会话/资源还不存在（如新会话没有用量），
+   * 调用方据此静默处理，而不是弹一条「失败」。
+   */
+  code?: 'not_found'
 }
 
 /** 命令可以调用的后端能力；单测按需替换其中一项，不必 mock 全局 fetch。 */
@@ -109,58 +115,9 @@ function isNotFound(error: unknown): boolean {
   )
 }
 
-/** 估算（`baseline="estimated"`）给数字加 `~`；真实锚点不加。 */
-function withTilde(value: number | null, estimated: boolean): string | null {
-  if (value === null) {
-    return null
-  }
-  return estimated ? `~${String(value)}` : String(value)
-}
-
-/** 上下文：`12,000 / 128,000`；窗口未知只报已用量，整体缺数据显示未知。 */
-export function formatUsageContext(context: SessionUsage['context'], t: SlashTranslate): string {
-  const estimated = context.baseline === 'estimated'
-  const used = withTilde(context.used_tokens, estimated)
-  if (used === null) {
-    return t('composer.slash.unknown')
-  }
-  if (context.window === null) {
-    return t('composer.slash.usageNoWindow', { used })
-  }
-  return `${used} / ${String(context.window)}`
-}
-
-/** 缓存命中率：`hit_ratio` 缺失时用 cached/prompt 现算，两者都没有才是未知。 */
-export function formatUsageCache(cache: SessionUsage['cache'], t: SlashTranslate): string {
-  const ratio =
-    cache.hit_ratio !== null
-      ? cache.hit_ratio
-      : cache.cached_tokens !== null &&
-          cache.prompt_tokens !== null &&
-          cache.prompt_tokens > 0
-        ? cache.cached_tokens / cache.prompt_tokens
-        : null
-  if (ratio === null || !Number.isFinite(ratio)) {
-    return t('composer.slash.unknown')
-  }
-  return `${String(Math.round(ratio * 100))}%`
-}
-
-/** 生成速度：`13.2 t/s`；没有实测值就是未知。 */
-export function formatUsageSpeed(speed: SessionUsage['speed'], t: SlashTranslate): string {
-  if (speed.tokens_per_second === null) {
-    return t('composer.slash.unknown')
-  }
-  return `${speed.tokens_per_second.toFixed(1)} t/s`
-}
-
-/** 一行渲染三项：上下文 / 缓存 / 速度。 */
+/** `/usage` 的一行文本（纯格式化在 `sessionUsage.ts`，这里只保留 command 出口）。 */
 export function formatUsage(usage: SessionUsage, t: SlashTranslate): string {
-  return t('composer.slash.usageLine', {
-    context: formatUsageContext(usage.context, t),
-    cache: formatUsageCache(usage.cache, t),
-    speed: formatUsageSpeed(usage.speed, t),
-  })
+  return formatUsageLine(usage, '', t)
 }
 
 /** `/models` 一行最多列 10 个，超出只报总数，避免把对话撑爆。 */
@@ -270,6 +227,10 @@ async function runUsage(ctx: SlashContext): Promise<SlashResult> {
     const usage = await ctx.api.usage(sessionId)
     return { ok: true, message: formatUsage(usage, ctx.t) }
   } catch (error) {
+    if (isNotFound(error)) {
+      // 还没产生过用量：不是错误，交给界面静默隐藏状态行。
+      return { ok: false, code: 'not_found', message: '' }
+    }
     return { ok: false, message: ctx.t('composer.slash.usageFailed', { reason: reasonOf(error, ctx.t) }) }
   }
 }
@@ -401,6 +362,52 @@ async function runModel(ctx: SlashContext): Promise<SlashResult> {
   }
   ctx.selectModel(resolved.option)
   return { ok: true, message: ctx.t('composer.slash.modelSwitched', { model: resolved.option.model }) }
+}
+
+/** 命令结果的去向：结构化数据不打印成文字行。 */
+export type SlashChannel =
+  /** `/usage`：更新状态行并打开详情（结果里的 message 不再展示）。 */
+  | 'usage'
+  /** 瞬时反馈：1.5s 后消失的 toast。 */
+  | 'toast'
+  /** 失败：红色 toast + 真实原因（同时保留一条错误输出）。 */
+  | 'error'
+
+export interface SlashDelivery {
+  channel: SlashChannel
+  text: string
+}
+
+/** 成功但命令本身不返回文本时，用一句确认（不编数据，只是告知动作已完成）。 */
+const OK_FALLBACK_KEYS: Partial<Record<SlashCommandId, MessageKey>> = {
+  new: 'composer.toast.newChat',
+  clear: 'composer.toast.cleared',
+}
+
+/**
+ * 按「是否改变上下文 / 是否是结构化数据」分流命令结果。
+ *
+ * 返回 `null` = 静默（`/usage` 的 404：会话还没有用量，不该弹失败）。
+ */
+export function routeSlashResult(
+  id: SlashCommandId,
+  result: SlashResult,
+  t: SlashTranslate
+): SlashDelivery | null {
+  if (!result.ok) {
+    if (result.code === 'not_found') {
+      return null
+    }
+    return { channel: 'error', text: result.message.length > 0 ? result.message : t('composer.slash.noDetail') }
+  }
+  if (id === 'usage') {
+    return { channel: 'usage', text: '' }
+  }
+  const text =
+    result.message.length > 0
+      ? result.message
+      : t(OK_FALLBACK_KEYS[id] ?? 'composer.toast.done')
+  return { channel: 'toast', text }
 }
 
 /**

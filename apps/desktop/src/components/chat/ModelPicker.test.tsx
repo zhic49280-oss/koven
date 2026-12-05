@@ -1,11 +1,11 @@
 /**
- * Composer model picker: provider parsing, enabled filtering and the
- * two-level selects delegated to the shared `settings/ModelPicker`.
+ * Composer 模型选择器（批次 2）：收起态是一个按钮，浮层分组 + 真实动作。
+ * SSR 不能点，所以「点开后的结构」用 `initialOpen` 注入，交互规则由纯函数覆盖。
  */
 
 import { describe, expect, it, vi } from 'vitest'
 import { renderMarkup } from '@/test/render'
-import ModelPicker, { modelOptionsOf, usableProviders } from './ModelPicker'
+import ModelPicker, { modelChoices, modelOptionsOf, usableProviders } from './ModelPicker'
 import { fetchProviders, parseProviders } from './chatApi'
 import type { ProviderSummary } from './chatApi'
 
@@ -51,7 +51,7 @@ const XIAOMI: ProviderSummary = {
   enabled: true,
 }
 
-describe('模型下拉数据', () => {
+describe('模型数据', () => {
   it('兼容数组与 { providers } 包装，并跳过非法条目', () => {
     expect(parseProviders(PROVIDERS)).toHaveLength(3)
     const wrapped = parseProviders({ providers: [PROVIDERS[0], null, 'bad'] })
@@ -73,47 +73,7 @@ describe('模型下拉数据', () => {
       ])
     ).toEqual([])
   })
-})
 
-describe('ModelPicker 渲染', () => {
-  it('提供方与模型分成两个下拉，默认选中第一家的默认模型', () => {
-    const html = renderMarkup(<ModelPicker initialProviders={PROVIDERS} />)
-    expect(html).toContain('data-testid="composer-model-picker"')
-    expect(html).toContain('data-testid="composer-model-provider"')
-    expect(html).toContain('data-testid="composer-model-model"')
-    expect(html).toContain('Alpha')
-    expect(html).toContain('Beta')
-    expect(html).not.toContain('Disabled Co')
-    expect(html).toContain('<option value="gpt-4" selected=""')
-    expect(html).toContain('<option value="gpt-4o"')
-    expect(html).not.toContain('disabled=""')
-  })
-
-  it('小米 7 个模型全部出现在模型下拉里', () => {
-    const html = renderMarkup(<ModelPicker initialProviders={[XIAOMI]} />)
-    for (const model of XIAOMI_MODELS) {
-      expect(html).toContain(`<option value="${model}"`)
-    }
-    // The old flat select only rendered one combined option per provider.
-    expect(html).not.toContain('小米 ·')
-  })
-
-  it('加载失败时下拉置灰，title 保留真实原因', () => {
-    const html = renderMarkup(<ModelPicker initialError="HTTP 500" />)
-    expect(html).toContain('disabled=""')
-    expect(html).toContain('模型列表加载失败：HTTP 500')
-    expect(html).toContain('title="模型列表加载失败：HTTP 500"')
-  })
-
-  it('没有可用模型时同样置灰并说明', () => {
-    const html = renderMarkup(<ModelPicker initialProviders={[]} />)
-    expect(html).toContain('disabled=""')
-    expect(html).toContain('没有可用模型')
-    expect(html).toContain('title="当前没有启用的供应商或模型，请先在设置里添加"')
-  })
-})
-
-describe('/model 候选项与受控选择', () => {
   it('modelOptionsOf 只列启用供应商的真实模型，供应商内去重', () => {
     expect(modelOptionsOf(usableProviders(PROVIDERS))).toEqual([
       { providerId: 'p1', providerName: 'Alpha', model: 'gpt-4' },
@@ -122,14 +82,121 @@ describe('/model 候选项与受控选择', () => {
     ])
   })
 
-  it('selection 受控时下拉显示指定模型（/model 写入的效果）', () => {
+  it('浮层分组：供应商默认模型进「推荐」，其余进「其他模型」', () => {
+    const choices = modelChoices(usableProviders(PROVIDERS))
+    expect(choices.filter((choice) => choice.recommended).map((choice) => choice.model)).toEqual([
+      'gpt-4',
+      'claude-3',
+    ])
+    expect(choices.filter((choice) => !choice.recommended).map((choice) => choice.model)).toEqual([
+      'gpt-4o',
+    ])
+  })
+})
+
+describe('ModelPicker 收起态', () => {
+  it('只有一个按钮，显示当前模型名（默认第一家的默认模型）', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={PROVIDERS} />)
+    expect(html).toContain('data-testid="composer-model-picker"')
+    expect(html).toContain('data-testid="composer-model-button"')
+    expect(html).toContain('gpt-4')
+    // 旧的并排两个 select 已经不存在。
+    expect(html).not.toContain('<select')
+    expect(html).not.toContain('data-testid="composer-model-provider"')
+    expect(html).not.toContain('data-testid="composer-model-model"')
+    // 浮层默认收起。
+    expect(html).not.toContain('data-testid="composer-model-popover"')
+  })
+
+  it('selection 受控时按钮显示指定模型（/model 写入的效果）', () => {
     const html = renderMarkup(
       <ModelPicker
         initialProviders={PROVIDERS}
         selection={{ providerId: 'p2', model: 'claude-3' }}
       />
     )
-    expect(html).toContain('<option value="claude-3" selected=""')
-    expect(html).toMatch(/<select[^>]*data-testid="composer-model-provider"[^>]*>[\s\S]*value="p2"/)
+    expect(html).toContain('claude-3')
+    expect(html).not.toContain('>gpt-4<')
+  })
+
+  it('加载失败时按钮禁用，title 保留真实原因', () => {
+    const html = renderMarkup(<ModelPicker initialError="HTTP 500" />)
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('模型列表加载失败：HTTP 500')
+  })
+
+  it('没有可用模型时同样禁用并说明', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={[]} />)
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('没有可用模型')
+  })
+})
+
+describe('ModelPicker 浮层', () => {
+  it('分「推荐 / 其他模型」两组，只列真实模型与供应商', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={PROVIDERS} initialOpen />)
+    expect(html).toContain('data-testid="composer-model-popover"')
+    expect(html).toContain('data-testid="composer-model-group-recommended"')
+    expect(html).toContain('data-testid="composer-model-group-others"')
+    expect(html).toContain('推荐')
+    expect(html).toContain('其他模型')
+    expect(html).toContain('data-testid="composer-model-option-p1-gpt-4"')
+    expect(html).toContain('data-testid="composer-model-option-p1-gpt-4o"')
+    expect(html).toContain('data-testid="composer-model-option-p2-claude-3"')
+    expect(html).toContain('Alpha')
+    expect(html).toContain('Beta')
+    expect(html).not.toContain('Disabled Co')
+  })
+
+  it('数据里没有倍率 / 免费 / 档位时一个标签都不渲染（不编）', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={PROVIDERS} initialOpen />)
+    expect(html).not.toContain('免费')
+    expect(html).not.toContain('HIGH')
+    expect(html).not.toContain('×')
+  })
+
+  it('小米 7 个模型全部出现在浮层里', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={[XIAOMI]} initialOpen />)
+    for (const model of XIAOMI_MODELS) {
+      expect(html).toContain(`composer-model-option-xiaomi-${model}`)
+    }
+  })
+
+  it('底部三个动作：刷新模型 / 添加自定义模型 / 编辑模型', () => {
+    const onManage = vi.fn()
+    const html = renderMarkup(
+      <ModelPicker initialProviders={PROVIDERS} initialOpen onManage={onManage} />
+    )
+    expect(html).toContain('data-testid="composer-model-refresh"')
+    expect(html).toContain('data-testid="composer-model-add"')
+    expect(html).toContain('data-testid="composer-model-edit"')
+    expect(html).toContain('刷新模型')
+    expect(html).toContain('添加自定义模型…')
+    expect(html).toContain('编辑模型…')
+    expect(onManage).not.toHaveBeenCalled()
+  })
+
+  it('没有 onManage 时两个管理动作禁用（不假装能编辑）', () => {
+    const html = renderMarkup(<ModelPicker initialProviders={PROVIDERS} initialOpen />)
+    expect(html).toMatch(/disabled=""[^>]*data-testid="composer-model-add"/)
+    expect(html).toMatch(/disabled=""[^>]*data-testid="composer-model-edit"/)
+  })
+
+  it('footer 渲染在浮层内（思考档位不再占主界面）', () => {
+    const html = renderMarkup(
+      <ModelPicker
+        initialProviders={PROVIDERS}
+        initialOpen
+        footer={<span data-testid="model-footer-slot">思考</span>}
+      />
+    )
+    expect(html).toContain('data-testid="model-footer-slot"')
+    expect(html).toContain('ds-model-extra')
+  })
+
+  it('错误态浮层展示真实原因', () => {
+    const html = renderMarkup(<ModelPicker initialError="HTTP 500" initialOpen />)
+    expect(html).toContain('data-testid="composer-model-empty"')
+    expect(html).toContain('模型列表加载失败：HTTP 500')
   })
 })

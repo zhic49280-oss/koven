@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { renderMarkup } from '@/test/render'
-import Composer from './Composer'
+import Composer, { ComposerStatus, ReasoningPicker } from './Composer'
 import { buildTurnBody, uploadAttachment } from './chatApi'
 import type { AttachmentRef } from './chatApi'
 import { fileFromClipboardPng, imageFilesFromList, uploadImages } from './attachments'
@@ -45,7 +45,7 @@ describe('Composer', () => {
     expect(html).toContain('data-testid="composer-send"')
   })
 
-  it('底部左区渲染模型选择，右区渲染思考等级且默认 medium', () => {
+  it('输入框下方是「模型按钮 + 用量状态行」；思考档位不再常驻主界面', () => {
     const html = renderMarkup(
       <Composer
         projectId="p1"
@@ -58,10 +58,87 @@ describe('Composer', () => {
         onReasoningChange={() => undefined}
       />
     )
-    expect(html).toContain('data-testid="composer-footer"')
+    expect(html).toContain('data-testid="composer-status"')
     expect(html).toContain('data-testid="composer-model-picker"')
+    expect(html).toContain('data-testid="composer-model-button"')
+    // 旧的两行控件（底部 footer + 常驻思考档位）已移除。
+    expect(html).not.toContain('data-testid="composer-footer"')
+    expect(html).not.toContain('data-testid="composer-reasoning-medium"')
+    // 没有用量数据时状态行只剩模型按钮，不渲染 0/0。
+    expect(html).not.toContain('data-testid="composer-usage"')
+    expect(html).not.toContain('0/0')
+  })
+})
+
+describe('用量状态行与详情', () => {
+  const USAGE = {
+    context: {
+      used_tokens: 335000,
+      window: 1000000,
+      ratio: 0.335,
+      baseline: 'usage',
+      anchored_at_seq: 42,
+    },
+    cache: { prompt_tokens: 12000, cached_tokens: 12000, hit_ratio: 1 },
+    speed: { completion_tokens: 640, latency_ms: 10000, tokens_per_second: 64 },
+    model: { provider: 'xiaomi', model: 'mimo-v2.6-flash' },
+    updated_at: '2026-12-05T12:30:00+08:00',
+    sources: { window: 'model_catalog', usage: 'llm_requests' },
+  }
+
+  it('状态行显示模型名与上下文 / 缓存 / 速度', () => {
+    const html = renderMarkup(
+      <ComposerStatus
+        usage={USAGE}
+        modelControl={<span data-testid="fake-model-button">小米 MiMo</span>}
+      />
+    )
+    expect(html).toContain('data-testid="composer-usage"')
+    expect(html).toContain('上下文 335k/1M (34%)')
+    expect(html).toContain('缓存 100%')
+    expect(html).toContain('64 t/s')
+    expect(html).toContain('data-testid="fake-model-button"')
+  })
+
+  it('全部 null 时状态行不渲染用量按钮', () => {
+    const empty = {
+      context: {
+        used_tokens: null,
+        window: null,
+        ratio: null,
+        baseline: null,
+        anchored_at_seq: null,
+      },
+      cache: { prompt_tokens: null, cached_tokens: null, hit_ratio: null },
+      speed: { completion_tokens: null, latency_ms: null, tokens_per_second: null },
+      model: { provider: '', model: '' },
+      updated_at: null,
+      sources: { window: 'unavailable', usage: 'llm_requests' },
+    }
+    const html = renderMarkup(<ComposerStatus usage={empty} />)
+    expect(html).toContain('data-testid="composer-status"')
+    expect(html).not.toContain('data-testid="composer-usage"')
+  })
+
+  it('点开详情渲染明细行（输入 / 缓存 / 输出 / 耗时 / 上次调用 / 来源）', () => {
+    const html = renderMarkup(<ComposerStatus usage={USAGE} detailOpen />)
+    expect(html).toContain('data-testid="composer-usage-detail"')
+    expect(html).toContain('data-testid="composer-usage-row-prompt"')
+    expect(html).toContain('data-testid="composer-usage-row-cached"')
+    expect(html).toContain('data-testid="composer-usage-row-completion"')
+    expect(html).toContain('data-testid="composer-usage-row-latency"')
+    expect(html).toContain('data-testid="composer-usage-row-model"')
+    expect(html).toContain('data-testid="composer-usage-row-updated"')
+    expect(html).toContain('data-testid="composer-usage-row-sources"')
+    expect(html).toContain('12,000')
+    expect(html).toContain('10s')
+    expect(html).toContain('xiaomi · mimo-v2.6-flash')
+  })
+
+  it('思考档位收进弹层：单独渲染时默认 medium', () => {
+    const html = renderMarkup(<ReasoningPicker value="medium" onChange={() => undefined} />)
+    expect(html).toContain('data-testid="composer-reasoning"')
     expect(html).toContain('data-testid="composer-reasoning-low"')
-    expect(html).toContain('data-testid="composer-reasoning-medium"')
     expect(html).toContain('data-testid="composer-reasoning-high"')
     expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="composer-reasoning-medium"/)
     expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="composer-reasoning-low"/)
@@ -104,6 +181,39 @@ describe('输入框动作按钮与运行方式', () => {
     expect(html).toContain('data-testid="composer-stop"')
     expect(html).not.toContain('data-testid="composer-send"')
     expect(html).toContain('aria-label="停止"')
+  })
+
+  it('运行时输入框提示改成引导（Enter 走 onSteer，不新开一轮）', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value=""
+        onChange={() => undefined}
+        runActive
+        onSent={() => undefined}
+        onError={() => undefined}
+        onStop={() => undefined}
+        onSteer={() => undefined}
+      />
+    )
+    expect(html).toContain('运行中：回车发送引导，不会新开一轮')
+    expect(html).toContain('data-testid="composer-input"')
+  })
+
+  it('默认没有「处理中」与 toast（只有真实命令才出现）', () => {
+    const html = renderMarkup(
+      <Composer
+        projectId="p1"
+        sessionId="s1"
+        value=""
+        onChange={() => undefined}
+        onSent={() => undefined}
+        onError={() => undefined}
+      />
+    )
+    expect(html).not.toContain('data-testid="composer-busy"')
+    expect(html).not.toContain('data-testid="composer-toast"')
   })
 
   it('buildTurnBody 不含 mode 字段（后端按会话 agent_mode 决定）', () => {

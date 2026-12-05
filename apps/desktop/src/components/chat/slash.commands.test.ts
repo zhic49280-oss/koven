@@ -168,24 +168,35 @@ describe('注册表结构', () => {
 })
 
 describe('/usage', () => {
-  it('三项都来自接口：上下文 / 缓存 / 速度', async () => {
+  it('三项都来自接口：上下文 / 缓存 / 速度（紧凑数字）', async () => {
     const result = await run('usage', makeCtx())
     expect(result).toEqual({
       ok: true,
-      message: '上下文 12000 / 128000 · 缓存 42% · 速度 13.2 t/s',
+      message: '上下文 12k/128k (9%) · 缓存 42% · 13.2 t/s',
     })
   })
 
-  it('估算基线给上下文数字加 ~，窗口未知只报已用量', async () => {
+  it('估算基线给上下文数字加 ~', async () => {
     const usage: SessionUsage = {
       ...USAGE,
-      context: { ...USAGE.context, baseline: 'estimated', used_tokens: 500, window: null },
+      context: { ...USAGE.context, baseline: 'estimated', used_tokens: 500 },
     }
     const result = await run('usage', makeCtx({}, { usage: () => Promise.resolve(usage) }))
-    expect(result.message).toContain('上下文 ~500 / 未知')
+    expect(result.message).toContain('上下文 ~500/128k')
   })
 
-  it('全部缺数据显示未知，不补 0', async () => {
+  it('窗口未知显示未知，不猜分母', async () => {
+    const usage: SessionUsage = {
+      ...USAGE,
+      context: { ...USAGE.context, used_tokens: 500, window: null, ratio: null },
+      sources: { window: 'unavailable', usage: 'llm_requests' },
+    }
+    const result = await run('usage', makeCtx({}, { usage: () => Promise.resolve(usage) }))
+    expect(result.message).toContain('上下文 未知')
+    expect(result.message).not.toContain('500/')
+  })
+
+  it('全部缺数据返回空串（状态行整体隐藏），不补 0', async () => {
     const empty: SessionUsage = {
       context: {
         used_tokens: null,
@@ -200,7 +211,13 @@ describe('/usage', () => {
       updated_at: null,
       sources: { window: 'unavailable', usage: 'llm_requests' },
     }
-    expect(formatUsage(empty, t)).toBe('上下文 未知 · 缓存 未知 · 速度 未知')
+    expect(formatUsage(empty, t)).toBe('')
+  })
+
+  it('404 标记 not_found（界面静默隐藏），不是「读取失败」', async () => {
+    const notFound = Object.assign(new Error('missing'), { status: 404 })
+    const result = await run('usage', makeCtx({}, { usage: () => Promise.reject(notFound) }))
+    expect(result).toEqual({ ok: false, code: 'not_found', message: '' })
   })
 
   it('接口失败时给出可读原因，不抛异常', async () => {
