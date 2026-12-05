@@ -60,6 +60,17 @@
   --warn-soft: #faf0dd;
   --danger: #a32f36;
   --danger-soft: #fbeaea;
+  /* status aliases — single source for live / review / blocked / idle / handoff.
+     Every alias points at an existing token above (no new colour values). */
+  --st-live: var(--ok);
+  --st-live-soft: var(--ok-soft);
+  --st-review: var(--accent);
+  --st-review-soft: var(--accent-soft);
+  --st-blocked: var(--warn);
+  --st-blocked-soft: var(--warn-soft);
+  --st-idle: var(--faint);
+  --st-offline: var(--line-strong);
+  --st-handoff: #6548a8; /* promoted from .role-docs --tone, not a new colour */
   --radius: 6px;
   --radius-sm: 4px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -157,30 +168,23 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .view-switch button:hover { color: var(--ink); }
 .view-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(12, 20, 28, .1); }
 
-/* usage strip: banded data block — label above, tabular value below, micro meter last */
-.usage {
-  display: flex; align-items: stretch; margin: 0 -16px 0 auto; padding: 0 16px; height: 44px;
-  align-self: center; background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  min-width: 0; justify-content: flex-end;
-}
-.u-item { display: grid; grid-template-rows: auto auto 3px; align-content: center; gap: 2px; padding: 0 10px; border-left: 1px solid var(--line); min-width: 0; }
+.usage { display: flex; align-items: center; margin-left: auto; min-width: 0; justify-content: flex-end; }
+.u-item { display: grid; gap: 1px; padding: 0 11px; border-left: 1px solid var(--line); min-width: 0; }
 .u-item:first-child { border-left: 0; }
-.u-item:last-child { padding-right: 0; }
-.u-ctx { min-width: 118px; }
-.u-cache { min-width: 56px; }
-.u-speed { min-width: 64px; }
-.u-task { min-width: 64px; }
-.u-turn { min-width: 78px; }
-.u-label { font-size: 10px; font-weight: 600; letter-spacing: .06em; color: var(--faint); white-space: nowrap; }
-.u-value { display: flex; align-items: baseline; justify-content: flex-end; gap: 4px; font: 600 13px/1.3 var(--mono); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.u-value .u-sub { font-size: 11px; font-weight: 500; color: var(--muted); }
-.u-value .u-sep { font-weight: 400; color: var(--faint); }
-.u-value .u-unit { font: 400 10px var(--font); color: var(--muted); }
-.u-value .unknown { font: 500 12px var(--font); color: var(--faint); }
-.u-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: none; align-self: center; opacity: .55; }
-.u-dot.ok { background: var(--ok); }
-.u-meter { align-self: end; width: 100%; height: 3px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
-.u-meter i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.u-label { font-size: 10px; color: var(--faint); white-space: nowrap; }
+.u-value { font-size: 13px; font-weight: 600; white-space: nowrap; display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.u-value em { font-style: normal; font-weight: 400; color: var(--muted); font-size: 10.5px; }
+.u-value .unknown { font-weight: 400; color: var(--faint); }
+/* short text-only values (未知 / 本地) sit one step quieter than numbers */
+.u-value.is-text { font-size: 11px; font-weight: 600; color: var(--muted); }
+.u-value.is-text .unknown { color: var(--faint); }
+.u-meter { display: block; width: 62px; height: 4px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+.u-meter i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+/* context budget crossing 80% turns both number and bar warm */
+.u-item.u-alert .u-label, .u-item.u-alert .u-value { color: var(--warn); }
+.u-item.u-alert .u-value em { color: color-mix(in srgb, var(--warn) 70%, var(--muted)); }
+.u-item.u-alert .u-meter { background: var(--st-blocked-soft); }
+.u-item.u-alert .u-meter i { background: var(--st-blocked); }
 
 /* ---------- left rail ---------- */
 .rail-left { display: grid; grid-template-rows: 40px minmax(0, 1fr) auto; background: var(--surface); border-right: 1px solid var(--line); min-height: 0; }
@@ -213,9 +217,11 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 /* messages */
 .msg { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
 .msg-user { display: flex; justify-content: flex-end; }
-.msg-user .bubble { max-width: 80%; background: var(--accent-soft); border: 1px solid #dce0f8; border-radius: 8px; padding: 7px 11px 5px; }
+.msg-user .bubble { max-width: 80%; background: var(--st-live-soft); border: 1px solid color-mix(in srgb, var(--st-live) 18%, var(--surface)); border-left: 2px solid color-mix(in srgb, var(--st-live) 55%, var(--surface)); border-radius: 8px; padding: 7px 11px 5px; }
 .bubble-time { display: block; margin-top: 3px; font-size: 9.5px; color: var(--faint); text-align: right; }
-.msg-agent { align-items: flex-start; }
+.msg-agent { align-items: flex-start; position: relative; padding-left: 12px; }
+/* 2px role strip: agent column reads as a coloured thread, not a wall of text */
+.msg-agent::before { content: ""; position: absolute; left: 0; top: 1px; bottom: 1px; width: 2px; border-radius: 1px; background: var(--tone); opacity: .62; }
 .msg-body { min-width: 0; }
 .msg-head { display: flex; align-items: center; gap: 7px; margin-bottom: 2px; }
 .msg-name { font-size: 12px; font-weight: 600; }
@@ -225,16 +231,31 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 
 .avatar { width: var(--av, 32px); height: var(--av, 32px); border-radius: calc(var(--av, 32px) * .25); background: var(--tint); color: var(--tone); display: grid; place-items: center; flex: none; }
 
-/* tool calls */
-.tool { margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow: hidden; }
+/* tool calls — state colour is carried by the row, not just the trailing word */
+.tool { position: relative; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.tool::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: transparent; }
 .tool + .tool { margin-top: 4px; }
-.tool summary { display: flex; align-items: center; gap: 7px; padding: 5px 8px; cursor: pointer; list-style: none; min-width: 0; }
+.tool.t-ok { border-color: color-mix(in srgb, var(--st-live) 24%, var(--line)); background: color-mix(in srgb, var(--st-live-soft) 78%, var(--surface)); }
+.tool.t-ok::before { background: var(--st-live); }
+.tool.t-danger { border-color: color-mix(in srgb, var(--danger) 26%, var(--line)); background: color-mix(in srgb, var(--danger-soft) 78%, var(--surface)); }
+.tool.t-danger::before { background: var(--danger); }
+.tool.t-accent { border-color: color-mix(in srgb, var(--st-review) 24%, var(--line)); background: color-mix(in srgb, var(--st-review-soft) 55%, var(--surface)); }
+.tool.t-accent::before { background: var(--st-review); }
+.tool.t-warn { border-color: color-mix(in srgb, var(--st-blocked) 24%, var(--line)); background: color-mix(in srgb, var(--st-blocked-soft) 62%, var(--surface)); }
+.tool.t-warn::before { background: var(--st-blocked); }
+.tool summary { display: flex; align-items: center; gap: 7px; padding: 5px 8px 5px 10px; cursor: pointer; list-style: none; min-width: 0; }
 .tool summary::-webkit-details-marker { display: none; }
-.tool summary:hover { background: var(--surface-2); }
+.tool summary:hover { background: color-mix(in srgb, var(--surface) 45%, transparent); }
 .tool-glyph { color: var(--faint); display: flex; flex: none; }
+.tool.t-ok .tool-glyph { color: var(--st-live); }
+.tool.t-danger .tool-glyph { color: var(--danger); }
+.tool.t-accent .tool-glyph { color: var(--st-review); }
+.tool.t-warn .tool-glyph { color: var(--st-blocked); }
 .tool-name { font: 500 11.5px var(--mono); color: var(--ink-2); flex: none; }
 .tool-arg { font: 400 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tool-state { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); flex: none; }
+.tool-live { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--st-review); flex: none; }
+.tool-live::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 1px solid var(--st-review); animation: breathe 2.4s ease-out infinite; }
 .tool-state.ok { color: var(--ok); }
 .tool-state.danger { color: var(--danger); }
 .tool-state.warn { color: var(--warn); }
@@ -243,14 +264,23 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .tool[open] .tool-chev { transform: rotate(180deg); }
 .tool-body { margin: 0; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--surface-2); font: 400 11px/1.6 var(--mono); color: var(--ink-2); white-space: pre-wrap; max-height: 180px; overflow: auto; }
 
-/* inline events */
-.event { display: flex; align-items: flex-start; gap: 9px; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; }
+/* inline events — kind colour fills the row, label sits in a pill */
+.event { position: relative; display: flex; align-items: flex-start; gap: 9px; border: 1px solid var(--line); border-left-width: 2px; background: var(--surface); border-radius: 6px; padding: 7px 10px; }
 .event-glyph { color: var(--muted); display: flex; margin-top: 1px; flex: none; }
 .event-main { min-width: 0; flex: 1; }
-.event-line { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.event-line { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); min-width: 0; }
+.event-line .ev-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evtag { font-size: 9.5px; font-weight: 600; padding: 0 5px; border-radius: 3px; line-height: 1.6; flex: none; }
 .event p { font-size: 10.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
-.event-blocker { border-color: #eddcc4; background: #fdf8ef; }
-.event-blocker .event-glyph, .event-blocker .event-line { color: var(--warn); }
+.event.ev-dispatch { border-color: color-mix(in srgb, var(--st-review) 20%, var(--line)); border-left-color: var(--st-review); background: color-mix(in srgb, var(--st-review-soft) 45%, var(--surface)); }
+.event.ev-dispatch .event-glyph { color: var(--st-review); }
+.event.ev-dispatch .evtag { background: var(--st-review-soft); color: var(--accent-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-review) 22%, transparent); }
+.event.ev-blocker { border-color: color-mix(in srgb, var(--st-blocked) 24%, var(--line)); border-left-color: var(--st-blocked); background: color-mix(in srgb, var(--st-blocked-soft) 60%, var(--surface)); }
+.event.ev-blocker .event-glyph { color: var(--st-blocked); }
+.event.ev-blocker .evtag { background: var(--st-blocked-soft); color: var(--st-blocked); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 24%, transparent); }
+.event.ev-done { border-color: color-mix(in srgb, var(--st-live) 20%, var(--line)); border-left-color: var(--st-live); background: color-mix(in srgb, var(--st-live-soft) 55%, var(--surface)); }
+.event.ev-done .event-glyph { color: var(--st-live); }
+.event.ev-done .evtag { background: var(--st-live-soft); color: var(--st-live); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-live) 22%, transparent); }
 .event-note { background: var(--surface-2); }
 .link-btn { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--accent-2); padding: 3px 6px; border-radius: 4px; flex: none; margin-top: 1px; }
 .link-btn:hover { background: var(--accent-soft); }
@@ -289,34 +319,58 @@ code, kbd, pre, .mono { font-family: var(--mono); }
 .run-state { font-size: 10.5px; color: var(--warn); white-space: nowrap; }
 
 /* ---------- right rail ---------- */
-.rail-right { background: var(--surface-2); border-left: 1px solid var(--line); display: grid; grid-template-rows: 40px auto minmax(0, 1fr); min-height: 0; }
-.rail-head .eyebrow, .act-head .eyebrow { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.member-list { overflow-y: auto; padding: 0 12px; min-height: 0; display: flex; flex-direction: column; }
-.member { display: grid; grid-template-columns: 24px auto auto minmax(0, 1fr) auto; align-items: center; gap: 7px; flex: 0 0 42px; height: 42px; padding: 0 2px; border-bottom: 1px solid var(--line-2); min-width: 0; }
+/* two stacked surfaces: members on white, activity on --surface-2 */
+.rail-right { background: var(--surface); border-left: 1px solid var(--line); display: grid; grid-template-rows: 40px auto minmax(0, 1fr); min-height: 0; }
+.rail-head .eyebrow { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-right > .rail-head { border-bottom: 1px solid var(--line-2); background: var(--surface); }
+
+.member-list { overflow-y: auto; min-height: 0; padding: 2px 0 6px; background: var(--surface); }
+.member { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: start; gap: 8px; padding: 6px 10px 7px 9px; border-left: 3px solid transparent; border-bottom: 1px solid var(--line-2); min-width: 0; }
 .member:last-child { border-bottom: 0; }
-.member:hover { background: color-mix(in srgb, var(--surface) 55%, var(--surface-2)); }
+/* working rows carry the colour: full-row wash + solid bar, so motion reads first */
+.member[data-presence="working"] { background: color-mix(in srgb, var(--st-live) 6%, var(--surface)); border-left-color: var(--st-live); }
+.member[data-presence="idle"], .member[data-presence="offline"] { background: var(--surface); }
+.member:hover { background: color-mix(in srgb, var(--surface-2) 65%, var(--surface)); }
+.member[data-presence="working"]:hover { background: color-mix(in srgb, var(--st-live) 10%, var(--surface)); }
+
+/* identity tile: role colour as 12% wash + solid glyph */
+.member-ava { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--tone) 12%, var(--surface)); color: var(--tone); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 18%, transparent); }
+.member-main { min-width: 0; display: grid; gap: 2px; }
+.member-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .member-name { font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; flex: none; }
-.member-since { font-size: 10px; color: var(--faint); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
+.member-dur { font-size: 10px; color: var(--faint); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
 .member-act { font-size: 11px; color: var(--muted); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-/* recent activity: eyebrow + compact rows, hairline separators, no cards */
-.rail-act { display: grid; grid-template-rows: 30px minmax(0, 1fr); margin-top: 16px; min-height: 0; padding: 0 12px; }
-.act-head { display: flex; align-items: center; min-width: 0; }
-.act-list { min-height: 0; overflow: hidden; }
-.act-row { display: grid; grid-template-columns: 34px 16px minmax(0, 1fr); align-items: center; gap: 8px; height: 48px; border-bottom: 1px solid var(--line-2); min-width: 0; }
-.act-row:last-child { border-bottom: 0; }
-.act-row:hover { background: color-mix(in srgb, var(--surface) 55%, var(--surface-2)); }
-.act-time { font: 400 10px var(--mono); color: var(--faint); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.act-text { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.act-kind { font-weight: 600; color: var(--ink-2); margin-right: 3px; }
-.act-row[data-kind="blocker"] .act-text, .act-row[data-kind="blocker"] .act-kind { color: var(--warn); }
-.act-empty { font-size: 10.5px; color: var(--faint); padding: 8px 0; }
+/* status pills: colour lives in the block, not just a 6px dot */
+.st-pill { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; line-height: 1.45; white-space: nowrap; flex: none; margin-left: auto; }
+.st-pill.live { background: var(--st-live-soft); color: var(--st-live); }
+.st-pill.run { background: var(--st-review-soft); color: var(--accent-2); }
+.st-pill.idle { background: var(--surface-3); color: var(--muted); }
+.st-pill.offline { background: var(--surface-2); color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
 
-.pdot { position: relative; width: 6px; height: 6px; border-radius: 50%; flex: none; }
-.pdot.working { background: var(--ok); }
-.pdot.working::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 1px solid var(--ok); animation: breathe 2.6s ease-out infinite; }
-.pdot.idle { background: transparent; border: 1.5px solid var(--line-strong); }
-.pdot.offline { background: transparent; border: 1.5px solid #c3c9d1; }
+/* activity block: separate surface, 1px divider + breathing room above */
+.act-block { border-top: 1px solid var(--line); background: var(--surface-2); display: grid; grid-template-rows: 32px minmax(0, 1fr); min-height: 0; padding-top: 16px; }
+.act-head { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; border-bottom: 1px solid var(--line-2); min-width: 0; }
+.act-head .eyebrow { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-list { overflow-y: auto; min-height: 0; padding: 4px 12px 6px; }
+.act { display: grid; grid-template-columns: 4px auto minmax(0, 1fr) 42px; align-items: center; gap: 6px; height: 34px; border-bottom: 1px solid var(--line-2); }
+.act:last-child { border-bottom: 0; }
+.act-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.act-kind { font-size: 10px; font-weight: 600; padding: 1px 4px; border-radius: 3px; line-height: 1.45; white-space: nowrap; }
+.act-text { font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.act-text b { font-weight: 600; color: var(--muted); }
+.act-time { font: 500 10px var(--mono); color: var(--faint); text-align: right; white-space: nowrap; }
+.act-foot { margin-top: 6px; padding: 6px 0 0; font-size: 10px; color: var(--faint); border-top: 1px solid var(--line-2); }
+/* kind colour: 提问蓝 / 回答绿 / 阻塞橙 / 交接紫 */
+.ak-q { background: var(--st-review-soft); color: var(--accent-2); }
+.ak-a { background: var(--st-live-soft); color: var(--st-live); }
+.ak-b { background: var(--st-blocked-soft); color: var(--st-blocked); }
+.ak-h { background: color-mix(in srgb, var(--st-handoff) 12%, var(--surface-2)); color: var(--st-handoff); }
+.act-dot.ak-q { background: var(--st-review); }
+.act-dot.ak-a { background: var(--st-live); }
+.act-dot.ak-b { background: var(--st-blocked); }
+.act-dot.ak-h { background: var(--st-handoff); }
+
 @keyframes breathe {
   0% { transform: scale(.85); opacity: .55; }
   70% { transform: scale(1.9); opacity: 0; }
@@ -438,7 +492,6 @@ dialog::backdrop { background: rgba(12, 18, 26, .35); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-  .pdot.working::after { animation: none; opacity: .35; }
 }
 </style>
 </head>
@@ -576,6 +629,7 @@ window.WORKBENCH_DATA = {
             { name: "read_file", arg: "src/pay/idempotency.ts", state: "失败", detail: "文件不存在：src/pay/idempotency.ts。幂等键校验逻辑目前仍在 retry.ts 内，待 T-105 拆出独立模块。" }
           ]
         },
+        { role: "event", kind: "done", text: "backend 完成 T-101 支付状态机梳理，安全复核通过，T-102 依赖解锁", from: "backend", taskId: "T-101" },
         { role: "event", kind: "blocker", text: "security → architect 提出阻塞（T-105）", taskId: "T-105", threadId: "M-14" },
         { role: "user", author: "你", time: "10:02", text: "阻塞别等我。日志字段让后端先补，补完再放行。" },
         {
@@ -695,7 +749,7 @@ window.WORKBENCH_DATA = {
         { id: "MR-216", branch: "fix/idempotency-log", target: "main", stage: "unknown", checks: "未知", conflicts: "未采集", tasks: 1, add: 18, del: 2, task: "T-105 幂等与重放" }
       ],
       usage: {
-        context: { used: 118400, max: 200000, source: "本地 runtime 采样 12:09" },
+        context: { used: 172800, max: 200000, source: "本地 runtime 采样 12:09" },
         cache: { hit: null, note: "未采集" },
         speed: { tps: 42, source: "本地采样 12:09，12 次响应" },
         turn: "6 分 12 秒",
@@ -1019,10 +1073,6 @@ window.WORKBENCH_DATA = {
   function avatar(m, size) {
     return '<span class="avatar role-' + esc(m.id) + '" style="--av:' + (size || 32) + 'px" aria-hidden="true">' + icon(m.id, Math.round((size || 32) * 0.54)) + "</span>";
   }
-  function presenceDot(p) {
-    var label = p === "working" ? "工作中" : p === "idle" ? "待命" : "离线";
-    return '<span class="pdot ' + esc(p) + '" role="img" aria-label="' + label + '"></span>';
-  }
   function provider(model) {
     var key = String(model || "").toLowerCase();
     if (key.indexOf("claude") >= 0) return { logo: MODEL_LOGOS.claude, name: "Anthropic" };
@@ -1045,7 +1095,12 @@ window.WORKBENCH_DATA = {
   function toolState(label) {
     var map = { "成功": ["check", "ok"], "失败": ["x", "danger"], "运行中": ["spinner", "accent"], "阻塞": ["pause", "warn"] };
     var pair = map[label] || ["unknown", "muted"];
-    return '<span class="tool-state ' + pair[1] + '">' + icon(pair[0], 12, pair[0] === "spinner" ? "icon-spin" : "") + esc(label) + "</span>";
+    if (label === "运行中") return '<span class="tool-state accent"><span class="tool-live" aria-hidden="true"></span>' + esc(label) + "</span>";
+    return '<span class="tool-state ' + pair[1] + '">' + icon(pair[0], 12) + esc(label) + "</span>";
+  }
+  function toolClass(label) {
+    var map = { "成功": "t-ok", "失败": "t-danger", "运行中": "t-accent", "阻塞": "t-warn" };
+    return map[label] || "";
   }
 
   /* ---------------- top bar ---------------- */
@@ -1065,31 +1120,34 @@ window.WORKBENCH_DATA = {
     var u = s.usage || {};
     var tasks = s.tasks || [];
     var done = tasks.filter(function (t) { return t.status === "done"; }).length;
-    var ctxVal = unknown(), ctxPct = 0;
+    var ctx, ctxPct = null, ctxText = false;
     if (u.context && u.context.used != null && u.context.max) {
-      ctxVal = "<span>" + fmtK(u.context.used) + '</span><span class="u-sep">/</span><span class="u-sub">' + fmtK(u.context.max) + "</span>";
+      ctx = fmtK(u.context.used) + " <em>/ " + fmtK(u.context.max) + "</em>";
       ctxPct = Math.round((u.context.used / u.context.max) * 100);
+    } else {
+      ctx = unknown(); ctxText = true;
     }
-    var cacheVal = u.cache && u.cache.hit != null
-      ? '<span class="u-dot ok"></span><span>' + u.cache.hit + '%</span>'
-      : '<span class="u-dot"></span>' + unknown();
-    var speedVal = u.speed && u.speed.tps != null
-      ? "<span>" + u.speed.tps + '</span><span class="u-unit">tok/s</span>'
-      : unknown();
-    var taskVal = tasks.length
-      ? "<span>" + done + '</span><span class="u-sep">/</span><span class="u-sub">' + tasks.length + "</span>"
-      : unknown();
-    var taskPct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
-    var turnVal = u.turn ? "<span>" + esc(u.turn) + "</span>" : unknown();
+    var cache = u.cache && u.cache.hit != null ? u.cache.hit + "%" : unknown();
+    var cacheText = !(u.cache && u.cache.hit != null);
+    var speed = u.speed && u.speed.tps != null ? u.speed.tps + " <em>tok/s</em>" : unknown();
+    var speedText = !(u.speed && u.speed.tps != null);
+    var turn = u.turn || unknown();
+    var turnText = !u.turn || !/\d/.test(String(u.turn));
+    var progPct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
+    var progHTML = tasks.length
+      ? '<span class="u-value">' + done + "<em>/" + tasks.length + ' 已合并</em></span><span class="u-meter"><i style="width:' + progPct + '%"></i></span>'
+      : '<span class="u-value is-text">' + unknown() + "</span>";
+    /* a value with no digits is a word, not a number: render it one step smaller */
+    var uVal = function (html, textOnly) { return '<span class="u-value' + (textOnly ? " is-text" : "") + '">' + html + "</span>"; };
+    var ctxAlert = ctxPct != null && ctxPct > 80;
 
     $("#usage-strip").innerHTML =
-      '<div class="u-item u-ctx"><span class="u-label">上下文</span><span class="u-value">' + ctxVal + "</span>" +
-        '<span class="u-meter"><i style="width:' + ctxPct + '%"></i></span></div>' +
-      '<div class="u-item u-cache"><span class="u-label">缓存</span><span class="u-value">' + cacheVal + "</span></div>" +
-      '<div class="u-item u-speed"><span class="u-label">速度</span><span class="u-value">' + speedVal + "</span></div>" +
-      '<div class="u-item u-task"><span class="u-label">任务</span><span class="u-value">' + taskVal + "</span>" +
-        '<span class="u-meter"><i style="width:' + taskPct + '%"></i></span></div>' +
-      '<div class="u-item u-turn"><span class="u-label">本轮</span><span class="u-value">' + turnVal + "</span></div>";
+      '<div class="u-item' + (ctxAlert ? " u-alert" : "") + '"><span class="u-label">上下文占用</span>' + uVal(ctx, ctxText) +
+        (ctxPct != null ? '<span class="u-meter"><i style="width:' + ctxPct + '%"></i></span>' : "") + "</div>" +
+      '<div class="u-item"><span class="u-label">缓存命中</span>' + uVal(cache, cacheText) + "</div>" +
+      '<div class="u-item"><span class="u-label">速度</span>' + uVal(speed, speedText) + "</div>" +
+      '<div class="u-item"><span class="u-label">任务进度</span>' + progHTML + "</div>" +
+      '<div class="u-item"><span class="u-label">本轮时长</span>' + uVal(turn, turnText) + "</div>";
   }
 
   function renderSessionList() {
@@ -1122,7 +1180,7 @@ window.WORKBENCH_DATA = {
   }
 
   function toolRow(t) {
-    return '<details class="tool"><summary>' +
+    return '<details class="tool ' + toolClass(t.state) + '"><summary>' +
       '<span class="tool-glyph">' + icon("terminal", 13) + "</span>" +
       '<span class="tool-name">' + esc(t.name) + "</span>" +
       '<span class="tool-arg">' + esc(t.arg) + "</span>" +
@@ -1132,13 +1190,15 @@ window.WORKBENCH_DATA = {
   }
 
   function eventRow(m) {
-    var isBlock = m.kind === "blocker";
-    var label = isBlock
-      ? "阻塞 · " + (m.taskId || "")
-      : "派发 → " + memberName(m.to || "frontend") + " · " + (m.taskId || "");
-    return '<div class="event ' + (isBlock ? "event-blocker" : "event-dispatch") + '">' +
-      '<span class="event-glyph">' + icon(isBlock ? "pause" : "arrow", 15) + "</span>" +
-      '<div class="event-main"><div class="event-line">' + esc(label) + "</div><p>" + esc(m.text) + "</p></div>" +
+    var kind = m.kind === "blocker" ? "blocker" : m.kind === "done" ? "done" : "dispatch";
+    var tag = kind === "blocker" ? "阻塞" : kind === "done" ? "完成" : "派发";
+    var label;
+    if (kind === "blocker") label = memberName(m.from || "security") + " → " + memberName(m.to || "architect") + " · " + (m.taskId || "");
+    else if (kind === "done") label = memberName(m.from || "backend") + " · " + (m.taskId || "") + " 已完成";
+    else label = "→ " + memberName(m.to || "frontend") + " · " + (m.taskId || "");
+    return '<div class="event ev-' + kind + '">' +
+      '<span class="event-glyph">' + icon(kind === "blocker" ? "pause" : kind === "done" ? "check" : "arrow", 15) + "</span>" +
+      '<div class="event-main"><div class="event-line"><span class="evtag">' + tag + '</span><span class="ev-label">' + esc(label) + "</span></div><p>" + esc(m.text) + "</p></div>" +
       (m.threadId ? '<button type="button" class="link-btn" data-thread="' + esc(m.threadId) + '">查看线程' + icon("link", 11) + "</button>" : "") +
     "</div>";
   }
@@ -1159,7 +1219,7 @@ window.WORKBENCH_DATA = {
 
   function agentRow(m, diff) {
     var tools = (m.tools || []).map(toolRow).join("");
-    return '<div class="msg msg-agent">' + avatar(memberById("architect"), 26) +
+    return '<div class="msg msg-agent role-architect">' + avatar(memberById("architect"), 26) +
       '<div class="msg-body">' +
         '<div class="msg-head"><span class="msg-name">' + esc(m.author || "架构师") + '</span><span class="msg-time">' + esc(m.time || "") + "</span></div>" +
         '<div class="msg-text">' + rich(m.text) + "</div>" +
@@ -1230,6 +1290,37 @@ window.WORKBENCH_DATA = {
   }
 
   /* ---------------- right rail ---------------- */
+  var AK = {
+    question: { cls: "ak-q", label: "提问" },
+    answer: { cls: "ak-a", label: "回答" },
+    blocker: { cls: "ak-b", label: "阻塞" },
+    handoff: { cls: "ak-h", label: "交接" }
+  };
+
+  function presencePill(entry) {
+    var since = String(entry.since || "");
+    if (entry.presence === "offline") return { cls: "offline", word: "离线" };
+    if (since.indexOf("已运行") === 0) return { cls: "run", word: "已运行" };
+    if (entry.presence === "idle" || since.indexOf("空闲") === 0) return { cls: "idle", word: "空闲" };
+    return { cls: "live", word: "工作中" };
+  }
+  function presenceDur(entry) {
+    var m = String(entry.since || "").match(/(\d+\s*(?:分钟|小时|秒|天))/);
+    return m ? m[1] : "";
+  }
+
+  function activityOf(s) {
+    var out = [];
+    (s.threads || []).forEach(function (t) {
+      out.push({ kind: t.kind || "question", from: t.from, to: t.to, time: t.time, taskId: t.taskId, text: t.text });
+      (t.replies || []).forEach(function (r) {
+        out.push({ kind: r.kind || "answer", from: r.from, to: r.to, time: r.time, taskId: t.taskId, text: r.text });
+      });
+    });
+    out.sort(function (a, b) { return String(b.time || "").localeCompare(String(a.time || "")); });
+    return out.slice(0, 10);
+  }
+
   function renderMembers() {
     var s = session();
     var team = s.team || [];
@@ -1239,43 +1330,40 @@ window.WORKBENCH_DATA = {
       for (var i = 0; i < team.length; i++) if (team[i].id === m.id) entry = team[i];
       if (!entry) entry = { presence: "offline", activity: "本会话未保留成员状态", since: "离线" };
       counts[entry.presence] = (counts[entry.presence] || 0) + 1;
-      return '<article class="member" data-member="' + esc(m.id) + '">' + avatar(m, 24) +
-        '<span class="member-name">' + esc(m.name) + "</span>" + presenceDot(entry.presence) +
-        '<span class="member-act" title="' + esc(entry.activity) + '">' + esc(entry.activity) + "</span>" +
-        '<span class="member-since" title="' + esc(entry.since) + '">' + esc(entry.since) + "</span></article>";
+      var pill = presencePill(entry);
+      var dur = presenceDur(entry);
+      return '<article class="member" data-presence="' + esc(entry.presence) + '" data-member="' + esc(m.id) + '">' +
+        '<span class="member-ava role-' + esc(m.id) + '" aria-hidden="true">' + icon(m.id, 16) + "</span>" +
+        '<div class="member-main"><div class="member-top">' +
+          '<span class="member-name">' + esc(m.name) + "</span>" +
+          '<span class="st-pill ' + pill.cls + '">' + pill.word + "</span>" +
+          (dur ? '<span class="member-dur">' + esc(dur) + "</span>" : "") +
+        "</div>" +
+        '<span class="member-act" title="' + esc(entry.activity) + '">' + esc(entry.activity) + "</span></div></article>";
     }).join("");
+
+    var acts = activityOf(s);
+    var actHTML = acts.length
+      ? acts.map(function (a) {
+          var k = AK[a.kind] || AK.question;
+          var txt = String(a.text || "");
+          if (a.taskId && txt.indexOf(a.taskId) === 0) txt = txt.slice(a.taskId.length).replace(/^[\s·:：-]+/, "");
+          return '<div class="act">' +
+            '<span class="act-dot ' + k.cls + '" aria-hidden="true"></span>' +
+            '<span class="act-kind ' + k.cls + '">' + k.label + "</span>" +
+            '<span class="act-text" title="' + esc(a.text) + '"><b>' + esc(memberName(a.from)) + " → " + esc(memberName(a.to)) + " · " + esc(a.taskId || "") + "</b> " + esc(txt) + "</span>" +
+            '<span class="act-time">' + esc(a.time || "") + "</span></div>";
+        }).join("")
+      : '<p class="panel-empty">本会话没有保留团队消息。</p>';
 
     $("#members").innerHTML =
       '<div class="rail-head"><span class="eyebrow">团队 · ' + counts.working + " 工作中 · " + counts.idle + " 待命</span></div>" +
       '<div class="member-list">' + rows + "</div>" +
-      renderActivity(s);
-  }
-
-  /* 最近活动：直接取本会话已有的 threads / replies 记录（真实 time / from / taskId），按时间倒序取前 8 条。 */
-  function sessionActivity(s) {
-    var rows = [];
-    (s.threads || []).forEach(function (t) {
-      rows.push({ time: t.time, who: t.from, kind: t.kind, text: t.text });
-      (t.replies || []).forEach(function (r) {
-        rows.push({ time: r.time, who: r.from, kind: r.kind, text: r.text });
-      });
-    });
-    return rows.sort(function (a, b) { return String(b.time).localeCompare(String(a.time)); }).slice(0, 8);
-  }
-
-  function renderActivity(s) {
-    var acts = sessionActivity(s);
-    var body = acts.length
-      ? acts.map(function (a) {
-          return '<div class="act-row" data-kind="' + esc(a.kind) + '">' +
-            '<span class="act-time">' + esc(a.time) + "</span>" +
-            avatar(memberById(a.who), 16) +
-            '<span class="act-text" title="' + esc(a.text) + '"><b class="act-kind">' + esc(KIND[a.kind] || "记录") + "</b>" + esc(a.text) + "</span></div>";
-        }).join("")
-      : '<p class="act-empty">本会话没有留下活动记录</p>';
-    return '<section class="rail-act" aria-label="最近活动">' +
-      '<div class="act-head"><span class="eyebrow">最近活动</span></div>' +
-      '<div class="act-list">' + body + "</div></section>";
+      '<div class="act-block"><div class="act-head"><span class="eyebrow">最近活动 · ' + acts.length + ' 条</span></div>' +
+        '<div class="act-list">' + actHTML +
+          (acts.length ? '<div class="act-foot">仅显示最近 ' + acts.length + " 条 · 完整记录见看板「团队消息」</div>" : "") +
+        "</div>" +
+      "</div>";
   }
 
   /* ---------------- board ---------------- */
