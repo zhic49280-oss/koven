@@ -10,8 +10,9 @@
  * 两边任一改动必须同步；``npm run typecheck`` 无法覆盖 CSS，故在此注明。
  */
 
-/** 自定义标题栏高度（CSS px）。Windows 原生 overlay 高度必须与之一致。 */
-export const TITLEBAR_HEIGHT = 36
+/** 自定义标题栏高度（CSS px）。Windows 原生 overlay 高度必须与之一致。
+ * UI 重写（2026-12）：52px，与 tokens.css 的 `--titlebar-h` 对齐。 */
+export const TITLEBAR_HEIGHT = 52
 
 /** Windows 标题栏按钮在 96dpi 下的默认宽度（- / □ / × 各一颗）。 */
 export const WINDOW_CONTROL_BUTTON_WIDTH = 46
@@ -37,9 +38,9 @@ export const APP_THEME = {
   },
   dark: {
     canvas: '#0b0f16',
-    titlebar: '#161e2c',
-    symbol: '#b6c2d4',
-    text: '#e8eef7'
+    titlebar: '#121a26',
+    symbol: '#8a97ab',
+    text: '#e6edf7'
   }
 } as const
 
