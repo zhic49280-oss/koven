@@ -589,6 +589,14 @@ button {
   font-size: var(--fs-eyebrow);
 }
 
+/* 会话卡里的分支名可能很长（swarm/ee812bdb）：单行省略，避免把 meta 挤成两行 */
+.ds-session-meta .ds-chip {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ds-left-footer {
   flex: none;
   padding-top: var(--sp-2);
