@@ -24,6 +24,7 @@ import { buildTurnBody, fetchAttachmentObjectUrl, sendTurn } from './chatApi'
 import type { TurnBody } from './chatApi'
 import {
   formatDuration,
+  searchEngineBadge,
   summarizeToolRun,
   toolDurationMs,
   toolParamsSummary,
@@ -409,6 +410,10 @@ function ToolCallRow({ tool }: { tool: ToolCallView }): JSX.Element {
   const result = toolResultFirstLine(tool.payload)
   const durationMs = toolDurationMs(tool.payload)
   const duration = durationMs === null ? '' : formatDuration(durationMs)
+  const searchBadge =
+    canonicalToolName(tool.name) === 'web_search' && isRecord(tool.payload)
+      ? searchEngineBadge(tool.payload)
+      : null
   const extractRows =
     WEB_EXTRACT_TOOLS.has(canonicalToolName(tool.name)) && isRecord(tool.payload)
       ? extractResults(tool.payload)
@@ -424,6 +429,23 @@ function ToolCallRow({ tool }: { tool: ToolCallView }): JSX.Element {
         <span className="ds-tool-name" style={TOOL_NAME_STYLE} title={tool.name}>
           {toolNameLabel(tool.name, t)}
         </span>
+        {searchBadge !== null ? (
+          <span
+            className="ds-tool-source"
+            data-testid="tool-search-source"
+            data-search-engine={searchBadge.engine}
+            title={t('tools.web_search')}
+          >
+            {searchBadge.engine}
+            {searchBadge.degraded
+              ? ` · ${
+                  searchBadge.levels === null
+                    ? t('tool.search.degradedShort')
+                    : t('tool.search.degraded', { n: searchBadge.levels })
+                }`
+              : null}
+          </span>
+        ) : null}
         {params.length > 0 ? (
           <span data-testid="tool-params" title={params} style={TOOL_PARAMS_STYLE}>
             {params}

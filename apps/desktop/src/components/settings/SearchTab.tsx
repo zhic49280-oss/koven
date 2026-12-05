@@ -15,8 +15,14 @@ import type { MessageKey } from '@/i18n/types'
 import { settingsStore } from '@/stores/settingsStore'
 import { ErrorBanner, SectionHead, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
-import { fetchSearchSources, probeSearchSource, putSystemConfig, selectSearchSource } from './settingsApi'
-import type { SearchProbeRecord, SearchSourcesState } from './settingsApi'
+import { fetchSearchSources, probeSearchSource, putSystemConfig, runWebSearch, selectSearchSource } from './settingsApi'
+import type {
+  SearchAttemptRecord,
+  SearchOutcomeRecord,
+  SearchProbeRecord,
+  SearchSourcesState,
+} from './settingsApi'
+import { attemptStatus, failedStages, searchFailureKey } from './searchTrace'
 
 const SEARCH_CAPABILITY_KEYS: Record<string, MessageKey> = {
   search: 'settings.tools.capability.search',
@@ -156,6 +162,124 @@ export function SearchSourceRow({
   )
 }
 
+/**
+ * Translate a backend failure code without guessing.
+ *
+ * Known codes map to a fixed phrase; `HTTP_4xx/5xx` keeps the numeric status;
+ * an unknown code is shown verbatim so the user still sees the real reason.
+ */
+function failureReasonLabel(code: string, t: ReturnType<typeof useT>): string {
+  if (code === '') {
+    return t('settings.search.fail.unknown')
+  }
+  const key = searchFailureKey(code)
+  if (key === null) {
+    return code
+  }
+  if (key === 'settings.search.fail.http') {
+    return t(key, { code: code.slice('HTTP_'.length) })
+  }
+  return t(key)
+}
+
+function attemptStatusLabel(attempt: SearchAttemptRecord, t: ReturnType<typeof useT>): string {
+  const status = attemptStatus(attempt)
+  if (status === 'ok') {
+    return t('settings.search.attemptOk')
+  }
+  if (status === 'failed') {
+    return t('settings.search.attemptFailed')
+  }
+  if (status === 'skipped') {
+    return t('settings.search.attemptSkipped')
+  }
+  return t('settings.search.attemptUnknown')
+}
+
+export interface SearchTracePanelProps {
+  trace: SearchOutcomeRecord
+  nameOf: (id: string) => string
+}
+
+/**
+ * Result of a real `POST /search`: one sentence naming the source that actually
+ * returned results, plus an expandable per-stage trace. No fallback level or
+ * reason is invented when the backend did not report it.
+ */
+export function SearchTracePanel({ trace, nameOf }: SearchTracePanelProps): JSX.Element {
+  const t = useT()
+  const failed = failedStages(trace)
+  const hitName = trace.source === '' ? '' : nameOf(trace.source)
+  let conclusion: string
+  if (hitName === '') {
+    conclusion =
+      failed.length > 0 ? t('settings.search.traceNone') : t('settings.search.traceUnknown')
+  } else if (!trace.degraded) {
+    conclusion = t('settings.search.traceClean', { source: hitName })
+  } else if (failed.length > 0) {
+    const reasons = failed
+      .map((stage) =>
+        t('settings.search.failItem', {
+          source: nameOf(stage.source),
+          reason: failureReasonLabel(stage.code, t),
+        })
+      )
+      .join(t('settings.search.reasonSeparator'))
+    conclusion = t('settings.search.traceDegraded', {
+      source: hitName,
+      reasons,
+      levels: failed.length,
+    })
+  } else {
+    conclusion = t('settings.search.traceDegradedUnknown', { source: hitName })
+  }
+
+  return (
+    <div className="ds-cfg-search-trace" data-search-trace data-search-source-used={trace.source}>
+      <p className="ds-cfg-search-trace__conclusion" data-search-trace-conclusion>
+        {conclusion}
+      </p>
+      <details className="ds-cfg-search-trace__details">
+        <summary className="ds-cfg-search-trace__sum">
+          {t('settings.search.traceDetails', { count: trace.attempt_details.length })}
+        </summary>
+        {trace.attempt_details.length === 0 ? (
+          <p className="ds-cfg-hint">{t('settings.search.traceEmpty')}</p>
+        ) : (
+          <div className="ds-cfg-search-trace__rows">
+            {trace.attempt_details.map((attempt, index) => (
+              <div
+                key={`${attempt.source}:${String(index)}`}
+                className="ds-cfg-search-trace__row"
+                data-search-attempt={attempt.source}
+                data-search-attempt-status={attemptStatus(attempt) || 'unknown'}
+              >
+                <span className="ds-cfg-search-trace__name">{nameOf(attempt.source)}</span>
+                <span>{attemptStatusLabel(attempt, t)}</span>
+                <span>
+                  {attempt.count === null
+                    ? t('settings.search.unknownCount')
+                    : t('settings.search.countValue', { count: attempt.count })}
+                </span>
+                <span>
+                  {attempt.latency_ms === null
+                    ? t('settings.search.unknownLatency')
+                    : `${String(attempt.latency_ms)}ms`}
+                </span>
+                <span>
+                  {attempt.error_code === ''
+                    ? t('settings.search.noFailure')
+                    : failureReasonLabel(attempt.error_code, t)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </details>
+    </div>
+  )
+}
+
 export interface SearchViewProps {
   sources: SearchSourcesState | null
   probes: Record<string, SearchProbeRecord>
@@ -164,6 +288,13 @@ export interface SearchViewProps {
   loadError: UiError | null
   error: UiError | null
   notice: string | null
+  /** Controlled query for the try-search field (optional so existing views keep working). */
+  query?: string
+  tracing?: boolean
+  trace?: SearchOutcomeRecord | null
+  traceError?: UiError | null
+  onQueryChange?: (value: string) => void
+  onRunSearch?: () => void
   onSelect: (id: string) => void
   onTest: (id: string) => void
   onRetry: () => void
@@ -178,6 +309,12 @@ export function SearchView({
   loadError,
   error,
   notice,
+  query = '',
+  tracing = false,
+  trace = null,
+  traceError = null,
+  onQueryChange,
+  onRunSearch,
   onSelect,
   onTest,
   onRetry,
@@ -250,6 +387,34 @@ export function SearchView({
                   : chain.map(nameOf).join(' → ')}
               </span>
             </div>
+            <div className="ds-cfg-search-try" data-search-try>
+              <span className="ds-cfg-field__k">{t('settings.search.tryLabel')}</span>
+              <input
+                className="ds-cfg-input"
+                type="text"
+                value={query}
+                placeholder={t('settings.search.tryPlaceholder')}
+                aria-label={t('settings.search.tryPlaceholder')}
+                data-search-query
+                onChange={(event) => onQueryChange?.(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !tracing) {
+                    onRunSearch?.()
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="ds-cfg-btn ds-cfg-btn--primary"
+                disabled={tracing || query.trim() === ''}
+                data-search-run
+                onClick={() => onRunSearch?.()}
+              >
+                {tracing ? t('settings.search.trying') : t('settings.search.tryAction')}
+              </button>
+            </div>
+            <ErrorBanner error={traceError} />
+            {trace !== null ? <SearchTracePanel trace={trace} nameOf={nameOf} /> : null}
           </>
         )}
       </section>
@@ -285,6 +450,10 @@ export default function SearchTab(): JSX.Element {
   const [loadError, setLoadError] = useState<UiError | null>(null)
   const [error, setError] = useState<UiError | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [tracing, setTracing] = useState(false)
+  const [trace, setTrace] = useState<SearchOutcomeRecord | null>(null)
+  const [traceError, setTraceError] = useState<UiError | null>(null)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
     setLoadError(null)
@@ -350,6 +519,23 @@ export default function SearchTab(): JSX.Element {
     }
   }
 
+  const handleRunSearch = async (): Promise<void> => {
+    const text = query.trim()
+    if (text === '') {
+      return
+    }
+    setTracing(true)
+    setTraceError(null)
+    try {
+      setTrace(await runWebSearch(text))
+    } catch (caught) {
+      setTrace(null)
+      setTraceError(toUiError(caught))
+    } finally {
+      setTracing(false)
+    }
+  }
+
   return (
     <SearchView
       sources={sources}
@@ -359,6 +545,12 @@ export default function SearchTab(): JSX.Element {
       loadError={loadError}
       error={error}
       notice={notice}
+      query={query}
+      tracing={tracing}
+      trace={trace}
+      traceError={traceError}
+      onQueryChange={setQuery}
+      onRunSearch={() => void handleRunSearch()}
       onSelect={(id) => void handleSelect(id)}
       onTest={(id) => void handleTest(id)}
       onRetry={() => void load()}

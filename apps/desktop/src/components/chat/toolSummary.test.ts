@@ -7,6 +7,7 @@ import {
   canonicalToolName,
   formatDuration,
   groupOfTool,
+  searchEngineBadge,
   summarizeToolRun,
   toolDurationMs,
   toolParamsSummary,
@@ -18,6 +19,46 @@ import type { ToolCallView } from './TranscriptFeed'
 function call(name: string, payload: Record<string, unknown> = {}, index = 0): ToolCallView {
   return { key: `tool-${String(index)}`, name, status: 'done', payload }
 }
+
+describe('searchEngineBadge', () => {
+  it('shows the source that really returned results and counts failed stages', () => {
+    expect(
+      searchEngineBadge({
+        meta: {
+          used_source: 'brave',
+          degraded: true,
+          attempt_details: [
+            { source: 'tavily', ok: false, status: 'failed', error_code: 'RATE_LIMITED' },
+            { source: 'brave', ok: true, status: 'ok', count: 5 },
+          ],
+        },
+      })
+    ).toEqual({ engine: 'Brave', degraded: true, levels: 1 })
+  })
+
+  it('reads meta nested under result / output and treats missing details as unknown', () => {
+    expect(
+      searchEngineBadge({
+        name: 'web_search',
+        result: { meta: { used_source: 'tavily', degraded: false } },
+      })
+    ).toEqual({ engine: 'Tavily', degraded: false, levels: null })
+
+    expect(
+      searchEngineBadge({
+        output: { used_source: 'exa', degraded: true },
+      })
+    ).toEqual({ engine: 'Exa', degraded: true, levels: null })
+  })
+
+  it('returns null when no source is reported, and keeps unknown ids verbatim', () => {
+    expect(searchEngineBadge({ name: 'web_search', args: { query: 'x' } })).toBeNull()
+    expect(searchEngineBadge({ meta: { degraded: true } })).toBeNull()
+    expect(
+      searchEngineBadge({ meta: { used_source: 'internal-x', degraded: false } })
+    ).toEqual({ engine: 'internal-x', degraded: false, levels: null })
+  })
+})
 
 describe('groupOfTool', () => {
   it('读 / 写 / 跑 / 查 / 其他 映射与 ACTIVITY_KIND_BY_TOOL 同源', () => {

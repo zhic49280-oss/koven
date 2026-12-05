@@ -12,8 +12,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { resetRuntimeCache } from '@/api/client'
 import { I18nProvider } from '@/i18n'
 import { SearchSourceRow, SearchView, applyPrimarySearchSource, searchCapabilityChips } from './SearchTab'
-import { fetchSearchSources, selectSearchSource } from './settingsApi'
-import type { SearchProbeRecord, SearchSourceRecord, SearchSourcesState } from './settingsApi'
+import { fetchSearchSources, runWebSearch, selectSearchSource } from './settingsApi'
+import type { SearchOutcomeRecord, SearchProbeRecord, SearchSourceRecord, SearchSourcesState } from './settingsApi'
 
 const BASE = 'http://127.0.0.1:5099'
 
@@ -386,5 +386,148 @@ describe('settingsApi · 搜索来源', () => {
     expect(url).toBe(`${BASE}/api/v1/search/provider`)
     expect(init.method).toBe('PUT')
     expect(JSON.parse(String(init.body))).toEqual({ id: 'brave' })
+  })
+
+  it('POST /search 只发 query，并按 used_source / attempt_details 收窄；缺计数保持 null', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        query: 'koven',
+        used_source: 'brave',
+        source: 'brave',
+        degraded: true,
+        attempts: ['tavily', 'brave'],
+        attempt_details: [
+          {
+            source: 'tavily',
+            ok: false,
+            status: 'failed',
+            error_code: 'RATE_LIMITED',
+            message: 'HTTP 429 限流',
+          },
+          { source: 'brave', ok: true, status: 'ok', count: 3, latency_ms: 120 },
+        ],
+        failures: [{ source: 'tavily', code: 'RATE_LIMITED', message: 'HTTP 429 限流' }],
+        skipped: [],
+        results: [{ title: 'a' }, { title: 'b' }, { title: 'c' }],
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const trace = await runWebSearch('  koven  ')
+    expect(trace.source).toBe('brave')
+    expect(trace.degraded).toBe(true)
+    expect(trace.result_count).toBe(3)
+    expect(trace.attempt_details[0]).toEqual({
+      source: 'tavily',
+      ok: false,
+      count: null,
+      latency_ms: null,
+      status: 'failed',
+      error_code: 'RATE_LIMITED',
+    })
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`${BASE}/api/v1/search`)
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ query: 'koven' })
+  })
+})
+
+const DEGRADED_TRACE: SearchOutcomeRecord = {
+  query: 'test',
+  source: 'brave',
+  degraded: true,
+  attempts: ['tavily', 'brave'],
+  attempt_details: [
+    {
+      source: 'tavily',
+      ok: false,
+      count: null,
+      latency_ms: 88,
+      status: 'failed',
+      error_code: 'RATE_LIMITED',
+    },
+    { source: 'brave', ok: true, count: 3, latency_ms: 120, status: 'ok', error_code: '' },
+  ],
+  failures: [
+    { source: 'tavily', code: 'RATE_LIMITED', message: 'HTTP 429', status_code: 429, latency_ms: 88 },
+  ],
+  skipped: [],
+  result_count: 3,
+}
+
+const CLEAN_TRACE: SearchOutcomeRecord = {
+  query: 'test',
+  source: 'tavily',
+  degraded: false,
+  attempts: ['tavily'],
+  attempt_details: [
+    { source: 'tavily', ok: true, count: 2, latency_ms: 50, status: 'ok', error_code: '' },
+  ],
+  failures: [],
+  skipped: [],
+  result_count: 2,
+}
+
+const UNKNOWN_TRACE: SearchOutcomeRecord = {
+  query: 'test',
+  source: '',
+  degraded: false,
+  attempts: [],
+  attempt_details: [
+    {
+      source: 'tavily',
+      ok: false,
+      count: null,
+      latency_ms: null,
+      status: 'skipped',
+      error_code: 'SKIPPED_NO_KEY',
+    },
+  ],
+  failures: [],
+  skipped: [{ source: 'tavily', reason: 'MISSING_KEY' }],
+  result_count: null,
+}
+
+describe('SearchView · real search trace', () => {
+  it('degraded run names the actual source and the failed stage', () => {
+    const html = renderView({ trace: DEGRADED_TRACE })
+    expect(html).toContain('本次由 Brave Search 返回（Tavily 限流，降 1 级）')
+    expect(html).toContain('data-search-attempt="tavily"')
+    expect(html).toContain('data-search-attempt-status="failed"')
+    expect(html).toContain('88ms')
+    expect(html).toContain('3 条')
+    expect(html).not.toContain('已连接')
+  })
+
+  it('non-degraded run is one sentence naming the source, no level count', () => {
+    const html = renderView({ trace: CLEAN_TRACE })
+    expect(html).toContain('由 Tavily 返回')
+    expect(html).not.toContain('降 1 级')
+  })
+
+  it('missing fields say unknown instead of 0 / 0ms', () => {
+    const html = renderView({ trace: UNKNOWN_TRACE })
+    expect(html).toContain('本次来源未知')
+    expect(html).toContain('条数未知')
+    expect(html).toContain('耗时未知')
+    expect(html).toContain('未配置密钥')
+    expect(html).not.toContain('0 条')
+    expect(html).not.toContain('0ms')
+  })
+
+  it('English UI translates the same conclusion', () => {
+    const html = renderView({ trace: DEGRADED_TRACE }, 'en-US')
+    expect(html).toContain('Returned by Brave Search (Tavily rate limited, 1 level(s) down)')
+    expect(html).not.toContain('本次由')
+  })
+
+  it('renders the try-search field and result area only from real data', () => {
+    const empty = renderView()
+    expect(empty).toContain('data-search-try')
+    expect(empty).not.toContain('data-search-trace')
+    const filled = renderView({ trace: DEGRADED_TRACE, query: 'test' })
+    expect(filled).toContain('data-search-trace')
+    expect(filled).toContain('data-search-source-used="brave"')
   })
 })

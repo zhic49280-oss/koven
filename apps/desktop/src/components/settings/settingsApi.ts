@@ -1067,6 +1067,108 @@ export async function probeSearchSource(id: string): Promise<SearchProbeRecord> 
   }
 }
 
+/** One stage in the real fallback trace returned by `POST /search`. */
+export interface SearchAttemptRecord {
+  source: string
+  ok: boolean
+  /** Result count; `null` when the backend omitted it (never assume 0). */
+  count: number | null
+  latency_ms: number | null
+  status: string
+  error_code: string
+}
+
+/** A source that actually failed during the run. */
+export interface SearchFailureRecord {
+  source: string
+  code: string
+  message: string
+  status_code: number | null
+  latency_ms: number | null
+}
+
+/** A source that was never called because it is disabled or has no key. */
+export interface SearchSkipRecord {
+  source: string
+  reason: string
+}
+
+/**
+ * `POST /search` response narrowed to the trace fields the UI renders.
+ *
+ * `source` is the source that really returned the results; `attempt_details`
+ * carries one row per fallback stage. Unknown/missing fields stay empty or
+ * `null` so the UI can say "unknown" instead of inventing numbers.
+ */
+export interface SearchOutcomeRecord {
+  query: string
+  source: string
+  degraded: boolean
+  attempts: string[]
+  attempt_details: SearchAttemptRecord[]
+  failures: SearchFailureRecord[]
+  skipped: SearchSkipRecord[]
+  result_count: number | null
+}
+
+function toSearchAttempt(row: Record<string, unknown>): SearchAttemptRecord {
+  return {
+    source: asString(row.source),
+    ok: asBoolean(row.ok),
+    count: typeof row.count === 'number' ? row.count : null,
+    latency_ms: typeof row.latency_ms === 'number' ? row.latency_ms : null,
+    status: asString(row.status),
+    error_code: asString(row.error_code),
+  }
+}
+
+function toSearchFailure(row: Record<string, unknown>): SearchFailureRecord {
+  return {
+    source: asString(row.source),
+    code: asString(row.code),
+    message: asString(row.message),
+    status_code: typeof row.status_code === 'number' ? row.status_code : null,
+    latency_ms: typeof row.latency_ms === 'number' ? row.latency_ms : null,
+  }
+}
+
+function toSearchSkip(row: Record<string, unknown>): SearchSkipRecord {
+  return { source: asString(row.source), reason: asString(row.reason) }
+}
+
+/** Narrow the search response; a non-object payload is a contract error. */
+export function toSearchOutcome(payload: unknown): SearchOutcomeRecord {
+  if (!isRecord(payload)) {
+    throw new Error('INVALID_SEARCH_RESPONSE')
+  }
+  const results = Array.isArray(payload.results) ? payload.results : null
+  return {
+    query: asString(payload.query),
+    // `used_source` is the explicit "who really returned this" field; `source`
+    // is kept as a fallback for older payloads.
+    source: asString(payload.used_source) || asString(payload.source),
+    degraded: asBoolean(payload.degraded),
+    attempts: asStringList(payload.attempts),
+    attempt_details: Array.isArray(payload.attempt_details)
+      ? payload.attempt_details.filter(isRecord).map(toSearchAttempt)
+      : [],
+    failures: Array.isArray(payload.failures)
+      ? payload.failures.filter(isRecord).map(toSearchFailure)
+      : [],
+    skipped: Array.isArray(payload.skipped) ? payload.skipped.filter(isRecord).map(toSearchSkip) : [],
+    result_count: results !== null
+      ? results.length
+      : typeof payload.result_count === 'number'
+        ? payload.result_count
+        : null,
+  }
+}
+
+/** Run a real search and return its trace; HTTP errors are thrown to the caller. */
+export async function runWebSearch(query: string): Promise<SearchOutcomeRecord> {
+  return toSearchOutcome(await postJson<unknown>('/search', { query: query.trim() }))
+}
+
 // ---- 扩展中心：内置能力 / MCP / 技能 / 插件 ------------------------------
 //
 // `GET /capabilities` 是四个二级页签的统一数据源；技能与插件操作各自走

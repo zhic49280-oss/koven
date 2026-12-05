@@ -48,6 +48,97 @@ export function groupOfTool(name: string): ToolGroup {
   return GROUP_BY_TOOL[canonicalToolName(name)] ?? 'other'
 }
 
+/** Brand labels for the search engines the backend can report. */
+const SEARCH_ENGINE_LABELS: Record<string, string> = {
+  tavily: 'Tavily',
+  brave: 'Brave',
+  exa: 'Exa',
+  firecrawl: 'Firecrawl',
+  builtin: 'Builtin',
+  browser: 'Browser',
+}
+
+/** Wrappers under which a tool result's `meta` object may be nested. */
+const META_WRAPPERS = ['result', 'output', 'data', 'response'] as const
+
+export interface SearchEngineBadge {
+  /** Display label for the source that actually returned results. */
+  engine: string
+  degraded: boolean
+  /** Number of failed stages before the hit; `null` when the data cannot tell. */
+  levels: number | null
+}
+
+/**
+ * Locate the `meta` object carrying the real search trace.
+ *
+ * Accepted shapes: `payload.meta`, `payload.result.meta`, `payload.output.meta`,
+ * ... and the payload itself. A candidate only counts when it names a source,
+ * so unrelated `source`/`degraded` fields cannot be misread as a search badge.
+ */
+function searchMetaOf(payload: Record<string, unknown>): Record<string, unknown> | null {
+  const candidates: unknown[] = [payload.meta]
+  for (const wrapper of META_WRAPPERS) {
+    const nested = payload[wrapper]
+    if (isRecord(nested)) {
+      candidates.push(nested.meta, nested)
+    }
+  }
+  candidates.push(payload)
+  for (const candidate of candidates) {
+    if (!isRecord(candidate)) {
+      continue
+    }
+    const used = typeof candidate.used_source === 'string' ? candidate.used_source.trim() : ''
+    const fallback = typeof candidate.source === 'string' ? candidate.source.trim() : ''
+    if (used === '' && fallback === '') {
+      continue
+    }
+    return candidate
+  }
+  return null
+}
+
+/**
+ * Engine badge for a `web_search` row: `Brave` / `Brave · 降 1 级`.
+ *
+ * Returns `null` when the payload carries no search meta, so the row falls back
+ * to the plain tool name instead of inventing a source.
+ */
+export function searchEngineBadge(payload: Record<string, unknown>): SearchEngineBadge | null {
+  const meta = searchMetaOf(payload)
+  if (meta === null) {
+    return null
+  }
+  const used = typeof meta.used_source === 'string' ? meta.used_source.trim() : ''
+  const fallback = typeof meta.source === 'string' ? meta.source.trim() : ''
+  const id = (used !== '' ? used : fallback).toLowerCase()
+  if (id === '') {
+    return null
+  }
+  const degraded = meta.degraded === true
+  let levels: number | null = null
+  if (degraded) {
+    if (Array.isArray(meta.attempt_details)) {
+      let failed = 0
+      for (const item of meta.attempt_details) {
+        if (isRecord(item) && item.status === 'failed') {
+          failed += 1
+        }
+      }
+      levels = failed > 0 ? failed : null
+    } else if (Array.isArray(meta.failures)) {
+      const failed = meta.failures.filter((item) => isRecord(item)).length
+      levels = failed > 0 ? failed : null
+    }
+  }
+  return {
+    engine: SEARCH_ENGINE_LABELS[id] ?? id,
+    degraded,
+    levels,
+  }
+}
+
 /** 参数可能被后端包在这些字段里；找不到时退回顶层字段。 */
 const PARAM_WRAPPERS = ['args', 'input', 'params', 'parameters', 'arguments'] as const
 
