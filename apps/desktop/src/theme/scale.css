@@ -49,10 +49,9 @@
   --lh-tight: var(--lh-title);
   --lh-normal: 1.5;
 
-  /* ---- 字母别名（扫描范围内唯一可用的写法） --------------------------
-     scripts/check_ui_density.py 只认 var(--fs-[a-z-]+)，数字档位（--fs-13 /
-     --fs-10-5）会被判成「裸字号」。数字阶梯是事实源，这里给每一档一个
-     字母名供 index.css / 组件 CSS 引用；等门禁正则放开数字后可直接改用数字档。 */
+  /* ---- 字母别名（保留给旧 CSS 兼容；新代码直接用数字档） --------------
+     数字阶梯是事实源，组件 CSS 直接写 var(--fs-13) / var(--fs-10-5)；
+     scripts/check_ui_density.py 已支持数字档。字母名只为旧文件兼容保留。 */
   --fs-micro: var(--fs-9);
   --fs-nano: var(--fs-9-5);
   --fs-tiny: var(--fs-10-5);
