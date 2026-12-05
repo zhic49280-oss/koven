@@ -119,6 +119,8 @@ CONFIG_YAML_NAME = "config.yaml"
 DOCTOR_CONFIG_FILES = ("provider_presets.json", "secrets_catalog.json", "mcp_catalog.json")
 #: ``serve`` 默认端口（``status`` 端口占用探测也用它）。
 DEFAULT_GATEWAY_PORT = 8765
+#: ``serve`` 默认监听地址。
+DEFAULT_GATEWAY_HOST = "127.0.0.1"
 #: Playwright 浏览器运行时归属 CLI（split §6）：装进 ``<home>/runtime/browser``，
 #: 清单写 ``<home>/runtime/browser.json``；桌面端不再打包浏览器。
 RUNTIME_DIRNAME = "runtime"
@@ -314,8 +316,17 @@ def build_parser() -> argparse.ArgumentParser:
     setup_node.add_argument("--json", action="store_true", help="以 JSON 输出")
 
     serve = sub.add_parser("serve", help="起本地/远程引擎（HTTP+WS）")
-    serve.add_argument("--host", default="127.0.0.1", help="监听地址（非回环时必须带 --token-file）")
-    serve.add_argument("--port", type=_port_number, default=0, help="监听端口（0 = 内核分配）")
+    serve.add_argument(
+        "--host",
+        default=None,
+        help="监听地址（省略 = 取 config.yaml gateway.host，再缺省 127.0.0.1；非回环必须带 --token-file）",
+    )
+    serve.add_argument(
+        "--port",
+        type=_port_number,
+        default=None,
+        help="监听端口（省略 = 取 config.yaml gateway.port，再缺省 8765；显式 0 = 内核分配）",
+    )
     serve.add_argument("--token-file", default="", help="Bearer token 文件（>=32 位 hex）")
     serve.add_argument(
         "--stdio-handshake",
@@ -727,6 +738,7 @@ def _status_payload(home: Path) -> tuple[dict[str, Any], int]:
     state_path = _state_path(home)
     state, error = _read_state(state_path)
     if state is None:
+        expected_host, expected_port, expected_source = resolve_gateway_endpoint(home)
         payload: dict[str, Any] = {
             "running": False,
             "healthy": False,
@@ -735,6 +747,11 @@ def _status_payload(home: Path) -> tuple[dict[str, Any], int]:
             "pid": None,
             "host": None,
             "port": None,
+            # 未运行也报告「按 cli/config/default 解析后应该监听在哪」，
+            # 与 `koven serve` / `doctor` 共用同一个解析函数。
+            "expected_host": expected_host,
+            "expected_port": expected_port,
+            "endpoint_source": expected_source,
             "version": __version__,
             "served_projects": [],
             "active_runs": [],
@@ -778,9 +795,15 @@ def _status_payload(home: Path) -> tuple[dict[str, Any], int]:
 def _format_status(payload: dict[str, Any]) -> str:
     if not payload.get("running"):
         reason = payload.get("error")
+        expected = ""
+        if payload.get("expected_port"):
+            expected = (
+                f"；预计监听 {payload.get('expected_host')}:{payload.get('expected_port')}"
+                f"（source={payload.get('endpoint_source')}）"
+            )
         if reason:
-            return f"Koven 引擎未运行（{reason}；状态文件：{payload['state_path']}）"
-        return f"Koven 引擎未运行（未找到状态文件：{payload['state_path']}）"
+            return f"Koven 引擎未运行（{reason}；状态文件：{payload['state_path']}{expected}）"
+        return f"Koven 引擎未运行（未找到状态文件：{payload['state_path']}{expected}）"
 
     host = payload.get("host") or "127.0.0.1"
     port = payload.get("port")
@@ -983,20 +1006,71 @@ def _check_git() -> tuple[bool, str]:
     return True, f"{found}（{version}）"
 
 
-def _configured_gateway_port(home: Path) -> int:
+def _configured_gateway_endpoint(home: Path) -> tuple[str | None, int | None]:
+    """``config.yaml`` 的 ``gateway.host`` / ``gateway.port``（只认显式写下的键）。
+
+    零副作用只读；文件缺失 / 语法错 / 非法值一律 ``None``，由
+    :func:`resolve_gateway_endpoint` 决定回落默认值。
+    """
+
+    from koven.storage.app_config import ConfigError  # noqa: PLC0415 - 只在读配置分支需要
+
     try:
         data, _target = _config_file_data(home)
-    except (OSError, UnicodeDecodeError, ValueError):
-        return DEFAULT_GATEWAY_PORT
+    except (OSError, UnicodeDecodeError, ValueError, ConfigError):
+        return None, None
     gateway = data.get("gateway")
-    if isinstance(gateway, dict):
-        try:
-            port = int(gateway.get("port"))
-        except (TypeError, ValueError):
-            return DEFAULT_GATEWAY_PORT
-        if 0 < port <= 65535:
-            return port
-    return DEFAULT_GATEWAY_PORT
+    if not isinstance(gateway, dict):
+        return None, None
+    host = str(gateway.get("host") or "").strip()
+    try:
+        port = int(gateway.get("port"))
+    except (TypeError, ValueError):
+        port = 0
+    if not 0 < port <= 65535:
+        port = 0
+    return (host or None), (port or None)
+
+
+def resolve_gateway_endpoint(
+    home: Path,
+    *,
+    host: str | None = None,
+    port: int | None = None,
+) -> tuple[str, int, str]:
+    """``serve`` / ``status`` / ``doctor`` **共用**的监听地址解析。
+
+    优先级（逐字段）：显式 CLI 参数 > ``config.yaml`` 的 ``gateway.*`` > 默认值。
+
+    返回 ``(host, port, source)``；``source`` 是「最弱那一项」的来源，取值
+    ``cli`` / ``config`` / ``default``——只要有一项落回内置默认值就报
+    ``default``，避免日志把混合来源说成单一来源。
+    """
+
+    config_host, config_port = _configured_gateway_endpoint(home)
+    explicit_host = str(host or "").strip() or None
+    used: list[str] = []
+
+    if explicit_host is not None:
+        resolved_host, host_source = explicit_host, "cli"
+    elif config_host:
+        resolved_host, host_source = config_host, "config"
+    else:
+        resolved_host, host_source = DEFAULT_GATEWAY_HOST, "default"
+    used.append(host_source)
+
+    if port is not None:
+        resolved_port, port_source = int(port), "cli"
+    elif config_port is not None:
+        resolved_port, port_source = int(config_port), "config"
+    else:
+        resolved_port, port_source = DEFAULT_GATEWAY_PORT, "default"
+    used.append(port_source)
+
+    for level in ("default", "config", "cli"):
+        if level in used:
+            return resolved_host, resolved_port, level
+    return resolved_host, resolved_port, "default"  # pragma: no cover - 永不触发
 
 
 def _check_port(home: Path) -> tuple[bool, str]:
@@ -1007,18 +1081,21 @@ def _check_port(home: Path) -> tuple[bool, str]:
             state_port = int(state.get("port"))
         except (TypeError, ValueError):
             state_port = None
-    port = state_port if state_port and state_port > 0 else _configured_gateway_port(home)
-    if state_port and state_port == port:
-        return True, f"{port} 由当前引擎（pid={state.get('pid')}）占用"
+    host, port, source = resolve_gateway_endpoint(home)
+    if state_port and state_port > 0:
+        return True, (
+            f"{state_port} 由当前引擎（pid={state.get('pid')}）占用"
+            f"；配置端口 {port}（source={source}）"
+        )
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        probe.bind(("127.0.0.1", port))
+        probe.bind((_probe_host(host), port))
     except OSError as exc:
-        return False, f"127.0.0.1:{port} 绑定失败（可能被占用）：{exc}"
+        return False, f"{host}:{port} 绑定失败（可能被占用）：{exc}"
     finally:
         probe.close()
-    return True, f"127.0.0.1:{port} 可用"
+    return True, f"{host}:{port} 可用（source={source}）"
 
 
 def _check_uv_runtime(home: Path) -> tuple[bool, str]:
@@ -2249,10 +2326,31 @@ def _read_token_file(path_text: str) -> str:
     return token
 
 
-def _validate_serve(args: argparse.Namespace) -> tuple[str, int, str | None, Path | None]:
-    host = str(args.host or "").strip()
-    if not host:
+def _resolve_serve_target(
+    args: argparse.Namespace, home: Path | None = None
+) -> tuple[str, int, str]:
+    """``serve`` 的实际监听目标：显式参数 > ``config.yaml gateway.*`` > 默认值。
+
+    ``home is None`` 时跳过配置（参数解析单测 / 没有数据根的场景）：只看显式
+    参数与内置默认值，绝不读真实用户家目录。
+    """
+
+    host_arg = getattr(args, "host", None)
+    port_arg = getattr(args, "port", None)
+    if host_arg is not None and not str(host_arg).strip():
         raise CliUsageError("--host 不能为空（本机用 127.0.0.1）")
+    if home is None:
+        host = str(host_arg or "").strip() or DEFAULT_GATEWAY_HOST
+        port = 0 if port_arg is None else int(port_arg)
+        source = "cli" if (host_arg is not None or port_arg is not None) else "default"
+        return host, port, source
+    return resolve_gateway_endpoint(home, host=host_arg, port=port_arg)
+
+
+def _validate_serve(
+    args: argparse.Namespace, home: Path | None = None
+) -> tuple[str, int, str | None, Path | None]:
+    host, port, _source = _resolve_serve_target(args, home)
     token_file = str(getattr(args, "token_file", "") or "").strip()
     token: str | None = None
     token_path: Path | None = None
@@ -2264,7 +2362,6 @@ def _validate_serve(args: argparse.Namespace) -> tuple[str, int, str | None, Pat
             f"拒绝无 token 对外监听：--host {host} 不是回环地址，必须提供 --token-file"
             "（建议配合 Tailscale / SSH 隧道，不要裸公网 HTTP）"
         )
-    port = int(args.port)
     if not 0 <= port <= 65535:
         raise CliUsageError("--port 必须在 0-65535 之间")
     return host, port, token, token_path
@@ -2288,21 +2385,23 @@ def _cmd_serve_stdio(args: argparse.Namespace) -> int:
     允许回环地址，从根上避免裸公网。
     """
 
-    host = str(args.host or "").strip() or "127.0.0.1"
+    host = str(args.host or "").strip() or DEFAULT_GATEWAY_HOST
     if not _is_loopback(host):
         raise CliUsageError("--stdio-handshake 只允许回环地址：桌面壳子进程不应对外监听")
     token_file = str(getattr(args, "token_file", "") or "").strip()
     token = _read_token_file(token_file) if token_file else None
     from koven import server_main  # noqa: PLC0415 - 只有该模式才需要 uvicorn 依赖图
 
-    return server_main.run_stdio_handshake(host=host, port=int(args.port), token=token)
+    return server_main.run_stdio_handshake(host=host, port=int(args.port or 0), token=token)
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
     if getattr(args, "stdio_handshake", False):
         return _cmd_serve_stdio(args)
-    host, port, token, token_path = _validate_serve(args)
     home = _home(args)
+    host, port, token, token_path = _validate_serve(args, home)
+    # 来源只用于启动日志：cli（显式） / config（config.yaml gateway.*） / default。
+    _resolved_host, _resolved_port, source = _resolve_serve_target(args, home)
 
     # 启动链：家目录 → .env 白名单注入 → DPAPI 迁移 → AppConfig。
     # 只有 config.yaml 语法错才在绑定端口/写 state 之前拒绝启动。
@@ -2356,6 +2455,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         "active_runs": [],
         "served_projects": [],
         "argv": list(sys.argv),
+        # 监听值来源：cli / config / default（排障时不用猜配置有没有生效）。
+        "source": source,
     }
     if generated_token:
         # 仅本机一键启动时生成的一次性 token 才落到 state（用户无权指定时否则无人可用）。
@@ -2371,9 +2472,19 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     address = f"http://{host}:{actual_port}"
     if args.json:
-        print(json.dumps({"pid": os.getpid(), "host": host, "port": actual_port, "url": address}, ensure_ascii=False))
+        print(json.dumps({
+            "pid": os.getpid(),
+            "host": host,
+            "port": actual_port,
+            "url": address,
+            "source": source,
+        }, ensure_ascii=False))
     else:
-        print(f"Koven 引擎已启动：{address}（pid={os.getpid()}，Ctrl-C 停止）", flush=True)
+        print(
+            f"Koven 引擎已启动：{address}（pid={os.getpid()}，"
+            f"host={host} port={actual_port} source={source}，Ctrl-C 停止）",
+            flush=True,
+        )
 
     config = uvicorn.Config(
         create_app(),

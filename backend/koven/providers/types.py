@@ -113,6 +113,10 @@ class NormalizedChunk:
     ``tool_call_index`` 是**供应商内部块序号**（OpenAI ``tool_calls[].index`` /
     Anthropic ``content_block`` 索引 / Gemini 自增序号），拼接时必须按它分组，
     否则并行工具调用会互相串参数。
+
+    ``meta`` 承载「这次请求到底按什么参数发的」这类可观测信息（目前是
+    ``reasoning_effort`` 的生效/忽略决策，只在 ``done`` chunk 上给），
+    不参与文本拼接。
     """
 
     kind: ChunkKind
@@ -124,6 +128,7 @@ class NormalizedChunk:
     arguments_delta: str = ""
     usage: TokenUsage | None = None
     finish_reason: str = ""
+    meta: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

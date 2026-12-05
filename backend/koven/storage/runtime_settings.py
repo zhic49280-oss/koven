@@ -39,6 +39,8 @@ __all__ = [
     "browser_timeout_s",
     "describe_runtime_settings",
     "load_runtime_config",
+    "model_reasoning_effort",
+    "resolve_reasoning_effort",
     "runtime_shell",
     "shell_preference",
     "terminal_timeout_sec",
@@ -223,6 +225,63 @@ def runtime_shell(
     if configured is None:
         configured = shell_preference(load_runtime_config(paths))
     return resolve_shell(preference, configured=configured)
+
+
+def model_reasoning_effort(
+    paths: AppPaths | str | os.PathLike[str] | None = None,
+) -> str | None:
+    """``config.yaml`` 里用户**显式写下**的 ``model.reasoning_effort``。
+
+    为什么不直接用 :attr:`AppConfig.model.reasoning_effort`：pydantic 默认值就是
+    ``"medium"``，用它会让「用户没配」和「用户配了 medium」无法区分，最终每次
+    请求都被强行补一个 medium。这里只认文件里真实存在的键；没写 / 值非法 /
+    文件读不了 → ``None``（调用方据此**不传**该参数）。
+    """
+
+    from .app_config import config_path, parse_config_text  # noqa: PLC0415 - 与读取路径同源
+
+    try:
+        target = config_path(paths)
+        if not target.is_file():
+            return None
+        data = parse_config_text(target.read_text(encoding="utf-8"), source=str(target))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        # 语法/编码错误由启动链负责拒绝；这里只保证「拿不到就不发」，不升级成异常。
+        _LOGGER.warning(
+            "runtime settings → model.reasoning_effort unreadable (%s), not sent", exc
+        )
+        return None
+    section = data.get("model")
+    raw = section.get("reasoning_effort") if isinstance(section, Mapping) else None
+    if raw is None:
+        return None
+    from koven.providers.reasoning import normalize_reasoning_effort  # noqa: PLC0415
+
+    value = normalize_reasoning_effort(raw)
+    if value is None:
+        _LOGGER.warning(
+            "runtime settings → model.reasoning_effort=%r is invalid, not sent", raw
+        )
+    return value
+
+
+def resolve_reasoning_effort(profile_value: Any, config_value: Any) -> tuple[str | None, str]:
+    """档位优先级：**角色档案 > ``config.yaml`` > 不传**。
+
+    返回 ``(effort, source)``；``source`` ∈ ``role_profile`` / ``config`` /
+    ``unset``，供启动日志与 ``worker.started`` 事件如实报告来源。
+    任何一侧为空/非法都不算数——绝不在这里补 ``medium``。
+    """
+
+    from koven.providers.reasoning import normalize_reasoning_effort  # noqa: PLC0415
+
+    profile = normalize_reasoning_effort(profile_value)
+    if profile is not None:
+        return profile, "role_profile"
+    configured = normalize_reasoning_effort(config_value)
+    if configured is not None:
+        return configured, "config"
+    return None, "unset"
 
 
 def describe_runtime_settings(

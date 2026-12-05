@@ -6,6 +6,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence
 
 import httpx
 
+from ..reasoning import ReasoningPlan, plan_reasoning
 from ..types import (
     CHUNK_DONE,
     CHUNK_REASONING,
@@ -128,19 +129,35 @@ def _headers(model_cfg: Mapping[str, Any]) -> dict[str, str]:
     return headers
 
 
-def _payload(messages, tools, model_cfg) -> dict[str, Any]:
+def _payload(messages, tools, model_cfg, plan: ReasoningPlan) -> dict[str, Any]:
     system, converted = _messages(messages)
+    max_tokens = int(model_cfg.get("max_tokens") or DEFAULT_MAX_TOKENS)
+    if plan.applied and plan.max_tokens is not None:
+        # Anthropic 要求 max_tokens > budget_tokens（严格大于）；不够时按
+        # budget + THINKING_ANSWER_RESERVE 抬高，给最终回答留余量。
+        max_tokens = int(plan.max_tokens)
     payload: dict[str, Any] = {
         "model": str(model_cfg.get("model") or ""),
-        "max_tokens": int(model_cfg.get("max_tokens") or DEFAULT_MAX_TOKENS),
+        "max_tokens": max_tokens,
         "messages": converted,
         "stream": True,
     }
+    if plan.applied:
+        payload["thinking"] = {"type": "enabled", "budget_tokens": int(plan.value)}
     if system:
         payload["system"] = system
     if tools:
         payload["tools"] = _tools(tools)
     return payload
+
+
+def _reasoning_plan(model_cfg: Mapping[str, Any]) -> ReasoningPlan:
+    return plan_reasoning(
+        "anthropic",
+        model_cfg.get("reasoning_effort"),
+        model=str(model_cfg.get("model") or ""),
+        max_tokens=model_cfg.get("max_tokens") or DEFAULT_MAX_TOKENS,
+    )
 
 
 class AnthropicAdapter:
@@ -152,8 +169,9 @@ class AnthropicAdapter:
     async def stream_chat(self, messages, tools, model_cfg) -> AsyncIterator[NormalizedChunk]:
         model = str(model_cfg.get("model") or "")
         url = join_url(str(model_cfg.get("base_url") or DEFAULT_BASE_URL), "/v1/messages")
+        plan = _reasoning_plan(model_cfg)
         headers = _headers(model_cfg)
-        payload = _payload(messages, tools, model_cfg)
+        payload = _payload(messages, tools, model_cfg, plan)
         timeout = float(model_cfg.get("timeout_s") or DEFAULT_TIMEOUT_S)
         usage = TokenUsage()
         finish_reason = ""
@@ -196,4 +214,8 @@ class AnthropicAdapter:
                     usage.completion_tokens = int((event.get("usage") or {}).get("output_tokens") or 0)
                     finish_reason = str((event.get("delta") or {}).get("stop_reason") or finish_reason)
         yield NormalizedChunk(kind=CHUNK_USAGE, usage=usage)
-        yield NormalizedChunk(kind=CHUNK_DONE, finish_reason=finish_reason)
+        yield NormalizedChunk(
+            kind=CHUNK_DONE,
+            finish_reason=finish_reason,
+            meta={"reasoning": plan.as_meta()},
+        )

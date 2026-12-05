@@ -19,6 +19,7 @@ from typing import Any, AsyncIterator, Callable, Mapping, Sequence
 
 from ..cli_agent import CliAgent, CliSpec, find_spec, render_single_prompt
 from ..errors import LLMError, LLMErrorCode
+from ..reasoning import plan_reasoning
 from ..types import CHUNK_DONE, CHUNK_TEXT, CHUNK_USAGE, NormalizedChunk, TokenUsage
 
 __all__ = ["CliAgentAdapter", "CLI_AGENT_TYPES"]
@@ -101,4 +102,9 @@ class CliAgentAdapter:
 
         yield NormalizedChunk(kind=CHUNK_TEXT, text=result.text)
         yield NormalizedChunk(kind=CHUNK_USAGE, usage=TokenUsage())
-        yield NormalizedChunk(kind=CHUNK_DONE, finish_reason="stop")
+        plan = plan_reasoning("cli_agent", (cfg or {}).get("reasoning_effort"))
+        yield NormalizedChunk(
+            kind=CHUNK_DONE,
+            finish_reason="stop",
+            meta={"reasoning": plan.as_meta()},
+        )

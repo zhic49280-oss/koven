@@ -45,8 +45,10 @@ from koven.core.guards import (
 )
 from koven.core.mode_policy import ModePolicy, policy_for
 from koven.core.skill_loader import build_worker_context
+from koven.roles.profiles import profile_reasoning_effort
 from koven.roles.registry import BUILT_IN_ROLES, role_toolsets
 from koven.schemas import RunMode
+from koven.storage.runtime_settings import model_reasoning_effort, resolve_reasoning_effort
 
 __all__ = [
     "CARD_ROLES",
@@ -869,6 +871,7 @@ class KovenOrchestrator:
 
         system_context = f"{system_context}\n\n{shell_hint(runtime_shell())}"
         provider_id, model = self.resolve_role_route(str(card["role"]))
+        reasoning_effort, reasoning_source = self._resolve_reasoning_effort(str(card["role"]))
         session_row = self.db.get_session(sid) or {}
         spec = self.spec_factory(
             session_id=sid,
@@ -883,6 +886,7 @@ class KovenOrchestrator:
             ownership_globs=tuple(card.get("ownership") or ()),
             provider_id=provider_id or str(self.config.get("default_provider") or ""),
             model=model or str(self.config.get("default_model") or ""),
+            reasoning_effort=reasoning_effort,
             allowed_tools=role_toolsets(str(card["role"])),
             project_id=str(session_row.get("project_id") or ""),
             worker_id=worker_id,
@@ -913,6 +917,9 @@ class KovenOrchestrator:
                 "worker_id": worker_id,
                 "role": card["role"],
                 "worker_role": worker_role,
+                # 让「档位从哪来」可见：role_profile / config / unset。
+                "reasoning_effort": reasoning_effort or "",
+                "reasoning_effort_source": reasoning_source,
             },
         )
         return {
@@ -1915,6 +1922,25 @@ class KovenOrchestrator:
             int(merge_id), status="queued", retry_count=int(item.get("retry_count") or 0) + 1
         )
         return {"ok": True, "merge": updated}
+
+    def _resolve_reasoning_effort(self, role: str) -> tuple[str | None, str]:
+        """``reasoning_effort`` 优先级：**角色档案 > config.yaml > 不传**。
+
+        返回 ``(effort, source)``；``source`` 只用于事件/日志，让「这次到底按哪
+        一层取值」可见。两侧都取不到时返回 ``(None, "unset")``——不补 medium。
+        """
+
+        try:
+            profile_value = profile_reasoning_effort(role, self.paths)
+        except Exception:  # noqa: BLE001 - 档案读取异常不得阻断派发
+            profile_value = None
+        config_value: str | None = None
+        if self.paths is not None:
+            try:
+                config_value = model_reasoning_effort(self.paths)
+            except Exception:  # noqa: BLE001 - 配置读取异常按「未配置」处理
+                config_value = None
+        return resolve_reasoning_effort(profile_value, config_value)
 
     def resolve_role_route(self, role: str) -> tuple[Optional[str], Optional[str]]:
         """按配置给角色解析 (provider, model)；未配则回退全局默认。"""

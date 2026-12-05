@@ -318,12 +318,15 @@ class GatewayBrain:
         model: str = "",
         max_tokens: int | None = None,
         on_usage: Any = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.gateway = gateway
         self.provider_id = str(provider_id or "")
         self.model = str(model or "")
         self.max_tokens = max_tokens
         self.on_usage = on_usage
+        #: ``config.yaml`` 的 ``model.reasoning_effort``；None = 不传该参数。
+        self.reasoning_effort = reasoning_effort
         self.calls = 0
 
     async def stream(
@@ -343,6 +346,7 @@ class GatewayBrain:
             purpose="chat",
             session_id=session_id,
             max_tokens=self.max_tokens,
+            reasoning_effort=self.reasoning_effort,
             temperature=None,
         ):
             if chunk.kind == "text" and chunk.text:
@@ -440,6 +444,7 @@ class ChatBrain:
         max_tokens: int | None = None,
         session_id: str = "",
         overflow_keep_turns: int = CHAT_OVERFLOW_KEEP_TURNS,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.gateway = gateway
         self.provider_id = str(provider_id or "")
@@ -447,6 +452,8 @@ class ChatBrain:
         self.max_tokens = max_tokens
         self.session_id = str(session_id or "")
         self.calls = 0
+        #: ``config.yaml`` 的 ``model.reasoning_effort``；None = 不传该参数。
+        self.reasoning_effort = reasoning_effort
         #: 超窗丢轮兜底保留的最近轮数（默认 :data:`CHAT_OVERFLOW_KEEP_TURNS`）。
         self.overflow_keep_turns = max(1, int(overflow_keep_turns))
         #: 本次调用是否真的丢过轮次（审计用，不参与控制流）。
@@ -497,6 +504,7 @@ class ChatBrain:
                 purpose="chat",
                 session_id=self.session_id,
                 max_tokens=self.max_tokens,
+                reasoning_effort=self.reasoning_effort,
                 temperature=None,
                 on_context_overflow=self._trim_for_overflow,
             ):
@@ -1090,6 +1098,20 @@ class SwarmService:
             )
         return self._orchestrator
 
+    def _configured_reasoning_effort(self) -> str | None:
+        """``config.yaml`` 里**显式写下**的 ``model.reasoning_effort``。
+
+        只认文件里真实存在的键：没写就是 ``None``（不传该参数），
+        不用 pydantic 的 ``"medium"`` 默认值替用户做决定。
+        """
+
+        from koven.storage.runtime_settings import model_reasoning_effort  # noqa: PLC0415
+
+        try:
+            return model_reasoning_effort(self.paths)
+        except Exception:  # noqa: BLE001 - 配置读取失败按未配置处理
+            return None
+
     def brain(self) -> GatewayBrain:
         if self._brain is None:
             provider_id, model = self._default_route()
@@ -1098,6 +1120,7 @@ class SwarmService:
                 provider_id=provider_id,
                 model=model,
                 max_tokens=self.max_controller_tokens,
+                reasoning_effort=self._configured_reasoning_effort(),
             )
         return self._brain
 
@@ -1416,6 +1439,7 @@ class SwarmService:
             model=model,
             max_tokens=self.max_controller_tokens,
             session_id=session_id,
+            reasoning_effort=self._configured_reasoning_effort(),
         )
         executor = self.chat_executor(worktree, events, session_id)
         policy = self._chat_policy(session)

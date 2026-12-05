@@ -713,6 +713,9 @@ class LocalWorkerLoop:
             session_id=self.spec.session_id,
             run_id=self.spec.run_id,
             card_id=self.spec.card_id,
+            # 角色档案档位（编排层已按 profile > config.yaml > 不传 解析）；
+            # None 表示不向供应商发该参数。
+            reasoning_effort=getattr(self.spec, "reasoning_effort", None),
             temperature=None,
             on_context_overflow=self._compact_for_overflow,
         ):

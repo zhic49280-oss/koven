@@ -8,6 +8,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence
 import httpx
 
 from ..errors import LLMError
+from ..reasoning import ReasoningPlan, plan_reasoning
 from ..types import (
     CHUNK_DONE,
     CHUNK_REASONING,
@@ -120,6 +121,7 @@ def _payload(
     messages: Sequence[Mapping[str, Any]],
     tools: Sequence[Mapping[str, Any]] | None,
     model_cfg: Mapping[str, Any],
+    plan: ReasoningPlan,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "model": str(model_cfg.get("model") or ""),
@@ -133,7 +135,21 @@ def _payload(
         payload["temperature"] = float(model_cfg["temperature"])
     if model_cfg.get("max_tokens") is not None:
         payload["max_tokens"] = int(model_cfg["max_tokens"])
+    # reasoning_effort 只在「端点类型 + 模型族」都对得上时才发：
+    # 字段白名单严格的兼容端点会因为 unknown field 直接 400。
+    if plan.applied:
+        payload["reasoning_effort"] = plan.effort
     return payload
+
+
+def _reasoning_plan(model_cfg: Mapping[str, Any]) -> ReasoningPlan:
+    return plan_reasoning(
+        "openai",
+        model_cfg.get("reasoning_effort"),
+        endpoint=str(model_cfg.get("type") or ""),
+        model=str(model_cfg.get("model") or ""),
+        max_tokens=model_cfg.get("max_tokens"),
+    )
 
 
 class OpenAICompatAdapter:
@@ -146,8 +162,9 @@ class OpenAICompatAdapter:
         model = str(model_cfg.get('model') or '')
         url = join_url(str(model_cfg.get('base_url') or DEFAULT_BASE_URL), '/chat/completions')
 
+        plan = _reasoning_plan(model_cfg)
         headers = _headers(model_cfg)
-        payload = _payload(messages, tools, model_cfg)
+        payload = _payload(messages, tools, model_cfg, plan)
         timeout = float(model_cfg.get('timeout_s') or DEFAULT_TIMEOUT_S)
         usage = TokenUsage()
         finish_reason = ''
@@ -194,4 +211,8 @@ class OpenAICompatAdapter:
                 if choices:
                     finish_reason = str(choices[0].get("finish_reason") or finish_reason)
         yield NormalizedChunk(kind=CHUNK_USAGE, usage=usage)
-        yield NormalizedChunk(kind=CHUNK_DONE, finish_reason=finish_reason)
+        yield NormalizedChunk(
+            kind=CHUNK_DONE,
+            finish_reason=finish_reason,
+            meta={"reasoning": plan.as_meta()},
+        )

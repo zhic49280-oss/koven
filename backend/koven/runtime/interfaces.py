@@ -112,7 +112,9 @@ class WorkerTaskSpec:
     worker_role: str = "developer"  # "developer" | "verifier"
     stage: str = ""
     ownership_globs: tuple[str, ...] = ()
-    reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    #: 思考强度。``None`` = 调用方/配置都没要求，不向供应商发该参数
+    #: （不默认 medium：不同厂商默认档位不同，补一个值等于替用户做决定）。
+    reasoning_effort: Literal["low", "medium", "high"] | None = None
     allowed_tools: tuple[str, ...] = ()
     mcp_server_ids: tuple[str, ...] = ()
     #: ``0`` = 使用 ``RoleProfile.timeout_seconds``；>0 时覆盖（测试/调试用）。
@@ -147,6 +149,8 @@ class WorkerTaskSpec:
             raise ValueError("output_reserve_tokens 不能为负")
         if not 0.0 < float(self.pressure_threshold) <= 1.0:
             raise ValueError("pressure_threshold 必须在 (0, 1] 区间")
+        if self.reasoning_effort is not None and self.reasoning_effort not in ("low", "medium", "high"):
+            raise ValueError("reasoning_effort 只能是 low / medium / high 或 None")
         object.__setattr__(self, "ownership_globs", tuple(self.ownership_globs or ()))
         object.__setattr__(self, "allowed_tools", tuple(self.allowed_tools or ()))
         object.__setattr__(self, "mcp_server_ids", tuple(self.mcp_server_ids or ()))

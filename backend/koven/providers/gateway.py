@@ -28,6 +28,7 @@ from .adapters.cli_adapter import CLI_AGENT_TYPES, CliAgentAdapter
 from .adapters.gemini_adapter import GeminiAdapter
 from .adapters.openai_compat import OpenAICompatAdapter
 from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
+from .reasoning import normalize_reasoning_effort
 
 from .types import CHUNK_USAGE, NormalizedChunk, ProviderConfig, TokenUsage
 from .vault import SecretVault
@@ -120,7 +121,14 @@ class LLMGateway:
         # 里已有的厂商密钥带过来，用户不必在设置里重填一遍。
         return os.environ.get(f"{provider.id.upper().replace('-', '_')}_API_KEY", "").strip()
 
-    def _cfg(self, provider: ProviderConfig, model: str, max_tokens, temperature) -> dict[str, Any]:
+    def _cfg(
+        self,
+        provider: ProviderConfig,
+        model: str,
+        max_tokens,
+        temperature,
+        reasoning_effort: str | None = None,
+    ) -> dict[str, Any]:
         if provider.type == "cli_worker":
             # B-D8b：卡片执行器只能经 CliWorkerRunner 跑卡片，不参与对话流式协议。
             raise LLMError(
@@ -144,6 +152,9 @@ class LLMGateway:
             "output_rate": provider.output_rate,
             "max_tokens": max_tokens,
             "temperature": temperature,
+            # 原样交给适配器；非法/空值由 providers.reasoning 归一化成「不传」，
+            # 绝不在这里补 medium 默认档位。
+            "reasoning_effort": normalize_reasoning_effort(reasoning_effort),
         }
 
     def _http(self) -> httpx.AsyncClient:
@@ -249,11 +260,12 @@ class LLMGateway:
         card_id: str = "",
         max_tokens: int | None = None,
         temperature: float | None = None,
+        reasoning_effort: str | None = None,
         allow_fallback: bool = True,
         on_context_overflow: ContextOverflowHook | None = None,
     ) -> AsyncIterator[NormalizedChunk]:
         provider = self.provider(provider_id)
-        cfg = self._cfg(provider, model, max_tokens, temperature)
+        cfg = self._cfg(provider, model, max_tokens, temperature, reasoning_effort)
         last_error: LLMError | None = None
         fallback_used = False
         compactions = 0
@@ -392,7 +404,7 @@ class LLMGateway:
                     "error_code": last_error.code.value if last_error else "",
                 })
                 provider = self.provider(fallback_id)
-                cfg = self._cfg(provider, fallback_model, max_tokens, temperature)
+                cfg = self._cfg(provider, fallback_model, max_tokens, temperature, reasoning_effort)
                 continue
             raise last_error or LLMError(LLMErrorCode.UNKNOWN, "LLM 调用失败且无可用备用模型")
 

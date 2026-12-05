@@ -52,6 +52,7 @@ __all__ = [
     "all_default_profiles",
     "default_profile",
     "normalize_role",
+    "profile_reasoning_effort",
     "profile_revision",
     "validate_tool_overrides",
 ]
@@ -335,6 +336,41 @@ def default_profile(role: str | RoleId) -> RoleProfile:
 def all_default_profiles() -> dict[str, RoleProfile]:
     """按 :data:`ROLE_ORDER` 返回 7 个出厂档案。"""
     return {role.value: default_profile(role) for role in ROLE_ORDER}
+
+
+def profile_reasoning_effort(
+    role: str | RoleId, paths: AppPaths | str | None = None
+) -> str | None:
+    """读**生效**角色档案的 ``reasoning_effort``（用户 JSON 覆盖 > 出厂默认）。
+
+    只读、零副作用：不建目录、不写 DB——派发路径每张卡都会调用一次。
+    单条 JSON 损坏 / 非法档位按 ``RoleProfileStore.load_all`` 同样的 fail-closed
+    规则回落到该角色出厂默认值，绝不把坏值带进运行时。
+    """
+
+    role_id = normalize_role(role)
+    base = dict(_DEFAULT_PROFILE_DATA[role_id.value])
+    fallback = str(base.get("reasoning_effort") or "") or None
+    if paths is None:
+        return fallback
+    try:
+        resolved = paths if isinstance(paths, AppPaths) else AppPaths(paths, create=False)
+        raw = ConfigStore(resolved).read(CONFIG_FILENAME)
+    except Exception:  # noqa: BLE001 - 读配置失败不得阻断派发
+        return fallback
+    stored = raw.get("profiles") if isinstance(raw, Mapping) else None
+    entry = stored.get(role_id.value) if isinstance(stored, Mapping) else None
+    if not isinstance(entry, Mapping):
+        return fallback
+    # 以出厂值为底座再叠加用户覆盖：用户只改了 model 时，不会把 architect 的
+    # high 意外冲成 RoleProfile 的字段默认值 medium。
+    data = {**base, **{str(k): v for k, v in entry.items() if k != "role"}}
+    try:
+        profile = RoleProfile.model_validate({**data, "role": role_id})
+    except (ValidationError, RolePolicyError):
+        return fallback
+    effort = str(profile.reasoning_effort or "").strip().lower()
+    return effort if effort in ("low", "medium", "high") else fallback
 
 
 def profile_revision(profile: RoleProfile) -> str:

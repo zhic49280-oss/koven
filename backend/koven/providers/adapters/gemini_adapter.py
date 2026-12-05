@@ -7,6 +7,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence
 
 import httpx
 
+from ..reasoning import ReasoningPlan, plan_reasoning
 from ..types import (
     CHUNK_DONE,
     CHUNK_TEXT,
@@ -149,6 +150,9 @@ class GeminiAdapter:
 
     async def stream_chat(self, messages, tools, model_cfg) -> AsyncIterator[NormalizedChunk]:
         model = str(model_cfg.get("model") or "")
+        # Gemini 的 thinkingConfig 与我们三档语义没有可靠对应：显式忽略，
+        # 在 done chunk 的 meta 里写明 ignored_reason（绝不假装生效）。
+        plan = plan_reasoning("gemini", model_cfg.get("reasoning_effort"), model=model)
         base = str(model_cfg.get("base_url") or DEFAULT_BASE_URL)
         path = f"/models/{model}:streamGenerateContent?alt=sse"
         url = join_url(base, path)
@@ -188,4 +192,8 @@ class GeminiAdapter:
                             )
                             call_index += 1
         yield NormalizedChunk(kind=CHUNK_USAGE, usage=usage)
-        yield NormalizedChunk(kind=CHUNK_DONE, finish_reason=finish_reason)
+        yield NormalizedChunk(
+            kind=CHUNK_DONE,
+            finish_reason=finish_reason,
+            meta={"reasoning": plan.as_meta()},
+        )
