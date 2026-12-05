@@ -2386,6 +2386,37 @@ class SwarmDB:
             out.append(data)
         return out
 
+    def list_tool_logs_since(
+        self, session_id: str, *, since: float = 0.0, limit: int = 2_000
+    ) -> list[dict[str, Any]]:
+        """``created_at >= since`` 的工具日志，按主键升序（= 真实执行顺序）。
+
+        给「把历史工具输出回填进模型上下文」用（chat 历史注入）：只取需要的那段
+        时间窗，避免每轮都把整张日志表读进内存。``limit`` 是硬上限，超出时保留
+        最早的行（``id`` 升序）——注入侧只关心最近窗口，调用方按 ``since`` 收窄即可。
+        """
+
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    """
+                    SELECT * FROM tool_execution_logs
+                    WHERE session_id = ? AND created_at >= ?
+                    ORDER BY id ASC LIMIT ?
+                    """,
+                    (sid, float(since), int(limit)),
+                )
+                .fetchall()
+            )
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            data = dict(row)
+            data["args"] = _json_loads(data.pop("args_json", "{}"), {})
+            out.append(data)
+        return out
+
     def overwrite_tool_log_summary(self, log_id: int, summary: str) -> bool:
         """把一条工具日志的 ``result_summary`` 换成裁剪占位行（只改这一列）。
 

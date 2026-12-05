@@ -42,7 +42,7 @@ import os
 import logging
 import time
 from pathlib import Path
-from typing import Any, AsyncIterator, Mapping, Sequence, cast
+from typing import Any, AsyncIterator, Mapping, Optional, Sequence, cast
 
 from koven.core.db import SwarmDB
 from koven.core.evidence_gate import EvidenceGate
@@ -84,6 +84,7 @@ from koven.storage.app_config import (
 from koven.storage.paths import AppPaths
 from koven.tools import builtin_tools, swarm_tools, web_tools
 from koven.tools.base import ComposedExecutor
+from koven.tools.prune_policy import canonical_tool_name
 
 __all__ = [
     "GatewayBrain",
@@ -113,6 +114,23 @@ CHAT_MAX_TURNS = 8
 CHAT_TOOL_TIMEOUT_S = 900.0
 #: chat 模式单轮成本上限（美元）。
 CHAT_MAX_COST_USD = 5.0
+
+#: 注入模型的**工具消息正文**字符硬上限（只算 ``role=tool`` 的 content，不含
+#: assistant / user 正文）。
+#:
+#: 来源：注入前历史只有正文（20 轮 × 几百字符）；注入工具输出后，单轮 8 次工具 ×
+#: 每次最多 4000 字符（``harness.executor.DEFAULT_MAX_CHARS``）就能到 3 万字符以上，
+#: 20 轮最坏情况会翻十几倍。60000 字符 ≈ 15k token，约为最小上下文窗口（32k）的
+#: 一半，既能装下最近几轮的工具证据，又不会把窗口挤爆。超限时按「最旧的先丢」
+#: 处理（见 :func:`_trim_tool_history`），不静默截断正文。
+CHAT_TOOL_HISTORY_CHARS = 60_000
+#: 预算裁剪时优先保留的轮数（最近 N 轮内的工具消息最后才动）。
+CHAT_TOOL_HISTORY_KEEP_TURNS = 6
+#: 一次注入最多读多少条工具日志（历史窗口内正常远低于该值）。
+CHAT_TOOL_HISTORY_LOG_LIMIT = 2_000
+#: 工具日志与 turn ``created_at`` 的容差（秒）：同一次调用可能落在同一时钟刻度，
+#: 留 1s 余量避免把本轮的第一条日志挡在窗口外。
+CHAT_TOOL_LOG_WINDOW_SLACK = 1.0
 
 #: 家目录 / 工作区 AGENTS.md 的读取上限：先按字节截断，再按字符截断给模型。
 AGENTS_MD_READ_BYTES = 32 * 1024
@@ -759,6 +777,139 @@ class _DefaultsControllerLoop(ControllerLoop):
         return result
 
 
+# ---- chat 历史里的工具消息注入 ---------------------------------------------
+
+
+def _parse_chat_segments(raw: Any) -> list[dict[str, Any]]:
+    """``chat_turns.segments`` → 稳定片段列表；缺失/非法一律返回 ``[]``。
+
+    只认两种片段：``kind=text``（非空正文）与 ``kind=tool``（带 ``name`` 的调用）。
+    工具片段若自带输出文本（``output`` / ``result`` / ``content``）就一并带上，
+    没有则调用方去 ``tool_execution_logs.result_summary`` 取**裁剪后**的文本。
+    解析失败绝不抛错——老数据没有该列，行为必须和改动前一致。
+    """
+
+    if isinstance(raw, str):
+        if not raw.strip():
+            return []
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return []
+    if not isinstance(raw, (list, tuple)):
+        return []
+    cleaned: list[dict[str, Any]] = []
+    for item in raw:
+        if not isinstance(item, Mapping):
+            continue
+        kind = str(item.get("kind") or "").strip().lower()
+        if kind == "text":
+            text = str(item.get("text") or "").strip()
+            if text:
+                cleaned.append({"kind": "text", "text": text})
+            continue
+        if kind != "tool":
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        segment: dict[str, Any] = {"kind": "tool", "name": name}
+        call_id = str(item.get("call_id") or "").strip()
+        if call_id:
+            segment["call_id"] = call_id
+        for key in ("output", "result", "content"):
+            value = item.get(key)
+            if isinstance(value, str) and value.strip():
+                segment["output"] = value
+                break
+        cleaned.append(segment)
+    return cleaned
+
+
+def _tool_call_args_text(args: Any) -> str:
+    """``tool_execution_logs.args`` → OpenAI 的 ``arguments`` 字符串（永不为空）。"""
+
+    try:
+        return json.dumps(dict(args or {}), ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return "{}"
+
+
+def _drop_tool_messages(messages: list[dict[str, Any]], dropped_ids: set[str]) -> None:
+    """把丢弃的工具结果与它的 ``tool_calls`` 声明成对删掉。
+
+    OpenAI/Anthropic 都要求 ``assistant.tool_calls`` 与 ``role=tool`` 一一对应，
+    只删结果会让下一轮请求 400；因此这里是「成对删除」的唯一实现。
+    """
+
+    kept: list[dict[str, Any]] = []
+    for message in messages:
+        if message.get("role") == "tool" and str(message.get("tool_call_id") or "") in dropped_ids:
+            continue
+        calls = message.get("tool_calls")
+        if message.get("role") == "assistant" and calls:
+            remaining = [call for call in calls if str(call.get("id") or "") not in dropped_ids]
+            if len(remaining) != len(calls):
+                if not remaining and not str(message.get("content") or ""):
+                    continue  # 只剩工具声明的空正文消息，整条删
+                message = {key: value for key, value in message.items() if key != "tool_calls"}
+                if remaining:
+                    message["tool_calls"] = remaining
+        kept.append(message)
+    messages[:] = kept
+
+
+def _trim_tool_history(
+    messages: list[dict[str, Any]],
+    exchanges: list[dict[str, Any]],
+    *,
+    turn_count: int,
+    budget: Optional[int] = None,
+    keep_turns: Optional[int] = None,
+) -> tuple[int, int, int]:
+    """按字符预算裁工具消息：**最旧的先丢**，正文一个字都不动。
+
+    两轮淘汰：先丢「最近 ``keep_turns`` 轮之外」的旧工具结果；仍超预算时连保护
+    区的也丢（硬上限优先），但**最新一条工具结果永远保留**——它是下一轮最直接的
+    证据，缺失会让模型重复调用工具。返回值 ``(kept_chars, dropped, overflow_chars)``，
+    ``overflow_chars`` 只有在「只留最新一条也超预算」时才 > 0，如实回报给日志。
+    """
+
+    total = sum(int(item.get("chars") or 0) for item in exchanges)
+    limit = CHAT_TOOL_HISTORY_CHARS if budget is None else int(budget)
+    keep = CHAT_TOOL_HISTORY_KEEP_TURNS if keep_turns is None else int(keep_turns)
+    if total <= limit or not exchanges:
+        return total, 0, 0
+    protected_from = max(0, int(turn_count) - max(0, keep))
+    dropped: set[str] = set()
+    dropped_count = 0
+
+    def _drop(entry: Mapping[str, Any]) -> None:
+        nonlocal total, dropped_count
+        dropped.add(str(entry.get("call_id") or ""))
+        total -= int(entry.get("chars") or 0)
+        dropped_count += 1
+
+    for entry in exchanges:  # 最旧 → 最新，先动保护区外的
+        if total <= limit:
+            break
+        if int(entry.get("turn_index") or 0) >= protected_from:
+            continue
+        _drop(entry)
+    for entry in exchanges:  # 硬上限优先：保护区也照丢，仍从最旧开始
+        if total <= limit:
+            break
+        if str(entry.get("call_id") or "") in dropped:
+            continue
+        if entry is exchanges[-1]:
+            break  # 最新一条工具结果永不丢，超出量如实上报
+        _drop(entry)
+
+    if dropped:
+        _drop_tool_messages(messages, dropped)
+    return max(0, total), dropped_count, max(0, total - limit)
+
+
 class _ChatToolExecutor(ToolExecutor):
     """chat 工具执行器：与旧总控共用「只补缺失字段」的默认值注入。
 
@@ -770,6 +921,47 @@ class _ChatToolExecutor(ToolExecutor):
     def __init__(self, *, defaults_provider: Any = None, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._defaults_provider = defaults_provider
+
+    async def _one(  # type: ignore[override]
+        self, call: ToolCall, session_id: str, *args: Any, **kwargs: Any
+    ) -> ToolOutcome:
+        outcome = await super()._one(call, session_id, *args, **kwargs)
+        self._record_tool_outcome(session_id, call, outcome)
+        return outcome
+
+    def _record_tool_outcome(
+        self, session_id: str, call: ToolCall, outcome: ToolOutcome
+    ) -> None:
+        """把 chat 工具输出落进 ``tool_execution_logs``（历史注入与 /prune 的唯一数据源）。
+
+        chat 走 harness 执行器、不经过 ``ToolSandbox``，所以在此之前**没有任何**
+        持久化的 chat 工具输出——历史注入无内容可注、``/prune`` 也无从省 token。
+        ``result_summary`` 存的是模型实际看到的那份（已被 ``max_chars`` 截断）。
+        落库失败只 warn，绝不改变工具结果。
+        """
+
+        db = self._context_extras.get("db")
+        sid = str(session_id or "")
+        if db is None or not sid:
+            return
+        try:
+            safe_args = json.loads(
+                json.dumps(dict(call.args or {}), ensure_ascii=False, default=str)
+            )
+        except (TypeError, ValueError):
+            safe_args = {}
+        try:
+            db.log_tool_execution(
+                session_id=sid,
+                actor_role="architect",
+                tool_name=call.name,
+                args=safe_args if isinstance(safe_args, dict) else {},
+                result_summary=str(outcome.content or ""),
+                status="ok" if outcome.ok else "error",
+                duration_ms=int(outcome.duration_ms or 0),
+            )
+        except Exception as exc:  # noqa: BLE001 - 审计失败不得改变工具结果
+            _LOGGER.warning("chat 工具输出落库失败（不影响本轮）：%s", exc)
 
     async def _default_dispatch(  # type: ignore[override]
         self,
@@ -1272,26 +1464,246 @@ class SwarmService:
         return str(project.get("root_path") or "").strip() or os.getcwd()
 
     def _chat_history(self, session_id: str) -> list[dict[str, Any]]:
-        """取最近 ``CHAT_HISTORY_TURNS`` 轮 turn 转成模型 messages。
+        """取最近 ``CHAT_HISTORY_TURNS`` 轮 turn 转成模型 messages（不含统计）。
 
-        ``chat_turns`` 里助手角色沿用 ``architect``（前端角色表与既有快照依赖），
-        喂给模型时统一映射成 OpenAI 的 ``assistant``；空内容（如被拦的占位）跳过。
+        兼容旧调用方（测试/快照只看 messages）；需要预算统计用
+        :meth:`_chat_history_with_stats`。
         """
 
+        messages, _stats = self._chat_history_with_stats(session_id)
+        return messages
+
+    def _chat_history_with_stats(
+        self, session_id: str
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """取最近 ``CHAT_HISTORY_TURNS`` 轮 turn 转成模型 messages，含工具消息。
+
+        组装规则：
+
+        - 正文（``role=architect`` → ``assistant``，其余 → ``user``）行为与改动前
+          完全一致：一轮一条，内容取 ``chat_turns.content``；
+        - 带工具片段的轮按 ``segments`` 的**真实顺序**装配：工具调用用
+          ``assistant.tool_calls`` 表达，结果用 ``role=tool`` + ``tool_call_id``，
+          两者一一对应（OpenAI/Anthropic 的硬要求）；
+        - 工具内容只读 ``tool_execution_logs.result_summary``（已被 ``/prune``
+          换成占位行的，注入的就是占位行——这才是 prune 真正省 token 的前提），
+          或片段自带的 ``output``；**不拼正文、不截断正文**；
+        - 工具消息总字符超 ``CHAT_TOOL_HISTORY_CHARS`` 时从最旧的开始成对丢弃
+          （见 :func:`_trim_tool_history`），丢弃条数写进 ``stats`` 供日志；
+        - ``segments`` 缺失/解析失败/没有可用输出 → 回退改动前的纯正文行为。
+
+        ``stats`` 字段：``tool_messages`` / ``dropped_tool_messages`` /
+        ``tool_chars`` / ``unpaired_tool_segments`` / ``budget_overflow_chars``。
+        """
+
+        stats: dict[str, Any] = {
+            "tool_messages": 0,
+            "dropped_tool_messages": 0,
+            "tool_chars": 0,
+            "unpaired_tool_segments": 0,
+            "budget_overflow_chars": 0,
+        }
         try:
             rows = self.db.list_recent_turns(session_id, limit=CHAT_HISTORY_TURNS)
         except Exception:  # noqa: BLE001 - 历史读失败不阻断本轮
             rows = []
+
+        parsed: list[tuple[Mapping[str, Any], list[dict[str, Any]]]] = [
+            (row, _parse_chat_segments(row.get("segments"))) for row in rows
+        ]
+        has_tool_segments = any(
+            any(segment["kind"] == "tool" for segment in segments) for _, segments in parsed
+        )
+        # 只有真的存在工具片段的会话才读工具日志：旧会话零额外开销。
+        logs = self._chat_tool_logs(session_id, rows) if has_tool_segments else []
+
         messages: list[dict[str, Any]] = []
-        for row in rows:
+        exchanges: list[dict[str, Any]] = []
+        for turn_index, (row, segments) in enumerate(parsed):
             role = str(row.get("role") or "").strip().lower()
-            content = str(row.get("content") or "").strip()
-            if not content or role == "system":
+            if role == "system":
                 continue
-            messages.append(
-                {"role": "assistant" if role in {"architect", "assistant"} else "user", "content": content}
+            text_role = "assistant" if role in {"architect", "assistant"} else "user"
+            content = str(row.get("content") or "").strip()
+            tool_segments = [segment for segment in segments if segment["kind"] == "tool"]
+            if not tool_segments:
+                # 改动前的行为：一轮一条正文消息。
+                if content:
+                    messages.append({"role": text_role, "content": content})
+                continue
+
+            window = self._tool_logs_for_turn(parsed, turn_index, logs)
+            used_log_ids: set[Any] = set()
+            turn_messages: list[dict[str, Any]] = []
+            pending: list[dict[str, Any]] = []
+
+            def _flush(calls: list[dict[str, Any]]) -> None:
+                if not calls:
+                    return
+                turn_messages.append(
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": call["id"],
+                                "type": "function",
+                                "function": {
+                                    "name": call["name"],
+                                    "arguments": call["arguments"],
+                                },
+                            }
+                            for call in calls
+                        ],
+                    }
+                )
+                for call in calls:
+                    turn_messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call["id"],
+                            "name": call["name"],
+                            "content": call["content"],
+                        }
+                    )
+                pending.clear()
+
+            for segment in segments:
+                if segment["kind"] == "text":
+                    _flush(pending)
+                    previous = turn_messages[-1] if turn_messages else None
+                    if (
+                        previous is not None
+                        and previous.get("role") == text_role
+                        and not previous.get("tool_calls")
+                    ):
+                        previous["content"] = str(previous["content"]) + segment["text"]
+                    else:
+                        turn_messages.append(
+                            {"role": text_role, "content": segment["text"]}
+                        )
+                    continue
+                resolved = self._resolve_tool_segment(
+                    segment, window, turn_index, used_log_ids
+                )
+                if resolved is None:
+                    stats["unpaired_tool_segments"] += 1
+                    continue
+                pending.append(resolved)
+            _flush(pending)
+
+            if not turn_messages and content:
+                # 工具有调用但一条输出都取不到：回到「只注入正文」，不丢这一轮。
+                turn_messages.append({"role": text_role, "content": content})
+
+            messages.extend(turn_messages)
+            for message in turn_messages:
+                if message.get("role") != "tool":
+                    continue
+                exchanges.append(
+                    {
+                        "turn_index": turn_index,
+                        "call_id": str(message.get("tool_call_id") or ""),
+                        "chars": len(str(message.get("content") or "")),
+                    }
+                )
+            stats["tool_messages"] += sum(
+                1 for message in turn_messages if message.get("role") == "tool"
             )
-        return messages
+
+        kept_chars, dropped, overflow = _trim_tool_history(
+            messages, exchanges, turn_count=len(parsed)
+        )
+        stats["tool_chars"] = kept_chars
+        stats["dropped_tool_messages"] = dropped
+        stats["budget_overflow_chars"] = overflow
+        return messages, stats
+
+    def _chat_tool_logs(
+        self, session_id: str, rows: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """最近历史窗口内真实执行过的工具日志（``id`` 升序 = 执行顺序）。"""
+
+        if not rows:
+            return []
+        fetch = getattr(self.db, "list_tool_logs_since", None)
+        if not callable(fetch):
+            return []
+        try:
+            start = (
+                min(float(row.get("created_at") or 0.0) for row in rows)
+                - CHAT_TOOL_LOG_WINDOW_SLACK
+            )
+            found = fetch(
+                session_id, since=start, limit=CHAT_TOOL_HISTORY_LOG_LIMIT
+            )
+        except Exception:  # noqa: BLE001 - 读日志失败退回纯正文
+            return []
+        return [dict(row) for row in (found or []) if isinstance(row, Mapping)]
+
+    @staticmethod
+    def _tool_logs_for_turn(
+        parsed: Sequence[tuple[Mapping[str, Any], list[dict[str, Any]]]],
+        turn_index: int,
+        logs: Sequence[Mapping[str, Any]],
+    ) -> list[Mapping[str, Any]]:
+        """落在「上一轮结束 → 本轮落库」之间的工具日志（本轮真实执行的那些）。
+
+        一轮 = 一条 user 消息触发的全部工具往返；harness 在所有往返跑完后才写
+        architect turn，所以该轮日志的时间必在 ``(上一条 turn, 本条 turn.created_at]``。
+        只按名字取「最近的历史日志」会把上一次协作 Run 的输出错配上，因此必须用时间窗。
+        """
+
+        turn = parsed[turn_index][0]
+        end = float(turn.get("created_at") or 0.0) + CHAT_TOOL_LOG_WINDOW_SLACK
+        start = float("-inf")
+        if turn_index > 0:
+            start = float(parsed[turn_index - 1][0].get("created_at") or 0.0)
+        return [
+            row
+            for row in logs
+            if start <= float(row.get("created_at") or 0.0) <= end
+        ]
+
+    @staticmethod
+    def _resolve_tool_segment(
+        segment: Mapping[str, Any],
+        window: Sequence[Mapping[str, Any]],
+        turn_index: int,
+        used_log_ids: set[Any],
+    ) -> Optional[dict[str, Any]]:
+        """把一个工具片段配上真实输出；配不上返回 ``None``（绝不用空内容凑数）。
+
+        优先用片段自带的输出（历史/其它写入路径），否则按「同轮时间窗 + 归一化
+        工具名」取第一条还没用过的日志。日志里的 ``result_summary`` 就是模型当时
+        看到的那份，``/prune`` 换成占位行后这里读到的自然是占位行。
+        """
+
+        name = str(segment.get("name") or "").strip()
+        wanted = canonical_tool_name(name)
+        for row in window:
+            log_id = row.get("id")
+            if log_id in used_log_ids:
+                continue
+            row_name = canonical_tool_name(str(row.get("tool_name") or ""))
+            if row_name != wanted:
+                continue
+            used_log_ids.add(log_id)
+            return {
+                "id": str(segment.get("call_id") or f"call_log_{log_id}_{turn_index}"),
+                "name": name,
+                "arguments": _tool_call_args_text(row.get("args")),
+                "content": str(row.get("result_summary") or ""),
+            }
+        inline = segment.get("output")
+        if isinstance(inline, str) and inline.strip():
+            return {
+                "id": str(segment.get("call_id") or f"call_seg_{turn_index}"),
+                "name": name,
+                "arguments": "{}",
+                "content": inline,
+            }
+        return None
 
     def chat_executor(self, worktree: str, events: Any, session_id: str = "") -> ToolExecutor:
         """chat 模式的工具执行器（用 harness 的注册表，不是 ToolSandbox）。
@@ -1451,7 +1863,19 @@ class SwarmService:
         # 仅模板或两者都空时给 None，避免向提示词里塞空标题。
         memory_payload = load_memory(self.paths, self.config).as_prompt_payload()
         async with self.run_lock(session_id):
-            messages = self._chat_history(session_id)
+            messages, history_stats = self._chat_history_with_stats(session_id)
+            if history_stats.get("tool_messages") or history_stats.get("dropped_tool_messages"):
+                # 预算裁剪必须可见：注入多少条、丢了多少条、真实占用多少字符。
+                _LOGGER.info(
+                    "chat 历史注入工具消息 %d 条（%d 字符，预算 %d）；"
+                    "丢弃最旧 %d 条；未配上输出 %d 段；超预算 %d 字符",
+                    history_stats.get("tool_messages") or 0,
+                    history_stats.get("tool_chars") or 0,
+                    CHAT_TOOL_HISTORY_CHARS,
+                    history_stats.get("dropped_tool_messages") or 0,
+                    history_stats.get("unpaired_tool_segments") or 0,
+                    history_stats.get("budget_overflow_chars") or 0,
+                )
             turn = await run_harness_turn(
                 session_id=session_id,
                 messages=messages,

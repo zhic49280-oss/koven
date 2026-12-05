@@ -1,0 +1,718 @@
+config → browser.engine='playwright' is the legacy framework name, using 'auto'
+==============================================================================
+messages = 2 条；tools = 20 个（10921 字符 schema）
+==============================================================================
+
+[0] role=system  chars=3835  ~tokens=1929
+    ## 行为约束
+    - 用中文回答，结论先写，再给依据。
+    - 不伪造未实际执行的结果：没跑的测试/命令直说没跑。
+    - 改文件前先读原文件，不凭印象改。
+    - 遇到可独立完成、耗时较长的调研/审查，可调用 koven_delegate 派给子代理（默认只读），不要自己逐文件穷举。
+    
+    ## 全局身份
+    你是 Koven 桌面端的普通聊天助手。先直接回答用户问题；需要看代码时用只读工具，改文件前先读。
+    
+    ## 项目约定（来自会话工作区 AGENTS.md）
+    # AGENTS.md — 给「改这个仓库的 AI 编码助手」的约定
+    
+    > 这份文件是**开发期**约定，不是 Koven 产品运行时对终端用户的提示词。
+    > 产品自己的角色提示词在 `backend/koven/roles/`，两者不要混。
+    
+    ## 这个仓库是什么
+    
+    Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**：
+    
+    | 层 | 位置 | 职责 |
+    |---|---|---|
+    | CLI / 引擎 | `backend/koven/` | 会话、harness 主循环、工具、搜索降级链、MCP、技能；`koven serve` 提供 HTTP/WS |
+    | 桌面壳 | `apps/desktop/` | Electron + React，只做界面与引擎进程管理，不自己实现业务 |
+    
+    …（截断，完整内容见下方 JSON）
+
+[1] role=user  chars=13  ~tokens=13
+    查看我当前项目的文件夹结构
+
+==============================================================================
+工具名：read_file, write_file, edit_file, list_dir, search_code, run_command, git_inspect, web_search, web_extract, koven_pin_memory, koven_submit_card_result, koven_delegate, koven_init_run, koven_lock_contract, koven_dispatch_wave, koven_advance, koven_card_update, koven_post_message, koven_status, memory
+==============================================================================
+{
+  "model": "<由 provider 决定>",
+  "messages": [
+    {
+      "role": "system",
+      "content": "## 行为约束\n- 用中文回答，结论先写，再给依据。\n- 不伪造未实际执行的结果：没跑的测试/命令直说没跑。\n- 改文件前先读原文件，不凭印象改。\n- 遇到可独立完成、耗时较长的调研/审查，可调用 koven_delegate 派给子代理（默认只读），不要自己逐文件穷举。\n\n## 全局身份\n你是 Koven 桌面端的普通聊天助手。先直接回答用户问题；需要看代码时用只读工具，改文件前先读。\n\n## 项目约定（来自会话工作区 AGENTS.md）\n# AGENTS.md — 给「改这个仓库的 AI 编码助手」的约定\r\n\r\n> 这份文件是**开发期**约定，不是 Koven 产品运行时对终端用户的提示词。\r\n> 产品自己的角色提示词在 `backend/koven/roles/`，两者不要混。\r\n\r\n## 这个仓库是什么\r\n\r\nKoven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**：\r\n\r\n| 层 | 位置 | 职责 |\r\n|---|---|---|\r\n| CLI / 引擎 | `backend/koven/` | 会话、harness 主循环、工具、搜索降级链、MCP、技能；`koven serve` 提供 HTTP/WS |\r\n| 桌面壳 | `apps/desktop/` | Electron + React，只做界面与引擎进程管理，不自己实现业务 |\r\n| CLI 与壳之间 | `api/` + `apps/desktop/shared/engine.ts` | Bearer 鉴权、探测、健康检查 |\r\n\r\n> **改名说明（2026-12-04）**：项目已由 `dev-swarm` / `DevSwarmDesktop` 统一更名为\r\n> **koven-agent**——Python 包名 `koven`（`backend/koven/`）、数据目录 `%LOCALAPPDATA%\\Koven`、\r\n> 环境变量 `KOVEN_*`、MCP 工具前缀 `koven_*`、npm 包 `koven-desktop`。代码/命令里不该再出现\r\n> `dev_swarm` / `dev-swarm` / `DEV_SWARM` / `devswarm` 字样。\r\n> 例外：`docs/archive/` 与 `docs/baseline/` 是历史存档、`docs/design/01..05_*.md` 是只读设计底稿\r\n> （均保持旧名原样），`hermes-dev-swarm` 是另一个只读参考仓的路径；读到这些旧名按「已更名」理解。\r\n\r\n## 子代理协作（开发团队）\r\n\r\n主会话只做**编排 / 合并 / 验收**，不自己跑长任务：\r\n\r\n| 角色（Hermes profile） | 负责范围 | 必跑 | 禁止 |\r\n|---|---|---|---|\r\n| `koven-backend` | `backend/koven/**`、`backend/tests/**` | `pytest tests -q`（相关文件即可）+ 4 个门禁 | 改 `apps/`、`docs/`、`scripts/` |\r\n| `koven-frontend` | `apps/desktop/**` | `npm --prefix apps/desktop run typecheck` + `test` | 改 `backend/`；跑 `npm run build`（会重写 docs/design 快照） |\r\n| `koven-release` | tag / push / `gh release` / 产物回读 | 回读 Release 资产 + sha256 | 改业务代码 |\r\n| `reviewer` | 独立复核（只读） | 贴证据打回或放行 | 改任何文件 |\r\n\r\n派单纪律：\r\n\r\n- **超过 60 秒的活一律派子代理**；主会话不 `sleep`、不轮询 CI，靠子代理回报推进。\r\n- 子代理**自报不算证据**：合并前父会话必须自己回读真实命令输出（`git diff --stat`、pytest 结果、Release 资产）。\r\n- 子代理产物按 **commit → 文件级合并**；冲突自己解，不丢给用户；用完立刻 `git worktree remove --force` + 删分支。\r\n- `koven update` / `koven install` / `koven uninstall` **只有用户本人跑**，任何 agent 不得执行（pytest 里对 tmp 目录的单测除外）。\r\n\r\n## 提交纪律（血泪教训）\r\n\r\n- **不本地构建任何安装包**：`scripts/build_installer.py` / `build_setup_exe.py` / `electron-vite build`\r\n  一律本地不跑；出包只走 GitHub Actions（`git tag` 触发）。本地只做 `tsc --noEmit` + 定向 vitest + pytest。\r\n- **push 前必须用户确认**：本地 commit 可以攒，`git push`（含打 tag）要用户明确说\"推/发\"。\r\n- **每合并完一批（3–5 个子代理产物 / 一个功能闭环）就提交一次**，不要攒几十个文件再提交：没有提交点 = 没有回退点。\r\n- 里程碑打 `git tag -a <name>`（如 `nightly-2026-12-04`），回退一律用 tag 或 commit hash，不用工作树猜。\r\n- `git reset --hard <sha>` 之前先确认：目标 commit 已在 tag/reflog 上（`git reflog` 可查全部历史）。\r\n- 不 `git push`，不 `push --force`；远端与本地解耦。\r\n\r\n## 硬规矩（违反过的都写在这）\r\n\r\n1. **开工先看基线**：`git log --oneline -5` + `git status`。仓库常年有大量未提交改动和多条 `hermes-subagent/*` 分支；**不要拿 `e8aeafc` 当现状**——照它写出的结论会和代码相反。\r\n2. **不许自报绿**：报告里贴真实命令与输出。没跑的测试就写「未运行」。\r\n3. **不许碰**：`.env`、`config/secrets.dpapi`、任何密钥值；不许 `git push --force`；不许重写已发布迁移。\r\n4. **只交付能跑的东西**：占位实现、假数据、假绿点一律不做；字段缺失就显示「未知」，不要补 0。\r\n\r\n## 契约双写（改了必红）\r\n\r\n- **i18n**：`MessageKey = keyof typeof zhCN`，`en-US` 是 `Record<MessageKey, string>`。改文案必须**中英同改**，只**追加**、不重排。合并 i18n 冲突时**按 key 合**，不要整文件覆盖。\r\n- **类型镜像**：`backend/koven/schemas.py` 的 `MODEL_NAMES` 里每个模型，在 `apps/desktop/src/types/swarm.ts` 必须同名 interface、同字段名与可选性。`scripts/check_schema_sync.py` 会卡。\r\n- **工具名**：对外统一 `web_extract`；`web_fetch` 只是兼容别名，新代码不要再用。\r\n- **迁移**：`core/migrations.py` 只允许追加 `(version, SCHEMA_Vn, description)`，已发布的 SQL 与版本号不可改。\r\n\r\n## 结构与资源（架构的可执行部分）\r\n\r\n目录本身就是架构：`backend/koven` 是引擎、`apps/desktop` 是壳、`docs/design` 只读底稿。\r\n**资源目录同属架构**，一条概念只允许一个落点：\r\n\r\n- 提供方品牌图：`apps/desktop/src/assets/providers/<catalog_id>.<png|ico>`，id 只能来自\r\n  `backend/koven/providers/catalog.py`；国内/国际站共用一张图，不按站点复制。\r\n- 工具图标若与 provider 重复，删掉，用 `logo_id` 指向 providers。\r\n- 产品自身 logo 放 `assets/brand/`（不属于 provider 域）。\r\n- 新增一个概念（provider / 工具 / 设置项 / 列表）时，**先回答三个问题**再动手：\r\n  1. 这个概念还会出现在哪几个页面/端点？\r\n  2. 唯一事实源放在哪一层？\r\n  3. 哪条测试会在它漂移时变红？\r\n\r\n## 派单纪律（默认值）\r\n\r\n- 审计/扫描跨 2 个以上文件、跨层改动、批量验证 —— **默认派子代理**，不要自己逐个读。…（已截断）"
+    },
+    {
+      "role": "user",
+      "content": "查看我当前项目的文件夹结构"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "按行读取工作区内一个文本文件（带行号）；前 8KB 出现 NUL 或非 UTF-8 内容时返回 BINARY_FILE。可只读指定行区间，读取成功后刷新上下文锚点。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "相对 worktree 根的路径（允许中文与空格）"
+            },
+            "start_line": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "起始行（1 基，含）"
+            },
+            "end_line": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "结束行（1 基，含）"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "write_file",
+        "description": "原子写入/覆盖工作区内的文本文件（UTF-8，自动建父目录）。路径越出工作区会被 PATH_ESCAPE 拒绝。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "相对 worktree 根的路径（允许中文与空格）"
+            },
+            "content": {
+              "type": "string",
+              "description": "完整文件内容（UTF-8）"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "edit_file",
+        "description": "在工作区内做一次精确字符串替换。target 必须**恰好出现一次**：0 次返回 NO_MATCH，多次返回 MULTIPLE_MATCHES（带行号）且不改文件。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "相对 worktree 根的路径（允许中文与空格）"
+            },
+            "target": {
+              "type": "string",
+              "description": "要替换的原文（精确匹配，含缩进）"
+            },
+            "replacement": {
+              "type": "string",
+              "description": "替换后的文本（可为空串）"
+            }
+          },
+          "required": [
+            "path",
+            "target",
+            "replacement"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_dir",
+        "description": "列出工作区目录树（默认深度 2），目录以 '/' 结尾；自动忽略 .git/node_modules/.venv/__pycache__/.tmp。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "相对路径，默认工作区根 '.'"
+            },
+            "max_depth": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "description": "最大深度，默认 2"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "search_code",
+        "description": "在工作区内按正则搜索文本，返回 'path:line: text'。优先使用随包内置的ripgrep（bin/rg.exe，20s 超时），其次 PATH 上的 rg；两者都缺失时自动降级为Python 逐文件扫描。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "Python/ripgrep 正则表达式"
+            },
+            "path": {
+              "type": "string",
+              "description": "搜索起点（相对路径，默认 '.'）"
+            },
+            "glob": {
+              "type": "string",
+              "description": "文件名过滤，如 '*.py'"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "run_command",
+        "description": "在 worktree 根目录执行一条 shell 命令，返回 exit code 与输出；超时会强制杀掉整棵进程树。执行结果写入 evidence_records 并返回 ev-* 编号。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "description": "要执行的命令（经系统 shell）"
+            },
+            "timeout_sec": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1800,
+              "description": "超时秒数；缺省取 config.terminal.timeout_s（配置缺失时为 120s）"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "git_inspect",
+        "description": "只读查看 Git 状态：只允许 status/diff/log/rev-parse/branch，自动附加 -c core.longpaths=true。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "enum": [
+                "branch",
+                "diff",
+                "log",
+                "rev-parse",
+                "status"
+              ],
+              "description": "只读 Git 子命令"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "附加参数（如 ['--stat'] 或 ['HEAD~1']）"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "web_search",
+        "description": "联网搜索网页。返回 title/url/snippet/source 结构化结果，并附带 degraded/attempts 说明是否发生降级。关键词为空或全部源失败时返回结构化错误。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string",
+              "description": "搜索关键词（必填）"
+            },
+            "max_results": {
+              "type": "integer",
+              "description": "最多返回条数，默认 8，范围 1-50",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "web_extract",
+        "description": "抓取网页并提取正文（markdown/text，已剔除 script/nav/footer 等噪音），支持一次 1-5 个 URL。遇到反爬/JS 页面会自动降级到浏览器渲染；正文超过 char_limit 时截断，全文路径见 meta.results[].full_text_path。绝不返回原始 HTML。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "urls": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 5,
+              "description": "http/https 绝对 URL 列表（1-5 个）"
+            },
+            "char_limit": {
+              "type": "integer",
+              "description": "每个 URL 的正文字符预算；不传时取 config.yaml 的 web.extract.char_limit（默认 15000），范围 500-50000",
+              "minimum": 500,
+              "maximum": 50000
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "text"
+              ],
+              "description": "输出格式，默认 markdown"
+            }
+          },
+          "required": [
+            "urls"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_pin_memory",
+        "description": "把经过确认的事实/设计决策/未决问题写入结构化工作记忆（压缩时逐字保留）。category 只能是 pinned_fact、decision、open_question；同会话同标题幂等。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string",
+              "enum": [
+                "pinned_fact",
+                "decision",
+                "open_question"
+              ],
+              "description": "pinned_fact=已实测事实；decision=已锁定决策；open_question=未决问题"
+            },
+            "title": {
+              "type": "string",
+              "description": "一句话标题（同会话内唯一键）"
+            },
+            "content": {
+              "type": "string",
+              "description": "可独立阅读的完整内容"
+            }
+          },
+          "required": [
+            "category",
+            "title",
+            "content"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_submit_card_result",
+        "description": "提交本卡结果：向看板发一条 handoff 消息并把卡片置为 done/blocked。evidence_ids 填真实 ev-* 编号；必须带 card_id 线程或 to_roles 收件人。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string",
+              "description": "结果摘要（含真实测试/构建结论）"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "done",
+                "blocked"
+              ],
+              "description": "done=完成；blocked=阻塞（需在 summary 写清原因）"
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "本次实测证据编号列表（ev-*），可为空但不建议"
+            },
+            "to_roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "可选收件角色；缺省时用 card_id 作为 thread_id 路由"
+            }
+          },
+          "required": [
+            "summary",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_delegate",
+        "description": "把一个可独立执行的子任务派给子代理（按角色档案限定工具集，默认只读）。wait=true 等它跑完返回结论；wait=false 立即返回 child_session_id。子代理不能再派子代理。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "type": "string",
+              "description": "子代理角色：researcher/security/docs/verifier/backend/frontend"
+            },
+            "task": {
+              "type": "string",
+              "description": "子任务描述（可独立执行、可验收）"
+            },
+            "ownership": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "允许写入的工作区相对 glob；留空=只读（推荐只读）"
+            },
+            "wait": {
+              "type": "boolean",
+              "description": "true=等子代理跑完；false=后台执行并立即返回 running"
+            }
+          },
+          "required": [
+            "role",
+            "task"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_init_run",
+        "description": "建一个 Koven Run（可选同时落卡）。mode 只能取 audit/collab/goal/batch；返回 run_id、当前 wave 与卡片 id。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "goal": {
+              "type": "string",
+              "description": "本次 Run 的目标（可执行、可验收）"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "audit",
+                "collab",
+                "goal",
+                "batch"
+              ],
+              "description": "audit=只读审查；collab=协作开发；goal=长目标；batch=批处理"
+            },
+            "title": {
+              "type": "string",
+              "description": "可选标题；缺省取 goal 前 60 字"
+            },
+            "repo_path": {
+              "type": "string",
+              "description": "可选工作仓库路径；缺省从 goal 提取或沿用配置"
+            },
+            "dod_commands": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "可选 DoD 命令列表；缺省沿用项目默认值"
+            },
+            "cards": {
+              "type": "array",
+              "description": "可选的初始卡片（role/title/goal/ownership/depends_on/wave/stage/ui_mode）",
+              "items": {
+                "type": "object"
+              }
+            }
+          },
+          "required": [
+            "goal"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_lock_contract",
+        "description": "锁定 Run 的契约文本与写入边界（ownership），返回 contract_sha256。cards 非空时落卡；省略 cards 但库里已有卡时只锁契约、不重复造卡。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "description": "目标 Run id"
+            },
+            "contract_md": {
+              "type": "string",
+              "description": "契约 Markdown（范围/接口/DoD/验收）"
+            },
+            "cards": {
+              "type": "array",
+              "description": "可选的卡片清单（role 必填；depends_on 支持标题或序号）",
+              "items": {
+                "type": "object"
+              }
+            },
+            "file_boundaries": {
+              "type": [
+                "object",
+                "array"
+              ],
+              "description": "写入边界：{role|title|card_id: [glob,...]} 精确绑定；或 [glob,...] 绑定给所有未声明 ownership 的卡"
+            }
+          },
+          "required": [
+            "run_id",
+            "contract_md"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_dispatch_wave",
+        "description": "派发当前 wave 的 ready 卡（依赖未完成则进 blocked_by_deps），逐卡写 handoff 消息。写模式缺 ownership 的卡会被整体拒绝（MISSING_OWNERSHIP）。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "description": "目标 Run id"
+            }
+          },
+          "required": [
+            "run_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_advance",
+        "description": "推进波形：wave 未结算则拒绝；已结算时按策略启动 verifier / 收口 review 卡 / 在无剩余工作时把 Run 置 completed。返回 advanced 与新状态。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "description": "目标 Run id"
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "auto"
+              ],
+              "description": "auto=按模式策略自动推进（当前唯一取值）"
+            }
+          },
+          "required": [
+            "run_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_card_update",
+        "description": "人工/总控回写卡片状态；只允许状态机里的合法转换（否则 BAD_TRANSITION）。置 blocked 时必须给 summary 说明原因。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "card_id": {
+              "type": "string",
+              "description": "目标卡片 id"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "contract",
+                "developing",
+                "review",
+                "done",
+                "blocked",
+                "interrupted"
+              ],
+              "description": "contract/developing/review/done/blocked/interrupted"
+            },
+            "summary": {
+              "type": "string",
+              "description": "可选变更说明（blocked 必填）"
+            }
+          },
+          "required": [
+            "card_id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_post_message",
+        "description": "向协作板写一条消息并返回 seq。kind 取 06 §2.1 枚举（默认 progress）；body ≤ 2000 字符。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "description": "所属 Run id"
+            },
+            "body": {
+              "type": "string",
+              "description": "消息正文（≤2000 字符）"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "handoff",
+                "question",
+                "answer",
+                "block",
+                "unblock",
+                "review_request",
+                "review_result",
+                "decision",
+                "progress",
+                "note"
+              ],
+              "description": "消息类型，默认 progress"
+            },
+            "to_roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "可选收件角色列表"
+            },
+            "card_id": {
+              "type": "string",
+              "description": "可选卡片线程；缺省落 thread_id='session'"
+            }
+          },
+          "required": [
+            "run_id",
+            "body"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "koven_status",
+        "description": "只读汇总：波形/卡计数/成本/活跃 worker。给 run_id 看单 Run，缺省看本会话最近 Run。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "description": "可选 Run id；缺省返回本会话最近 Run"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "memory",
+        "description": "跨会话长期记忆。target=memory 写 MEMORY.md（事实/决策），target=user 写 USER.md（用户画像）。add 追加一行带日期（重复内容不重记）；replace/remove 按 old 只处理第一处匹配行；list 查看当前条目。写入前自动隐去密钥。",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "add",
+                "replace",
+                "remove",
+                "list"
+              ],
+              "description": "add=追加；replace=替换第一处匹配；remove=删除第一处匹配；list=查看"
+            },
+            "target": {
+              "type": "string",
+              "enum": [
+                "memory",
+                "user"
+              ],
+              "description": "memory=长期事实；user=用户画像（默认 memory）"
+            },
+            "content": {
+              "type": "string",
+              "description": "add/replace 必填：要记住的一行内容（不含换行）"
+            },
+            "old": {
+              "type": "string",
+              "description": "replace/remove 必填：要匹配的旧条目（整行或去掉日期后的内容）"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}
+
+↑ 完整 payload 已写入 E:\vscode\koven-agent\.hermes\tmp\payload.json（22775 字符）
