@@ -143,7 +143,6 @@ web:
     order: [firecrawl, tavily, brave, exa, builtin, browser]
   extract:
     char_limit: 15000
-    save_full_text: true
 
 tools:
   computer_use: false             # 允许 AI 操作鼠标键盘（默认关闭）
@@ -161,7 +160,6 @@ approvals:
 
 sessions:
   auto_title: true
-  export_jsonl: true
 
 gateway:
   host: 127.0.0.1
@@ -212,7 +210,6 @@ web:
     order: [firecrawl, tavily, brave, exa, builtin, browser]
   extract:
     char_limit: 15000
-    save_full_text: true
 
 tools:
   computer_use: false
@@ -230,7 +227,6 @@ approvals:
 
 sessions:
   auto_title: true
-  export_jsonl: true
 
 gateway:
   host: 127.0.0.1

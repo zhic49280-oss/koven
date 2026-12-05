@@ -90,6 +90,7 @@ class ToolExecutor:
         cache_dir: str | os.PathLike[str] | None = None,
         worktree_path: str = "",
         context_extras: Mapping[str, Any] | None = None,
+        disabled: frozenset[str] | tuple[str, ...] | list[str] | None = None,
     ) -> None:
         if float(timeout_s) <= 0:
             raise ValueError("timeout_s 必须 > 0")
@@ -100,6 +101,13 @@ class ToolExecutor:
         self._dispatch_impl = dispatch
         self._registry: Mapping[str, tool_registry.ToolBinding] = (
             registry if registry is not None else tool_registry.REGISTRY
+        )
+        # ``tools.disabled``：schema 层已经不展示，这里再兜一层执行面——模型
+        # 硬调被禁工具时返回结构化 ``TOOL_DISABLED``，而不是照常执行。
+        self._disabled: frozenset[str] = frozenset(
+            disabled
+            if disabled is not None
+            else tool_registry.disabled_tool_names()
         )
         self._events = events
         self.timeout_s = float(timeout_s)
@@ -392,6 +400,18 @@ class ToolExecutor:
         policy: RunPolicy,
         tool_guard: ToolGuard,
     ) -> Any:
+        # 被禁工具在任何 dispatch 实现（含测试注入）下都不执行：schema 层已经
+        # 不展示，这里保证「模型硬调」也拿不到结果。
+        if call.name in self._disabled:
+            return ToolExecutionResult(
+                tool_name=call.name,
+                ok=False,
+                content=(
+                    f"[TOOL_DISABLED] {call.name} 已被 tools.disabled 禁用"
+                    "（config.yaml）；如需使用请从该列表移除后重启。"
+                ),
+                error_code="TOOL_DISABLED",
+            )
         if self._dispatch_impl is not None:
             value = self._dispatch_impl(call, session_id=session_id, policy=policy)
         else:

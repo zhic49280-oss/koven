@@ -135,7 +135,6 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
         },
         "extract": {
             "char_limit": 15000,
-            "save_full_text": True,
         },
     },
     "tools": {
@@ -150,7 +149,6 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "approvals": {"destructive_commands": "ask"},
     "sessions": {
         "auto_title": True,
-        "export_jsonl": True,
     },
     "gateway": {
         "host": "127.0.0.1",
@@ -544,8 +542,12 @@ class SearchConfig(_Base):
 
 
 class ExtractConfig(_Base):
-    char_limit: int = Field(15000, ge=500, le=100000)
-    save_full_text: bool = True
+    #: 正文预算：``web_extract`` 未显式传 ``char_limit`` 时的默认值。
+    #: 这里只挡住 ``<=0`` 这种明显坏值；真正生效值由
+    #: ``storage.runtime_settings.extract_char_limit`` 夹到 2000..500000 并 warning。
+    #: （不在 pydantic 里夹：越界值不该让整份 config.yaml 校验失败、把所有别的
+    #: 设置一起打回默认。）
+    char_limit: int = Field(15000, ge=1)
 
 
 class WebConfig(_Base):
@@ -573,7 +575,6 @@ class ApprovalsConfig(_Base):
 
 class SessionsConfig(_Base):
     auto_title: bool = True
-    export_jsonl: bool = True
 
 
 class GatewayConfig(_Base):

@@ -22,6 +22,7 @@ from typing import Any
 from koven.roles.registry import WRITE_FORBIDDEN_ROLE_IDS
 from koven.tools import builtin_tools, memory_tools, swarm_tools, web_tools
 from koven.tools.base import ToolContext, ToolSpec
+from koven.tools.disabled import effective_disabled
 
 __all__ = [
     "MODULES",
@@ -31,6 +32,7 @@ __all__ = [
     "WRITE_FORBIDDEN_ROLES",
     "ToolBinding",
     "all_specs",
+    "disabled_tool_names",
     "get_tool",
     "require_tool",
     "select_tool_names",
@@ -133,6 +135,16 @@ def all_specs() -> tuple[ToolSpec, ...]:
     return tuple(binding.spec for binding in REGISTRY.values())
 
 
+def disabled_tool_names() -> tuple[str, ...]:
+    """``tools.disabled`` 在 harness 注册表里的生效值（未知名字只 warning 一次）。
+
+    模型可见列表与执行器都从这里取同一份集合，避免「schema 里没有、模型硬调
+    却仍能执行」这种假禁用。
+    """
+
+    return effective_disabled(REGISTRY.keys(), source="harness")
+
+
 def _normalize_role(role: str) -> str:
     return str(role or "").strip().lower() or "main"
 
@@ -142,11 +154,13 @@ def select_tools(
     mode: str = "chat",
     *,
     allowed: frozenset[str] | tuple[str, ...] | list[str] | None = None,
+    disabled: frozenset[str] | tuple[str, ...] | list[str] | None = None,
 ) -> tuple[ToolSpec, ...]:
     """返回某角色在某模式下可见的工具声明（保持注册顺序）。
 
     过滤顺序（任一不满足即剔除）：
 
+    0. ``tools.disabled`` 黑名单（``disabled`` 显式给出时不读配置）；
     1. ``spec.roles`` 非空时，角色必须在其中（如 ``delete_file`` 只给 frontend/backend）；
     2. 静态写权限红线角色（architect/researcher/security）拿不到 ``write=True`` 的工具；
     3. ``mode='audit'`` 时同样剔除写工具（只读审计）；
@@ -164,9 +178,16 @@ def select_tools(
         if allowed is not None
         else None
     )
+    disabled_set = (
+        {str(name).strip() for name in disabled if str(name).strip()}
+        if disabled is not None
+        else set(disabled_tool_names())
+    )
 
     selected: list[ToolSpec] = []
     for binding in REGISTRY.values():
+        if binding.name in disabled_set:
+            continue
         if binding.roles and normalized_role not in binding.roles:
             continue
         if binding.write and normalized_role in WRITE_FORBIDDEN_ROLES:
@@ -184,10 +205,13 @@ def select_tool_names(
     mode: str = "chat",
     *,
     allowed: frozenset[str] | tuple[str, ...] | list[str] | None = None,
+    disabled: frozenset[str] | tuple[str, ...] | list[str] | None = None,
 ) -> tuple[str, ...]:
     """``select_tools`` 的名字视图（给 ``policy.tools`` / 事件用）。"""
 
-    return tuple(spec.name for spec in select_tools(role, mode, allowed=allowed))
+    return tuple(
+        spec.name for spec in select_tools(role, mode, allowed=allowed, disabled=disabled)
+    )
 
 
 def to_openai_schema(name: str) -> dict[str, Any]:
@@ -205,10 +229,11 @@ def tool_definitions(
     mode: str = "chat",
     *,
     allowed: frozenset[str] | tuple[str, ...] | list[str] | None = None,
+    disabled: frozenset[str] | tuple[str, ...] | list[str] | None = None,
 ) -> tuple[dict[str, Any], ...]:
     """批量转 OpenAI schema（``select_tools`` 的顺序）。"""
 
     return tuple(
         {"type": "function", "function": spec.to_schema()}
-        for spec in select_tools(role, mode, allowed=allowed)
+        for spec in select_tools(role, mode, allowed=allowed, disabled=disabled)
     )

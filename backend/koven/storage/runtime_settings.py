@@ -41,14 +41,20 @@ __all__ = [
     "DEFAULT_BROWSER_TIMEOUT_MS",
     "DEFAULT_BROWSER_TIMEOUT_S",
     "DEFAULT_COMMAND_TIMEOUT_SEC",
+    "DEFAULT_EXTRACT_CHAR_LIMIT",
     "DEFAULT_SHELL_PREFERENCE",
     "browser_engine",
+    "MAX_EXTRACT_CHAR_LIMIT",
+    "MIN_EXTRACT_CHAR_LIMIT",
     "browser_headless",
     "browser_timeout_ms",
     "browser_timeout_s",
     "describe_runtime_settings",
+    "disabled_tools",
+    "extract_char_limit",
     "load_runtime_config",
     "model_reasoning_effort",
+    "plugins_allowlist",
     "resolve_reasoning_effort",
     "runtime_shell",
     "shell_preference",
@@ -67,6 +73,11 @@ DEFAULT_BROWSER_TIMEOUT_MS: Final[int] = DEFAULT_BROWSER_TIMEOUT_S * 1000
 DEFAULT_BROWSER_HEADLESS: Final[bool] = True
 #: ``config.yaml`` 缺失时的 shell 偏好（按 pwsh → powershell → cmd 探测）。
 DEFAULT_SHELL_PREFERENCE: Final[str] = "auto"
+#: ``web.extract.char_limit`` 的默认值与硬边界（与 Hermes 的
+#: ``web.extract_char_limit`` 对齐：默认 15000，夹在 2000..500000）。
+DEFAULT_EXTRACT_CHAR_LIMIT: Final[int] = 15_000
+MIN_EXTRACT_CHAR_LIMIT: Final[int] = 2_000
+MAX_EXTRACT_CHAR_LIMIT: Final[int] = 500_000
 
 #: 与 pydantic schema 一致的上界（``TerminalConfig.timeout_s`` / ``BrowserConfig.timeout_s``）。
 _MAX_COMMAND_TIMEOUT_SEC: Final[int] = 3_600
@@ -228,6 +239,102 @@ def browser_headless(config: AppConfig | Mapping[str, Any] | None = None) -> boo
     return DEFAULT_BROWSER_HEADLESS
 
 
+def extract_char_limit(config: AppConfig | Mapping[str, Any] | None = None) -> int:
+    """``web.extract.char_limit``：``web_extract`` 的默认正文字符预算。
+
+    语义（与 Hermes 的 ``web.extract_char_limit`` 对齐）：
+
+    * 未配置 / 配置读不了 → ``15000``；
+    * 类型非法（字符串、``null`` 里的非数字） → ``15000`` + warning，绝不把
+      坏配置升级成异常；
+    * 数值越界 → 夹到 ``2000..500000``（warning 里写出夹紧后的值），因为
+      「预算太大」只会多耗 token、「太小」则截断得没法读，都不该让工具直接失败。
+
+    工具显式入参始终优先，本函数只负责「没传时用什么」。
+    """
+
+    raw = _raw(config, "web", "extract")
+    raw = raw.get("char_limit") if isinstance(raw, Mapping) else getattr(raw, "char_limit", None)
+    if raw is None:
+        return DEFAULT_EXTRACT_CHAR_LIMIT
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        _LOGGER.warning(
+            "runtime settings → web.extract.char_limit=%r is not an integer, using default %s",
+            raw,
+            DEFAULT_EXTRACT_CHAR_LIMIT,
+        )
+        return DEFAULT_EXTRACT_CHAR_LIMIT
+    if value < MIN_EXTRACT_CHAR_LIMIT or value > MAX_EXTRACT_CHAR_LIMIT:
+        clamped = max(MIN_EXTRACT_CHAR_LIMIT, min(value, MAX_EXTRACT_CHAR_LIMIT))
+        _LOGGER.warning(
+            "runtime settings → web.extract.char_limit=%s out of range %s..%s, clamped to %s",
+            value,
+            MIN_EXTRACT_CHAR_LIMIT,
+            MAX_EXTRACT_CHAR_LIMIT,
+            clamped,
+        )
+        return clamped
+    return value
+
+
+def disabled_tools(config: AppConfig | Mapping[str, Any] | None = None) -> tuple[str, ...]:
+    """``tools.disabled``：全局工具黑名单（空/缺失 = 不禁用任何工具）。
+
+    只做「去空白 + 去重 + 保序」；**是否认识这个工具名由工具层判定**
+    （storage 第 1 层不能 import tools，见 ``koven.tools.disabled``）。
+    非列表/条目不是字符串 → 该条目忽略并 warning，绝不整份配置报废。
+    """
+
+    raw = _raw(config, "tools", "disabled")
+    if raw is None:
+        return ()
+    if isinstance(raw, str):  # 单个工具名容错（仍按 1 条处理，不按字符拆）
+        raw = [raw]
+    if not isinstance(raw, (list, tuple, set, frozenset)):
+        _LOGGER.warning(
+            "runtime settings → tools.disabled=%r is not a list, ignoring", raw
+        )
+        return ()
+    names: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            _LOGGER.warning("runtime settings → tools.disabled entry %r is not a string, ignored", item)
+            continue
+        name = item.strip()
+        if name and name not in names:
+            names.append(name)
+    return tuple(names)
+
+
+def plugins_allowlist(config: AppConfig | Mapping[str, Any] | None = None) -> tuple[str, ...]:
+    """``plugins.enabled``：允许加载的插件清单（空/缺失 = 不限制，保持现状）。
+
+    与 ``config/plugins.json`` 的关系：这里是**加载闸门**（config.yaml 是用户
+    手改的声明），``plugins.json`` 仍是启用状态（界面开关写的）。两者都满足
+    才真正加载；本函数只吐出清单，交集判定在 ``core.plugins``。
+    """
+
+    raw = _raw(config, "plugins", "enabled")
+    if raw is None:
+        return ()
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, (list, tuple, set, frozenset)):
+        _LOGGER.warning("runtime settings → plugins.enabled=%r is not a list, ignoring", raw)
+        return ()
+    ids: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            _LOGGER.warning("runtime settings → plugins.enabled entry %r is not a string, ignored", item)
+            continue
+        value = item.strip()
+        if value and value not in ids:
+            ids.append(value)
+    return tuple(ids)
+
+
 def shell_preference(config: AppConfig | Mapping[str, Any] | None = None) -> str:
     """``terminal.shell``（auto/pwsh/powershell/cmd）；越界值回落 ``auto``。
 
@@ -327,9 +434,9 @@ def resolve_reasoning_effort(profile_value: Any, config_value: Any) -> tuple[str
 def describe_runtime_settings(
     config: AppConfig | Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """启动日志用的两行「实际生效值」（英文，``→`` 风格）。
+    """启动日志用的「实际生效值」（英文，``→`` 风格）。
 
-    存在的唯一理由：这四个键以前改了不生效，用户无从判断；现在启动时如实打出
+    存在的唯一理由：这些键以前改了不生效，用户无从判断；现在启动时如实打出
     解析结果（含 shell 的来源），改完重启就能一眼看出算没算。
     """
 
@@ -340,10 +447,15 @@ def describe_runtime_settings(
     requested = _raw(cfg, "browser", "engine")
     requested_text = str(requested).strip() if requested is not None else ""
     requested_part = f" requested={requested_text}" if requested_text and requested_text != engine else ""
+    disabled = disabled_tools(cfg)
+    allow = plugins_allowlist(cfg)
     return [
         f"terminal → shell={shell.kind}{version} preference={shell.preference}"
         f" source={shell.source} timeout={terminal_timeout_sec(cfg)}s",
         f"browser → headless={str(browser_headless(cfg)).lower()}"
         f" timeout={browser_timeout_s(cfg)}s ({browser_timeout_ms(cfg)}ms)"
         f" engine={engine}{requested_part}",
+        f"web.extract → char_limit={extract_char_limit(cfg)}",
+        f"tools → disabled={','.join(disabled) if disabled else 'none'}",
+        f"plugins → allowlist={','.join(allow) if allow else 'none (all enabled plugins load)'}",
     ]

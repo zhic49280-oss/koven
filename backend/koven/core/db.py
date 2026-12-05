@@ -609,6 +609,25 @@ class SwarmDB:
             rows = self._get_conn().execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
+    def list_all_sessions(
+        self, *, include_archived: bool = True, limit: int = 5000
+    ) -> list[dict[str, Any]]:
+        """跨项目列出全部会话（按 ``updated_at`` 倒序；``koven sessions export`` 用）。
+
+        与 :meth:`list_sessions` 的差别只有一个：不按项目过滤。导出是「把本地
+        数据整体带走」的场景，漏掉项目行的会话比多导出更糟。
+        """
+
+        sql = "SELECT * FROM swarm_sessions"
+        params: list[Any] = []
+        if not include_archived:
+            sql += " WHERE archived_at IS NULL"
+        sql += " ORDER BY updated_at DESC LIMIT ?"
+        params.append(int(limit))
+        with self._lock:
+            rows = self._get_conn().execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
     def update_session(self, session_id: str, **fields: Any) -> Optional[dict[str, Any]]:
         """更新会话展示字段（标题/状态/归档/grounding）；隔离策略不可事后改。"""
         sid = require_session_id(session_id)

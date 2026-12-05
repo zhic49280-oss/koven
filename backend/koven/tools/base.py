@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any, ClassVar, Iterable, Mapping, Protocol, Sequence
 
 from koven.runtime.interfaces import ToolExecutionResult
+from koven.tools.disabled import effective_disabled
 
 __all__ = [
     "ComposedExecutor",
@@ -160,9 +161,22 @@ class ToolModule(Protocol):
 
 
 class ComposedExecutor:
-    """把多个工具模块合成一个 ``ToolExecutor``（``LocalWorkerLoop`` 只认这个）。"""
+    """把多个工具模块合成一个 ``ToolExecutor``（``LocalWorkerLoop`` 只认这个）。
 
-    def __init__(self, modules: Iterable[ToolModule]) -> None:
+    ``disabled`` 是 ``tools.disabled`` 的生效集合：给了就按它过滤，不给则读
+    ``config.yaml``（``koven.tools.disabled``）。被禁工具既不出现在
+    ``specs`` / ``tool_definitions()``，``execute`` 也返回结构化
+    ``TOOL_DISABLED``——模型看不到，硬调也调不动。拼错的工具名由持有完整
+    注册表的 harness 路径统一 warning（这里只挂部分模块，不能把别的合法
+    工具名当错别字）。
+    """
+
+    def __init__(
+        self,
+        modules: Iterable[ToolModule],
+        *,
+        disabled: Iterable[str] | None = None,
+    ) -> None:
         self._modules = tuple(modules)
         self._specs: dict[str, ToolSpec] = {}
         for module in self._modules:
@@ -170,17 +184,32 @@ class ComposedExecutor:
                 if spec.name in self._specs:
                     raise ValueError(f"工具名重复注册：{spec.name}")
                 self._specs[spec.name] = spec
+        self._disabled: frozenset[str] = frozenset(
+            disabled
+            if disabled is not None
+            else effective_disabled(
+                self._specs.keys(), source="runtime", warn_unknown=False
+            )
+        )
+
+    @property
+    def disabled(self) -> frozenset[str]:
+        """生效的禁用工具集合（启动日志/诊断用）。"""
+
+        return self._disabled
 
     @property
     def specs(self) -> tuple[ToolSpec, ...]:
-        return tuple(self._specs.values())
+        return tuple(
+            spec for name, spec in self._specs.items() if name not in self._disabled
+        )
 
     def tool_definitions(self) -> Sequence[Mapping[str, Any]]:
-        return tuple(spec.to_schema() for spec in self._specs.values())
+        return tuple(spec.to_schema() for spec in self.specs)
 
     def allowed_for(self, role: str) -> tuple[ToolSpec, ...]:
         return tuple(
-            spec for spec in self._specs.values() if not spec.roles or role in spec.roles
+            spec for spec in self.specs if not spec.roles or role in spec.roles
         )
 
     async def execute(
@@ -192,6 +221,15 @@ class ComposedExecutor:
                 tool_name=name, ok=False,
                 content=f"[TOOL_NOT_FOUND] 未注册的工具 {name!r}",
                 error_code="TOOL_NOT_FOUND",
+            )
+        if name in self._disabled:
+            return ToolExecutionResult(
+                tool_name=name, ok=False,
+                content=(
+                    f"[TOOL_DISABLED] {name} 已被 tools.disabled 禁用（config.yaml）；"
+                    "如需使用请从该列表移除后重启。"
+                ),
+                error_code="TOOL_DISABLED",
             )
         if spec.roles and ctx.role and ctx.role not in spec.roles:
             return ToolExecutionResult(

@@ -36,13 +36,13 @@ from typing import Any
 
 from koven.integrations.web_search import (
     DEFAULT_EXTRACT_CHARS,
-    DEFAULT_MAX_CHARS,
     DEFAULT_MAX_RESULTS,
     MAX_CHARS_LIMIT,
     MAX_EXTRACT_URLS,
     WebSearchRouter,
 )
 from koven.runtime.interfaces import ToolExecutionResult
+from koven.storage.runtime_settings import extract_char_limit, load_runtime_config
 from koven.tools.base import (
     ToolContext,
     ToolError,
@@ -64,6 +64,20 @@ _MIN_CHARS_LEGACY = 200
 _MAX_EXTRACT_CHARS = 50_000
 #: 正文提取参数缺省值。
 _DEFAULT_EXTRACT_FORMAT = "markdown"
+
+
+def _configured_char_limit() -> int:
+    """``web.extract.char_limit`` 的生效值（读配置失败 → 15000，不抛）。
+
+    ``web_extract`` 没传 ``char_limit`` / ``max_chars`` 时用它；显式入参永远优先。
+    """
+
+    try:
+        return extract_char_limit(load_runtime_config())
+    except Exception as exc:  # noqa: BLE001 - 配置读不了不能阻断联网工具
+        _LOGGER.warning("读取 web.extract.char_limit 失败，使用 %s：%s", DEFAULT_EXTRACT_CHARS, exc)
+        return DEFAULT_EXTRACT_CHARS
+
 
 SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
@@ -110,7 +124,8 @@ SPECS: tuple[ToolSpec, ...] = (
                 "char_limit": {
                     "type": "integer",
                     "description": (
-                        f"每个 URL 的正文字符预算，默认 {DEFAULT_EXTRACT_CHARS}，"
+                        "每个 URL 的正文字符预算；不传时取 config.yaml 的 "
+                        f"web.extract.char_limit（默认 {DEFAULT_EXTRACT_CHARS}），"
                         f"范围 {_MIN_CHARS}-{_MAX_EXTRACT_CHARS}"
                     ),
                     "minimum": _MIN_CHARS,
@@ -519,12 +534,15 @@ async def _web_extract(
         )
 
     # web_fetch 旧参数名是 max_chars，web_extract 用 char_limit；两者都接受。
+    # 都没传时读 ``web.extract.char_limit``（默认 15000），显式入参永远优先。
     raw_limit = args.get("char_limit")
     if raw_limit is None:
         raw_limit = args.get("max_chars")
+    budget_source = "argument" if raw_limit is not None else "config"
     limit = _as_int(
         raw_limit,
-        default=DEFAULT_MAX_CHARS if legacy else DEFAULT_EXTRACT_CHARS,
+        # 只有「没传」时才读配置；显式入参不该因为 config 读失败而变化。
+        default=_configured_char_limit() if raw_limit is None else DEFAULT_EXTRACT_CHARS,
         minimum=_MIN_CHARS_LEGACY if legacy else _MIN_CHARS,
         maximum=MAX_CHARS_LIMIT if legacy else _MAX_EXTRACT_CHARS,
         field="char_limit",
@@ -564,6 +582,8 @@ async def _web_extract(
         "result_count": len(ok_items),
         "failed_count": len(items) - len(ok_items),
         "char_limit": limit,
+        # 实际预算从哪来：显式入参或 config.yaml（便于排查「改了没生效」）。
+        "char_limit_source": budget_source,
         "max_chars": limit,  # 旧 web_fetch 调用方的字段名
         "format": fmt,
         "urls": urls,

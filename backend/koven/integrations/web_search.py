@@ -58,7 +58,11 @@ import httpx
 
 from ..storage.config_store import ConfigStore
 from ..storage.paths import AppPaths
-from ..storage.runtime_settings import browser_timeout_s, load_runtime_config
+from ..storage.runtime_settings import (
+    browser_timeout_s,
+    extract_char_limit,
+    load_runtime_config,
+)
 
 try:  # 可选依赖：``pip install -e ".[search]"`` 才安装，绝不能变成必装。
     import trafilatura as _trafilatura
@@ -90,6 +94,7 @@ __all__ = [
     "SourceError",
     "WebSearchRouter",
     "default_role_allows_search",
+    "default_extract_chars",
     "default_sources",
     "extract_text_stdlib",
     "has_trafilatura",
@@ -102,8 +107,9 @@ _LOGGER: Final = logging.getLogger("koven.integrations.web_search")
 DEFAULT_MAX_RESULTS: Final[int] = 8
 #: 抓取正文默认字符预算（05 P3-05 红线：不得塞回原始 2MB HTML）。
 DEFAULT_MAX_CHARS: Final[int] = 20_000
-#: 字符预算上限：即使调用方传了更大的值也不允许超过 200k。
-MAX_CHARS_LIMIT: Final[int] = 200_000
+#: 字符预算上限：与 ``web.extract.char_limit`` 的配置上界一致（500k），
+#: 即使调用方/配置传了更大的值也不允许超过它。
+MAX_CHARS_LIMIT: Final[int] = 500_000
 #: 抓取时最多读取的原始字节数（远小于 2MB 的典型“塞爆”体积，但足够覆盖文章页）。
 MAX_FETCH_BYTES: Final[int] = 3 * 1024 * 1024
 #: 单个源的默认超时（秒）；连接与读取分别设限，避免半开连接挂死 Sidecar。
@@ -135,6 +141,21 @@ def browser_stage_timeout_s() -> float:
 
 #: 正文提取默认字符预算（09 §3.1：web_extract 的 char_limit 默认 15000）。
 DEFAULT_EXTRACT_CHARS: Final[int] = 15_000
+
+
+def default_extract_chars() -> int:
+    """未显式传预算时的生效值：``config.yaml`` 的 ``web.extract.char_limit``。
+
+    读配置失败（文件坏了/DPAPI 不可用）→ ``DEFAULT_EXTRACT_CHARS``，绝不把配置
+    错误升级成抓取失败。显式入参永远优先，本函数只负责「没传时用什么」。
+    """
+
+    try:
+        return extract_char_limit(load_runtime_config())
+    except Exception:  # noqa: BLE001 - 预算解析失败不该阻断抓取
+        return DEFAULT_EXTRACT_CHARS
+
+
 #: 一次 ``extract_urls`` 最多接受的 URL 数（09 §3.1 的 schema 上限）。
 MAX_EXTRACT_URLS: Final[int] = 5
 #: 提取档顺序：有 Key 的官方接口在前，本地提取兜底，浏览器渲染最后。
@@ -1815,12 +1836,16 @@ class WebSearchRouter:
         self,
         url: str,
         format: str = "markdown",
-        max_chars: int = DEFAULT_MAX_CHARS,
+        max_chars: int | None = None,
         *,
         role: str | None = None,
         permission: bool | None = None,
     ) -> FetchResult:
-        """抓取网页并提取正文，按 ``max_chars`` 截断（绝不返回原始大 HTML）。"""
+        """抓取网页并提取正文，按 ``max_chars`` 截断（绝不返回原始大 HTML）。
+
+        ``max_chars=None`` 时取 ``config.yaml`` 的 ``web.extract.char_limit``
+        （默认 15000）；显式入参照旧优先。
+        """
 
         self._check_permission(role, permission)
         if format not in ("markdown", "text"):
@@ -1835,7 +1860,8 @@ class WebSearchRouter:
                 error_code="INVALID_URL",
                 message="只支持 http/https 绝对 URL",
             )
-        limit = max(1, min(int(max_chars), MAX_CHARS_LIMIT))
+        budget = max_chars if max_chars is not None else default_extract_chars()
+        limit = max(1, min(int(budget), MAX_CHARS_LIMIT))
 
         async with self._http() as client:
             try:
@@ -1994,7 +2020,7 @@ class WebSearchRouter:
     async def extract_urls(
         self,
         urls: Sequence[str] | str,
-        char_limit: int = DEFAULT_EXTRACT_CHARS,
+        char_limit: int | None = None,
         format: str = "markdown",
         *,
         role: str | None = None,
@@ -2011,7 +2037,8 @@ class WebSearchRouter:
         self._check_permission(role, permission)
         if format not in ("markdown", "text"):
             raise ValueError("format 只支持 'markdown' 或 'text'")
-        limit = max(MIN_EXTRACT_CHARS, min(int(char_limit), MAX_CHARS_LIMIT))
+        budget = char_limit if char_limit is not None else default_extract_chars()
+        limit = max(MIN_EXTRACT_CHARS, min(int(budget), MAX_CHARS_LIMIT))
         if isinstance(urls, str):
             raw_urls: Sequence[Any] = [urls]
         elif urls is None:

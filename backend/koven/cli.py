@@ -7,6 +7,7 @@
     koven config get model.default
     koven config set model.default gpt-5
     koven skills list
+    koven sessions export --all --format jsonl --out ./sessions
     koven tools test web_search --query "python asyncio"
     koven setup                            # 一次装完：家目录 + 密钥 + 浏览器 + Node + 桌面壳
     koven update                           # 一条命令：CLI 自动升级 + 桌面壳换版 + 数据备份说明
@@ -275,6 +276,25 @@ def build_parser() -> argparse.ArgumentParser:
     tools_test.add_argument("--query", default="", help="搜索类工具的 query 参数")
     tools_test.add_argument("--url", default="", help="抓取类工具的 url 参数")
     tools_test.add_argument("--json", action="store_true", help="单行 JSON（便于脚本管道）")
+
+    sessions = sub.add_parser("sessions", help="会话导出（jsonl / md）")
+    sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
+    sessions_export = sessions_sub.add_parser(
+        "export", help="把会话写成文件并打印真实路径与轮数"
+    )
+    sessions_export.add_argument("session_id", nargs="?", default="", help="要导出的会话 id")
+    sessions_export.add_argument(
+        "--all", action="store_true", help="导出全部会话（与 session id 二选一）"
+    )
+    sessions_export.add_argument(
+        "--out", default="", help="输出目录（默认 <家目录>/exports/sessions-<时间戳>）"
+    )
+    sessions_export.add_argument(
+        "--format", choices=["jsonl", "md"], default="jsonl", help="导出格式（默认 jsonl）"
+    )
+    sessions_export.add_argument(
+        "--home", default="", help="数据根（默认 KOVEN_HOME / %%LOCALAPPDATA%%）"
+    )
 
     setup = sub.add_parser(
         "setup",
@@ -1322,6 +1342,61 @@ def _models_targets(home: Path) -> list[Any]:
 
     store = ProviderStore(AppPaths(home, create=False))
     return targets_from_configs(store.configs(), store.vault)
+
+
+def _cmd_sessions(args: argparse.Namespace) -> int:
+    """``koven sessions export``：把会话写成 jsonl / md 并打印真实路径与条数。
+
+    设计要点：
+
+    * 数据库文件不存在 → 明确说「没有会话」，**不建库、不生成空文件**；
+    * ``session_id`` 与 ``--all`` 二选一，都给/都不给 → exit 2（用法错误）；
+    * 输出目录默认 ``<家目录>/exports/sessions-<时间戳>/``，``--out`` 覆盖；
+    * 打印的是落盘后的真实路径（不是拼接字符串），条数是真实写入的会话数。
+    """
+
+    if getattr(args, "sessions_command", "") != "export":  # pragma: no cover - argparse 已限定
+        raise CliUsageError(f"未知 sessions 子命令：{args.sessions_command}")
+
+    from koven.core.db import SwarmDB
+    from koven.core.session_export import ExportError, collect_sessions, export_sessions
+
+    session_id = str(getattr(args, "session_id", "") or "").strip()
+    export_all = bool(getattr(args, "all", False))
+    if bool(session_id) == export_all:
+        raise CliUsageError(
+            "用法：koven sessions export <session-id> | koven sessions export --all"
+            "（二选一，不能同时给或都不给）"
+        )
+
+    home = _home(args)
+    paths = AppPaths(home)
+    db_path = paths.db_path
+    if not Path(db_path).is_file():
+        print(f"没有会话可导出：数据库尚未创建（{db_path}）")
+        return 0
+
+    try:
+        with SwarmDB(db_path) as db:
+            sessions = collect_sessions(db, session_id=session_id)
+            if not sessions:
+                print(f"没有会话可导出：{db_path} 里还没有任何会话")
+                return 0
+            result = export_sessions(
+                db,
+                sessions,
+                out_dir=str(getattr(args, "out", "") or "").strip() or None,
+                base_dir=paths.root / "exports",
+                format=str(getattr(args, "format", "jsonl") or "jsonl"),
+            )
+    except ExportError as exc:
+        print(f"✗ {exc.message}（{exc.code}）", file=sys.stderr)
+        return 1
+
+    for item in result.sessions:
+        print(f"✓ {item.session_id}（{item.turns} 轮）→ {item.path}")
+    print(f"✓ 共导出 {result.count} 个会话（{result.turns} 轮）→ {result.out_dir}")
+    return 0
 
 
 def _cmd_models(args: argparse.Namespace) -> int:
@@ -5682,6 +5757,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "skills",
         "models",
         "tools",
+        "sessions",
         "setup",
         "setup-browser",
         "setup-node",
@@ -5732,6 +5808,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "skills": _cmd_skills,
         "models": _cmd_models,
         "tools": _cmd_tools,
+        "sessions": _cmd_sessions,
         "setup": _cmd_setup,
         "setup-browser": _cmd_setup_browser,
         "setup-node": _cmd_setup_node,

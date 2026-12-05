@@ -50,6 +50,7 @@ from ..integrations.mcp_client import (
 )
 from ..storage.config_store import ConfigStore
 from ..storage.paths import AppPaths
+from ..storage.runtime_settings import load_runtime_config, plugins_allowlist
 from .skills_manager import SkillsManager
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,8 @@ _RISK_LEVELS: Final[tuple[str, ...]] = ("low", "medium", "high")
 _MAX_ZIP_BYTES: Final = 64 * 1024 * 1024
 #: ``config/plugins.json`` 跨实例的写锁（每请求新建 manager，锁必须模块级）。
 _CONFIG_LOCK: Final = threading.Lock()
+#: 已经 warning 过的 ``plugins.enabled`` 未知插件名（每进程只报一次，避免刷屏）。
+_ALLOWLIST_WARNED: Final[set[str]] = set()
 
 
 class PluginError(Exception):
@@ -886,10 +889,15 @@ class PluginManager:
         return self._serialize(record, enabled=record.id in self._enabled_ids())
 
     def skills_roots(self) -> list[tuple[str, Path]]:
-        """已启用插件的 ``skills/`` 目录（供其他扫描器追加根目录）。"""
-        enabled = self._enabled_ids()
+        """已启用插件的 ``skills/`` 目录（供其他扫描器追加根目录）。
+
+        ``config.yaml`` 的 ``plugins.enabled`` 非空时是额外闸门：只有同时出现在
+        该清单里的插件才真正加载（空/缺失 = 不限制，保持历史行为）。
+        """
+        records = self._scan()
+        enabled = self._loading_ids(records)
         roots: list[tuple[str, Path]] = []
-        for record in self._scan():
+        for record in records:
             if not record.valid or record.id not in enabled:
                 continue
             root = record.path / "skills"
@@ -899,9 +907,10 @@ class PluginManager:
 
     def skill_entries(self) -> list[tuple[str, Path]]:
         """已启用插件声明的全部技能文件，``[(skill_id, 绝对路径)]``。"""
-        enabled = self._enabled_ids()
+        records = self._scan()
+        enabled = self._loading_ids(records)
         entries: list[tuple[str, Path]] = []
-        for record in self._scan():
+        for record in records:
             if not record.valid or record.id not in enabled or record.manifest is None:
                 continue
             for relative in record.manifest.get("skills") or []:
@@ -914,13 +923,45 @@ class PluginManager:
 
     def mcp_entries(self) -> list[dict[str, Any]]:
         """已启用插件声明的 MCP 条目（已带 ``source=plugin:<id>``）。"""
-        enabled = self._enabled_ids()
+        records = self._scan()
+        enabled = self._loading_ids(records)
         entries: list[dict[str, Any]] = []
-        for record in self._scan():
+        for record in records:
             if not record.valid or record.id not in enabled or record.manifest is None:
                 continue
             entries.extend(dict(item) for item in record.manifest.get("mcp") or [])
         return entries
+
+    # ---- 加载闸门（config.yaml plugins.enabled）-------------------------
+    def _allowlist(self) -> set[str]:
+        """``config.yaml`` 的 ``plugins.enabled``（读不到 → 空集 = 不限制加载）。"""
+
+        try:
+            return set(plugins_allowlist(load_runtime_config(self.paths)))
+        except Exception:  # noqa: BLE001 - 配置坏了不能把插件全关掉
+            logger.warning("读取 plugins.enabled 失败，插件加载不受清单限制", exc_info=True)
+            return set()
+
+    def _loading_ids(self, records: "list[_PluginRecord]") -> set[str]:
+        """真正参与加载的插件 id = ``plugins.json`` 启用 ∩ ``config.yaml`` 清单。
+
+        清单为空只表示「用户没在 config.yaml 里声明」，必须保持原行为（不读
+        这一项的人无感）。清单里出现未安装的插件名 → warning 一次并忽略，
+        绝不静默当成已生效。
+        """
+
+        enabled = self._enabled_ids()
+        allow = self._allowlist()
+        if not allow:
+            return enabled
+        installed = {record.id for record in records}
+        for name in sorted(allow - installed):
+            if name not in _ALLOWLIST_WARNED:
+                _ALLOWLIST_WARNED.add(name)
+                logger.warning(
+                    "plugins.enabled → unknown plugin %r ignored（未安装或 id 拼错）", name
+                )
+        return enabled & allow
 
     # ---- 启停 ---------------------------------------------------------
     def set_enabled(self, plugin_id: str, enabled: bool) -> dict[str, Any]:
