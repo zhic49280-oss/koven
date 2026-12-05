@@ -138,18 +138,6 @@ export default function TitleBar({
           <button
             type="button"
             className="ds-tb-lang ds-no-drag"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              background: 'transparent',
-              border: '1px solid var(--ds-border)',
-              borderRadius: 6,
-              padding: '2px 6px',
-              color: 'var(--ds-text-muted)',
-              font: 'inherit',
-              cursor: 'pointer'
-            }}
             onClick={() => settingsStore.open('general')}
             title={t('settings.title')}
             aria-label={t('settings.title')}

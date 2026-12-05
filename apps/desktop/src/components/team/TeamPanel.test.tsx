@@ -520,6 +520,22 @@ describe('Members 与 steer', () => {
     expect(html).toContain(zhCN['team.archived'].replace('{count}', '1'))
   })
 
+  it('Members 卡片的头像跟着 presence 画离线态（与队列表一致）', () => {
+    teamStore.hydrateSnapshot({
+      ...makeSnapshot(FIVE_CARDS),
+      members: [
+        { role: 'docs', presence: 'offline', last_active_at: null },
+        { role: 'backend', presence: 'online', last_active_at: 1_699_999_880 },
+      ],
+    })
+    teamStore.setTab('members')
+    const html = render()
+    const card = (role: string): string =>
+      html.match(new RegExp(`<article[^>]*data-member-role="${role}"[^]*?</article>`))?.[0] ?? ''
+    expect(card('docs')).toContain('data-presence="offline"')
+    expect(card('backend')).toContain('data-presence="online"')
+  })
+
   it('本地调整评论进入任务时间线并明确标记未投递', () => {
     teamStore.hydrateSnapshot(makeSnapshot(FIVE_CARDS))
     teamStore.addSteer({

@@ -267,7 +267,9 @@
   min-width: 0;
 }
 
-.ds-extx-form__row .ds-cfg-input {
+/* 用元素选择器而不是 `.ds-cfg-input`：那是 settings.css 的全局基类，
+   两个文件各写一份同名类会被后加载的一方静默覆盖。 */
+.ds-extx-form__row > input {
   flex: 1;
   min-width: 0;
 }
@@ -278,10 +280,8 @@
   gap: var(--sp-2);
 }
 
-.ds-extx-groups .ds-cfg-empty {
-  padding: var(--sp-3) 0;
-  text-align: left;
-}
+/* `.ds-cfg-empty` 的空态永远渲染在 `.ds-extx-groups` 之外（空列表直接 return），
+   这里原先那条 `.ds-extx-groups .ds-cfg-empty` 从未命中，已删。 */
 
 /* ---------- narrow window: keep one column, no overflow ---------- */
 

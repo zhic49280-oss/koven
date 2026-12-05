@@ -503,16 +503,16 @@ export function BuiltinCard({
       caps={
         <>
           {capability.tools.length > 0 ? (
-            <span className="ds-extx-chip ds-extx-chip--cap">
+            <span className="ds-extx-chip">
               {t('settings.ext2.cap.tools', { count: capability.tools.length })}
             </span>
           ) : null}
           {capability.risk !== '' ? (
-            <span className={`ds-extx-chip ds-extx-chip--cap is-risk-${capability.risk}`}>
+            <span className={`ds-extx-chip is-risk-${capability.risk}`}>
               {t(riskLabelKey(capability.risk) as never)}
             </span>
           ) : null}
-          {locked ? <span className="ds-extx-chip ds-extx-chip--cap">{t('settings.ext2.coreBadge')}</span> : null}
+          {locked ? <span className="ds-extx-chip">{t('settings.ext2.coreBadge')}</span> : null}
         </>
       }
       status={status}
@@ -577,12 +577,12 @@ export function McpCard({
         caps={
           <>
             {entry.risk_level === 'high' ? (
-              <span className="ds-extx-chip ds-extx-chip--cap is-risk-high">
+              <span className="ds-extx-chip is-risk-high">
                 {t(riskLabelKey(entry.risk_level) as never)}
               </span>
             ) : null}
             {entry.requires !== '' ? (
-              <span className="ds-extx-chip ds-extx-chip--cap ds-extx-chip--mono">{entry.requires}</span>
+              <span className="ds-extx-chip ds-extx-chip--mono">{entry.requires}</span>
             ) : null}
           </>
         }
@@ -666,14 +666,14 @@ function SkillCard({
         description={skill.description || t('settings.ext2.skills.noDescription')}
         caps={
           <>
-            {readonly ? <span className="ds-extx-chip ds-extx-chip--cap">{t('settings.ext2.skills.builtinChip')}</span> : null}
-            {fromPlugin ? <span className="ds-extx-chip ds-extx-chip--cap">{t('settings.ext2.skills.pluginChip')}</span> : null}
+            {readonly ? <span className="ds-extx-chip">{t('settings.ext2.skills.builtinChip')}</span> : null}
+            {fromPlugin ? <span className="ds-extx-chip">{t('settings.ext2.skills.pluginChip')}</span> : null}
             {skill.roles.length > 0 ? (
-              <span className="ds-extx-chip ds-extx-chip--cap">
+              <span className="ds-extx-chip">
                 {t('settings.ext2.cap.roles', { count: skill.roles.length })}
               </span>
             ) : null}
-            <span className="ds-extx-chip ds-extx-chip--cap ds-extx-chip--mono">
+            <span className="ds-extx-chip ds-extx-chip--mono">
               {t('settings.ext2.skills.chars', { count: skill.chars })}
             </span>
           </>
@@ -754,12 +754,12 @@ function PluginCard({
         caps={
           <>
             {plugin.version !== '' ? (
-              <span className="ds-extx-chip ds-extx-chip--cap ds-extx-chip--mono">{plugin.version}</span>
+              <span className="ds-extx-chip ds-extx-chip--mono">{plugin.version}</span>
             ) : null}
-            <span className="ds-extx-chip ds-extx-chip--cap">
+            <span className="ds-extx-chip">
               {t('settings.ext2.plugins.skillCount', { count: plugin.skills.length })}
             </span>
-            <span className="ds-extx-chip ds-extx-chip--cap">
+            <span className="ds-extx-chip">
               {t('settings.ext2.plugins.mcpCount', { count: plugin.mcp_count })}
             </span>
           </>

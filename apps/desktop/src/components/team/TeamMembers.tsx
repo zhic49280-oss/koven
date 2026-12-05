@@ -88,7 +88,13 @@ function MemberCard({
       data-member-working={isMemberWorking(member.activity) ? 'true' : 'false'}
     >
       <div className="ds-member-head">
-        <RoleAvatar role={member.role} size={32} activity={member.activity} />
+        {/* presence comes from the same jobs snapshot as the roster: offline draws Zzz. */}
+        <RoleAvatar
+          role={member.role}
+          size={32}
+          activity={member.activity}
+          offline={member.presence === 'offline'}
+        />
         <div className="ds-member-id">
           <span className="ds-member-name">
             {t(`roles.${member.role}`)} <code>@{member.role}</code>

@@ -28,6 +28,15 @@
   color: var(--ds-text);
 }
 
+/* 三栏工作台里的右栏槽位：宽度按 od-01（372 / 22rem）。这条原来写在 index.css，
+   与这里的 `.ds-team-panel` 跨文件重名；挪回组件自己的样式表，级联结果不变
+   （父级复合选择器比单个类名更具体，仍然压过基类）。 */
+.ds-workbench > .ds-team-panel {
+  width: var(--ds-right-w);
+  min-width: var(--ds-right-min);
+  flex: none;
+}
+
 .ds-team-head {
   flex: none;
   display: flex;
@@ -236,22 +245,8 @@
   gap: 14px;
 }
 
-.ds-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
-.ds-sec-label {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
-  font-weight: 700;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-}
+/* `.ds-section` / `.ds-sec-label` 的盒模型在 index.css 里定义（工作台通用卡），
+   本文件不再重复同名类：同权重下后加载的 index.css 会整条压死这里。 */
 
 .ds-sec-label .tag {
   padding: 1px var(--sp-2);
@@ -328,74 +323,23 @@
 
 .ds-run-cost { color: var(--ds-accent); font-weight: 700; }
 
-/* -------------------------------- 精灵阵列 -------------------------------- */
-
-.ds-roster {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+/* 推进 / 合入按钮行：原来只有 className 没有规则，两个按钮贴着渲染。 */
+.ds-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--sp-2);
 }
 
-.ds-roster-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 7px 2px 5px;
-  border: var(--card-border);
-  border-radius: var(--ds-radius-sm);
-  background: var(--ds-surface-0);
-  box-shadow: var(--card-shadow);
-  color: var(--ds-text-secondary);
-  cursor: pointer;
-}
-
-.ds-roster-tile:hover {
-  border-color: var(--ds-border-strong);
-  background: var(--ds-surface-1);
-}
-
-.ds-roster-tile[data-activity="blocked"] {
-  border-color: var(--ds-blocked);
-  background: var(--ds-blocked-soft);
-}
-
-.ds-roster-tile[data-activity="done"] {
-  border-color: var(--ds-done);
-  background: var(--ds-done-soft);
-}
-
-.ds-roster-all {
-  border-style: dashed;
-}
-
-.ds-roster-name {
-  max-width: 100%;
-  overflow: hidden;
+.ds-run-actions__note {
+  color: var(--ds-text-muted);
   font-size: var(--fs-eyebrow);
-  line-height: var(--lh-title);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--lh-meta);
 }
 
-.ds-roster-status {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--ds-idle);
-}
-
-.ds-roster-status.ds-activity-reading,
-.ds-roster-status.ds-activity-writing,
-.ds-roster-status.ds-activity-running_cmd,
-.ds-roster-status.ds-activity-searching,
-.ds-roster-status.ds-activity-thinking { background: var(--ds-working); }
-.ds-roster-status.ds-activity-blocked { background: var(--ds-blocked); }
-.ds-roster-status.ds-activity-done { background: var(--ds-done); }
+/* -------------------------------- 精灵阵列 --------------------------------
+   栅格 / 格 / 名字 / 状态点的实际样式在 index.css 的 `.ds-team-panel .ds-roster*`：
+   同权重下后加载的 index.css 会整条压死这里的副本，所以本文件不再重复同名类。 */
 
 /* ------------------------------- Live Activity ------------------------------- */
 
@@ -1190,21 +1134,8 @@
 .ds-card-drawer { z-index: 30; }
 .ds-logs-drawer { z-index: 40; background: var(--ds-surface-1); }
 
-.ds-drawer-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-bottom: 1px solid var(--ds-border);
-}
-
-.ds-drawer-title {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
+/* 抽屉骨架（head / title / body）统一由 index.css 定义：工作台通用，且后加载会压死这里。
+   本文件只补抽屉特有的标题行与二级行。 */
 
 .ds-drawer-title-main {
   overflow: hidden;
@@ -1258,13 +1189,6 @@
   border-radius: 2px 2px 0 0;
   background: var(--ds-accent);
   content: "";
-}
-
-.ds-drawer-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 9px;
 }
 
 .ds-card-drawer-pane {
@@ -1443,13 +1367,6 @@
   line-height: var(--lh-meta);
 }
 
-.ds-run-summary {
-  margin: 0;
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
-}
-
 .ds-tail {
   display: flex;
   flex-direction: column;
@@ -1599,13 +1516,11 @@
 
 /* 窄栏（22rem）下的紧凑降级 */
 @container (max-width: 23rem) {
-  .ds-roster { gap: var(--sp-1); }
   .ds-board-column { width: 152px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ds-team-tabs button,
-  .ds-roster-tile,
   .ds-activity-row {
     transition: none;
   }

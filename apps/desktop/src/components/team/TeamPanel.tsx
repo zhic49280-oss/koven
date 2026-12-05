@@ -799,7 +799,7 @@ export default function TeamPanel({ sessionId, onSteer }: TeamPanelProps): JSX.E
           </span>
           <button
             type="button"
-            className="ds-team-btn ds-team-btn--sm ds-logs-entry"
+            className="ds-team-btn ds-team-btn--sm"
             data-testid="open-tool-logs"
             title={t('team.toolLogsHint')}
             onClick={() => {

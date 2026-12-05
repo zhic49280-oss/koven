@@ -347,7 +347,7 @@ export function ProviderCard({
           data-provider-last-test={testing ? 'testing' : last === null ? 'none' : last.ok ? 'ok' : 'fail'}
         >
           <span className="ds-cfg-prov-stat__dot" aria-hidden="true" />
-          <span className="ds-cfg-prov-stat__word">{statusText}</span>
+          <span>{statusText}</span>
         </span>
         <div className="ds-cfg-table__acts">
           <button

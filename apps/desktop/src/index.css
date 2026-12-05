@@ -200,6 +200,20 @@ button {
   white-space: nowrap;
 }
 
+/* 右上角设置入口：原先整块是内联 style，值不变，改成令牌表达。 */
+.ds-tb-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-sm);
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
 /* 右上角原生 - □ ×：宽度由内联 style 固定为 138px，任何时候都保持空白。 */
 .ds-tb-reserved {
   flex: none;
@@ -562,14 +576,8 @@ button {
   background: var(--st-live);
 }
 
-.ds-status-blocked,
-.ds-status-paused {
-  background: var(--st-blocked);
-}
-
-.ds-status-done {
-  background: var(--st-done);
-}
+/* `.ds-status-blocked` / `.ds-status-done` 只挂在 `.ds-member-status`（担保条），
+   样式在 team.css 的复合选择器里，这里不再重复一份被压死的同名类。 */
 
 .ds-chip {
   padding: 0 var(--sp-1);
@@ -776,6 +784,12 @@ button {
 .ds-command-marker {
   flex: none;
   font-weight: 700;
+}
+
+/* 命令回显正文：flex 子项默认 min-width:auto，长路径会把 680px 卡撑破。 */
+.ds-command-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* 压缩分隔行（BACKLOG B-A2）：有摘要才可展开，无摘要只显示虚实线。 */
@@ -1629,6 +1643,23 @@ button {
   color: var(--ds-text-muted);
 }
 
+/* 上下文详情弹层：原先全部写在 ContextHealthBar 的内联 style 里。 */
+.ds-health-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: var(--sp-5);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 240px;
+  padding: var(--sp-3);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--card-r);
+  background: var(--ds-surface-1);
+  box-shadow: var(--ds-shadow-2);
+}
+
 .ds-health-reground {
   white-space: nowrap;
 }
@@ -2018,6 +2049,35 @@ button {
   opacity: 1;
 }
 
+/* Fork 收进 <details>：summary 自绘省略号，去掉原生三角；原先写在 TSX 内联 style。 */
+.ds-msg-menu > summary {
+  padding: 0 var(--sp-1);
+  color: var(--ds-text-muted);
+  font-size: var(--fs-body);
+  line-height: 1;
+  list-style: none;
+  cursor: pointer;
+}
+
+.ds-msg-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* 失败轮次告警条：原先全部写在 TranscriptFeed 的内联 style 里。 */
+.ds-turn-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--st-blocked);
+  border-radius: var(--card-r);
+  background: var(--st-blocked-soft);
+  color: var(--ds-text);
+  font-size: var(--fs-body);
+}
+
 /* 决策卡（A4）：标题 + 2–3 个选项按钮；选项复用 ds-btn-quiet/ds-btn-sm。 */
 .ds-msg-decision {
   display: flex;
@@ -2251,6 +2311,14 @@ button {
   flex: none;
   padding: 0 var(--sp-6) var(--sp-3);
   background: var(--ds-surface-0);
+}
+
+/* 本轮结果卡的文字密度：卡片盒模型来自 `.ds-wave-card` / `.ds-run-summary-slot`。 */
+.ds-run-summary {
+  margin: 0;
+  color: var(--ds-text-secondary);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 
 .ds-run-summary[data-phase='interrupted'] {
@@ -3112,15 +3180,10 @@ button {
 }
 
 /* =============================================================================
-   P4-04b 右栏接线（P4-05 TeamPanel 已自包含样式，team.css 不动）
-   只保证它在三栏里的宽度与 od-01 一致：min-width 22rem（352px），
-   实际落 372px；面板内部密度由 team.css 自己负责。
+   P4-04b 右栏接线（P4-05 TeamPanel 已自包含样式）
+   槽位宽度/最小宽度由 team.css 的 `.ds-workbench > .ds-team-panel` 负责（372 / 22rem），
+   避免 index.css 再写一份同名类被后加载压死。面板内部密度仍由 team.css 自己负责。
    ============================================================================= */
-.ds-workbench > .ds-team-panel {
-  width: var(--ds-right-w);
-  min-width: var(--ds-right-min);
-  flex: none;
-}
 
 /* =============================================================================
    B-A6 message attachments: 32px thumbnails + click-to-preview, chips for others

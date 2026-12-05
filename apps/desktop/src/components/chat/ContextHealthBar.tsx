@@ -66,25 +66,9 @@ export function healthLabel(health: ContextHealth, t: Translate): string {
 }
 
 /**
- * 浮层定位走内联样式：仓库里没有现成的 popover 类，本次又只允许改组件文件，
- * 所以不复用其他面板的类名，避免样式互相污染。
+ * 弹层外壳（定位 / 边框 / 阴影）改用 index.css 的 `.ds-health-popover`；
+ * 下面这些内联样式只负责行内排版，不承载颜色与圆角。
  */
-const POPOVER_STYLE: CSSProperties = {
-  position: 'absolute',
-  top: 'calc(100% + 6px)',
-  right: 'var(--sp-5)',
-  zIndex: 20,
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 'var(--sp-2)',
-  minWidth: 240,
-  padding: 'var(--sp-3)',
-  border: '1px solid var(--ds-border)',
-  borderRadius: 'var(--card-r)',
-  background: 'var(--ds-surface-1)',
-  boxShadow: 'var(--ds-shadow-2)',
-}
-
 const ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -227,7 +211,6 @@ export default function ContextHealthBar(props: ContextHealthBarProps): JSX.Elem
           aria-label={t('chat.detailsHint')}
           className="ds-health-popover"
           data-testid="context-health-popover"
-          style={POPOVER_STYLE}
         >
           <ContextHealthDetails
             {...props}

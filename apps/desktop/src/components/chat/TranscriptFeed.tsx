@@ -793,20 +793,6 @@ export async function retryTurnFor(
   await reload(sessionId)
 }
 
-const TURN_FAILURE_STYLE: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  flexWrap: 'wrap',
-  gap: 'var(--sp-2)',
-  marginTop: 'var(--sp-2)',
-  padding: 'var(--sp-2) var(--sp-3)',
-  border: '1px solid var(--st-blocked)',
-  borderRadius: 'var(--card-r)',
-  background: 'var(--st-blocked-soft)',
-  color: 'var(--ds-text)',
-  fontSize: 'var(--fs-body)',
-}
-
 const TURN_FAILURE_ICON_STYLE: CSSProperties = {
   flex: 'none',
   color: 'var(--st-blocked)',
@@ -833,15 +819,6 @@ const TURN_FAILURE_NOTE_STYLE: CSSProperties = {
 
 /** Every message's actions live in a hover menu: default is a single ellipsis. */
 
-const MSG_MENU_TOGGLE_STYLE: CSSProperties = {
-  cursor: 'pointer',
-  listStyle: 'none',
-  color: 'var(--ds-text-muted)',
-  fontSize: 'var(--fs-body)',
-  lineHeight: 1,
-  padding: '0 var(--sp-1)',
-}
-
 /* --------------------------- A2: 3 行折叠正文 --------------------------- */
 
 /**
@@ -860,7 +837,7 @@ function MessageText({ content }: { content: string }): JSX.Element {
   const [expanded, setExpanded] = useState(false)
   const clampable = isClampable(content)
   return (
-    <div className="ds-msg-block">
+    <div>
       <div
         className="ds-msg-markdown"
         data-clamped={clampable && !expanded ? 'true' : 'false'}
@@ -1165,7 +1142,6 @@ function MessageRow({
             data-testid="turn-failure"
             data-error-code={failure.code}
             role="alert"
-            style={TURN_FAILURE_STYLE}
           >
             <span aria-hidden="true" style={TURN_FAILURE_ICON_STYLE}>
               ⚠
@@ -1203,10 +1179,8 @@ function MessageRow({
           <div className="ds-msg-actions">
             <details className="ds-msg-menu" data-testid="message-actions-menu">
               <summary
-                className="ds-msg-menu-toggle"
                 aria-label={t('chat.messageActions')}
                 title={t('chat.messageActionsHint')}
-                style={MSG_MENU_TOGGLE_STYLE}
               >
                 ⋯
               </summary>
