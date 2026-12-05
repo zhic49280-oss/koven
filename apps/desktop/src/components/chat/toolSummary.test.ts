@@ -16,7 +16,7 @@ import {
   toolResultFirstLine,
 } from './toolSummary'
 import { ACTIVITY_KIND_BY_TOOL } from '@/types/swarm'
-import type { ToolCallView } from './TranscriptFeed'
+import type { ToolCallView } from './turnModel'
 
 function call(name: string, payload: Record<string, unknown> = {}, index = 0): ToolCallView {
   return { key: `tool-${String(index)}`, name, status: 'done', payload }

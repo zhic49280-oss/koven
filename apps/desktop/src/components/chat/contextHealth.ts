@@ -39,7 +39,7 @@ export const CONTEXT_STATE_LABELS: Record<ContextFreshness, string> = {
   missing: '还没读过文件',
 }
 
-/** 需要提示的锚点（stale + missing），供 StaleContextBanner 列出路径。 */
+/** 需要提示的锚点（stale + missing），供主线陈旧提示条列出路径。 */
 export function problemAnchors(anchors: SnapshotAnchorOverview | null): SnapshotAnchorItem[] {
   if (anchors === null) {
     return []

@@ -1767,4 +1767,11 @@ export const zhCN = {
   'firstRun.team.later': '稍后自建',
   'firstRun.team.laterDesc': '这个窗口暂时还不能保存团队预设，先不建队；工作室里随时能建。',
   'firstRun.team.hint': '成员形象、模型和职责都在设置的「角色」里改。',
+  // --- UI redesign: stop confirmation ---
+  'app.confirm.stop.title': '停止这一轮？',
+  'app.confirm.stop.desc': '这一轮还在跑，停止会中断正在执行的成员。',
+  'app.confirm.stop.impact': '成员立即中断；已经写出的文件保留在工作区，不会自动恢复',
+  'app.confirm.stop.confirm': '停止这一轮',
+  'app.toast.stopRequested.title': '已请求停止',
+  'app.toast.stopRequested.desc': '这一轮会尽快收尾，结果出现在收口卡里。',
 } as const

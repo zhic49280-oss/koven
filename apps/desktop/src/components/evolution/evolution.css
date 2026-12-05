@@ -435,8 +435,7 @@
   padding-top: var(--sp-1);
 }
 
-.ds-evo__actions .ds-btn-primary,
-.ds-evo__actions .ds-btn-quiet {
+.ds-evo__actions .kv-btn {
   padding: 5px 14px;
   font-size: var(--fs-body);
   font-weight: 600;
@@ -517,7 +516,7 @@
   color: var(--st-blocked);
 }
 
-.ds-evo__history-row .ds-btn-quiet {
+.ds-evo__history-row .kv-btn {
   margin-left: auto;
   padding: 1px 8px;
   font-size: var(--fs-eyebrow);

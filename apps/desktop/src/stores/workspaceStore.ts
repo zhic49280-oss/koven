@@ -60,11 +60,11 @@ export interface WorkspaceState {
   /** `snapshot.turns`（≤120 字摘要，防幻觉口径）。 */
   turns: SnapshotTurnSummary[]
   anchors: SnapshotAnchorOverview | null
-  /** `snapshot.runs`（带 waves/cards）；TranscriptFeed 的 Wave 结算卡用它。 */
+  /** `snapshot.runs`（带 waves/cards）；主线的 Wave 结算卡用它。 */
   runs: SnapshotRun[]
   /** `snapshot.rejections`（B-A4 打回事件，按时间升序独立成卡）。 */
   rejections: CardRejection[]
-  /** `snapshot.memory` 归一化后的四分区（P4-04 MemoryInspectorDrawer）。 */
+  /** `snapshot.memory` 归一化后的四分区（P4-04 记忆视图）。 */
   memory: SessionMemory
   cost: WorkspaceCost
   snapshotSeq: number

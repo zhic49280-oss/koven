@@ -150,6 +150,11 @@ export interface StudioSpaceProps {
   initialView?: StudioView
   /** Injection point for the destructive merge confirmation (defaults to `window.confirm`). */
   confirm?: (message: string) => boolean
+  /**
+   * Host-level stop confirmation. When provided the space only reports the
+   * intent (session + run); the shell asks the user and calls the API.
+   */
+  onStopRequest?: (sessionId: string, runId: string) => void
 }
 
 function errorMessage(error: unknown): string {
@@ -181,6 +186,7 @@ export default function StudioSpace({
   onError,
   initialView = 'mainline',
   confirm = defaultConfirm,
+  onStopRequest,
 }: StudioSpaceProps): JSX.Element {
   const t = useT()
   const relativeLabel = useRelativeLabel()
@@ -580,13 +586,18 @@ export default function StudioSpace({
     if (activeSessionId === null || activeRun === null) {
       return
     }
+    // The shell owns the confirmation; without it, keep the direct path.
+    if (onStopRequest !== undefined) {
+      onStopRequest(activeSessionId, activeRun.id)
+      return
+    }
     try {
       await stopRun(activeSessionId, activeRun.id)
       await reload(activeSessionId)
     } catch (error) {
       onErrorRef.current(errorMessage(error))
     }
-  }, [activeRun, activeSessionId, reload])
+  }, [activeRun, activeSessionId, onStopRequest, reload])
 
   const handleComposerSteer = useCallback(
     async (text: string): Promise<void> => {

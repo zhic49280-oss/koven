@@ -1,5 +1,5 @@
 /**
- * 极简安全 Markdown 渲染（P4-04 TranscriptFeed）。
+ * 极简安全 Markdown 渲染（P4-04 主线对话流）。
  *
  * 安全模型：**先转义整段 HTML，再只还原白名单语法**。任何 `<img onerror>`、
  * `<script>` 都只会以 `&lt;...` 文本出现；链接只允许 `http(s)://`，
@@ -90,7 +90,7 @@ export function renderMarkdown(source: string): string {
       }
       index += 1 // 跳过收尾 ```
       const langAttr = lang.length > 0 ? ` data-lang="${escapeHtml(lang)}"` : ''
-      out.push(`<pre class="ds-code"${langAttr}><code>${escapeHtml(code.join('\n'))}</code></pre>`)
+      out.push(`<pre${langAttr}><code>${escapeHtml(code.join('\n'))}</code></pre>`)
       continue
     }
 

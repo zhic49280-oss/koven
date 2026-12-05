@@ -2,7 +2,7 @@
  * Pure chat turn model: failure detection, retry source, ordered segments,
  * compaction dividers, timestamps, decision parsing.
  *
- * These helpers used to live in `TranscriptFeed.tsx`; the work-log rewrite
+ * These helpers used to live in the retired transcript feed; the work-log rewrite
  * moved them to `turnModel.ts` unchanged (same behaviour, same tests).
  */
 

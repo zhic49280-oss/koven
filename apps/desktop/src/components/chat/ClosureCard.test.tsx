@@ -1,14 +1,16 @@
 /**
- * P3 本轮结果卡：run 收口后的结论 / 改动文件 / 依据 N / 失败原因。
+ * Closure card: the run's conclusion / changed files / evidence count / failure
+ * reason, rendered by the new mainline (`kv-closure`).
  *
- * 只做文字断言（SSR 快照），不截图；重点是「没有数据就如实说没有」。
+ * Text assertions only (SSR snapshot), no screenshots; the point is "no data
+ * says so" — the same rule the retired `RunSummary` card enforced.
  */
 
 import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
 import type { SnapshotRun } from '@/api/client'
 import type { Card, ChatTurn } from '@/types/swarm'
-import RunSummary, { selectFinishedRun, summarizeRun, terminalPhaseOf } from './RunSummary'
+import ClosureCard from './ClosureCard'
 
 function makeCard(overrides: Record<string, unknown> = {}): Card {
   return {
@@ -59,125 +61,10 @@ function makeTurn(overrides: Record<string, unknown> = {}): ChatTurn {
   } as ChatTurn
 }
 
-describe('terminalPhaseOf / selectFinishedRun', () => {
-  it('只把四个收口语义当成本轮结束', () => {
-    expect(terminalPhaseOf('completed')).toBe('completed')
-    expect(terminalPhaseOf('Interrupted')).toBe('interrupted')
-    expect(terminalPhaseOf('blocked')).toBe('blocked')
-    expect(terminalPhaseOf('failed')).toBe('failed')
-    expect(terminalPhaseOf('running')).toBeNull()
-    expect(terminalPhaseOf('paused')).toBeNull()
-    expect(terminalPhaseOf(undefined)).toBeNull()
-  })
-
-  it('取最近一轮；它没结束就不出卡', () => {
-    const older = makeRun({ id: 'r1', phase: 'completed', updated_at: 200 })
-    const newerRunning = makeRun({ id: 'r2', phase: 'running', updated_at: 300 })
-    expect(selectFinishedRun([newerRunning, older])).toBeNull()
-
-    const olderRunning = makeRun({ id: 'r1', phase: 'running', updated_at: 200 })
-    const newerDone = makeRun({ id: 'r2', phase: 'completed', updated_at: 300 })
-    expect(selectFinishedRun([olderRunning, newerDone])).toBe(newerDone)
-
-    expect(selectFinishedRun([])).toBeNull()
-  })
-})
-
-describe('summarizeRun（只汇总快照里真实存在的字段）', () => {
-  it('结论取自 run 的总结字段，文件跨 run/卡去重，依据 = 各卡之和', () => {
-    const run = makeRun({
-      summary: '登录态已在 3 处修复，测试通过',
-      changed_files: ['apps/desktop/src/auth.ts'],
-      waves: wave([
-        makeCard({
-          id: 'c1',
-          evidence_count: 2,
-          changed_files: ['apps/desktop/src/auth.ts', 'apps/desktop/src/api.ts'],
-        }),
-        makeCard({
-          id: 'c2',
-          evidence_count: 3,
-          files_touched: ['apps/desktop/src/api.ts'],
-        }),
-      ]),
-    })
-
-    const data = summarizeRun(run)
-    expect(data).not.toBeNull()
-    expect(data?.phase).toBe('completed')
-    expect(data?.conclusion).toBe('登录态已在 3 处修复，测试通过')
-    expect(data?.files).toEqual([
-      'apps/desktop/src/auth.ts',
-      'apps/desktop/src/api.ts',
-    ])
-    expect(data?.evidenceCount).toBe(5)
-    expect(data?.errorCode).toBeNull()
-    expect(data?.errorReason).toBeNull()
-  })
-
-  it('没有总结 / 文件 / 证据时都是 0 或 null，不编内容', () => {
-    const data = summarizeRun(makeRun())
-    expect(data?.conclusion).toBeNull()
-    expect(data?.files).toEqual([])
-    expect(data?.evidenceCount).toBe(0)
-  })
-
-  it('后端给的是 summary_json 字符串时也能读出结论（v8 契约）', () => {
-    const data = summarizeRun(
-      makeRun({ summary_json: JSON.stringify({ summary: '两条测试已补齐，门禁全绿', files: [] }) })
-    )
-    expect(data?.conclusion).toBe('两条测试已补齐，门禁全绿')
-  })
-
-  it('summary_json 是坏 JSON 时如实当作没有结论，不抛错', () => {
-    const data = summarizeRun(makeRun({ summary_json: '{not-json' }))
-    expect(data?.conclusion).toBeNull()
-  })
-
-  it('snapshot 拍平的 summary/files/error_code 直接可用（v8 读侧回填）', () => {
-    const data = summarizeRun(
-      makeRun({
-        phase: 'blocked',
-        summary: '验收卡在证据门禁',
-        files: ['backend/app.py', 'apps/desktop/src/auth.ts'],
-        error_code: 'BLOCKED',
-      })
-    )
-    expect(data?.conclusion).toBe('验收卡在证据门禁')
-    expect(data?.files).toEqual(['backend/app.py', 'apps/desktop/src/auth.ts'])
-    expect(data?.errorCode).toBe('BLOCKED')
-  })
-
-  it('旧后端只给 summary_json 时，文件与错误码也能读出', () => {
-    const data = summarizeRun(
-      makeRun({
-        phase: 'failed',
-        summary_json: JSON.stringify({
-          summary: '两条测试补齐后仍失败',
-          files: ['backend/tests/test_a.py'],
-          error_code: 'TEST_FAILED',
-        }),
-      })
-    )
-    expect(data?.conclusion).toBe('两条测试补齐后仍失败')
-    expect(data?.files).toEqual(['backend/tests/test_a.py'])
-    expect(data?.errorCode).toBe('TEST_FAILED')
-  })
-
-  it('未收口 Run（summary_json 只有幂等键）不当摘要：三项为空', () => {
-    const data = summarizeRun(
-      makeRun({ summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })
-    )
-    expect(data?.conclusion).toBeNull()
-    expect(data?.files).toEqual([])
-    expect(data?.errorCode).toBeNull()
-  })
-})
-
-describe('RunSummary 渲染', () => {
+describe('ClosureCard 渲染', () => {
   it('completed：标题 + 结论 + 文件数 + 依据 N', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({
           summary: '登录态已在 3 处修复，测试通过',
           waves: wave([
@@ -199,7 +86,7 @@ describe('RunSummary 渲染', () => {
   })
 
   it('completed 但没有数据：如实说「没有」，不显示错误行', () => {
-    const html = renderMarkup(<RunSummary run={makeRun()} />)
+    const html = renderMarkup(<ClosureCard run={makeRun()} />)
     expect(html).toContain('本次没有生成总结')
     expect(html).toContain('没有文件改动')
     expect(html).toContain('依据 0')
@@ -208,7 +95,7 @@ describe('RunSummary 渲染', () => {
 
   it('blocked：标题为卡住，并给出错误码与原因', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({
           phase: 'blocked',
           error: { code: 'EVIDENCE_GATE', message: '缺少 DoD 命令实测记录' },
@@ -223,7 +110,7 @@ describe('RunSummary 渲染', () => {
 
   it('snapshot 回填的 summary/files/error_code 渲染文件列表与错误码', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({
           phase: 'blocked',
           summary: '三条测试已补，仍卡在验收门禁',
@@ -242,9 +129,7 @@ describe('RunSummary 渲染', () => {
 
   it('未收口 Run 不放摘要内容：只有幂等键时写「没有」且无错误行', () => {
     const html = renderMarkup(
-      <RunSummary
-        run={makeRun({ summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })}
-      />
+      <ClosureCard run={makeRun({ summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })} />
     )
     expect(html).toContain('本次没有生成总结')
     expect(html).toContain('没有文件改动')
@@ -254,7 +139,7 @@ describe('RunSummary 渲染', () => {
 
   it('未收口且还在跑的 Run 不渲染结果卡（不占位空卡）', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({ phase: 'planning', summary_json: JSON.stringify({ idempotency_key: 'abc123' }) })}
       />
     )
@@ -263,7 +148,7 @@ describe('RunSummary 渲染', () => {
 
   it('failed：标题为失败；原因缺失时退回卡片 blocked_reason', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({
           phase: 'failed',
           waves: wave([makeCard({ id: 'c1', status: 'blocked', blocked_reason: '验收命令退出码 1' })]),
@@ -275,18 +160,18 @@ describe('RunSummary 渲染', () => {
   })
 
   it('interrupted：标题为被停止，没有错误数据就不显示错误行', () => {
-    const html = renderMarkup(<RunSummary run={makeRun({ phase: 'interrupted' })} />)
+    const html = renderMarkup(<ClosureCard run={makeRun({ phase: 'interrupted' })} />)
     expect(html).toContain('本轮已结束 · 被停止')
     expect(html).not.toContain('data-testid="run-summary-error"')
   })
 
   it('还在跑的 run 不渲染结果卡', () => {
-    expect(renderMarkup(<RunSummary run={makeRun({ phase: 'running' })} />)).toBe('')
+    expect(renderMarkup(<ClosureCard run={makeRun({ phase: 'running' })} />)).toBe('')
   })
 
   it('停止后本轮有写操作：显示「文件保留在工作区」说明', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })}
         messages={[makeTurn({ tool_calls_json: [{ name: 'edit_file' }] })]}
       />
@@ -298,7 +183,7 @@ describe('RunSummary 渲染', () => {
 
   it('停止后只有读/查（纯对话）：不显示保留说明', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })}
         messages={[
           makeTurn({ tool_calls_json: [{ name: 'read_file' }, { name: 'web_search' }] }),
@@ -313,19 +198,19 @@ describe('RunSummary 渲染', () => {
   it('worker 的写操作按本轮卡片归属：属于本轮才显示', () => {
     const run = makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })
     const owned = renderMarkup(
-      <RunSummary run={run} toolLogs={[{ tool: 'write_file', cardId: 'c1' }]} />
+      <ClosureCard run={run} toolLogs={[{ tool: 'write_file', cardId: 'c1' }]} />
     )
     expect(owned).toContain('data-testid="run-summary-retained"')
 
     const foreign = renderMarkup(
-      <RunSummary run={run} toolLogs={[{ tool: 'write_file', cardId: 'other-card' }]} />
+      <ClosureCard run={run} toolLogs={[{ tool: 'write_file', cardId: 'other-card' }]} />
     )
     expect(foreign).not.toContain('data-testid="run-summary-retained"')
   })
 
   it('别的轮次的写操作不算本轮：run_id 不匹配就不显示', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({ phase: 'interrupted', waves: wave([makeCard({ id: 'c1' })]) })}
         messages={[
           makeTurn({ run_id: 'r2', tool_calls_json: [{ name: 'delete_file' }] }),
@@ -337,7 +222,7 @@ describe('RunSummary 渲染', () => {
 
   it('正常完成的一轮即使有写操作，也不显示停止说明', () => {
     const html = renderMarkup(
-      <RunSummary
+      <ClosureCard
         run={makeRun({ phase: 'completed', waves: wave([makeCard({ id: 'c1' })]) })}
         messages={[makeTurn({ tool_calls_json: [{ name: 'run_command' }] })]}
       />

@@ -913,3 +913,81 @@
   color: var(--muted);
   font-size: var(--fs-10-5);
 }
+
+/* --------------------------- message attachments --------------------------- */
+
+.kv-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.kv-attachment-chip {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10-5);
+}
+
+.kv-attachment-thumb {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.kv-attachment-thumb:hover {
+  border-color: var(--accent);
+}
+
+.kv-attachment-thumb-img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+}
+
+.kv-attachment-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  cursor: zoom-out;
+}
+
+.kv-attachment-preview-img {
+  max-width: min(88vw, 960px);
+  max-height: 86vh;
+  object-fit: contain;
+  border-radius: var(--r-panel);
+  background: var(--bg);
+  cursor: default;
+}
+
+.kv-attachment-preview-close {
+  position: absolute;
+  top: var(--sp-8);
+  right: var(--sp-8);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: var(--fs-18);
+  line-height: 1;
+  cursor: pointer;
+}

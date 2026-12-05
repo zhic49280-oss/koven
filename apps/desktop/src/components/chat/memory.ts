@@ -1,4 +1,4 @@
-/** MemoryInspectorDrawer 的四分区元数据（03 §2.3-1）。 */
+/** 记忆的四分区元数据（03 §2.3-1）。 */
 
 import type { MessageKey } from '@/i18n/types'
 import type { MemoryItem, SessionMemory } from '@/stores/workspaceStore'

@@ -1,7 +1,7 @@
 /**
  * B-A4: a rejection card jumps to the corresponding task card.
  *
- * The middle column owns the rejection feed; the right-side `TeamPanel` owns the
+ * The middle column owns the rejection feed; the right-side team panel owns the
  * card drawer. This helper is the single crossing point: switch to the board tab,
  * close the tool-log overlay, then select the card by its real id.
  */

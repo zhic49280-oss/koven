@@ -1,7 +1,7 @@
 /**
  * Chat turn model (W1 chat rewrite).
  *
- * Pure logic moved out of the old `TranscriptFeed.tsx` so the new `Mainline`
+ * Pure logic moved out of the retired transcript feed so the new `Mainline`
  * renderer and the legacy wrapper can share it without an import cycle.
  * Nothing here touches network or store state except the two retry helpers,
  * which keep their original behaviour (`POST /turns` + snapshot reload).

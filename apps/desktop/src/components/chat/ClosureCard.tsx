@@ -1,14 +1,12 @@
 /**
- * Round closure card (W1 chat rewrite).
+ * Round closure card.
  *
- * Same data as the legacy `RunSummary`: everything is read from
- * `snapshot.runs` (`summary` / `files` / `error_code` / wave cards) and a
- * non-terminal run renders nothing at all. Missing data is stated as missing —
- * never zero-filled.
+ * Data comes from `runSummaryModel` (moved out of the retired `RunSummary.tsx`):
+ * everything is read from `snapshot.runs` (`summary` / `files` / `error_code` /
+ * wave cards) and a non-terminal run renders nothing at all. Missing data is
+ * stated as missing — never zero-filled.
  *
- * Visual: `kv-closure` in `chat.css` (token-only). The old `RunSummary`
- * component still exists for callers outside the stream; this card is what the
- * new mainline renders.
+ * Visual: `kv-closure` in `chat.css` (token-only).
  */
 
 import { useMemo } from 'react'
@@ -21,8 +19,8 @@ import {
   PHASE_KEYS,
   runHasWorkspaceWrites,
   summarizeRun,
-} from './RunSummary'
-import type { RoundToolLog } from './RunSummary'
+} from './runSummaryModel'
+import type { RoundToolLog } from './runSummaryModel'
 
 export interface ClosureCardProps {
   run: SnapshotRun

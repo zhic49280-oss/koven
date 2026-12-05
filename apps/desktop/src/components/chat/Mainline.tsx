@@ -8,7 +8,7 @@
  * - an unanswered `question` row floats up as `DecisionCard`;
  * - each assistant turn with tool calls gets one `TraceLine` (collapsed facts,
  *   no drawer in this pass);
- * - the finished run gets a `ClosureCard` (data from `RunSummary` helpers).
+ * - the finished run gets a `ClosureCard` (data from `runSummaryModel`).
  *
  * Data comes from props only: no fetch, no store writes. The sole network call
  * is the pre-existing retry path (`retryTurnFor`), invoked by the user.
@@ -46,7 +46,7 @@ import {
 } from './turnModel'
 import type { CompactionGroup, DecisionPrompt } from './turnModel'
 import ClosureCard from './ClosureCard'
-import { selectFinishedRun } from './RunSummary'
+import { selectFinishedRun } from './runSummaryModel'
 import type { SlashLine } from './slash'
 import type { WaveCardData } from './waves'
 import './chat.css'

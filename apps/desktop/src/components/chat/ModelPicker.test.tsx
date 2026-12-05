@@ -191,7 +191,7 @@ describe('ModelPicker 浮层', () => {
       />
     )
     expect(html).toContain('data-testid="model-footer-slot"')
-    expect(html).toContain('ds-model-extra')
+    expect(html).toContain('kv-model-extra')
   })
 
   it('错误态浮层展示真实原因', () => {

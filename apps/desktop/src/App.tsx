@@ -12,7 +12,8 @@
  *    `hidden`, so scroll position and composer drafts survive a switch. The
  *    preference lives in `workMode.ts` (`normal` = 日常, `dev` = 工作室);
  * 4. global wiring: fork (session / turn / wave), decision-card answers, stale
- *    context re-read, merge confirmation, settings, first-run guide, toasts.
+ *    context re-read, merge and stop confirmations, settings, first-run guide,
+ *    toasts.
  *
  * `App` must stay inside `<ToastProvider>` (mounted once in `main.tsx`).
  */
@@ -41,7 +42,7 @@ import type { WorkMode } from './components/sidebar/workMode'
 import { regroundSession } from './components/chat/chatApi'
 import { locateCardInBoard } from './components/chat/locateCard'
 import type { WaveCardData } from './components/chat/waves'
-import { reloadSnapshot } from './components/workspace/sessionActions'
+import { reloadSnapshot, stopRun } from './components/workspace/sessionActions'
 import { ConfirmDialog, ErrorBanner, useToast } from './components/common'
 import { ApiError, fetchSessionSnapshot, listProjects, mergeSession, steerSession } from './api/client'
 import { WsClient } from './api/wsClient'
@@ -68,6 +69,12 @@ const ACTIVE_PHASES = ['planning', 'running', 'verifying']
 
 interface PendingMerge {
   branchMessage: string
+  sessionId: string
+  runId: string
+}
+
+/** A stop the user asked for but has not confirmed yet. */
+interface PendingStop {
   sessionId: string
   runId: string
 }
@@ -129,7 +136,9 @@ export default function App(): JSX.Element {
   const [gitStatus, setGitStatus] = useState<ProjectGitStatus | null>(null)
   const [firstRunDone, setFirstRunDone] = useState<boolean>(() => readFirstRunDone())
   const [pendingMerge, setPendingMerge] = useState<PendingMerge | null>(null)
+  const [pendingStop, setPendingStop] = useState<PendingStop | null>(null)
   const [merging, setMerging] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [regrounding, setRegrounding] = useState(false)
 
   const snapshotAbort = useRef<AbortController | null>(null)
@@ -530,6 +539,38 @@ export default function App(): JSX.Element {
     })()
   }, [merging, pendingMerge, reportError, t, toast])
 
+  /**
+   * Stopping interrupts the members of the round and cannot be undone, so the
+   * spaces only report the intent here; nothing is interrupted before the user
+   * confirms in the dialog (same rule as the merge confirmation).
+   */
+  const requestStop = useCallback((sessionId: string, runId: string): void => {
+    setPendingStop({ sessionId, runId })
+  }, [])
+
+  const confirmStop = useCallback((): void => {
+    const target = pendingStop
+    if (target === null || stopping) {
+      return
+    }
+    setStopping(true)
+    void (async () => {
+      try {
+        await stopRun(target.sessionId, target.runId)
+        toast.push({
+          title: t('app.toast.stopRequested.title'),
+          description: t('app.toast.stopRequested.desc'),
+          tone: 'info',
+        })
+        setPendingStop(null)
+      } catch (error) {
+        reportError(describeError(error, t))
+      } finally {
+        setStopping(false)
+      }
+    })()
+  }, [pendingStop, reportError, stopping, t, toast])
+
   const closeFirstRun = useCallback((): void => {
     writeFirstRunDone(true)
     setFirstRunDone(true)
@@ -626,6 +667,7 @@ export default function App(): JSX.Element {
             onForkWave={handleForkWave}
             onLocateCard={handleLocateCard}
             onAnswer={handleAnswer}
+            onStopRequest={requestStop}
           />
         </div>
         <div
@@ -636,7 +678,7 @@ export default function App(): JSX.Element {
           data-studio-nav={workMode === 'dev' ? 'true' : undefined}
           hidden={workMode !== 'dev'}
         >
-          <StudioSpace onError={reportError} confirm={openConfirm} />
+          <StudioSpace onError={reportError} confirm={openConfirm} onStopRequest={requestStop} />
         </div>
       </div>
 
@@ -651,6 +693,20 @@ export default function App(): JSX.Element {
         onConfirm={confirmMerge}
         onClose={() => {
           setPendingMerge(null)
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingStop !== null}
+        tone="warn"
+        title={t('app.confirm.stop.title')}
+        description={t('app.confirm.stop.desc')}
+        impact={[t('app.confirm.stop.impact')]}
+        confirmLabel={t('app.confirm.stop.confirm')}
+        busy={stopping}
+        onConfirm={confirmStop}
+        onClose={() => {
+          setPendingStop(null)
         }}
       />
 

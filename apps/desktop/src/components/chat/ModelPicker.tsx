@@ -339,10 +339,10 @@ export default function ModelPicker({
       : title
 
   return (
-    <span className="ds-model" ref={root} data-testid="composer-model-picker" data-state={state.status}>
+    <span className="kv-model" ref={root} data-testid="composer-model-picker" data-state={state.status}>
       <button
         type="button"
-        className="ds-model-btn"
+        className="kv-model-btn"
         onClick={() => {
           setOpen((value) => !value)
         }}
@@ -353,24 +353,24 @@ export default function ModelPicker({
         aria-label={t('composer.model.label')}
         data-testid="composer-model-button"
       >
-        <span className="ds-model-btn-name">{label}</span>
-        <span className="ds-model-btn-caret" aria-hidden="true">
+        <span className="kv-model-btn-name">{label}</span>
+        <span className="kv-model-btn-caret" aria-hidden="true">
           ▾
         </span>
       </button>
 
       {open ? (
         <div
-          className="ds-model-pop"
+          className="kv-model-pop"
           role="dialog"
           aria-label={t('composer.model.popoverTitle')}
           data-testid="composer-model-popover"
         >
           {ready ? (
-            <div className="ds-model-list" role="listbox" aria-label={t('composer.model.popoverTitle')}>
+            <div className="kv-model-list" role="listbox" aria-label={t('composer.model.popoverTitle')}>
               {recommended.length > 0 ? (
-                <div className="ds-model-group" data-testid="composer-model-group-recommended">
-                  <span className="ds-model-group-title">{t('composer.model.recommended')}</span>
+                <div className="kv-model-group" data-testid="composer-model-group-recommended">
+                  <span className="kv-model-group-title">{t('composer.model.recommended')}</span>
                   {recommended.map((choice) => (
                     <ModelRow
                       key={`rec:${choice.providerId}:${choice.model}`}
@@ -389,8 +389,8 @@ export default function ModelPicker({
                 </div>
               ) : null}
               {others.length > 0 ? (
-                <div className="ds-model-group" data-testid="composer-model-group-others">
-                  <span className="ds-model-group-title">{t('composer.model.others')}</span>
+                <div className="kv-model-group" data-testid="composer-model-group-others">
+                  <span className="kv-model-group-title">{t('composer.model.others')}</span>
                   {others.map((choice) => (
                     <ModelRow
                       key={`all:${choice.providerId}:${choice.model}`}
@@ -410,16 +410,16 @@ export default function ModelPicker({
               ) : null}
             </div>
           ) : (
-            <div className="ds-model-empty" data-testid="composer-model-empty">
+            <div className="kv-model-empty" data-testid="composer-model-empty">
               {title}
             </div>
           )}
 
-          {footer !== undefined ? <div className="ds-model-extra">{footer}</div> : null}
+          {footer !== undefined ? <div className="kv-model-extra">{footer}</div> : null}
 
           {notice !== null ? (
             <div
-              className={`ds-model-notice${notice.ok ? '' : ' is-error'}`}
+              className={`kv-model-notice${notice.ok ? '' : ' is-error'}`}
               role="status"
               data-testid="composer-model-notice"
             >
@@ -427,10 +427,10 @@ export default function ModelPicker({
             </div>
           ) : null}
 
-          <div className="ds-model-actions">
+          <div className="kv-model-actions">
             <button
               type="button"
-              className="ds-model-action"
+              className="kv-model-action"
               onClick={handleRefresh}
               disabled={refreshing}
               data-testid="composer-model-refresh"
@@ -439,7 +439,7 @@ export default function ModelPicker({
             </button>
             <button
               type="button"
-              className="ds-model-action"
+              className="kv-model-action"
               onClick={() => {
                 onManage?.('add')
               }}
@@ -450,7 +450,7 @@ export default function ModelPicker({
             </button>
             <button
               type="button"
-              className="ds-model-action"
+              className="kv-model-action"
               onClick={() => {
                 onManage?.('edit')
               }}
@@ -482,7 +482,7 @@ function ModelRow({
       type="button"
       role="option"
       aria-selected={selected}
-      className={`ds-model-row${selected ? ' is-active' : ''}`}
+      className={`kv-model-row${selected ? ' is-active' : ''}`}
       data-testid={`composer-model-option-${choice.providerId}-${choice.model}`}
       onMouseDown={(event) => {
         // 别让浮层在点击时先失焦收起。
@@ -490,8 +490,8 @@ function ModelRow({
       }}
       onClick={onPick}
     >
-      <span className="ds-model-row-name">{choice.model}</span>
-      {showProvider ? <span className="ds-model-row-provider">{choice.providerName}</span> : null}
+      <span className="kv-model-row-name">{choice.model}</span>
+      {showProvider ? <span className="kv-model-row-provider">{choice.providerName}</span> : null}
     </button>
   )
 }

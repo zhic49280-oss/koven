@@ -175,7 +175,7 @@ export async function fetchProviders(
   return parseProviders(await get<unknown>('/providers', signal))
 }
 
-/** `POST /sessions/{id}/reground`：重读锚点、重算哈希（StaleContextBanner 一键校准）。 */
+/** `POST /sessions/{id}/reground`：重读锚点、重算哈希（主线陈旧提示的一键校准）。 */
 export async function regroundSession(
   sessionId: string,
   post: PostJson = postJson

@@ -90,16 +90,13 @@ describe('CSS 令牌', () => {
   })
 
   it('新基座不写裸字号 / px 圆角，全部走令牌', () => {
-    // 旧 `.ds-*` 段落（LEGACY LAYOUT，W4 删除）不在本断言范围：它属于存量，
-    // 新写的基元与后续组件必须 100% 走 --fs-* / --r-*。
-    const legacyAt = indexCss.indexOf('.ds-app-shell')
-    expect(legacyAt).toBeGreaterThan(0)
-    const baseCss = indexCss.slice(0, legacyAt)
-    for (const m of baseCss.matchAll(/font-size\s*:\s*([^;]+);/g)) {
+    // W4 删掉旧 `.ds-*` 段落后，index.css 就是纯基座：整份都必须走 --fs-* / --r-*。
+    expect(indexCss).not.toContain('.ds-app-shell')
+    for (const m of indexCss.matchAll(/font-size\s*:\s*([^;]+);/g)) {
       const value = m[1].trim()
       expect(value, `font-size: ${value}`).toMatch(/var\(--fs-[a-z-]+\)|inherit|initial|unset/)
     }
-    for (const m of baseCss.matchAll(/border-radius\s*:\s*([^;]+);/g)) {
+    for (const m of indexCss.matchAll(/border-radius\s*:\s*([^;]+);/g)) {
       const value = m[1].trim()
       expect(value, `border-radius: ${value}`).toMatch(/var\(--r-[a-z-]+\)|0|50%|inherit/)
     }

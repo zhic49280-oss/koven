@@ -111,7 +111,7 @@ export interface ComposerProps {
   /** 单测注入点：状态行用量的读取函数；生产走 `GET /sessions/{id}/usage`。 */
   loadUsage?: (sessionId: string) => Promise<SessionUsage>
   /**
-   * 命令的真实失败作为**错误输出**交给上层（`.ds-command-log` 只留错误）。
+   * 命令的真实失败作为**错误输出**交给上层（`command log` 只留错误）。
    * 未提供时失败回落到 `onError`，保证失败不静默。
    */
   onLocalLine?: (line: SlashLine) => void
@@ -169,8 +169,8 @@ const MENU_PANEL_STYLE: CSSProperties = {
   padding: 4,
   border: 'var(--card-border)',
   borderRadius: 'var(--card-r-sm)',
-  background: 'var(--ds-surface-0)',
-  boxShadow: 'var(--ds-shadow-2)',
+  background: 'var(--surface)',
+  boxShadow: 'var(--shadow-pop)',
 }
 
 const MENU_ITEM_STYLE: CSSProperties = {
@@ -191,18 +191,18 @@ export function MentionMenu({ items, activeIndex, loading, onPick }: MentionMenu
   const t = useT()
   return (
     <div
-      className="ds-mention-menu"
+      className="kv-composer-mention-menu"
       role="listbox"
       aria-label={t('composer.mention.label')}
       data-testid="mention-menu"
     >
       {loading && items.length === 0 ? (
-        <div className="ds-mention-empty" data-testid="mention-loading">
+        <div className="kv-composer-mention-empty" data-testid="mention-loading">
           {t('composer.mention.loading')}
         </div>
       ) : null}
       {!loading && items.length === 0 ? (
-        <div className="ds-mention-empty" data-testid="mention-empty">
+        <div className="kv-composer-mention-empty" data-testid="mention-empty">
           {t('composer.mention.empty')}
         </div>
       ) : null}
@@ -212,7 +212,7 @@ export function MentionMenu({ items, activeIndex, loading, onPick }: MentionMenu
           type="button"
           role="option"
           aria-selected={index === activeIndex}
-          className={`ds-mention-option${index === activeIndex ? ' is-active' : ''}`}
+          className={`kv-composer-mention-option${index === activeIndex ? ' is-active' : ''}`}
           data-testid="mention-option"
           onMouseDown={(event) => {
             // 保持 textarea 焦点，避免 blur 先把列表收起来。
@@ -841,7 +841,7 @@ export default function Composer({
       }
       if (delivery.channel === 'error') {
         showToast(delivery.text, false)
-        // `.ds-command-log` 只留真正的错误输出。
+        // `command log` 只留真正的错误输出。
         if (onLocalLine !== undefined) {
           onLocalLine({ text: delivery.text, ok: false })
         } else {
@@ -1088,7 +1088,7 @@ export default function Composer({
                 <button
                   type="button"
                   role="menuitem"
-                  className="ds-btn-quiet ds-btn-sm"
+                  className="kv-btn kv-btn--quiet kv-btn--sm"
                   style={MENU_ITEM_STYLE}
                   onClick={() => {
                     setMenuOpen(false)
@@ -1101,7 +1101,7 @@ export default function Composer({
                 <button
                   type="button"
                   role="menuitem"
-                  className="ds-btn-quiet ds-btn-sm"
+                  className="kv-btn kv-btn--quiet kv-btn--sm"
                   style={MENU_ITEM_STYLE}
                   onClick={() => {
                     void pickFolder()
@@ -1112,7 +1112,7 @@ export default function Composer({
                 <button
                   type="button"
                   role="menuitem"
-                  className="ds-btn-quiet ds-btn-sm"
+                  className="kv-btn kv-btn--quiet kv-btn--sm"
                   style={MENU_ITEM_STYLE}
                   onClick={() => {
                     setMenuOpen(false)
@@ -1125,7 +1125,7 @@ export default function Composer({
                 <button
                   type="button"
                   role="menuitem"
-                  className="ds-btn-quiet ds-btn-sm"
+                  className="kv-btn kv-btn--quiet kv-btn--sm"
                   style={MENU_ITEM_STYLE}
                   onClick={() => {
                     void pasteImage()
@@ -1136,7 +1136,7 @@ export default function Composer({
                 <button
                   type="button"
                   role="menuitem"
-                  className="ds-btn-quiet ds-btn-sm"
+                  className="kv-btn kv-btn--quiet kv-btn--sm"
                   style={MENU_ITEM_STYLE}
                   onClick={() => {
                     setUrlValue('')
@@ -1152,11 +1152,11 @@ export default function Composer({
                       flexDirection: 'column',
                       gap: 4,
                       padding: 4,
-                      borderTop: '1px solid var(--ds-border)',
+                      borderTop: '1px solid var(--border)',
                     }}
                   >
                     <input
-                      className="ds-input-text"
+                      className="kv-input"
                       style={{ minWidth: 0 }}
                       value={urlValue}
                       placeholder={t('composer.urlPlaceholder')}
@@ -1169,7 +1169,7 @@ export default function Composer({
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
                       <button
                         type="button"
-                        className="ds-btn-quiet ds-btn-sm"
+                        className="kv-btn kv-btn--quiet kv-btn--sm"
                         onClick={() => {
                           setUrlValue(null)
                         }}
@@ -1178,7 +1178,7 @@ export default function Composer({
                       </button>
                       <button
                         type="submit"
-                        className="ds-btn-quiet ds-btn-sm"
+                        className="kv-btn kv-btn--quiet kv-btn--sm"
                         disabled={urlValue.trim().length === 0}
                       >
                         {t('composer.urlAdd')}
@@ -1226,7 +1226,7 @@ export default function Composer({
 
             {slashItems.length > 0 ? (
               <div
-                className="ds-mention-menu"
+                className="kv-composer-mention-menu"
                 role="listbox"
                 aria-label={t('composer.slash.label')}
                 data-testid="slash-menu"
@@ -1237,7 +1237,7 @@ export default function Composer({
                     type="button"
                     role="option"
                     aria-selected={index === slashIndex}
-                    className={`ds-mention-option${index === slashIndex ? ' is-active' : ''}`}
+                    className={`kv-composer-mention-option${index === slashIndex ? ' is-active' : ''}`}
                     data-testid={`slash-option-${command.id}`}
                     onMouseDown={(event) => {
                       // Keep the textarea focused so the menu does not close on blur.
@@ -1254,22 +1254,22 @@ export default function Composer({
             ) : null}
 
             {drafts.length > 0 ? (
-              <div className="ds-draft-row" data-testid="draft-row">
+              <div className="kv-composer-draft-row" data-testid="draft-row">
                 {drafts.map((draft, index) => (
-                  <span key={draft.ref.id} className="ds-draft">
+                  <span key={draft.ref.id} className="kv-composer-draft">
                     {draft.previewUrl !== null ? (
-                      <img className="ds-draft-thumb" src={draft.previewUrl} alt={t('composer.draftAlt')} />
+                      <img className="kv-composer-draft-thumb" src={draft.previewUrl} alt={t('composer.draftAlt')} />
                     ) : (
-                      <span className="ds-draft-fallback" aria-hidden="true">
+                      <span className="kv-composer-draft-fallback" aria-hidden="true">
                         {draft.image ? t('chat.image') : t('composer.fileBadge')}
                       </span>
                     )}
-                    <span className="ds-draft-name" title={draft.image ? draft.ref.id : draft.name}>
+                    <span className="kv-composer-draft-name" title={draft.image ? draft.ref.id : draft.name}>
                       {draft.image ? draft.ref.id : draft.name}
                     </span>
                     <button
                       type="button"
-                      className="ds-draft-remove"
+                      className="kv-composer-draft-remove"
                       aria-label={draft.image ? t('composer.removeImage') : t('composer.removeAttachment')}
                       onClick={() => {
                         removeDraft(index)

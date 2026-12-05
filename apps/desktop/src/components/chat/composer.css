@@ -6,7 +6,7 @@
 
    Rules: colours / font sizes / radii from theme tokens only; no raw hex; no
    bare `font-size`; classes `kv-*` (base primitives from `src/index.css`).
-   `ds-model-*` is the pre-existing ModelPicker surface and is kept styled here.
+   `kv-model-*` is the model picker's own surface and is styled here.
    ========================================================================== */
 
 .kv-composer {
@@ -154,11 +154,11 @@
   min-width: 0;
 }
 
-.kv-composer-model .ds-model {
+.kv-composer-model .kv-model {
   max-width: 100%;
 }
 
-.kv-composer-model .ds-model-btn {
+.kv-composer-model .kv-model-btn {
   height: 24px;
   padding: 0 var(--sp-3);
   border: 1px solid var(--border-soft);
@@ -169,12 +169,12 @@
   font-size: var(--fs-10-5);
 }
 
-.kv-composer-model .ds-model-btn:hover:not(:disabled) {
+.kv-composer-model .kv-model-btn:hover:not(:disabled) {
   color: var(--fg);
   border-color: var(--accent);
 }
 
-.kv-composer-model .ds-model-btn-caret {
+.kv-composer-model .kv-model-btn-caret {
   color: var(--muted);
   font-size: var(--fs-10);
 }
@@ -391,14 +391,14 @@
 
 /* ------------------------------ model popover ------------------------------ */
 
-.ds-model {
+.kv-model {
   position: relative;
   display: inline-flex;
   flex: none;
   max-width: 45%;
 }
 
-.ds-model-btn {
+.kv-model-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
@@ -415,26 +415,26 @@
   white-space: nowrap;
 }
 
-.ds-model-btn:hover:not(:disabled) {
+.kv-model-btn:hover:not(:disabled) {
   color: var(--fg);
 }
 
-.ds-model-btn:disabled {
+.kv-model-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.ds-model-btn-name {
+.kv-model-btn-name {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ds-model-btn-caret {
+.kv-model-btn-caret {
   color: var(--muted);
   font-size: var(--fs-10);
 }
 
-.ds-model-pop {
+.kv-model-pop {
   position: absolute;
   bottom: calc(100% + var(--sp-2));
   left: 0;
@@ -451,7 +451,7 @@
   box-shadow: var(--shadow-pop);
 }
 
-.ds-model-list {
+.kv-model-list {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -459,13 +459,13 @@
   overflow-y: auto;
 }
 
-.ds-model-group {
+.kv-model-group {
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
-.ds-model-group-title {
+.kv-model-group-title {
   padding: 0 var(--sp-3) var(--sp-1);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -474,7 +474,7 @@
   text-transform: uppercase;
 }
 
-.ds-model-row {
+.kv-model-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -489,52 +489,52 @@
   text-align: left;
 }
 
-.ds-model-row:hover {
+.kv-model-row:hover {
   background: var(--surface-2);
   color: var(--fg);
 }
 
-.ds-model-row.is-active {
+.kv-model-row.is-active {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
 
-.ds-model-row-name {
+.kv-model-row-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ds-model-row-provider {
+.kv-model-row-provider {
   flex: none;
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--fs-9-5);
 }
 
-.ds-model-empty {
+.kv-model-empty {
   color: var(--muted);
   font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
-.ds-model-extra {
+.kv-model-extra {
   padding-top: var(--sp-3);
   border-top: 1px solid var(--border);
 }
 
-.ds-model-notice {
+.kv-model-notice {
   color: var(--muted);
   font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
-.ds-model-notice.is-error {
+.kv-model-notice.is-error {
   color: var(--danger);
 }
 
-.ds-model-actions {
+.kv-model-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
@@ -542,7 +542,7 @@
   border-top: 1px solid var(--border);
 }
 
-.ds-model-action {
+.kv-model-action {
   padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--r-chip);
@@ -553,12 +553,123 @@
   cursor: pointer;
 }
 
-.ds-model-action:hover:not(:disabled) {
+.kv-model-action:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
 }
 
-.ds-model-action:disabled {
+.kv-model-action:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* --------------------- @file / slash menus + draft strip ------------------- */
+
+.kv-composer-mention-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--sp-1));
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.kv-composer-mention-option {
+  width: 100%;
+  padding: var(--sp-1) var(--sp-3);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kv-composer-mention-option:hover,
+.kv-composer-mention-option.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kv-composer-mention-empty {
+  padding: var(--sp-1) var(--sp-3);
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.kv-composer-draft-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  width: 100%;
+}
+
+.kv-composer-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+}
+
+.kv-composer-draft-thumb {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: var(--r-chip);
+}
+
+.kv-composer-draft-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.kv-composer-draft-name {
+  max-width: 100px;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-composer-draft-remove {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kv-composer-draft-remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
 }

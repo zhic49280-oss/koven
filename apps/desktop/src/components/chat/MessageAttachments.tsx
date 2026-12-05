@@ -43,7 +43,7 @@ export function AttachmentPreview({ src, label, onClose }: AttachmentPreviewProp
   }, [onClose])
   return (
     <div
-      className="ds-attachment-preview"
+      className="kv-attachment-preview"
       role="dialog"
       aria-modal="true"
       aria-label={t('chat.attachmentPreview')}
@@ -52,7 +52,7 @@ export function AttachmentPreview({ src, label, onClose }: AttachmentPreviewProp
     >
       <button
         type="button"
-        className="ds-attachment-preview-close"
+        className="kv-attachment-preview-close"
         aria-label={t('chat.attachmentClose')}
         data-testid="attachment-preview-close"
         onClick={onClose}
@@ -60,7 +60,7 @@ export function AttachmentPreview({ src, label, onClose }: AttachmentPreviewProp
         ×
       </button>
       <img
-        className="ds-attachment-preview-img"
+        className="kv-attachment-preview-img"
         src={src}
         alt={label}
         data-testid="attachment-preview-img"
@@ -127,7 +127,7 @@ function AttachmentThumb({
 
   if (url === null || failed) {
     return (
-      <span className="ds-attachment-chip" data-testid="attachment-chip">
+      <span className="kv-attachment-chip" data-testid="attachment-chip">
         {label}
       </span>
     )
@@ -136,7 +136,7 @@ function AttachmentThumb({
   return (
     <button
       type="button"
-      className="ds-attachment-thumb"
+      className="kv-attachment-thumb"
       title={label}
       aria-label={t('chat.attachmentOpen', { name: label })}
       data-testid="attachment-thumb"
@@ -145,7 +145,7 @@ function AttachmentThumb({
       }}
     >
       <img
-        className="ds-attachment-thumb-img"
+        className="kv-attachment-thumb-img"
         src={url}
         alt={label}
         width={32}
@@ -164,7 +164,7 @@ export default function MessageAttachments({
   const [preview, setPreview] = useState<{ src: string; label: string } | null>(null)
   return (
     <>
-      <div className="ds-msg-attachments" data-testid="message-attachments">
+      <div className="kv-attachments" data-testid="message-attachments">
         {items.map((item, index) => (
           <AttachmentThumb
             key={`${item.id}:${String(index)}`}

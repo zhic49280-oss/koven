@@ -1770,4 +1770,11 @@ export const enUS: Record<MessageKey, string> = {
   'firstRun.team.later': 'Set up later',
   'firstRun.team.laterDesc': 'This window cannot save a team preset yet, so nothing is created; you can start a team in the studio anytime.',
   'firstRun.team.hint': 'Member portraits, models and duties are edited in settings → Roles.',
+  // --- UI redesign: stop confirmation ---
+  'app.confirm.stop.title': 'Stop this round?',
+  'app.confirm.stop.desc': 'This round is still running; stopping interrupts the members working in it.',
+  'app.confirm.stop.impact': 'Members are interrupted immediately; files already written stay in the workspace and are not restored',
+  'app.confirm.stop.confirm': 'Stop this round',
+  'app.toast.stopRequested.title': 'Stop requested',
+  'app.toast.stopRequested.desc': 'This round will wrap up shortly; the closure card shows the result.',
 }

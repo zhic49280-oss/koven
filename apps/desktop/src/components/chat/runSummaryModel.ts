@@ -1,23 +1,19 @@
 /**
- * 本轮结果卡（P3）。
+ * Round-closure data model (moved out of the retired `RunSummary.tsx`).
  *
- * 中栏在 run 结束（completed / interrupted / blocked / failed）后给一句结论、
- * 改动文件、依据数与失败原因；数据全部来自 `snapshot.runs`，**缺什么就写什么**：
- * 没有总结写「本次没有生成总结」，没有文件写「没有文件改动」，没有错误码/原因
- * 就不显示那一行——不补 0、不合成结论。
+ * The old result card is gone; its data rules are not. Everything here reads
+ * `snapshot.runs` only and states what is missing as missing:
+ * no summary → `null` (the card writes "no summary generated"), no files → `[]`,
+ * no error code/reason → `null`. Nothing is zero-filled or synthesised.
  *
- * 视觉复用对话流已有的 `ds-wave-card` 结算卡（同一套 token / 卡片密度），
- * 只按 phase 改左条颜色，不新造一套卡片。
+ * `ClosureCard` renders this model; `Mainline` uses `selectFinishedRun` to decide
+ * whether the latest round is closed at all.
  */
 
-import { useMemo } from 'react'
-import type { JSX } from 'react'
 import type { SnapshotRun } from '@/api/client'
 import type { Card, ChatTurn } from '@/types/swarm'
-import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { isWorkspaceWriteTool, toolNameOf } from './toolSummary'
-import { selectToolLogs, useTeam } from '@/stores/teamStore'
 
 export const TERMINAL_PHASES = ['completed', 'interrupted', 'blocked', 'failed'] as const
 export type TerminalPhase = (typeof TERMINAL_PHASES)[number]
@@ -29,11 +25,11 @@ export const PHASE_KEYS: Record<TerminalPhase, MessageKey> = {
   failed: 'chat.runSummary.phase.failed',
 }
 
-/** 卡片可能来自旧快照；未知字段一律按缺失处理。 */
+/** Cards may come from old snapshots; unknown fields are treated as absent. */
 type UnknownRecord = Record<string, unknown>
 
 const FILE_KEYS = ['changed_files', 'files_touched'] as const
-/** run 行上 v8 收口摘要拍平后的文件字段名（`files`）；卡片仍只认 FILE_KEYS。 */
+/** Flattened file field on the run row (`files`, v8); cards still only use FILE_KEYS. */
 const RUN_FILE_KEYS = [...FILE_KEYS, 'files'] as const
 const SUMMARY_KEYS = ['summary', 'final_summary', 'result_summary', 'outcome_summary'] as const
 
@@ -75,7 +71,7 @@ function readStringList(record: UnknownRecord | null, keys: readonly string[]): 
   return out
 }
 
-/** 同一文件可能同时出现在 run / 多张卡 / handle 里：保序去重。 */
+/** The same file may appear on the run, on several cards and in a handle: keep order, dedupe. */
 function uniqueFiles(lists: readonly string[][]): string[] {
   const seen = new Set<string>()
   const files: string[] = []
@@ -101,7 +97,7 @@ function runClock(run: SnapshotRun): number {
   return Math.max(updated, created)
 }
 
-/** 会话里「最近一轮」；它若还在跑就不出结果卡（否则会展示上一轮的旧结果）。 */
+/** The session's most recent round; while it is still running no closure card is shown. */
 export function selectFinishedRun(runs: readonly SnapshotRun[]): SnapshotRun | null {
   let latest: SnapshotRun | null = null
   for (const run of runs) {
@@ -142,7 +138,7 @@ function cardEvidenceCount(card: Card): number {
   return 0
 }
 
-/** 解析后端返回的 JSON 字符串字段（v8 的 `summary_json` 就是字符串）。失败返回 null。 */
+/** Parse a JSON-text field from the backend (v8 `summary_json` is a string). Bad JSON → null. */
 function parseJsonRecord(value: unknown): UnknownRecord | null {
   if (typeof value !== 'string' || value.trim() === '') {
     return null
@@ -155,19 +151,18 @@ function parseJsonRecord(value: unknown): UnknownRecord | null {
 }
 
 function summaryRecordOf(run: SnapshotRun): UnknownRecord | null {
-  // 后端 snapshot 现在会拍平 `summary/files/error_code`；`summary_json` 仅作旧后端兜底。
+  // The snapshot now flattens `summary/files/error_code`; `summary_json` is the old-backend fallback.
   return parseJsonRecord((run as unknown as UnknownRecord).summary_json)
 }
 
 function runConclusion(run: SnapshotRun): string | null {
   const record = run as unknown as UnknownRecord
-  // 后端 `list_runs` 返回的是 `summary_json`（JSON 文本）：旧后端也要能读出结论。
   const summary = summaryRecordOf(run)
   const direct = readText(record, SUMMARY_KEYS) ?? readText(summary, SUMMARY_KEYS)
   if (direct !== null) {
     return direct
   }
-  // 兼容 `result: { summary }` 形状；没有就是没有。
+  // Tolerate a `result: { summary }` shape; absent stays absent.
   return readText(asRecord(record.result), ['summary', 'message', 'conclusion'])
 }
 
@@ -195,7 +190,7 @@ function runError(
     reason = reason ?? readText(errorRecord, ['message', 'detail', 'reason'])
   }
   if (reason === null) {
-    // run 上没写原因时，退回卡片上的真实 blocked / 打回原因。
+    // No reason on the run: fall back to the card's real blocked / rejection reason.
     for (const card of cards) {
       const cardReason = readText(card as unknown as UnknownRecord, [
         'blocked_reason',
@@ -212,7 +207,7 @@ function runError(
 
 export interface RunSummaryData {
   phase: TerminalPhase
-  /** null = 快照里没有总结字段（渲染时写「本次没有生成总结」）。 */
+  /** null = the snapshot has no summary field (the card says "no summary generated"). */
   conclusion: string | null
   files: string[]
   evidenceCount: number
@@ -220,21 +215,19 @@ export interface RunSummaryData {
   errorReason: string | null
 }
 
-/** 实时工具日志的最小形状（`ToolLogView` 结构兼容，测试只需给这两个字段）。 */
+/** Minimal shape of a live tool log (`ToolLogView` compatible; tests only need these two). */
 export interface RoundToolLog {
   tool: string
   cardId: string | null
 }
 
-const EMPTY_MESSAGES: readonly ChatTurn[] = []
-
 /**
- * 本轮是否真的产生过写操作（写/改/删文件或跑命令）。
+ * Did this round actually write (write/edit/delete a file or run a command)?
  *
- * 两个来源都只认「属于本轮」的记录，宁可漏报也不把别的轮次算进来：
- * - `chat_turns`：只看 `run_id` 与本轮相同的 turn 的 `tool_calls_json`；
- * - 实时工具日志：只看 `cardId` 属于本轮卡片的条目（worker 的写操作走这里）。
- * 归属缺失一律不算。
+ * Both sources only count records that belong to this round; missing ownership is
+ * never counted:
+ * - `chat_turns`: only turns whose `run_id` equals this run's id;
+ * - live tool logs: only entries whose `cardId` is one of this run's cards.
  */
 export function runHasWorkspaceWrites(
   run: SnapshotRun,
@@ -283,108 +276,4 @@ export function summarizeRun(run: SnapshotRun): RunSummaryData | null {
     errorCode: failure.code,
     errorReason: failure.reason,
   }
-}
-
-export interface RunSummaryProps {
-  run: SnapshotRun
-  /** 会话对话流：只取 `run_id` 与本轮相同的 turn 的 `tool_calls_json`。 */
-  messages?: readonly ChatTurn[]
-  /** 覆盖实时工具日志来源（测试用）；缺省读团队 store 里本会话的真实日志。 */
-  toolLogs?: readonly RoundToolLog[]
-}
-
-/**
- * 结果卡本体。非终态 run 直接不渲染（调用方也可用 `selectFinishedRun` 先过滤）。
- */
-export default function RunSummary({
-  run,
-  messages = EMPTY_MESSAGES,
-  toolLogs,
-}: RunSummaryProps): JSX.Element | null {
-  const t = useT()
-  // 只在本轮结束后才挂载：在这里订阅实时工具日志，避免整棵 App 随工具事件重渲染。
-  const liveToolLogs = useTeam(selectToolLogs)
-  const effectiveToolLogs = toolLogs ?? liveToolLogs
-  const data = useMemo(() => summarizeRun(run), [run])
-  // 停止后是否要说明「文件还在」：只有本轮真的写过才说，纯对话保持安静。
-  const hasWrites = useMemo(
-    () => runHasWorkspaceWrites(run, messages, effectiveToolLogs),
-    [run, messages, effectiveToolLogs]
-  )
-  if (data === null) {
-    return null
-  }
-  const phaseLabel = t(PHASE_KEYS[data.phase])
-  const hasError = data.errorCode !== null || data.errorReason !== null
-  const showRetained = data.phase === 'interrupted' && hasWrites
-  return (
-    <div className="ds-run-summary-slot">
-      <section
-        className="ds-wave-card ds-run-summary"
-        data-testid="run-summary"
-        data-phase={data.phase}
-        aria-label={t('chat.runSummary.aria')}
-      >
-        <header className="ds-wave-head">
-          <h2 className="ds-run-summary__title">
-            {t('chat.runSummary.title', { phase: phaseLabel })}
-          </h2>
-        </header>
-
-        <p className="ds-run-summary__conclusion" data-testid="run-summary-conclusion">
-          {data.conclusion ?? t('chat.runSummary.noSummary')}
-        </p>
-
-        {showRetained ? (
-          <p className="ds-run-summary__retained" data-testid="run-summary-retained" role="status">
-            {t('chat.runSummary.stoppedFilesRetained')}
-          </p>
-        ) : null}
-
-        {hasError ? (
-          <p className="ds-run-summary__error" data-testid="run-summary-error">
-            <span className="ds-run-summary__error-label">{t('chat.runSummary.error')}</span>
-            {data.errorCode !== null ? (
-              <code className="ds-run-summary__code">{data.errorCode}</code>
-            ) : null}
-            {data.errorReason !== null ? (
-              <span className="ds-run-summary__error-text">{data.errorReason}</span>
-            ) : null}
-          </p>
-        ) : null}
-
-        <div className="ds-run-summary__row">
-          <span className="ds-run-summary__label">{t('chat.runSummary.files')}</span>
-          <span data-testid="run-summary-files">
-            {data.files.length > 0
-              ? t('chat.runSummary.fileCount', { count: data.files.length })
-              : t('chat.runSummary.noFiles')}
-          </span>
-        </div>
-
-        {data.files.length > 0 ? (
-          <details className="ds-run-summary__evidence" data-testid="run-summary-evidence">
-            <summary className="ds-run-summary__evidence-summary">
-              <span>{t('chat.runSummary.evidence', { count: data.evidenceCount })}</span>
-              <span className="ds-run-summary__caret" aria-hidden="true">
-                ›
-              </span>
-            </summary>
-            <div className="ds-run-summary__evidence-body">
-              <span className="ds-run-summary__label">{t('chat.runSummary.files')}</span>
-              <ul className="ds-run-summary__file-list">
-                {data.files.map((file) => (
-                  <li key={file}>{file}</li>
-                ))}
-              </ul>
-            </div>
-          </details>
-        ) : (
-          <span className="ds-run-summary__evidence is-quiet">
-            {t('chat.runSummary.evidence', { count: data.evidenceCount })}
-          </span>
-        )}
-      </section>
-    </div>
-  )
 }

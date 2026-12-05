@@ -11,7 +11,7 @@
  *   `types/swarm.ts` 的 `TOOL_NAME_ALIASES` 折叠，见 `canonicalToolName`。
  */
 
-import type { ToolCallView } from './TranscriptFeed'
+import type { ToolCallView } from './turnModel'
 import type { MessageKey } from '@/i18n/types'
 import { canonicalToolName } from '@/types/swarm'
 

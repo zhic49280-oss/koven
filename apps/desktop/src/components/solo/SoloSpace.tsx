@@ -61,6 +61,12 @@ export interface SoloSpaceProps {
   onForkWave?: (wave: WaveCardData) => void
   onLocateCard?: (cardId: string) => void
   onAnswer?: (question: BoardMessage, answer: string) => void
+  /**
+   * Host-level stop confirmation. When provided the space only reports the
+   * intent (session + run); the shell asks the user and calls the API. When
+   * absent the space keeps the direct `stopRun` path (tests, isolated use).
+   */
+  onStopRequest?: (sessionId: string, runId: string) => void
 }
 
 const WIDE_QUERY = '(min-width: 1200px)'
@@ -121,6 +127,7 @@ export default function SoloSpace({
   onForkWave,
   onLocateCard,
   onAnswer,
+  onStopRequest,
 }: SoloSpaceProps): JSX.Element {
   const { locale, t } = useI18n()
   const wide = useWideLayout()
@@ -301,8 +308,13 @@ export default function SoloSpace({
     if (activeSessionId === null || activeRun === null) {
       return
     }
+    // The shell owns the confirmation; without it, keep the direct path.
+    if (onStopRequest !== undefined) {
+      onStopRequest(activeSessionId, activeRun.id)
+      return
+    }
     void stopRun(activeSessionId, activeRun.id).catch(report)
-  }, [activeRun, activeSessionId, report])
+  }, [activeRun, activeSessionId, onStopRequest, report])
 
   const handleSteer = useCallback(
     async (text: string): Promise<void> => {

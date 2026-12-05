@@ -83,7 +83,7 @@ function ProblemBanner({ problem }: { problem: EvolutionProblem }): JSX.Element 
         </div>
         <button
           type="button"
-          className="ds-btn-quiet ds-btn-sm"
+          className="kv-btn kv-btn--quiet kv-btn--sm"
           onClick={() => {
             void evolutionStore.refreshDiff()
           }}
@@ -298,7 +298,7 @@ export default function EvolutionDialog(): JSX.Element | null {
         <div className="ds-evo__actions">
           <button
             type="button"
-            className="ds-btn-primary ds-btn-sm"
+            className="kv-btn kv-btn--primary kv-btn--sm"
             disabled={disabled || selected === null}
             onClick={() => {
               void evolutionStore.apply()
@@ -309,7 +309,7 @@ export default function EvolutionDialog(): JSX.Element | null {
           </button>
           <button
             type="button"
-            className="ds-btn-quiet ds-btn-sm"
+            className="kv-btn kv-btn--quiet kv-btn--sm"
             disabled={disabled || selected === null}
             onClick={() => {
               void evolutionStore.dismiss()
@@ -320,7 +320,7 @@ export default function EvolutionDialog(): JSX.Element | null {
           </button>
           <button
             type="button"
-            className="ds-btn-quiet ds-btn-sm"
+            className="kv-btn kv-btn--quiet kv-btn--sm"
             disabled={disabled || latestApplied === null}
             onClick={() => {
               void evolutionStore.rollback()
@@ -357,7 +357,7 @@ export default function EvolutionDialog(): JSX.Element | null {
                   {item.status === 'applied' ? (
                     <button
                       type="button"
-                      className="ds-btn-quiet ds-btn-sm"
+                      className="kv-btn kv-btn--quiet kv-btn--sm"
                       disabled={disabled}
                       onClick={() => {
                         void evolutionStore.rollback(item.id)
