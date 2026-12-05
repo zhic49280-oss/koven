@@ -361,7 +361,7 @@ function Overview({
           {folded.length === 0 ? null : offlineOpen ? (
             <button
               type="button"
-              className="ds-roster-fold ds-roster-fold--collapse"
+              className="ds-roster-fold"
               data-testid="roster-offline-collapse"
               onClick={() => {
                 setOfflineOpen(false)
