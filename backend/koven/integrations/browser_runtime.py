@@ -17,9 +17,11 @@
   循环依赖与启动开销），只在真正构造结果时惰性 import ``SearchResult``；
   因此 :class:`PlaywrightSearch` / :class:`PlaywrightFetch` 天然满足
   ``BrowserSearch.search`` / ``BrowserFetch.fetch_html`` 的结构契约。
-* **启动顺序固定为 chromium → chrome → msedge**（与 ``browser_server`` 一致），
-  自带 Chromium 缺失时先自动执行 ``python -m playwright install chromium``
-  （10 分钟上限），三条路都失败抛 :class:`BrowserUnavailable`。
+* **启动顺序由 ``browser.engine`` 决定**（与 ``browser_server`` 共用
+  ``integrations/browser_engine.py``）：``auto`` = chromium → chrome → msedge；
+  ``chromium`` 只认自带 Chromium（缺失时先自动 ``playwright install chromium``，
+  10 分钟上限）；``chrome`` / ``msedge`` 只用系统通道，装不上才回落 ``auto`` 并报原因；
+  所有候选都失败抛 :class:`BrowserUnavailable`。
 * **浏览器按事件循环复用**：Playwright 的连接对象绑定在创建它的 loop 上，
   因此每个 loop 一份 Browser + Context（Cookie / 滚动位置在同档内保留），
   跨线程/跨 loop 调用不会互相踩踏。
@@ -33,7 +35,6 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import logging
-import os
 import subprocess
 import sys
 import threading
@@ -43,9 +44,15 @@ from urllib.parse import quote
 
 from ..storage.runtime_settings import (
     DEFAULT_BROWSER_TIMEOUT_MS,
+    browser_engine,
     browser_headless,
     browser_timeout_ms,
     load_runtime_config,
+)
+from .browser_engine import (
+    BrowserLaunchFailed,
+    format_launch_line,
+    launch_browser,
 )
 
 __all__ = [
@@ -220,8 +227,12 @@ class _BrowserHost:
         self._browser: Any = None
         self._context: Any = None
         self._install_task: asyncio.Task[tuple[bool, str]] | None = None
-        #: 实际使用的引擎：chromium（自带）/ chrome / msedge（系统兜底）。
+        #: 实际使用的引擎：chromium（自带）/ chrome / msedge（系统通道）。
         self.engine = ""
+        #: 用户请求的 ``browser.engine``（auto / chromium / chrome / msedge）。
+        self.requested_engine = ""
+        #: 请求的通道不可用、回落 auto 时的原因（空串 = 未回落）。
+        self.engine_fallback_reason = ""
         #: 实际生效的超时（毫秒），首次启动浏览器时按 ``browser.timeout_s`` 解析。
         self.timeout_ms = DEFAULT_TIMEOUT_MS
         #: 实际生效的无头模式，随启动参数一起决定（日志/测试据此判断配置是否生效）。
@@ -258,11 +269,12 @@ class _BrowserHost:
 
     # -- 生命周期 -----------------------------------------------------------
     def _apply_runtime_config(self) -> None:
-        """把 ``browser.headless`` / ``browser.timeout_s`` 解析到本 host（启动前一次）。"""
+        """把 ``browser.engine`` / ``browser.headless`` / ``browser.timeout_s`` 解析到本 host。"""
 
         config = load_runtime_config()
         self.timeout_ms = browser_timeout_ms(config)
         self.headless = browser_headless(config)
+        self.requested_engine = browser_engine(config)
 
     async def _ensure_browser(self) -> None:
         if self._playwright is None:
@@ -298,62 +310,36 @@ class _BrowserHost:
                 await self._context.route("**/*", _abort_heavy_resources)
             except Exception:  # noqa: BLE001 - 路由失败只是变慢，不该阻断
                 _LOGGER.debug("注册资源拦截路由失败，继续按默认策略加载", exc_info=True)
-            _LOGGER.info("Playwright 浏览器就绪（engine=%s）", self.engine)
 
     async def _launch(self, playwright: Any) -> tuple[Any, str]:
-        """自带 Chromium（缺失则自动下载）→ 系统 Chrome → 系统 Edge。"""
+        """按 ``browser.engine`` 启动：候选列表与回落判定统一在 :func:`browser_engine.launch_browser`。
 
-        browsers_path = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
-        # "0" 是 Playwright 的特殊值（装进包内），不是真实目录，不能当路径校验。
-        if browsers_path and browsers_path != "0":
-            from pathlib import Path
+        返回 ``(browser, engine)``；``engine`` / ``requested_engine`` /
+        ``engine_fallback_reason`` 一并记在本 host 上，供日志与调用方判断是否回落。
+        """
 
-            candidate = Path(browsers_path).expanduser()
-            if candidate.exists() and not candidate.is_dir():
-                raise BrowserUnavailable(
-                    f"PLAYWRIGHT_BROWSERS_PATH 不是目录：{browsers_path}",
-                    hint=(
-                        f"修正环境变量，或执行 `{SETUP_BROWSER_COMMAND}` 重新下载 Chromium；"
-                        "也可把 ms-playwright 浏览器目录随安装包一起分发"
-                    ),
-                )
-
-        install_note = ""
-        executable = _chromium_executable(playwright)
-        if not executable or not os.path.exists(executable):
-            install_note = await self._ensure_chromium_installed()
-
-        attempts: tuple[tuple[str, dict[str, Any]], ...] = (
-            ("chromium", {"headless": self.headless}),
-            ("chrome", {"headless": self.headless, "channel": "chrome"}),
-            ("msedge", {"headless": self.headless, "channel": "msedge"}),
-        )
-        failures: list[str] = []
-        for engine, kwargs in attempts:
-            try:
-                browser = await playwright.chromium.launch(**kwargs)
-            except Exception as exc:  # noqa: BLE001 - 逐个候选降级，最后统一报错
-                detail = (str(exc).strip().splitlines() or [""])[0][:160]
-                failures.append(f"{engine}: {type(exc).__name__}: {detail}")
-                continue
-            _LOGGER.info(
-                "browser → engine=%s headless=%s timeout=%sms (browser.* from config.yaml)",
-                engine,
-                str(self.headless).lower(),
-                self.timeout_ms,
+        try:
+            outcome = await launch_browser(
+                playwright,
+                requested_engine=self.requested_engine,
+                headless=self.headless,
+                ensure_chromium=self._ensure_chromium_installed,
+                chromium_executable=_chromium_executable,
+                log=_LOGGER.info,
             )
-            return browser, engine
+        except BrowserLaunchFailed as exc:
+            raise BrowserUnavailable(str(exc), hint=exc.hint) from None
 
-        message = "无法启动浏览器（" + "；".join(failures) + "）"
-        if install_note:
-            message = f"{message}；自动安装结果：{install_note}"
-        raise BrowserUnavailable(
-            message,
-            hint=(
-                f"在终端执行 `{SETUP_BROWSER_COMMAND}` 重新下载 Chromium，"
-                "或安装 Microsoft Chrome / Edge 后重试"
+        self.engine = outcome.engine
+        self.requested_engine = outcome.requested_engine
+        self.engine_fallback_reason = outcome.engine_fallback_reason
+        _LOGGER.info(
+            "%s",
+            format_launch_line(
+                outcome, headless=self.headless, timeout_ms=self.timeout_ms
             ),
         )
+        return outcome.browser, outcome.engine
 
     async def _ensure_chromium_installed(self) -> str:
         """首次缺 Chromium 时自动下载；重复调用复用同一个后台任务。
@@ -372,7 +358,7 @@ class _BrowserHost:
             raise
         _LOGGER.info("%s", note)
         if not ok:
-            _LOGGER.warning("自带 Chromium 不可用，回退系统 Chrome / Edge：%s", note)
+            _LOGGER.warning("自带 Chromium 不可用：%s", note)
         return note
 
 

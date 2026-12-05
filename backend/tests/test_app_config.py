@@ -148,7 +148,7 @@ def test_comment_rich_template_loads(tmp_path):
     assert raw["web"]["search"]["order"] == list(ac.SEARCH_SOURCES)
 
     cfg = ac.load_config(home, env={})
-    assert cfg.browser.engine == "playwright"
+    assert cfg.browser.engine == "auto"
     assert cfg.browser.headless is True
     assert cfg.approvals.destructive_commands == "ask"
     assert cfg.tools.disabled == []

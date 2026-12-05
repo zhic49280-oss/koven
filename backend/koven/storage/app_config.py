@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import re
 import shutil
@@ -35,8 +36,11 @@ from .paths import AppPaths
 
 __all__ = [
     "APPROVAL_POLICIES",
+    "BROWSER_ENGINES",
+    "DEFAULT_BROWSER_ENGINE",
     "DEFAULT_CONFIG",
     "ENV_PREFIX",
+    "LEGACY_BROWSER_ENGINE_ALIASES",
     "SEARCH_SOURCES",
     "AppConfig",
     "ConfigError",
@@ -75,6 +79,21 @@ SEARCH_SOURCES: Final[tuple[str, ...]] = (
 #: ``approvals.destructive_commands`` 的合法值（与 :class:`ApprovalsConfig` 一致）。
 APPROVAL_POLICIES: Final[tuple[str, ...]] = ("allow", "ask", "deny")
 
+#: ``browser.engine`` 的合法值：决定自动化用哪个浏览器二进制（不是框架名）。
+#:
+#: * ``auto``：自带 Chromium → 系统 Chrome → 系统 Edge；
+#: * ``chromium``：只用 Playwright 自带 Chromium（缺失时自动安装）；
+#: * ``chrome`` / ``msedge``：只用系统浏览器的对应通道，没装才回落 ``auto`` 并报原因。
+BROWSER_ENGINES: Final[tuple[str, ...]] = ("auto", "chromium", "chrome", "msedge")
+
+#: ``browser.engine`` 缺省值。
+DEFAULT_BROWSER_ENGINE: Final[str] = "auto"
+
+#: 兼容旧配置：``playwright`` 曾是「框架名」被误当引擎写进 ``config.yaml``，按 ``auto`` 处理。
+LEGACY_BROWSER_ENGINE_ALIASES: Final[dict[str, str]] = {"playwright": DEFAULT_BROWSER_ENGINE}
+
+_LOGGER: Final = logging.getLogger("koven.storage.app_config")
+
 #: 代码内默认配置（与 ``config.yaml`` 模板一一对应）。
 DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "_config_version": 1,
@@ -105,7 +124,7 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
         "timeout_s": 120,
     },
     "browser": {
-        "engine": "playwright",
+        "engine": "auto",
         "headless": True,
         "timeout_s": 30,
     },
@@ -471,9 +490,37 @@ class TerminalConfig(_Base):
 
 
 class BrowserConfig(_Base):
-    engine: str = "playwright"
+    engine: Literal["auto", "chromium", "chrome", "msedge"] = DEFAULT_BROWSER_ENGINE
     headless: bool = True
     timeout_s: int = Field(30, ge=1, le=600)
+
+    @field_validator("engine", mode="before")
+    @classmethod
+    def _normalize_engine(cls, value: Any) -> Any:
+        """旧值 / 非法值都不阻断启动：``playwright`` → ``auto``，其它未知值 → ``auto`` 并 warn。"""
+
+        if value is None:
+            return DEFAULT_BROWSER_ENGINE
+        text = str(value).strip().lower()
+        if not text:
+            return DEFAULT_BROWSER_ENGINE
+        if text in BROWSER_ENGINES:
+            return text
+        alias = LEGACY_BROWSER_ENGINE_ALIASES.get(text)
+        if alias is not None:
+            _LOGGER.warning(
+                "config → browser.engine=%r is the legacy framework name, using %r",
+                value,
+                alias,
+            )
+            return alias
+        _LOGGER.warning(
+            "config → browser.engine=%r is not one of %s, falling back to %r",
+            value,
+            "/".join(BROWSER_ENGINES),
+            DEFAULT_BROWSER_ENGINE,
+        )
+        return DEFAULT_BROWSER_ENGINE
 
 
 class SearchConfig(_Base):

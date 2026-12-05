@@ -24,16 +24,25 @@ import os
 from collections.abc import Mapping
 from typing import Any, Final
 
-from .app_config import AppConfig, ConfigError, load_config
+from .app_config import (
+    BROWSER_ENGINES,
+    DEFAULT_BROWSER_ENGINE,
+    LEGACY_BROWSER_ENGINE_ALIASES,
+    AppConfig,
+    ConfigError,
+    load_config,
+)
 from .paths import AppPaths
 from .shell_env import SHELL_CHOICES, ShellSpec, resolve_shell
 
 __all__ = [
+    "DEFAULT_BROWSER_ENGINE",
     "DEFAULT_BROWSER_HEADLESS",
     "DEFAULT_BROWSER_TIMEOUT_MS",
     "DEFAULT_BROWSER_TIMEOUT_S",
     "DEFAULT_COMMAND_TIMEOUT_SEC",
     "DEFAULT_SHELL_PREFERENCE",
+    "browser_engine",
     "browser_headless",
     "browser_timeout_ms",
     "browser_timeout_s",
@@ -163,6 +172,37 @@ def browser_timeout_ms(config: AppConfig | Mapping[str, Any] | None = None) -> i
     """浏览器超时的毫秒形态（Playwright 只认毫秒）。"""
 
     return browser_timeout_s(config) * 1000
+
+
+def browser_engine(config: AppConfig | Mapping[str, Any] | None = None) -> str:
+    """``browser.engine`` 的有效值：``auto`` / ``chromium`` / ``chrome`` / ``msedge``。
+
+    旧配置里的 ``playwright``（框架名被当引擎写进去的）按 ``auto`` 处理并 warning；
+    其它未知值同样回落 ``auto``——配置错不该让浏览器档整个不可用。
+    本函数是唯一读口径，``browser_runtime`` 与 ``browser_server`` 都从这里取值。
+    """
+
+    raw = _raw(config, "browser", "engine")
+    text = str(raw).strip().lower() if raw is not None else ""
+    if not text:
+        return DEFAULT_BROWSER_ENGINE
+    if text in BROWSER_ENGINES:
+        return text
+    alias = LEGACY_BROWSER_ENGINE_ALIASES.get(text)
+    if alias is not None:
+        _LOGGER.warning(
+            "runtime settings → browser.engine=%r is the legacy framework name, using %r",
+            raw,
+            alias,
+        )
+        return alias
+    _LOGGER.warning(
+        "runtime settings → browser.engine=%r is not one of %s, falling back to %r",
+        raw,
+        "/".join(BROWSER_ENGINES),
+        DEFAULT_BROWSER_ENGINE,
+    )
+    return DEFAULT_BROWSER_ENGINE
 
 
 def browser_headless(config: AppConfig | Mapping[str, Any] | None = None) -> bool:
@@ -296,10 +336,14 @@ def describe_runtime_settings(
     cfg = config if config is not None else load_runtime_config()
     shell = runtime_shell(configured=shell_preference(cfg))
     version = f" {shell.version}" if shell.version else ""
-    engine = str(_raw(cfg, "browser", "engine") or "playwright")
+    engine = browser_engine(cfg)
+    requested = _raw(cfg, "browser", "engine")
+    requested_text = str(requested).strip() if requested is not None else ""
+    requested_part = f" requested={requested_text}" if requested_text and requested_text != engine else ""
     return [
         f"terminal → shell={shell.kind}{version} preference={shell.preference}"
         f" source={shell.source} timeout={terminal_timeout_sec(cfg)}s",
         f"browser → headless={str(browser_headless(cfg)).lower()}"
-        f" timeout={browser_timeout_s(cfg)}s ({browser_timeout_ms(cfg)}ms) engine={engine}",
+        f" timeout={browser_timeout_s(cfg)}s ({browser_timeout_ms(cfg)}ms)"
+        f" engine={engine}{requested_part}",
     ]

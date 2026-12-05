@@ -133,7 +133,7 @@ terminal:
   timeout_s: 120                  # 单条命令最长运行秒数
 
 browser:
-  engine: playwright
+  engine: auto                    # auto / chromium / chrome / msedge
   headless: true
   timeout_s: 30
 
@@ -202,7 +202,7 @@ terminal:
   timeout_s: 120
 
 browser:
-  engine: playwright
+  engine: auto
   headless: true
   timeout_s: 30
 
