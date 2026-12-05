@@ -129,8 +129,10 @@ Vitest / pytest / PyInstaller（`koven-setup.exe`）。CLI 是本体，桌面端
 
 1. **面向用户，不面向开发者**：安装与更新说明写 `README.md` 和 Release notes，不写进终端输出；
    日志用英文 + `→` / `✓` / `✗`，正常路径 ≤ 8 行，子进程输出默认收起、失败才回放。
-2. **UI 只有一套风格**：颜色/字号/圆角只取 `theme/tokens.css` + `theme/scale.css`；禁止裸 hex、
-   自造字号。新界面先找设计稿或复用现有组件，不另起一套。
+2. **UI 视觉唯一来源是设计稿**：颜色、字号、圆角、间距、DOM 结构一律搬 `docs/ui-redesign/`
+   （HTML 自带 CSS），不得再把设计稿“翻译”成旧令牌。`theme/tokens.css`、`theme/scale.css`、
+   `docs/design/design-system.html` 与旧的密度/类名/设计系统门禁已退役，新界面不得引用。
+   只有设计稿没覆盖的状态才允许新增令牌，并先写进设计稿。
 3. **子代理流水线**：一个子代理回来就立刻合并 + 立刻派下一个，不等整批。任务按文件切开，
    重叠文件由我手工合。
 4. **子代理产物要清**：合并并验证后立刻 `git worktree remove --force` + 删分支 + `git worktree prune`；
