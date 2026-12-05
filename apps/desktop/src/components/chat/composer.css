@@ -1,152 +1,60 @@
-/**
- * 输入区一体（批次 2）的样式。
- *
- * 为什么单独一层：`index.css` 里的 `.ds-composer*` 是旧的两行结构（模式行 + 输入行，
- * 高约 120px）。新结构收敛成「一块输入框 + 一行状态」，类名全部用 `ds-cbar-*` /
- * `ds-model-*`，不与 `index.css` 抢同名选择器。
- *
- * 约束：颜色只走 `var(--ds-*)` / `var(--st-*)`，字号只走 `var(--fs-*)`，
- * 间距只走 `var(--sp-*)`；尺寸（宽/高/圆角/描边）用 px 是允许的。
- */
+/* ==========================================================================
+   Koven composer (W1 chat rewrite) — box + bottom bar + model chip + send.
 
-/* ------------------------------------ 外壳 ------------------------------------ */
+   Behaviour is unchanged (slash menu, @file, attachments, model picker, stop,
+   steer). Visual source: docs/ui-redesign/koven-workspace.html `.composer*`.
 
-.ds-cbar {
+   Rules: colours / font sizes / radii from theme tokens only; no raw hex; no
+   bare `font-size`; classes `kv-*` (base primitives from `src/index.css`).
+   `ds-model-*` is the pre-existing ModelPicker surface and is kept styled here.
+   ========================================================================== */
+
+.kv-composer {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-4) var(--sp-3);
-  border-top: 1px solid var(--ds-border);
-  background: var(--ds-surface-1);
-}
-
-/* 输入框本体：折叠态约 36px 高，加外壳与状态行仍 ≤96px。 */
-.ds-cbar-box {
-  display: flex;
-  flex-direction: column;
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--ds-border-strong);
-  border-radius: var(--card-r);
-  background: var(--card-bg);
-}
-
-.ds-cbar-box:focus-within {
-  border-color: var(--ds-accent);
-}
-
-.ds-cbar-row {
-  display: flex;
-  align-items: flex-end;
   gap: var(--sp-2);
-  min-height: 26px;
+  padding: var(--sp-4) var(--sp-6) var(--sp-5);
+  background: var(--bg);
+  font-family: var(--font-body);
 }
 
-.ds-cbar-attach {
-  position: relative;
+/* ---------------------------------- notes --------------------------------- */
+
+.kv-composer-note {
   display: inline-flex;
-  flex: none;
-  align-self: flex-end;
-}
-
-.ds-cbar-input {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-.ds-cbar-text {
-  width: 100%;
-  min-height: 20px;
-  max-height: 120px;
-  padding: 2px 0;
-  overflow-y: auto;
-  resize: none;
-  border: 0;
-  background: transparent;
-  color: var(--ds-text);
-  font: inherit;
-  font-size: var(--fs-body);
-  line-height: var(--lh-normal);
-}
-
-.ds-cbar-text:focus-visible {
-  outline: none;
-}
-
-.ds-cbar-text::placeholder {
-  color: var(--ds-text-muted);
-}
-
-.ds-cbar-hint {
-  flex: none;
-  align-self: center;
-  max-width: 40%;
-  overflow: hidden;
-  color: var(--ds-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ds-cbar-send {
-  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  align-self: flex-end;
-  border: 0;
-  border-radius: var(--card-r-sm);
-  background: var(--ds-accent);
-  color: var(--ds-accent-fg);
-  font-size: var(--fs-body);
-  line-height: 1;
+  gap: var(--sp-3);
+  align-self: flex-start;
+  max-width: 100%;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  font-size: var(--fs-11);
 }
 
-.ds-cbar-send:hover:not(:disabled) {
-  background: var(--ds-accent-hover);
+.kv-composer-note.is-busy {
+  color: var(--accent);
+  border-color: color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
-.ds-cbar-send:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.kv-composer-note.is-error {
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 45%, transparent);
+  background: var(--danger-soft);
 }
 
-.ds-cbar-send--stop {
-  background: var(--st-error);
-  color: var(--ds-text-inverse);
-}
-
-.ds-cbar-send--stop:hover:not(:disabled) {
-  background: var(--st-error);
-  filter: brightness(1.1);
-}
-
-/* ------------------------------- 执行态 / 反馈 ------------------------------- */
-
-.ds-cbar-busy {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
-}
-
-.ds-cbar-busy-dot {
-  width: var(--dot-size);
-  height: var(--dot-size);
+.kv-composer-pulse {
+  width: 6px;
+  height: 6px;
   border-radius: var(--r-pill);
-  background: var(--st-live);
-  animation: ds-cbar-pulse 1.2s ease-in-out infinite;
+  background: var(--accent);
+  animation: kv-composer-pulse 1.2s ease-in-out infinite;
 }
 
-@keyframes ds-cbar-pulse {
+@keyframes kv-composer-pulse {
   0%,
   100% {
     opacity: 0.35;
@@ -156,37 +64,186 @@
   }
 }
 
-.ds-cbar-toast {
-  align-self: flex-start;
+/* ---------------------------------- the box -------------------------------- */
+
+.kv-composer-box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+
+.kv-composer-box:focus-within {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.kv-composer-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: var(--sp-1) var(--sp-3) var(--sp-3) var(--sp-4);
+}
+
+.kv-composer-field {
+  position: relative;
+  order: -1;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.kv-composer-text {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 160px;
+  padding: var(--sp-4) var(--sp-5) var(--sp-1);
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--fs-13);
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+}
+
+.kv-composer-text::placeholder {
+  color: var(--muted);
+}
+
+.kv-composer-attach {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.kv-composer-plus {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--muted-2);
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+
+.kv-composer-plus:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+.kv-composer-plus:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* model chip: the ModelPicker button restyled, not re-implemented */
+.kv-composer-model {
+  display: inline-flex;
+  flex: none;
+  max-width: 45%;
+  min-width: 0;
+}
+
+.kv-composer-model .ds-model {
   max-width: 100%;
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--ds-surface-2);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
 }
 
-.ds-cbar-toast.is-error {
-  border-color: var(--st-error);
-  background: var(--st-error-soft);
-  color: var(--st-error);
+.kv-composer-model .ds-model-btn {
+  height: 24px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10-5);
 }
 
-/* --------------------------------- 状态行 --------------------------------- */
+.kv-composer-model .ds-model-btn:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--accent);
+}
 
-.ds-cbar-status {
+.kv-composer-model .ds-model-btn-caret {
+  color: var(--muted);
+  font-size: var(--fs-10);
+}
+
+.kv-composer-kbd,
+.kv-composer-hint {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  white-space: nowrap;
+}
+
+.kv-composer-send {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: var(--surface-3);
+  color: var(--muted-2);
+  cursor: pointer;
+  transition: background var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.kv-composer-send:hover:not(:disabled) {
+  color: var(--fg);
+}
+
+.kv-composer-send.is-ready {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.kv-composer-send.is-ready:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.kv-composer-send.is-stop {
+  background: var(--danger);
+  color: var(--bg);
+}
+
+.kv-composer-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kv-composer-ellipsis {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+/* -------------------------------- status row ------------------------------- */
+
+.kv-status {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-height: 16px;
-  font-size: var(--fs-eyebrow);
-  line-height: var(--lh-meta);
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-10-5);
 }
 
-.ds-cbar-usage {
+.kv-status-usage {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
@@ -195,146 +252,144 @@
   overflow: hidden;
   border: 0;
   background: transparent;
-  color: var(--ds-text-muted);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10-5);
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.ds-cbar-usage:hover {
-  color: var(--ds-text-secondary);
+.kv-status-usage:hover,
+.kv-status-usage[aria-expanded='true'] {
+  color: var(--muted-2);
 }
 
-.ds-cbar-usage[aria-expanded='true'] {
-  color: var(--ds-accent);
-}
-
-/* 详情弹层：从状态行向上展开，宽度对齐设计稿 320–360px。 */
-.ds-cbar-detail {
+.kv-status-detail {
   position: absolute;
   bottom: calc(100% + var(--sp-2));
   left: 0;
   z-index: 40;
   width: 340px;
   max-width: 90vw;
-  padding: var(--sp-3) var(--sp-4);
-  border: var(--card-border);
-  border-radius: var(--card-r);
-  background: var(--ds-surface-0);
-  box-shadow: var(--ds-shadow-2);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
 
-.ds-cbar-detail-head {
+.kv-status-detail-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-2);
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-3);
 }
 
-.ds-cbar-detail-title {
-  color: var(--ds-text);
-  font-size: var(--fs-body);
+.kv-status-detail-title {
+  color: var(--fg);
+  font-size: var(--fs-12-5);
   font-weight: 600;
 }
 
-.ds-cbar-detail-close {
+.kv-status-detail-close {
   width: 20px;
   height: 20px;
   border: 0;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-chip);
   background: transparent;
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: 1;
+  cursor: pointer;
 }
 
-.ds-cbar-detail-close:hover {
-  background: var(--ds-surface-2);
-  color: var(--ds-text);
+.kv-status-detail-close:hover {
+  background: var(--surface-2);
+  color: var(--fg);
 }
 
-.ds-cbar-detail-list {
+.kv-status-detail-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   margin: 0;
 }
 
-.ds-cbar-detail-row {
+.kv-status-detail-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--sp-4);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-meta);
+  gap: var(--sp-6);
+  font-size: var(--fs-11);
 }
 
-.ds-cbar-detail-row dt {
+.kv-status-detail-row dt {
   flex: none;
-  color: var(--ds-text-muted);
+  color: var(--muted);
 }
 
-.ds-cbar-detail-row dd {
+.kv-status-detail-row dd {
   margin: 0;
   overflow: hidden;
-  color: var(--ds-text);
+  color: var(--fg);
   font-family: var(--font-mono);
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ds-cbar-detail-empty {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+.kv-status-detail-empty {
+  color: var(--muted);
+  font-size: var(--fs-11);
 }
 
-/* ------------------------------- 思考档位（弹层内） ------------------------------- */
+/* ------------------------- thinking level (in the popover) ----------------- */
 
-.ds-cbar-reasoning {
+.kv-reasoning {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
-.ds-cbar-reasoning-label {
-  color: var(--ds-text-muted);
+.kv-reasoning-label {
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  letter-spacing: 0.4px;
+  font-size: var(--fs-10);
+  letter-spacing: 0.04em;
 }
 
-.ds-cbar-reasoning-row {
+.kv-reasoning-row {
   display: flex;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
 }
 
-.ds-cbar-pill {
-  padding: 1px var(--sp-2);
-  border: 1px solid var(--ds-border);
+.kv-pill {
+  padding: 1px var(--sp-4);
+  border: 1px solid var(--border);
   border-radius: var(--r-pill);
-  background: var(--card-bg);
-  color: var(--ds-text-muted);
+  background: var(--surface);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10);
   line-height: 1.7;
+  cursor: pointer;
 }
 
-.ds-cbar-pill:hover {
-  border-color: var(--ds-border-strong);
-  color: var(--ds-text-secondary);
+.kv-pill:hover {
+  border-color: color-mix(in oklab, var(--accent) 50%, transparent);
+  color: var(--muted-2);
 }
 
-.ds-cbar-pill.is-active {
-  border-color: var(--ds-accent);
-  background: var(--ds-accent-soft);
-  color: var(--ds-accent);
+.kv-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
-/* --------------------------------- 模型弹层 --------------------------------- */
+/* ------------------------------ model popover ------------------------------ */
 
 .ds-model {
   position: relative;
@@ -353,15 +408,15 @@
   overflow: hidden;
   border: 0;
   background: transparent;
-  color: var(--ds-text-secondary);
+  color: var(--muted-2);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-10-5);
   line-height: var(--lh-meta);
   white-space: nowrap;
 }
 
 .ds-model-btn:hover:not(:disabled) {
-  color: var(--ds-text);
+  color: var(--fg);
 }
 
 .ds-model-btn:disabled {
@@ -375,8 +430,8 @@
 }
 
 .ds-model-btn-caret {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  color: var(--muted);
+  font-size: var(--fs-10);
 }
 
 .ds-model-pop {
@@ -386,20 +441,20 @@
   z-index: 45;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   width: 340px;
   max-width: 90vw;
-  padding: var(--sp-3) var(--sp-3) var(--sp-2);
-  border: var(--card-border);
-  border-radius: var(--card-r);
-  background: var(--ds-surface-0);
-  box-shadow: var(--ds-shadow-2);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
 
 .ds-model-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   max-height: 260px;
   overflow-y: auto;
 }
@@ -411,36 +466,37 @@
 }
 
 .ds-model-group-title {
-  padding: 0 var(--sp-2) var(--sp-1);
-  color: var(--ds-text-muted);
+  padding: 0 var(--sp-3) var(--sp-1);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  letter-spacing: 0.4px;
+  font-size: var(--fs-9-5);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .ds-model-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
   width: 100%;
-  padding: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
   border: 0;
-  border-radius: var(--card-r-sm);
+  border-radius: var(--r-chip);
   background: transparent;
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-body);
+  color: var(--muted-2);
+  font-size: var(--fs-12);
   text-align: left;
 }
 
 .ds-model-row:hover {
-  background: var(--ds-surface-2);
-  color: var(--ds-text);
+  background: var(--surface-2);
+  color: var(--fg);
 }
 
 .ds-model-row.is-active {
-  background: var(--ds-accent-soft);
-  color: var(--ds-accent);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -452,53 +508,54 @@
 
 .ds-model-row-provider {
   flex: none;
-  color: var(--ds-text-muted);
+  color: var(--muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-9-5);
 }
 
 .ds-model-empty {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
 .ds-model-extra {
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--ds-border);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
 }
 
 .ds-model-notice {
-  color: var(--ds-text-muted);
-  font-size: var(--fs-meta);
+  color: var(--muted);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
 }
 
 .ds-model-notice.is-error {
-  color: var(--st-error);
+  color: var(--danger);
 }
 
 .ds-model-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-1);
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--ds-border);
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
 }
 
 .ds-model-action {
-  padding: var(--sp-1) var(--sp-2);
-  border: 1px solid var(--ds-border);
-  border-radius: var(--card-r-sm);
-  background: var(--card-bg);
-  color: var(--ds-text-secondary);
-  font-size: var(--fs-meta);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  font-size: var(--fs-11);
   line-height: var(--lh-meta);
+  cursor: pointer;
 }
 
 .ds-model-action:hover:not(:disabled) {
-  border-color: var(--ds-accent);
-  color: var(--ds-accent);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .ds-model-action:disabled {

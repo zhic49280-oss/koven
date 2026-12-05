@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, CSSProperties, DragEvent, JSX, KeyboardEvent, ReactNode } from 'react'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
+import { ArrowUp, Square } from 'lucide-react'
 import ModelPicker from './ModelPicker'
 import type { ModelSelection } from './ModelPicker'
 import type { ModelPickerValue } from '../settings/ModelPicker'
@@ -237,14 +238,14 @@ export interface ReasoningPickerProps {
 export function ReasoningPicker({ value, onChange }: ReasoningPickerProps): JSX.Element {
   const t = useT()
   return (
-    <div className="ds-cbar-reasoning" data-testid="composer-reasoning">
-      <span className="ds-cbar-reasoning-label">{t('composer.model.reasoningSection')}</span>
-      <div className="ds-cbar-reasoning-row">
+    <div className="kv-reasoning" data-testid="composer-reasoning">
+      <span className="kv-reasoning-label">{t('composer.model.reasoningSection')}</span>
+      <div className="kv-reasoning-row">
         {REASONING_LEVELS.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`ds-cbar-pill${value === item.id ? ' is-active' : ''}`}
+            className={`kv-pill${value === item.id ? ' is-active' : ''}`}
             aria-pressed={value === item.id}
             title={t('composer.reasoning.hint')}
             data-testid={`composer-reasoning-${item.id}`}
@@ -282,12 +283,12 @@ export function ComposerStatus({
   const parts = usage === null ? [] : usageParts(usage, t)
   const rows = usageDetailRows(usage, t)
   return (
-    <div className="ds-cbar-status" data-testid="composer-status">
+    <div className="kv-status" data-testid="composer-status">
       {modelControl}
       {parts.length > 0 ? (
         <button
           type="button"
-          className="ds-cbar-usage"
+          className="kv-status-usage"
           onClick={onToggleDetail}
           title={t('composer.usage.openDetail')}
           aria-label={t('composer.usage.openDetail')}
@@ -300,16 +301,16 @@ export function ComposerStatus({
 
       {detailOpen ? (
         <div
-          className="ds-cbar-detail"
+          className="kv-status-detail"
           role="dialog"
           aria-label={t('composer.usage.detail.title')}
           data-testid="composer-usage-detail"
         >
-          <div className="ds-cbar-detail-head">
-            <span className="ds-cbar-detail-title">{t('composer.usage.detail.title')}</span>
+          <div className="kv-status-detail-head">
+            <span className="kv-status-detail-title">{t('composer.usage.detail.title')}</span>
             <button
               type="button"
-              className="ds-cbar-detail-close"
+              className="kv-status-detail-close"
               onClick={onToggleDetail}
               aria-label={t('composer.usage.detail.close')}
             >
@@ -317,10 +318,10 @@ export function ComposerStatus({
             </button>
           </div>
           {rows.length > 0 ? (
-            <dl className="ds-cbar-detail-list">
+            <dl className="kv-status-detail-list">
               {rows.map((row) => (
                 <div
-                  className="ds-cbar-detail-row"
+                  className="kv-status-detail-row"
                   key={row.key}
                   data-testid={`composer-usage-row-${row.key}`}
                 >
@@ -330,7 +331,7 @@ export function ComposerStatus({
               ))}
             </dl>
           ) : (
-            <div className="ds-cbar-detail-empty" data-testid="composer-usage-detail-empty">
+            <div className="kv-status-detail-empty" data-testid="composer-usage-detail-empty">
               {t('composer.usage.detail.empty')}
             </div>
           )}
@@ -1006,8 +1007,21 @@ export default function Composer({
         ? t('composer.placeholderSteer')
         : t('composer.placeholder')
 
+  const modelControl = (
+    <ModelPicker
+      onChange={handleModelChange}
+      onResolve={handleModelResolve}
+      selection={modelSelection}
+      onModels={setModelOptions}
+      footer={<ReasoningPicker value={reasoning} onChange={handleReasoning} />}
+      onManage={(mode) => {
+        onManageModels?.(mode)
+      }}
+    />
+  )
+
   return (
-    <div className="ds-cbar" data-testid="composer">
+    <div className="kv-composer" data-testid="composer">
       <input
         ref={imageInput}
         type="file"
@@ -1025,15 +1039,15 @@ export default function Composer({
       />
 
       {busyCommand !== null ? (
-        <div className="ds-cbar-busy" role="status" data-testid="composer-busy">
-          <span className="ds-cbar-busy-dot" aria-hidden="true" />
+        <div className="kv-composer-note is-busy" role="status" data-testid="composer-busy">
+          <span className="kv-composer-pulse" aria-hidden="true" />
           {t('composer.slash.running')}
         </div>
       ) : null}
 
       {toast !== null ? (
         <div
-          className={`ds-cbar-toast${toast.ok ? '' : ' is-error'}`}
+          className={`kv-composer-note${toast.ok ? '' : ' is-error'}`}
           role="status"
           data-testid="composer-toast"
         >
@@ -1042,15 +1056,15 @@ export default function Composer({
       ) : null}
 
       <div
-        className="ds-cbar-box"
+        className="kv-composer-box"
         onDragOver={(event) => event.preventDefault()}
         onDrop={handleDrop}
       >
-        <div className="ds-cbar-row">
-          <span className="ds-cbar-attach" ref={menuRoot}>
+        <div className="kv-composer-bar">
+          <span className="kv-composer-attach" ref={menuRoot}>
             <button
               type="button"
-              className="ds-btn-quiet ds-btn-sm"
+              className="kv-composer-plus"
               style={ATTACH_BUTTON_STYLE}
               onClick={() => {
                 if (menuOpen) {
@@ -1176,10 +1190,12 @@ export default function Composer({
             ) : null}
           </span>
 
-          <div className="ds-cbar-input">
+          <span className="kv-composer-model">{modelControl}</span>
+
+          <div className="kv-composer-field">
             <textarea
               ref={textarea}
-              className="ds-cbar-text"
+              className="kv-composer-text"
               value={value}
               placeholder={placeholder}
               title={t('composer.inputTitle')}
@@ -1268,19 +1284,19 @@ export default function Composer({
           </div>
 
           {uploading > 0 ? (
-            <span className="ds-cbar-hint">{t('composer.uploading', { count: uploading })}</span>
-          ) : null}
+            <span className="kv-composer-hint">{t('composer.uploading', { count: uploading })}</span>
+          ) : (
+            <span className="kv-composer-kbd">{t('composer.hintCompact')}</span>
+          )}
 
           {/*
-            Exactly one action button. While a run is active it is the stop button
-            (POST /sessions/{id}/runs/{run_id}/interrupt); the send button is hidden
-            instead of relabelled, so two buttons never sit side by side with unclear
-            meaning. Steering during a run is still reachable with Enter.
+            Exactly one action button. While a run is active it is the stop button;
+            steering is still reachable with Enter.
           */}
           {runActive ? (
             <button
               type="button"
-              className="ds-cbar-send ds-cbar-send--stop"
+              className="kv-composer-send is-stop"
               onClick={() => {
                 onStop?.()
               }}
@@ -1289,18 +1305,18 @@ export default function Composer({
               title={t('composer.stopHint')}
               data-testid="composer-stop"
             >
-              ■
+              <Square size={13} aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
-              className="ds-cbar-send"
+              className={`kv-composer-send${canSend ? ' is-ready' : ''}`}
               onClick={submit}
               disabled={!canSend}
               aria-label={t('composer.send')}
               data-testid="composer-send"
             >
-              {sending ? '…' : '➤'}
+              {sending ? <span className="kv-composer-ellipsis">…</span> : <ArrowUp size={15} aria-hidden="true" />}
             </button>
           )}
         </div>
@@ -1315,18 +1331,6 @@ export default function Composer({
             setUsageTick((tick) => tick + 1)
           }
         }}
-        modelControl={
-          <ModelPicker
-            onChange={handleModelChange}
-            onResolve={handleModelResolve}
-            selection={modelSelection}
-            onModels={setModelOptions}
-            footer={<ReasoningPicker value={reasoning} onChange={handleReasoning} />}
-            onManage={(mode) => {
-              onManageModels?.(mode)
-            }}
-          />
-        }
       />
     </div>
   )

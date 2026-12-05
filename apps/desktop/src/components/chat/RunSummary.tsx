@@ -22,7 +22,7 @@ import { selectToolLogs, useTeam } from '@/stores/teamStore'
 export const TERMINAL_PHASES = ['completed', 'interrupted', 'blocked', 'failed'] as const
 export type TerminalPhase = (typeof TERMINAL_PHASES)[number]
 
-const PHASE_KEYS: Record<TerminalPhase, MessageKey> = {
+export const PHASE_KEYS: Record<TerminalPhase, MessageKey> = {
   completed: 'chat.runSummary.phase.completed',
   interrupted: 'chat.runSummary.phase.interrupted',
   blocked: 'chat.runSummary.phase.blocked',

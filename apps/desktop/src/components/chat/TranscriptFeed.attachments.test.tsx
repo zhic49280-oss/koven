@@ -1,28 +1,15 @@
 /**
- * B-A6：消息附件缩略图 / chip / 预览，以及附件行收窄。
+ * Attachment rendering primitives (unchanged by the mainline rewrite).
  *
- * 只断言可观察渲染：图片 mime + 已解析 URL → 32px <img>；非图片 → chip；
- * objectURL 缺失时退回 chip，绝不显示破图。
+ * `Mainline` renders `MessageAttachments` with the production loader, so these
+ * tests cover the attachment row itself (thumbnail / chip / preview) and the
+ * pure `attachmentItems` narrowing.
  */
 
 import { describe, expect, it } from 'vitest'
 import { renderMarkup } from '@/test/render'
-import type { ChatTurn } from '@/types/swarm'
-import TranscriptFeed from './TranscriptFeed'
 import MessageAttachments, { AttachmentPreview } from './MessageAttachments'
 import { isPreviewableImage, messageAttachmentItems } from './attachmentItems'
-
-function turn(overrides: Partial<ChatTurn>): ChatTurn {
-  return {
-    id: 't1',
-    session_id: 's1',
-    seq: 1,
-    role: 'user',
-    content: 'look',
-    created_at: Date.now(),
-    ...overrides,
-  }
-}
 
 describe('messageAttachmentItems', () => {
   it('只保留有 id 的行，mime 缺失按空串，坏数组当空', () => {
@@ -53,12 +40,9 @@ describe('messageAttachmentItems', () => {
 describe('消息附件渲染', () => {
   it('图片附件渲染 32px 缩略图（不再只显示 chip）', () => {
     const html = renderMarkup(
-      <TranscriptFeed
-        messages={[
-          turn({ attachments_json: [{ id: 'att-1', mime: 'image/png', size: 4 }] }),
-        ]}
-        waves={[]}
-        attachmentUrls={{ 'att-1': 'blob:thumb-1' }}
+      <MessageAttachments
+        items={[{ id: 'att-1', mime: 'image/png' }]}
+        urls={{ 'att-1': 'blob:thumb-1' }}
       />
     )
     expect(html).toContain('data-testid="attachment-thumb"')
@@ -71,12 +55,9 @@ describe('消息附件渲染', () => {
 
   it('非图片附件保持 chip，不生成 <img>', () => {
     const html = renderMarkup(
-      <TranscriptFeed
-        messages={[
-          turn({ attachments_json: [{ id: 'att-2', mime: 'application/pdf', size: 9 }] }),
-        ]}
-        waves={[]}
-        attachmentUrls={{ 'att-2': 'blob:should-not-be-used' }}
+      <MessageAttachments
+        items={[{ id: 'att-2', mime: 'application/pdf' }]}
+        urls={{ 'att-2': 'blob:should-not-be-used' }}
       />
     )
     expect(html).toContain('data-testid="attachment-chip"')
@@ -86,12 +67,7 @@ describe('消息附件渲染', () => {
   })
 
   it('图片 URL 还没解析出来时退回 chip，不渲染破图', () => {
-    const html = renderMarkup(
-      <TranscriptFeed
-        messages={[turn({ attachments_json: [{ id: 'att-3', mime: 'image/png' }] })]}
-        waves={[]}
-      />
-    )
+    const html = renderMarkup(<MessageAttachments items={[{ id: 'att-3', mime: 'image/png' }]} />)
     expect(html).toContain('data-testid="attachment-chip"')
     expect(html).not.toContain('data-testid="attachment-thumb-img"')
   })
