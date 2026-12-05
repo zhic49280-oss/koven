@@ -1,0 +1,2297 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>本地开发台 · 会话工作台</title>
+<style>
+/* OD-LAYOUT-PRIMITIVES v1 — structure only: display, flex/grid, overflow, wrapping, ratio, geometry.
+   Put this @layer first; product CSS outside the layer wins ordinary layout rules.
+   Native hidden and closed-dialog states take precedence over component display rules. */
+@layer od-layout {
+  [hidden]:not([hidden="until-found" i]) { display: none !important; }
+  dialog:not([open]) { display: none !important; }
+
+  :where(.od-stack,.od-row,.od-row-top,.od-cluster,.od-grid,.od-field,.od-stat,.od-cell,.od-tile) > :where(*) { min-width: 0; }
+
+  /* containers */
+  .od-stack   { display: flex; flex-direction: column; gap: var(--od-gap, 8px); }
+  .od-row     { display: flex; align-items: center; gap: var(--od-gap, 8px); }
+  .od-row-top { display: flex; align-items: flex-start; gap: var(--od-gap, 8px); }
+  .od-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--od-gap, 8px); }
+  .od-fill    { flex: 1 1 0; min-width: 0; }
+  .od-fixed   { flex: none; }
+  .od-grid    { display: grid; gap: var(--od-gap, 12px); grid-template-columns: repeat(var(--od-cols, 3), minmax(0, 1fr)); }
+
+  /* stacked information: each piece is its own line — never sibling inline spans */
+  .od-stat, .od-field, .od-cell { display: grid; gap: var(--od-gap, 2px); }
+  :where(.od-stat,.od-field,.od-cell) > :where(*) { display: block; }
+  .od-tile { display: grid; grid-template-rows: auto 1fr; }
+  :where(.od-tile) > :where(*) { display: block; }
+
+  /* media keeps its intrinsic ratio by default; never a distorted or cropped
+     cover by accident. height:auto lets the ratio win over an <img height="…">
+     attribute. Cropping to a uniform box is an explicit opt-in: set --od-ratio
+     AND add .od-media-cover together (per the core rule, only where a crop is
+     deliberate — tile thumbs, decorative fills — never on full-frame content). */
+  .od-media { display: block; width: 100%; height: auto; aspect-ratio: var(--od-ratio, auto); }
+  .od-media-cover { object-fit: cover; }
+
+  /* functional inline SVG icons opt into bounded geometry; content SVGs keep their own */
+  .od-icon { display: inline-block; inline-size: var(--od-icon-size, 1em); block-size: var(--od-icon-size, 1em); flex: none; }
+
+  /* data text only — authored copy is rewritten to its budget instead */
+  .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .od-clamp-2, .od-clamp-3 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .od-clamp-2 { -webkit-line-clamp: 2; }
+  .od-clamp-3 { -webkit-line-clamp: 3; }
+  .od-lines-2 { min-height: calc(2 * 1.4em); }   /* block-level reservation for a shared baseline */
+  .od-nowrap  { white-space: nowrap; }           /* 数字+单位 · 价格+起 · 日期+星期 */
+  .od-keep    { word-break: keep-all; overflow-wrap: anywhere; } /* CJK labels break at spaces / <wbr> first */
+
+  /* screen skeleton (optional): bars take their own space, the middle scrolls — no padding guessed for chrome */
+  .od-screen { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
+  .od-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+
+  /* horizontal rail: the next item peeks at the edge; trailing room survives overflow */
+  .od-rail { display: flex; gap: var(--od-gap, 8px); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none;
+             padding-inline: var(--od-rail-pad, 16px); scroll-padding-inline: var(--od-rail-pad, 16px); }
+  .od-rail::-webkit-scrollbar { display: none; }
+  :where(.od-rail) > :where(*) { flex: none; scroll-snap-align: start; }
+  :where(.od-rail) > :where(:last-child) { margin-inline-end: var(--od-rail-pad, 16px); }
+
+  .od-spacer { flex: none; visibility: hidden; pointer-events: none; }
+  .od-touch  { min-width: 44px; min-height: 44px; }
+}
+:root [hidden]:where(:not([hidden="until-found" i])) { display: none; }
+/* /OD-LAYOUT-PRIMITIVES v1 */
+
+/* ---------- tokens ---------- */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --surface-3: #e8ebef;
+  --line: #e2e6ea;
+  --line-strong: #ccd3da;
+  --ink: #11161b;
+  --ink-2: #39424c;
+  --muted: #5d6874;
+  --faint: #8a949f;
+  --accent: #0f6c67;
+  --accent-ink: #0a4f4b;
+  --accent-soft: #e2f0ee;
+  --on-accent: #ffffff;
+  --warn: #7d5600;
+  --warn-soft: #f7edd9;
+  --danger: #a3282c;
+  --danger-soft: #fae9e9;
+  --ok: #1c6339;
+  --ok-soft: #e5f1e8;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-body: 13px;
+  --t-md: 14px;
+  --t-lg: 16px;
+  --t-xl: 20px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --mono: "SFMono-Regular", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  --shadow-pop: 0 18px 44px rgba(10, 16, 22, .16);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg: #0d1013;
+  --surface: #14191e;
+  --surface-2: #1a2027;
+  --surface-3: #222a32;
+  --line: #27303a;
+  --line-strong: #3a4650;
+  --ink: #e6ebf0;
+  --ink-2: #c3cbd4;
+  --muted: #98a3ae;
+  --faint: #78838d;
+  --accent: #52c0b7;
+  --accent-ink: #8fdcd5;
+  --accent-soft: #10302e;
+  --on-accent: #06201e;
+  --warn: #dfa94e;
+  --warn-soft: #2b2314;
+  --danger: #e88b8b;
+  --danger-soft: #2f1a1a;
+  --ok: #74c596;
+  --ok-soft: #14261b;
+  --shadow-pop: 0 18px 44px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+
+/* ---------- base ---------- */
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--t-body)/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, textarea, select { font: inherit; color: inherit; }
+a { color: var(--accent-ink); }
+code, kbd, pre, .mono { font-family: var(--mono); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- app shell ---------- */
+.app { display: grid; grid-template-rows: 46px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+.app > main { min-height: 0; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.screen { height: 100%; min-height: 0; overflow: hidden; }
+
+/* ---------- top bar ---------- */
+.topbar {
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 12px 0 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); font-weight: 650; letter-spacing: .01em; white-space: nowrap; }
+.brand-mark { position: relative; width: 15px; height: 15px; border-radius: 3px; background: var(--ink); flex: none; }
+.brand-mark::after { content: ""; position: absolute; right: 3px; top: 3px; width: 5px; height: 5px; background: var(--accent); border-radius: 1px; }
+.brand-sub { font-size: var(--t-xs); font-weight: 500; color: var(--faint); }
+
+.seg { display: flex; gap: 2px; padding: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); flex: none; }
+.seg button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-sm); font-size: var(--t-sm); color: var(--muted); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(10,16,22,.08); }
+.seg-key { font-family: var(--mono); font-size: 10px; color: var(--faint); border: 1px solid var(--line-strong); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.seg button[aria-pressed="true"] .seg-key { color: var(--accent-ink); border-color: var(--accent); }
+
+.top-session { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#session-select {
+  max-width: 210px; padding: 4px 8px; font-size: var(--t-sm);
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+}
+.top-meta { display: flex; align-items: center; gap: 8px; font-size: var(--t-xs); color: var(--muted); white-space: nowrap; overflow: hidden; }
+.top-meta .branch { max-width: 170px; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.note {
+  font-size: 10.5px; color: var(--muted);
+  border: 1px dashed var(--line-strong); border-radius: 999px; padding: 1px 8px;
+  white-space: nowrap;
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: var(--t-sm); padding: 5px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  white-space: nowrap; transition: background .15s ease, border-color .15s ease;
+}
+.btn:hover { background: var(--surface-2); }
+.btn-ghost { border-color: transparent; color: var(--muted); }
+.btn-ghost:hover { border-color: var(--line-strong); color: var(--ink); }
+.btn-icon { width: 28px; height: 28px; padding: 0; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn-primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); }
+.btn-danger { color: var(--danger); border-color: var(--danger); }
+.btn-danger:hover { background: var(--danger-soft); }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn[disabled]:hover { background: var(--surface); }
+kbd {
+  font-size: 10px; line-height: 15px; padding: 0 4px; border-radius: 3px;
+  border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--muted);
+}
+.only-narrow { display: none; }
+
+/* ---------- status primitives ---------- */
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--faint); }
+.dot[data-s="running"] { background: var(--accent); }
+.dot[data-s="review"] { background: var(--warn); }
+.dot[data-s="merged"] { background: var(--ok); }
+.dot[data-s="blocked"] { background: var(--danger); }
+.dot[data-s="queued"] { background: var(--faint); }
+.dot[data-s="idle"] { background: var(--faint); }
+.dot[data-s="offline"] { background: transparent; border: 1px solid var(--faint); }
+.status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--t-xs); color: var(--muted); white-space: nowrap; }
+.branch { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.un { color: var(--faint); border-bottom: 1px dotted var(--faint); cursor: help; }
+
+/* ---------- screen A ---------- */
+.screen-a { display: grid; grid-template-columns: 248px minmax(0, 1fr) 344px; grid-template-rows: minmax(0, 1fr); }
+.panel { background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 11px 12px 6px; }
+.panel-title { font-size: var(--t-xs); font-weight: 650; letter-spacing: .06em; color: var(--ink-2); }
+.count { font-size: 10.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+.chip {
+  font-size: 10.5px; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); background: var(--surface);
+  white-space: nowrap;
+}
+.chip:hover { border-color: var(--line-strong); color: var(--ink); }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); font-weight: 600; }
+.session-list { overflow-y: auto; padding: 0 6px 14px; min-height: 0; flex: 1 1 auto; }
+.session {
+  display: flex; flex-direction: column; gap: 3px;
+  width: 100%; text-align: left; padding: 7px 8px 7px 9px;
+  border-radius: var(--radius-sm); border: 0;
+}
+.session + .session { margin-top: 1px; }
+.session:hover { background: var(--surface-2); }
+.session[aria-current="true"] { background: var(--accent-soft); }
+.session-name { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.session-meta { display: flex; align-items: center; gap: 7px; font-size: 10.5px; color: var(--muted); min-width: 0; }
+.session-meta .branch { max-width: 120px; }
+.session-meta .sep { color: var(--faint); }
+.side-hint { flex: none; margin: 0; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 9.5px; color: var(--faint); }
+
+.main { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+.main-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.main-title { min-width: 0; }
+.main-title h1 { font-size: var(--t-lg); font-weight: 650; letter-spacing: -.005em; line-height: 1.25; }
+.main-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 3px; font-size: 10.5px; color: var(--muted); }
+.main-sub .branch { max-width: 220px; }
+.head-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+
+.thread { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 12px 16px 10px; display: flex; flex-direction: column; }
+.msg { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding: 7px 0; }
+.avatar {
+  width: 22px; height: 22px; border-radius: var(--radius-sm);
+  display: grid; place-items: center; flex: none;
+  font-size: 11px; font-weight: 600; line-height: 1;
+  background: var(--surface-3); color: var(--ink-2);
+  border: 1px solid var(--line);
+}
+.msg-user .avatar { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; font-size: 10.5px; color: var(--muted); }
+.author { font-size: var(--t-sm); font-weight: 650; color: var(--ink); }
+.tag { font-family: var(--mono); font-size: 9.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.msg-body { font-size: var(--t-body); line-height: 1.68; color: var(--ink-2); max-width: 82ch; }
+.msg-user .msg-body { color: var(--ink); }
+.msg-body p + p { margin-top: 6px; }
+.msg-body code { font-size: 11.5px; background: var(--surface-3); color: var(--ink); padding: 1px 4px; border-radius: 3px; }
+.thread-rail .msg-body { font-size: 12px; }
+
+.event {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 6px 0 6px 34px; padding-left: 10px;
+  border-left: 1px solid var(--line-strong);
+  font-size: 10.5px; color: var(--muted);
+}
+.event button { font-size: 10.5px; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.event .event-tag { font-family: var(--mono); font-size: 9.5px; color: var(--faint); }
+
+.disclosure {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  text-align: left; padding: 5px 8px; font-size: 10.5px; color: var(--muted);
+}
+.disclosure:hover { background: var(--surface-2); color: var(--ink); }
+.disclosure .chev { --od-icon-size: 11px; transition: transform .16s ease; color: var(--faint); }
+.disclosure[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.tool { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); overflow: hidden; }
+.tool-name { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); }
+.tool-arg { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+.tool-state { margin-left: auto; flex: none; font-size: 10px; color: var(--muted); }
+.tool-state.is-fail { color: var(--danger); }
+.tool-body { border-top: 1px solid var(--line); padding: 8px 10px; background: var(--surface-2); }
+pre { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.empty { padding: 26px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); margin: 8px 0; }
+.empty-title { font-size: var(--t-md); font-weight: 650; color: var(--ink); }
+.empty-note { margin-top: 4px; font-size: var(--t-sm); color: var(--muted); max-width: 56ch; line-height: 1.6; }
+
+/* ---------- composer ---------- */
+.composer-slot { border-top: 1px solid var(--line); background: var(--surface); }
+.composer { padding: 8px 12px 9px; }
+.composer-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 10.5px; color: var(--muted); }
+.composer-row .run-state { display: inline-flex; align-items: center; gap: 5px; }
+select.model {
+  font-size: 11.5px; padding: 2px 6px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); max-width: 170px;
+}
+.composer-box {
+  display: flex; align-items: flex-end; gap: 8px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--surface); padding: 5px 6px 5px 10px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.composer-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.composer-box textarea {
+  flex: 1 1 auto; min-width: 0; min-height: 42px; max-height: 132px;
+  border: 0; outline: none; resize: none; background: transparent;
+  font-size: var(--t-body); line-height: 1.55; padding: 4px 0 2px;
+}
+.composer-box textarea::placeholder { color: var(--faint); }
+.composer-actions { display: flex; align-items: center; gap: 6px; flex: none; padding-bottom: 1px; }
+.composer-note { margin-top: 5px; font-size: 10px; color: var(--faint); display: flex; gap: 10px; flex-wrap: wrap; }
+.composer-note .warn-dot { color: var(--warn); }
+
+/* ---------- drawer ---------- */
+.drawer { background: var(--surface); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.drawer-tabs { display: flex; border-bottom: 1px solid var(--line); padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+.drawer-tabs::-webkit-scrollbar { display: none; }
+.drawer-tab {
+  padding: 10px 8px 8px; font-size: 11px; color: var(--muted);
+  border-bottom: 2px solid transparent; white-space: nowrap; flex: none;
+}
+.drawer-tab:hover { color: var(--ink); }
+.drawer-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 650; }
+.drawer-tab .count { margin-left: 4px; font-size: 9.5px; color: var(--faint); }
+.drawer-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 10px 12px 18px; }
+.section-label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10px; letter-spacing: .08em; font-weight: 650; color: var(--muted);
+  padding: 12px 0 6px;
+}
+.section-label:first-child { padding-top: 2px; }
+.section-label .rule { flex: 1; height: 1px; background: var(--line); }
+
+.member { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.member:last-child { border-bottom: 0; }
+.member-name { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.member-name .status { margin-left: auto; }
+.member-act { margin-top: 2px; font-size: 11px; line-height: 1.55; color: var(--muted); }
+.member-rel { margin-top: 3px; font-size: 10px; color: var(--faint); }
+
+.rel-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.rel-row:last-child { border-bottom: 0; }
+.rel-task { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); }
+.who { font-weight: 650; color: var(--ink-2); font-size: 11px; }
+.arrow { color: var(--faint); font-family: var(--mono); font-size: 10px; }
+.rel-detail { display: flex; gap: 8px; flex-wrap: wrap; font-size: 10px; color: var(--faint); }
+.rel-detail .dep { font-family: var(--mono); color: var(--muted); }
+
+.mini-title { font-size: 12px; font-weight: 650; margin-top: 4px; }
+.mini-note { font-size: 11px; color: var(--muted); line-height: 1.6; margin-top: 3px; }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); margin-top: 4px; }
+.chain .arrow { color: var(--faint); }
+
+/* artifacts */
+.acc-item { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); margin-bottom: 6px; overflow: hidden; }
+.acc-head { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; padding: 6px 8px; font-size: 11px; color: var(--ink-2); }
+.acc-head:hover { background: var(--surface-2); }
+.acc-head .chev { --od-icon-size: 11px; color: var(--faint); transition: transform .16s ease; }
+.acc-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.acc-path { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); flex: 1 1 auto; min-width: 0; }
+.acc-stat { font-family: var(--mono); font-size: 10px; flex: none; }
+.acc-stat.bad { color: var(--danger); }
+.acc-stat .add { color: var(--ok); }
+.acc-stat .del { color: var(--danger); }
+.acc-body { border-top: 1px solid var(--line); background: var(--surface-2); padding: 8px 10px; }
+.diff { font-size: 11px; line-height: 1.6; }
+.diff .dl { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .add { color: var(--ok); background: var(--ok-soft); }
+.diff .del { color: var(--danger); background: var(--danger-soft); }
+.diff .hunk { color: var(--accent-ink); font-weight: 600; padding-top: 3px; }
+.log-line { display: flex; gap: 8px; font-size: 10.5px; color: var(--muted); padding: 3px 0; }
+.log-line .t { font-family: var(--mono); color: var(--faint); flex: none; }
+.log-line .cmd { font-family: var(--mono); color: var(--ink-2); }
+.log-line .code { margin-left: auto; font-family: var(--mono); color: var(--muted); }
+.log-line .code.bad { color: var(--danger); }
+
+/* usage */
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 9px; background: var(--surface); }
+.stat-k { font-size: 10px; color: var(--muted); letter-spacing: .03em; }
+.stat-v { margin-top: 3px; font-size: var(--t-lg); font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat-v .unit { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+.stat-s { margin-top: 3px; font-size: 9.5px; color: var(--faint); line-height: 1.5; }
+.stat-s.unknown { color: var(--faint); }
+.meter { height: 5px; border-radius: 3px; background: var(--surface-3); margin-top: 7px; overflow: hidden; }
+.meter > i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.usage-block { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.kv { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 4px 0; font-size: 11px; }
+.kv dt, .kv .k { color: var(--muted); }
+.kv dd, .kv .v { margin: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+.kv .v.mono { font-family: var(--mono); font-size: 10.5px; }
+
+/* messages (shared) */
+.msg-card { border-bottom: 1px solid var(--line); padding: 9px 0; }
+.msg-card:last-child { border-bottom: 0; }
+.msg-card-head { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); flex-wrap: wrap; }
+.kind { font-size: 9.5px; padding: 0 5px; line-height: 15px; border-radius: 3px; border: 1px solid var(--line-strong); color: var(--muted); }
+.kind[data-k="question"] { color: var(--accent-ink); border-color: var(--accent); background: var(--accent-soft); }
+.kind[data-k="answer"] { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+.kind[data-k="handoff"] { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.kind[data-k="blocker"] { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.msg-card p { margin-top: 4px; font-size: 11.5px; line-height: 1.6; color: var(--ink-2); }
+.msg-card .reply { margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--line); }
+.msg-card .reply .msg-card-head { font-size: 10px; }
+.msg-card .msg-card-head .t { margin-left: auto; font-family: var(--mono); color: var(--faint); }
+.thread-link { font-size: 10px; color: var(--faint); font-family: var(--mono); }
+
+/* ---------- screen B ---------- */
+.screen-b { position: relative; }
+.b-shell { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; }
+.b-main { display: grid; grid-template-rows: auto minmax(0, 1fr) 244px; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
+.b-band {
+  display: flex; align-items: center; gap: 14px;
+  padding: 5px 12px; background: var(--surface); border-bottom: 1px solid var(--line);
+  font-size: 10.5px; color: var(--muted); overflow-x: auto; scrollbar-width: none;
+}
+.b-band::-webkit-scrollbar { display: none; }
+.u-item { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; flex: none; }
+.u-item b { font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+.u-item .k { color: var(--muted); }
+.u-meter { width: 68px; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; flex: none; align-self: center; }
+.u-meter > i { display: block; height: 100%; background: var(--accent); }
+.b-band .spacer { flex: 1; }
+.board-wrap { overflow: auto; min-height: 0; background: var(--bg); padding: 10px; }
+.board { position: relative; display: flex; align-items: flex-start; gap: 10px; width: max-content; min-width: 100%; }
+#dep-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 0; overflow: visible; }
+#dep-layer path { fill: none; stroke: var(--faint); stroke-opacity: .7; stroke-width: 1.2; stroke-dasharray: 3 3; }
+#dep-layer circle { fill: var(--faint); fill-opacity: .8; }
+.lane {
+  flex: 0 0 146px; width: 146px; background: transparent;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  display: flex; flex-direction: column; position: relative; z-index: 1;
+}
+.lane-head { position: sticky; top: 0; padding: 7px 8px 6px; border-bottom: 1px solid var(--line); background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; z-index: 3; }
+.lane-id { display: flex; align-items: center; gap: 6px; }
+.lane-name { font-size: 12px; font-weight: 650; }
+.lane-id .status { margin-left: auto; font-size: 10px; }
+.lane-act { margin-top: 4px; font-size: 10px; line-height: 1.5; color: var(--muted); }
+.lane-cards { padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+.lane-empty { font-size: 10.5px; color: var(--faint); padding: 6px 2px; }
+.card {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
+  padding: 7px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); position: relative; z-index: 2;
+  transition: border-color .15s ease, background .15s ease;
+}
+.card:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.card-top { display: flex; align-items: center; gap: 6px; }
+.card-id { font-family: var(--mono); font-size: 9.5px; color: var(--faint); }
+.chip-status { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.chip-status[data-s="blocked"] { color: var(--danger); }
+.card-title { display: block; font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+.card-rel { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 9.5px; color: var(--faint); }
+.card-rel span { white-space: nowrap; }
+
+.b-bottom { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--line); background: var(--surface); }
+.b-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
+.b-panel:last-child { border-right: 0; }
+.b-panel-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.b-panel-head h2 { font-size: 11px; font-weight: 650; letter-spacing: .04em; color: var(--ink-2); }
+.b-panel-head .filters { padding: 0; margin-left: auto; flex-wrap: nowrap; }
+.b-panel-body { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding: 6px 12px 12px; }
+
+.q-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.q-row:last-child { border-bottom: 0; }
+.q-pos { font-family: var(--mono); font-size: 10px; color: var(--faint); text-align: right; }
+.q-branch { font-family: var(--mono); font-size: 11px; color: var(--ink); }
+.q-meta { font-size: 9.5px; color: var(--muted); margin-top: 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.q-act { flex: none; }
+.q-act .btn { padding: 3px 8px; font-size: 10.5px; }
+.q-done { font-size: 10.5px; color: var(--ok); white-space: nowrap; }
+
+.msg-mini { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.msg-mini:last-child { border-bottom: 0; }
+.msg-mini-head { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--muted); flex-wrap: wrap; }
+.msg-mini p { margin-top: 3px; font-size: 11px; line-height: 1.55; color: var(--ink-2); }
+.msg-mini .reply { margin-top: 5px; padding-left: 7px; border-left: 2px solid var(--line); }
+.msg-mini .reply p { font-size: 10.5px; }
+.reply-head { font-size: 9.5px; color: var(--faint); display: flex; gap: 5px; align-items: center; }
+.msg-mini-head .t, .reply-head .t { margin-left: auto; font-family: var(--mono); color: var(--faint); }
+.no-answer { margin-top: 4px; font-size: 10px; color: var(--warn); }
+.thread-open-badge { font-size: 9px; color: var(--danger); border: 1px solid var(--danger); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.link-btn { margin-left: 6px; font-size: 10px; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* B rail */
+.b-rail { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); }
+.rail-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.rail-head h2 { font-size: 12px; font-weight: 650; }
+.rail-head .status { margin-left: auto; }
+.rail-head .branch { max-width: 110px; }
+.thread-rail { padding: 8px 12px; }
+
+/* ---------- dialogs ---------- */
+dialog {
+  padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop);
+  max-width: min(560px, 92vw); width: 560px;
+}
+dialog::backdrop { background: rgba(10, 14, 18, .38); }
+.dlg-head { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px 8px; }
+.dlg-head h2 { font-size: var(--t-md); font-weight: 650; line-height: 1.4; }
+.dlg-head .btn-icon { margin-left: auto; flex: none; }
+.dlg-body { padding: 4px 14px 14px; max-height: 60vh; overflow-y: auto; }
+.dlg-foot { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.dlg-note { font-size: 10px; color: var(--faint); margin-right: auto; }
+.dlg-section { margin-top: 12px; }
+.dlg-section h3 { font-size: 10px; letter-spacing: .07em; font-weight: 650; color: var(--muted); margin-bottom: 5px; }
+.dlg-kv { display: flex; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); padding: 3px 0; }
+.dlg-kv .k { color: var(--faint); min-width: 44px; }
+.dlg-kv .v { color: var(--ink-2); }
+.dlg-kv .v.mono { font-family: var(--mono); font-size: 10.5px; }
+
+#palette { width: 520px; }
+.palette-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.palette-top input { flex: 1; border: 0; outline: none; background: transparent; font-size: var(--t-md); }
+.palette-list { max-height: 320px; overflow-y: auto; padding: 6px; }
+.palette-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 7px 9px; border-radius: var(--radius-sm); font-size: 12px; color: var(--ink-2);
+}
+.palette-item .hint { margin-left: auto; font-size: 10px; color: var(--faint); font-family: var(--mono); }
+.palette-item[aria-selected="true"] { background: var(--accent-soft); color: var(--ink); }
+.palette-empty { padding: 14px 10px; font-size: 11px; color: var(--muted); }
+
+/* toast */
+.toast {
+  position: fixed; left: 14px; bottom: 14px; z-index: 80;
+  background: var(--ink); color: var(--surface);
+  font-size: 11.5px; padding: 7px 12px; border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-pop); max-width: 60ch;
+  opacity: 0; transform: translateY(6px); pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.toast.show { opacity: 1; transform: none; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1240px) {
+  .screen-a { grid-template-columns: 232px minmax(0, 1fr) 318px; }
+  .b-shell { grid-template-columns: minmax(0, 1fr) 312px; }
+}
+@media (max-width: 1080px) {
+  .screen-a { grid-template-columns: 220px minmax(0, 1fr); }
+  .screen-a .drawer { display: none; }
+  .screen-a.drawer-open .drawer {
+    display: flex; position: absolute; right: 0; top: 0; bottom: 0; width: 352px; z-index: 30;
+    border-left: 1px solid var(--line); box-shadow: -12px 0 30px rgba(10,16,22,.14);
+  }
+  .only-narrow { display: inline-flex; }
+  .b-shell { grid-template-columns: minmax(0, 1fr); }
+  .screen-b .b-rail { display: none; }
+  .screen-b.rail-open .b-rail {
+    display: flex; position: absolute; right: 0; top: 0; bottom: 0; width: 344px; z-index: 30;
+    box-shadow: -12px 0 30px rgba(10,16,22,.14);
+  }
+  .top-meta { display: none; }
+}
+@media (max-width: 860px) {
+  .screen-a { grid-template-columns: minmax(0, 1fr); }
+  .screen-a .panel.side { display: none; }
+  .b-main { grid-template-rows: auto minmax(220px, 1fr) minmax(190px, 240px); }
+  .b-bottom { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
+  .b-panel { border-right: 0; border-bottom: 1px solid var(--line); }
+  .b-panel:last-child { border-bottom: 0; }
+  .brand-sub, .btn-ghost .kbd-hint { display: none; }
+  #session-select { max-width: 150px; }
+  .msg-body { max-width: none; }
+}
+@media (max-width: 560px) {
+  .topbar { gap: 8px; padding: 0 8px; }
+  .brand span:not(.brand-mark) { display: none; }
+  .seg button { padding: 4px 7px; }
+  .seg-key { display: none; }
+  .note { display: none; }
+  .composer-actions .btn-primary { padding: 5px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: .001ms !important; animation-duration: .001ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>本地开发台</span>
+      <span class="brand-sub">workbench</span>
+    </div>
+    <div class="seg" role="group" aria-label="信息架构方案">
+      <button type="button" data-screen="a" aria-pressed="true" title="方案 A · 对话中枢（快捷键 1）"><span class="seg-key">A</span>对话中枢</button>
+      <button type="button" data-screen="b" aria-pressed="false" title="方案 B · 派单台（快捷键 2）"><span class="seg-key">B</span>派单台</button>
+    </div>
+    <div class="top-session">
+      <label class="sr-only" for="session-select">当前会话</label>
+      <select id="session-select"></select>
+      <div class="top-meta" id="top-meta"></div>
+    </div>
+    <div class="top-right">
+      <span class="note" id="source-note" title="会话、任务、消息均为本地样例记录；未采集的指标显示为「未知」">样例数据</span>
+      <button type="button" class="btn btn-ghost" id="palette-btn" title="命令面板（Ctrl/⌘ + K）">
+        <span class="kbd-hint"><kbd>Ctrl</kbd> <kbd>K</kbd></span>
+        <span class="sr-only">打开命令面板</span>
+      </button>
+      <button type="button" class="btn btn-icon" id="theme-btn" aria-label="切换深色主题" title="切换深色主题">
+        <svg class="od-icon" style="--od-icon-size:14px" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M8 2.6a5.4 5.4 0 0 0 0 10.8z" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= 方案 A：对话中枢 ================= -->
+    <section class="screen screen-a" id="screen-a" aria-label="方案 A 对话中枢">
+      <aside class="panel side">
+        <div class="panel-head">
+          <h2 class="panel-title">会话</h2>
+          <span class="count" id="session-count"></span>
+        </div>
+        <div class="filters" id="session-filters"></div>
+        <div class="session-list" id="session-list"></div>
+        <p class="side-hint">j / k 切换会话 · Ctrl K 命令面板</p>
+      </aside>
+
+      <section class="main">
+        <div class="main-head" id="a-head"></div>
+        <div class="thread" id="a-thread" tabindex="0" aria-label="与架构师的对话"></div>
+        <div class="composer-slot" id="a-composer"></div>
+      </section>
+
+      <aside class="drawer" aria-label="上下文面板">
+        <div class="drawer-tabs" id="a-tabs" role="tablist" aria-label="上下文面板"></div>
+        <div class="drawer-body" id="a-drawer" role="tabpanel" aria-label="上下文内容"></div>
+      </aside>
+    </section>
+
+    <!-- ================= 方案 B：派单台 ================= -->
+    <section class="screen screen-b" id="screen-b" aria-label="方案 B 派单台" hidden>
+      <div class="b-shell" id="b-shell">
+        <div class="b-main">
+          <div class="b-band" id="b-usage"></div>
+          <div class="board-wrap">
+            <div class="board" id="board"></div>
+          </div>
+          <div class="b-bottom">
+            <section class="b-panel" aria-label="合并队列">
+              <header class="b-panel-head">
+                <h2>合并队列</h2>
+                <span class="count" id="queue-count"></span>
+              </header>
+              <div class="b-panel-body" id="b-queue"></div>
+            </section>
+            <section class="b-panel" aria-label="团队消息">
+              <header class="b-panel-head">
+                <h2>团队消息</h2>
+                <div class="filters" id="msg-filters"></div>
+              </header>
+              <div class="b-panel-body" id="b-msgs"></div>
+            </section>
+          </div>
+        </div>
+
+        <aside class="b-rail" id="b-rail" aria-label="架构师对话">
+          <header class="rail-head" id="b-rail-head"></header>
+          <div class="thread thread-rail" id="b-thread" tabindex="0" aria-label="与架构师的对话"></div>
+          <div class="composer-slot" id="b-composer"></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="task-dialog" aria-labelledby="task-dialog-title">
+  <div class="dlg-head">
+    <h2 id="task-dialog-title">任务</h2>
+    <button type="button" class="btn btn-icon" data-close-dialog aria-label="关闭任务详情">✕</button>
+  </div>
+  <div class="dlg-body" id="task-dialog-body"></div>
+  <div class="dlg-foot">
+    <span class="dlg-note">来自本地任务记录</span>
+    <button type="button" class="btn" data-close-dialog>关闭</button>
+  </div>
+</dialog>
+
+<dialog id="palette" aria-label="命令面板">
+  <div class="palette-top">
+    <svg class="od-icon" style="--od-icon-size:14px" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M10.4 10.4L14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>
+    <input id="palette-input" type="text" placeholder="跳转到会话、切换方案、切换主题…" aria-label="搜索命令" autocomplete="off" />
+    <kbd>Esc</kbd>
+  </div>
+  <div class="palette-list" id="palette-list" role="listbox" aria-label="命令"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* 本地样例数据：会话 / 成员 / 任务卡 / 消息线程 / 产物 / 合并队列 / 用量。
+   缺失的指标一律写 null，界面渲染为「未知」，不补造数值。 */
+window.WORKBENCH_DATA = {
+  meta: {
+    note: "本地样例数据 · 未采集的指标显示为未知",
+    models: ["claude-opus-4", "claude-sonnet-4.5", "gpt-5-codex", "local/qwen3-coder"]
+  },
+  members: [
+    { id: "architect", name: "架构师", mark: "架", role: "拆分任务 · 接收上报" },
+    { id: "frontend", name: "前端", mark: "前", role: "界面与交互" },
+    { id: "backend", name: "后端", mark: "后", role: "服务与数据" },
+    { id: "researcher", name: "调研", mark: "研", role: "资料与选型" },
+    { id: "security", name: "安全", mark: "安", role: "威胁与复核" },
+    { id: "docs", name: "文档", mark: "文", role: "说明与交接" },
+    { id: "verifier", name: "复核", mark: "核", role: "用例与验收" }
+  ],
+
+  sessions: [
+    /* ---------------------------------------------------------------- 1 */
+    {
+      id: "S-418",
+      name: "结算网关 v2 重构",
+      status: "running",
+      statusLabel: "运行中",
+      branch: "feat/pay-gateway-v2",
+      lastActive: "2 分钟前",
+      taskCount: 9,
+      model: "claude-opus-4",
+      detail: true,
+      team: [
+        { id: "architect", presence: "working", activity: "整理 T-105 阻塞的处置意见，等后端补日志字段", since: "已运行 41 分钟" },
+        { id: "frontend", presence: "working", activity: "T-104 结算页接入新网关，正在改提交态", since: "工作中 18 分钟" },
+        { id: "backend", presence: "working", activity: "T-102 限流重试已提 MR，正在补 idempotency_key 日志字段", since: "工作中 25 分钟" },
+        { id: "researcher", presence: "idle", activity: "T-100 已完成，没有新任务", since: "空闲 14 分钟" },
+        { id: "security", presence: "working", activity: "复核 T-102，同时挂起 T-105 等待日志字段", since: "工作中 9 分钟" },
+        { id: "docs", presence: "idle", activity: "错误码映射表 v0.3 已交接给前端", since: "空闲 22 分钟" },
+        { id: "verifier", presence: "working", activity: "跑 T-107 回归用例，慢网用例失败 1 条", since: "工作中 12 分钟" }
+      ],
+      conversation: [
+        { role: "user", author: "你", time: "09:12", text: "结算页要接新网关。先对齐状态机和错误码，旧的 `old/checkout/callback.ts` 回调入口不要动。" },
+        {
+          role: "agent", author: "架构师", time: "09:13",
+          text: "收到。范围锁定为支付状态机、限流重试、错误码、结算页、幂等、灰度、回归，拆成 7 张任务卡；旧回调入口不在改动范围。\n先确认旧入口的引用面，再定验收标准。",
+          tools: [
+            { name: "find_refs", arg: "payGateway.callback", state: "成功", detail: "4 处引用\n- old/checkout/callback.ts:12 （旧入口，不改）\n- web/src/pages/checkout/index.tsx:88\n- src/pay/gateway/index.ts:41\n- tests/pay/callback.test.ts:5" },
+            { name: "read_file", arg: "src/pay/gateway/index.ts", state: "成功", detail: "读取 218 行。当前网关入口没有幂等键校验，重试逻辑在 retry.ts 里。" },
+            { name: "update_plan", arg: "7 张任务卡", state: "成功", detail: "T-101 状态机 / T-102 限流重试 / T-103 错误码 / T-104 结算页 / T-105 幂等 / T-106 灰度 / T-107 回归" }
+          ]
+        },
+        { role: "event", text: "架构师向 6 名成员派发 7 张任务卡 · 依赖链 T-101 → T-102 → T-104 → T-106", link: "messages" },
+        { role: "user", author: "你", time: "09:31", text: "限流那部分注意重复扣款：超时自动重试必须带幂等键。" },
+        {
+          role: "agent", author: "架构师", time: "09:32",
+          text: "已把这条写进 T-102 的验收标准，并让安全复核 T-105 的重放路径。幂等键由网关注入，结算页只负责透传，不再自己生成。",
+          tools: [
+            { name: "update_task", arg: "T-102", state: "成功", detail: "验收标准 +2 条：\n1. 重试请求必须携带 Idempotency-Key\n2. 30s 窗口内重试复用同一键" },
+            { name: "message", arg: "security", state: "成功", detail: "已发送复核请求：T-105 重放路径需要覆盖「超时后自动重试」与「用户手动重提」两种来源。" }
+          ]
+        },
+        { role: "event", text: "security → architect 提出阻塞（T-105）", link: "messages" },
+        { role: "user", author: "你", time: "10:02", text: "阻塞别等我。日志字段让后端先补，补完再放行。" },
+        {
+          role: "agent", author: "架构师", time: "10:03",
+          text: "好。T-106 灰度卡顺延，先让后端补 `idempotency_key` 日志字段；安全在字段落地后重跑复核。T-103 和 T-104 不受影响。",
+          tools: [
+            { name: "update_task", arg: "T-106", state: "成功", detail: "状态：排队 → 顺延。原因：依赖 T-104 与幂等日志字段。" },
+            { name: "message", arg: "backend", state: "成功", detail: "请补网关访问日志字段 idempotency_key，用于 T-105 重放验证；不影响 T-102 的 MR。" }
+          ]
+        }
+      ],
+      threads: [
+        {
+          id: "M-12", kind: "question", from: "frontend", to: "backend", time: "09:41", taskId: "T-102",
+          text: "T-102 的 429 重试会不会放大重复扣款？结算页超时后会自动重试，需要确认是不是带幂等键。",
+          replies: [
+            { kind: "answer", from: "backend", to: "frontend", time: "09:47", text: "带。重试窗口 30s 内复用同一 Idempotency-Key，键写在请求头；实现见 retry.ts 的 withRetry。" }
+          ]
+        },
+        {
+          id: "M-13", kind: "question", from: "security", to: "backend", time: "09:52", taskId: "T-105",
+          text: "幂等键落库的 TTL 和冲突策略是什么？重放窗口内键冲突返回什么？",
+          replies: [
+            { kind: "answer", from: "backend", to: "security", time: "09:58", text: "TTL 24h；键冲突返回 409，响应体带原单号，不重复扣款。" }
+          ]
+        },
+        {
+          id: "M-14", kind: "blocker", from: "security", to: "architect", time: "10:01", taskId: "T-105",
+          text: "T-105 阻塞：网关访问日志没有记录幂等键，重放路径无法验证。需要后端先补 idempotency_key 字段再评审。",
+          replies: []
+        },
+        {
+          id: "M-15", kind: "handoff", from: "docs", to: "frontend", time: "10:06", taskId: "T-103",
+          text: "错误码映射表 v0.3 已交付，结算页直接引用 docs/err-map.md，不要自己维护一套文案。",
+          replies: [
+            { kind: "answer", from: "frontend", to: "docs", time: "10:11", text: "已引用。页面上只做码到文案的映射，不再硬编码中文。" }
+          ]
+        },
+        {
+          id: "M-16", kind: "question", from: "verifier", to: "frontend", time: "10:14", taskId: "T-104",
+          text: "T-104 慢网下重复提交的复现步骤有吗？回归里这条一直失败。",
+          replies: []
+        }
+      ],
+      tasks: [
+        { id: "T-099", title: "验收标准与拆分", owner: "architect", from: null, dep: null, reviewer: null, status: "done" },
+        { id: "T-100", title: "支付 SDK 版本对比", owner: "researcher", from: "architect", dep: "T-099", reviewer: "architect", status: "done" },
+        { id: "T-101", title: "支付状态机梳理", owner: "backend", from: "architect", dep: "T-099", reviewer: "security", status: "done" },
+        { id: "T-102", title: "限流与重试策略", owner: "backend", from: "architect", dep: "T-101", reviewer: "security", status: "review" },
+        { id: "T-103", title: "错误码映射表", owner: "docs", from: "architect", dep: "T-099", reviewer: "verifier", status: "progress" },
+        { id: "T-104", title: "结算页接入新网关", owner: "frontend", from: "architect", dep: "T-102", reviewer: "verifier", status: "progress" },
+        { id: "T-105", title: "幂等键与重放防护", owner: "security", from: "architect", dep: "T-102", reviewer: "architect", status: "blocked" },
+        { id: "T-106", title: "灰度开关与回滚剧本", owner: "backend", from: "architect", dep: "T-104", reviewer: "docs", status: "queued" },
+        { id: "T-107", title: "回归用例补充", owner: "verifier", from: "architect", dep: "T-104", reviewer: "architect", status: "review" }
+      ],
+      diffs: [
+        {
+          path: "src/pay/gateway/retry.ts", add: 86, del: 12, status: "review",
+          hunks: [
+            "@@ -41,7 +41,18 @@ export async function withRetry(req, res, next)",
+            "-  if (attempt >= 3) throw new RetryExhausted(res)",
+            "+  const key = req.headers['idempotency-key']",
+            "+  if (!key && req.method !== 'GET') {",
+            "+    throw new IdempotencyKeyMissing(req.path)",
+            "+  }",
+            "+  if (attempt >= MAX_ATTEMPTS) throw new RetryExhausted(res)",
+            " ",
+            "   // 30s 窗口内复用同一键，避免重复扣款",
+            "+  return schedule(req, key, backoff(attempt))"
+          ]
+        },
+        {
+          path: "web/src/pages/checkout/index.tsx", add: 52, del: 19, status: "progress",
+          hunks: [
+            "@@ -88,6 +88,14 @@ export function CheckoutPage()",
+            "-  const res = await oldGateway.pay(order)",
+            "+  const res = await payGateway.pay(order, {",
+            "+    idempotencyKey: order.draftId,",
+            "+    onRetry: (n) => setSubmitState(`retrying:${n}`)",
+            "+  })",
+            " ",
+            "   if (res.status === 'requires_action') setStep('3ds')"
+          ]
+        },
+        {
+          path: "docs/err-map.md", add: 120, del: 0, status: "review",
+          hunks: [
+            "@@ -1,0 +1,9 @@",
+            "+# 支付错误码映射 v0.3",
+            "+| 码 | 含义 | 用户文案 | 可重试 |",
+            "+| PAY_4091 | 幂等键冲突 | 该订单已提交，请勿重复支付 | 否 |",
+            "+| PAY_4290 | 限流 | 请求过于频繁，稍后自动重试 | 是 |",
+            "+| PAY_5021 | 网关不可用 | 支付通道繁忙，请重试 | 是 |"
+          ]
+        },
+        {
+          path: "src/pay/status-machine.ts", add: 34, del: 4, status: "done",
+          hunks: [
+            "@@ -12,5 +12,11 @@ export const transitions = {",
+            "-  authorized: ['captured', 'failed'],",
+            "+  authorized: ['captured', 'canceled', 'failed'],",
+            "+  capturing: ['captured', 'failed'],",
+            "+  captured: ['refunded'],",
+            "   failed: ['retried']"
+          ]
+        }
+      ],
+      logs: [
+        { time: "12:09:41", cmd: "pnpm tsc --noEmit", code: 2, summary: "3 个类型错误", detail: "web/src/pages/checkout/index.tsx:112\n  Property 'idempotencyKey' does not exist on type 'PayOptions'.\nsrc/pay/gateway/retry.ts:58\n  Object is possibly 'undefined'." },
+        { time: "12:04:18", cmd: "pnpm test --filter gateway", code: 0, summary: "42 通过 · 0 失败", detail: "Test Files  6 passed (6)\nTests  42 passed (42)\nDuration  8.42s" },
+        { time: "11:58:02", cmd: "git rebase origin/main", code: 1, summary: "冲突 2 个文件", detail: "CONFLICT (content): Merge conflict in src/pay/gateway/index.ts\nCONFLICT (content): Merge conflict in docs/err-map.md" },
+        { time: "11:42:10", cmd: "rg \"payGateway.callback\"", code: 0, summary: "4 处命中", detail: "old/checkout/callback.ts:12\nweb/src/pages/checkout/index.tsx:88\nsrc/pay/gateway/index.ts:41\ntests/pay/callback.test.ts:5" }
+      ],
+      queue: [
+        { id: "MR-218", branch: "feat/pay-gateway-v2", target: "main", stage: "running", checks: "检查中", conflicts: "无", tasks: 5 },
+        { id: "MR-217", branch: "feat/err-map", target: "main", stage: "passed", checks: "通过", conflicts: "无", tasks: 1 },
+        { id: "MR-216", branch: "fix/idempotency-log", target: "main", stage: "unknown", checks: "未知", conflicts: "未采集", tasks: 1 }
+      ],
+      usage: {
+        context: { used: 118400, max: 200000, source: "本地 runtime 采样 12:09" },
+        cache: { hit: null, note: "未采集" },
+        speed: { tps: 42, source: "本地采样 12:09，12 次响应" },
+        turn: "6 分 12 秒",
+        tools: { calls: 34, failed: 2 }
+      }
+    },
+
+    /* ---------------------------------------------------------------- 2 */
+    {
+      id: "S-409",
+      name: "素材库检索 API",
+      status: "review",
+      statusLabel: "待复核",
+      branch: "feat/search-api",
+      lastActive: "17 分钟前",
+      taskCount: 4,
+      model: "claude-sonnet-4.5",
+      detail: true,
+      team: [
+        { id: "architect", presence: "working", activity: "等可核出检索召回对比后决定是否放行", since: "已运行 12 分钟" },
+        { id: "frontend", presence: "working", activity: "T-090 高亮组件待复核，正在补键盘选中", since: "工作中 6 分钟" },
+        { id: "backend", presence: "working", activity: "T-089 索引重建脚本，已跑到 62%", since: "工作中 31 分钟" },
+        { id: "researcher", presence: "offline", activity: "本会话未连接", since: "离线" },
+        { id: "security", presence: "idle", activity: "本会话没有分配任务", since: "空闲 28 分钟" },
+        { id: "docs", presence: "offline", activity: "本会话未连接", since: "离线" },
+        { id: "verifier", presence: "working", activity: "抽查 T-090 结果高亮的键盘路径", since: "工作中 4 分钟" }
+      ],
+      conversation: [
+        { role: "user", author: "你", time: "14:20", text: "检索接口先只做只读，别接写入。高亮要做键盘可选。" },
+        {
+          role: "agent", author: "架构师", time: "14:21",
+          text: "范围锁定为只读检索。拆 4 张卡：接口契约、索引重建、高亮组件、体积评估。写入路径不涉及，鉴权只校验读权限。",
+          tools: [
+            { name: "read_file", arg: "docs/search-contract.md", state: "成功", detail: "读取 64 行。现有契约只定义 q / limit / offset 三个参数，没有高亮字段。" }
+          ]
+        },
+        { role: "event", text: "架构师派发 4 张任务卡 · 2 张进入待复核", link: "messages" }
+      ],
+      threads: [
+        {
+          id: "M-31", kind: "question", from: "frontend", to: "backend", time: "14:44", taskId: "T-089",
+          text: "新索引的字段名和旧接口一致吗？高亮组件要用 offset 定位。",
+          replies: [
+            { kind: "answer", from: "backend", to: "frontend", time: "14:52", text: "一致。offset 单位是字符不是字节，中文按 1 个字符算。索引侧已经按字符切分。" }
+          ]
+        },
+        {
+          id: "M-32", kind: "blocker", from: "researcher", to: "architect", time: "15:03", taskId: "T-091",
+          text: "T-091 阻塞：索引体积实测需要 10 万条样本，本地只有 2 万条，给不出可信结论。",
+          replies: []
+        }
+      ],
+      tasks: [
+        { id: "T-088", title: "检索接口契约", owner: "architect", from: null, dep: null, reviewer: "verifier", status: "done" },
+        { id: "T-089", title: "向量索引重建脚本", owner: "backend", from: "architect", dep: "T-088", reviewer: "verifier", status: "progress" },
+        { id: "T-090", title: "结果高亮组件", owner: "frontend", from: "architect", dep: "T-088", reviewer: "architect", status: "review" },
+        { id: "T-091", title: "索引体积评估", owner: "researcher", from: "architect", dep: "T-089", reviewer: "architect", status: "blocked" }
+      ],
+      diffs: [
+        {
+          path: "web/src/components/Highlight.tsx", add: 64, del: 8, status: "review",
+          hunks: [
+            "@@ -8,6 +8,16 @@ export function Highlight({ text, spans })",
+            "-  return <span>{text}</span>",
+            "+  const parts = splitBySpans(text, spans) // 按字符 offset 切分",
+            "+  return (",
+            "+    <mark className=\"hl\" tabIndex={0} aria-label={`命中：${text}`}>",
+            "+      {parts.map(p => p.hit ? <b key={p.i}>{p.text}</b> : p.text)}",
+            "+    </mark>",
+            "+  )"
+          ]
+        },
+        {
+          path: "scripts/rebuild_index.py", add: 132, del: 0, status: "progress",
+          hunks: [
+            "@@ -0,0 +1,10 @@",
+            "+def rebuild(source: Path, shards: int = 4):",
+            "+    for shard in range(shards):",
+            "+        rows = read_shard(source, shard)",
+            "+        vecs = embed_batch(rows, batch=256)",
+            "+        write_index(vecs, shard)",
+            "+    log.info(\"done\", shards=shards)"
+          ]
+        }
+      ],
+      logs: [
+        { time: "15:06:32", cmd: "pytest tests/search -q", code: 0, summary: "18 通过", detail: "18 passed in 3.91s" },
+        { time: "14:58:07", cmd: "python scripts/rebuild_index.py --shard 2", code: 0, summary: "分片 2 完成", detail: "embedded 20,000 rows · 62% of corpus" }
+      ],
+      queue: [
+        { id: "MR-201", branch: "feat/search-api", target: "main", stage: "running", checks: "检查中", conflicts: "无", tasks: 3 }
+      ],
+      usage: {
+        context: null,
+        cache: { hit: null, note: "未采集" },
+        speed: null,
+        turn: null,
+        tools: { calls: 21, failed: 0 }
+      }
+    },
+
+    /* ---------------------------------------------------------------- 3 */
+    {
+      id: "S-396",
+      name: "首页首屏性能",
+      status: "merged",
+      statusLabel: "已合并",
+      branch: "perf/home-lcp",
+      lastActive: "昨天 18:22",
+      taskCount: 3,
+      model: "claude-sonnet-4.5",
+      detail: true,
+      team: [
+        { id: "architect", presence: "idle", activity: "会话已合并，无待处理上报", since: "空闲" },
+        { id: "frontend", presence: "idle", activity: "T-071、T-072 已合并", since: "空闲" },
+        { id: "backend", presence: "offline", activity: "本会话未参与", since: "离线" },
+        { id: "researcher", presence: "offline", activity: "本会话未参与", since: "离线" },
+        { id: "security", presence: "offline", activity: "本会话未参与", since: "离线" },
+        { id: "docs", presence: "idle", activity: "T-072 字体子集化说明已并入文档", since: "空闲" },
+        { id: "verifier", presence: "idle", activity: "T-073 回归对比已交付", since: "空闲" }
+      ],
+      conversation: [
+        { role: "user", author: "你", time: "16:05", text: "首页首屏太慢，先做图片延迟加载和字体子集，别改布局。" },
+        {
+          role: "agent", author: "架构师", time: "16:06",
+          text: "不改布局。拆 3 张卡：图片延迟加载、字体子集化、回归对比。验收看首屏渲染时间，回归按 4 档网速做。",
+          tools: [
+            { name: "read_file", arg: "templates/home.html", state: "成功", detail: "读取 342 行。首屏有 6 张大图，均未设置 loading 属性。" }
+          ]
+        }
+      ],
+      threads: [
+        {
+          id: "M-41", kind: "handoff", from: "verifier", to: "frontend", time: "18:10", taskId: "T-073",
+          text: "首屏对比表已附在 T-073，覆盖 4 档网速。第 2 档以下图片延迟加载收益明显。",
+          replies: [
+            { kind: "answer", from: "frontend", to: "verifier", time: "18:18", text: "收到，已按 4 档网速复跑，没有布局抖动。" }
+          ]
+        }
+      ],
+      tasks: [
+        { id: "T-071", title: "首屏图片延迟加载", owner: "frontend", from: "architect", dep: null, reviewer: "verifier", status: "done" },
+        { id: "T-072", title: "字体子集化", owner: "frontend", from: "architect", dep: null, reviewer: "docs", status: "done" },
+        { id: "T-073", title: "回归对比", owner: "verifier", from: "architect", dep: "T-071", reviewer: "architect", status: "done" }
+      ],
+      diffs: [
+        {
+          path: "templates/home.html", add: 18, del: 6, status: "done",
+          hunks: [
+            "@@ -88,4 +88,7 @@",
+            "-  <img src=\"/static/hero.webp\" class=\"hero-img\">",
+            "+  <img src=\"/static/hero.webp\" class=\"hero-img\"",
+            "+       loading=\"eager\" fetchpriority=\"high\" width=\"1200\" height=\"480\">",
+            " ",
+            "   <!-- 首屏以下 5 张改为 loading=lazy -->"
+          ]
+        }
+      ],
+      logs: [
+        { time: "18:01:12", cmd: "python manage.py collectstatic --noinput", code: 0, summary: "静态文件已更新", detail: "184 static files copied." },
+        { time: "17:52:40", cmd: "npx lighthouse --preset=desktop", code: 0, summary: "报告已生成", detail: "报告路径 .lighthouse/home-desktop.html（本会话未采集指标值）" }
+      ],
+      queue: [
+        { id: "MR-190", branch: "perf/home-lcp", target: "main", stage: "merged", checks: "通过", conflicts: "无", tasks: 3 }
+      ],
+      usage: {
+        context: { used: 88200, max: 200000, source: "会话结束快照" },
+        cache: { hit: null, note: "未采集" },
+        speed: null,
+        turn: "23 分钟",
+        tools: { calls: 47, failed: 3 }
+      }
+    },
+
+    /* ---------------------------------------------------------------- 4 */
+    {
+      id: "S-388",
+      name: "CLI 发布流水",
+      status: "idle",
+      statusLabel: "空闲",
+      branch: "chore/release-cli",
+      lastActive: "3 天前",
+      taskCount: 1,
+      model: "claude-sonnet-4.5",
+      detail: false,
+      team: [
+        { id: "architect", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "frontend", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "backend", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "researcher", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "security", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "docs", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "verifier", presence: "offline", activity: "本会话未保留成员状态", since: "离线" }
+      ],
+      conversation: [],
+      threads: [],
+      tasks: [],
+      diffs: [],
+      logs: [],
+      queue: [],
+      usage: { context: null, cache: { hit: null, note: "未采集" }, speed: null, turn: null, tools: null }
+    },
+
+    /* ---------------------------------------------------------------- 5 */
+    {
+      id: "S-371",
+      name: "文档站迁移",
+      status: "archived",
+      statusLabel: "已归档",
+      branch: "docs/migrate-vitepress",
+      lastActive: "上周四",
+      taskCount: 0,
+      model: "claude-sonnet-4.5",
+      detail: false,
+      team: [
+        { id: "architect", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "frontend", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "backend", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "researcher", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "security", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "docs", presence: "offline", activity: "本会话未保留成员状态", since: "离线" },
+        { id: "verifier", presence: "offline", activity: "本会话未保留成员状态", since: "离线" }
+      ],
+      conversation: [],
+      threads: [],
+      tasks: [],
+      diffs: [],
+      logs: [],
+      queue: [],
+      usage: { context: null, cache: { hit: null, note: "未采集" }, speed: null, turn: null, tools: null }
+    }
+  ]
+};
+
+</script>
+<script>
+/* 本地开发台前端逻辑：方案 A 与方案 B 共用同一份数据与状态 */
+(function () {
+  "use strict";
+
+  var D = window.WORKBENCH_DATA;
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function rich(text) {
+    return esc(text).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\n/g, "</p><p>");
+  }
+  function clock() {
+    var d = new Date();
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+
+  var TASK_STATE = {
+    done: { label: "已合并", dot: "merged" },
+    review: { label: "待复核", dot: "review" },
+    progress: { label: "进行中", dot: "running" },
+    blocked: { label: "阻塞", dot: "blocked" },
+    queued: { label: "排队", dot: "idle" }
+  };
+  var PRESENCE = { working: "工作中", idle: "空闲", offline: "离线" };
+  var KIND = { question: "问题", answer: "回答", handoff: "交接", blocker: "阻塞" };
+  var TABS = [
+    ["team", "团队"],
+    ["dispatch", "派单"],
+    ["messages", "消息"],
+    ["artifacts", "产物"],
+    ["usage", "用量"]
+  ];
+  var FILTERS = [
+    ["all", "全部"],
+    ["running", "运行中"],
+    ["review", "待复核"],
+    ["merged", "已合并"],
+    ["idle", "空闲"],
+    ["archived", "已归档"]
+  ];
+  var MSG_FILTERS = [
+    ["all", "全部"],
+    ["question", "问题"],
+    ["answer", "已回答"],
+    ["handoff", "交接"],
+    ["blocker", "阻塞"]
+  ];
+
+  var state = {
+    screen: "a",
+    sessionId: D.sessions[0].id,
+    statusFilter: "all",
+    tab: "team",
+    msgFilter: "all",
+    theme: "light",
+    railOpen: false,
+    drawerOpen: false,
+    drafts: {},
+    models: {},
+    stopped: {},
+    queueOverride: {},
+    dialogTrigger: null,
+    paletteItems: [],
+    paletteIndex: 0
+  };
+
+  function session() {
+    var found = null;
+    D.sessions.forEach(function (s) { if (s.id === state.sessionId) found = s; });
+    return found || D.sessions[0];
+  }
+  function memberName(id) {
+    var name = "—";
+    D.members.forEach(function (m) { if (m.id === id) name = m.name; });
+    return name;
+  }
+  function memberById(id) {
+    var found = null;
+    D.members.forEach(function (m) { if (m.id === id) found = m; });
+    return found;
+  }
+  function isRunning(s) { return s.status === "running" && !state.stopped[s.id]; }
+  function taskCounts(s) {
+    var out = { total: 0, done: 0 };
+    (s.tasks || []).forEach(function (t) {
+      out.total++;
+      if (t.status === "done") out.done++;
+    });
+    return out;
+  }
+  function dotFor(status) { return (TASK_STATE[status] || { dot: "idle" }).dot; }
+
+  /* ---------------- 顶部 ---------------- */
+  function renderTopMeta() {
+    var s = session();
+    var stoppedNow = s.status === "running" && state.stopped[s.id];
+    $("#top-meta").innerHTML =
+      '<span class="status"><i class="dot" data-s="' + (stoppedNow ? "idle" : s.status) + '"></i>' +
+      esc(stoppedNow ? "已停止" : s.statusLabel) + "</span>" +
+      '<span class="branch od-truncate" title="' + esc(s.branch) + '">' + esc(s.branch) + "</span>" +
+      "<span>" + esc(s.lastActive) + "</span>";
+  }
+
+  /* ---------------- 会话列表 ---------------- */
+  function renderSessions() {
+    var listEl = $("#session-list");
+    var shown = D.sessions.filter(function (s) {
+      return state.statusFilter === "all" || s.status === state.statusFilter;
+    });
+    $("#session-count").textContent = shown.length + " / " + D.sessions.length;
+
+    $("#session-filters").innerHTML = FILTERS.map(function (f) {
+      return '<button type="button" class="chip" data-filter="' + f[0] + '" aria-pressed="' +
+        (state.statusFilter === f[0]) + '">' + f[1] + "</button>";
+    }).join("");
+
+    if (!shown.length) {
+      listEl.innerHTML = '<p class="empty-note" style="padding:12px">该筛选下没有会话。</p>';
+      return;
+    }
+    listEl.innerHTML = shown.map(function (s) {
+      var stoppedNow = s.status === "running" && state.stopped[s.id];
+      return '<button type="button" class="session" data-session="' + s.id + '" aria-current="' + (s.id === state.sessionId) + '">' +
+        '<span class="session-name od-truncate">' + esc(s.name) + "</span>" +
+        '<span class="session-meta">' +
+          '<span class="status"><i class="dot" data-s="' + (stoppedNow ? "idle" : s.status) + '"></i>' +
+            esc(stoppedNow ? "已停止" : s.statusLabel) + "</span>" +
+          '<span class="branch od-truncate" title="' + esc(s.branch) + '">' + esc(s.branch) + "</span>" +
+        "</span>" +
+        '<span class="session-meta">' +
+          "<span>" + esc(s.lastActive) + "</span>" +
+          '<span class="sep">·</span>' +
+          "<span>任务 " + s.taskCount + "</span>" +
+        "</span>" +
+      "</button>";
+    }).join("");
+  }
+
+  /* ---------------- A 头部 ---------------- */
+  function renderAHead() {
+    var s = session();
+    var counts = taskCounts(s);
+    var stoppedNow = s.status === "running" && state.stopped[s.id];
+    $("#a-head").innerHTML =
+      '<div class="main-title">' +
+        "<h1>" + esc(s.name) + "</h1>" +
+        '<div class="main-sub">' +
+          '<span class="status"><i class="dot" data-s="' + (stoppedNow ? "idle" : s.status) + '"></i>' +
+            esc(stoppedNow ? "已停止" : s.statusLabel) + "</span>" +
+          '<span class="branch od-truncate" title="' + esc(s.branch) + '">' + esc(s.branch) + "</span>" +
+          "<span>最后活动 " + esc(s.lastActive) + "</span>" +
+          "<span>" + (s.detail ? "任务 " + counts.total + " · 已合并 " + counts.done : (s.taskCount ? "任务明细未采集" : "没有任务卡")) + "</span>" +
+        "</div>" +
+      "</div>" +
+      '<div class="head-actions">' +
+        '<button type="button" class="btn only-narrow" data-drawer-toggle>侧栏</button>' +
+      "</div>";
+  }
+
+  /* ---------------- 对话 ---------------- */
+  function toolHTML(tool, messageIndex, toolIndex, prefix) {
+    var id = prefix + "-tool-" + messageIndex + "-" + toolIndex;
+    var chev = '<svg class="od-icon chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return '<div class="tool">' +
+      '<button type="button" class="disclosure" data-expand="' + id + '" aria-expanded="false" aria-controls="' + id + '">' +
+        chev +
+        '<span class="tool-name">' + esc(tool.name) + "</span>" +
+        '<span class="tool-arg od-truncate">' + esc(tool.arg) + "</span>" +
+        '<span class="tool-state' + (tool.state === "失败" ? " is-fail" : "") + '">' + esc(tool.state) + "</span>" +
+      "</button>" +
+      '<div class="tool-body" id="' + id + '" hidden><pre>' + esc(tool.detail) + "</pre></div>" +
+    "</div>";
+  }
+
+  function conversationHTML(s, prefix) {
+    if (!s.conversation || !s.conversation.length) {
+      return '<div class="empty">' +
+        '<p class="empty-title">没有对话记录</p>' +
+        '<p class="empty-note">本地只保留最近 3 个会话的完整对话与产物。该会话仅保留状态、分支与任务计数' +
+        (s.taskCount ? "（记录 " + s.taskCount + " 个任务）" : "") + "，明细未采集，不做推断。</p>" +
+      "</div>";
+    }
+    return s.conversation.map(function (m, mi) {
+      if (m.role === "event") {
+        return '<div class="event">' +
+          '<span class="event-tag">事件</span>' +
+          "<span>" + esc(m.text) + "</span>" +
+          (m.link ? '<button type="button" data-goto="' + esc(m.link) + '">查看消息线程</button>' : "") +
+        "</div>";
+      }
+      var isUser = m.role === "user";
+      var who = isUser ? "你" : (m.author || "架构师");
+      var tools = (m.tools || []).map(function (t, ti) { return toolHTML(t, mi, ti, prefix); }).join("");
+      return '<article class="msg' + (isUser ? " msg-user" : "") + '">' +
+        '<span class="avatar" aria-hidden="true">' + (isUser ? "我" : "架") + "</span>" +
+        "<div>" +
+          '<div class="msg-head">' +
+            '<span class="author">' + esc(who) + "</span>" +
+            "<span>" + esc(m.time || "") + "</span>" +
+            (isUser ? "" : '<span class="tag">architect</span>') +
+          "</div>" +
+          '<div class="msg-body"><p>' + rich(m.text) + "</p></div>" +
+          tools +
+        "</div>" +
+      "</article>";
+    }).join("");
+  }
+
+  function renderThreads(options) {
+    var s = session();
+    var htmlA = conversationHTML(s, "a");
+    var htmlB = conversationHTML(s, "b");
+    [["a-thread", htmlA], ["b-thread", htmlB]].forEach(function (pair) {
+      var box = document.getElementById(pair[0]);
+      if (!box) return;
+      var atBottom = box.scrollHeight - box.clientHeight - box.scrollTop < 48;
+      var keep = box.scrollTop;
+      box.innerHTML = pair[1];
+      if ((options && options.toBottom) || atBottom) box.scrollTop = box.scrollHeight;
+      else box.scrollTop = keep;
+    });
+  }
+
+  /* ---------------- 输入区 ---------------- */
+  function renderComposer(screen) {
+    var s = session();
+    var slot = document.getElementById(screen + "-composer");
+    if (!slot) return;
+    var key = screen + ":" + s.id;
+    var model = state.models[s.id] || s.model;
+    var runningNow = isRunning(s);
+    var stoppedNow = s.status === "running" && state.stopped[s.id];
+
+    var options = D.meta.models.map(function (m) {
+      return '<option value="' + esc(m) + '"' + (m === model ? " selected" : "") + ">" + esc(m) + "</option>";
+    }).join("");
+
+    slot.innerHTML = '<div class="composer">' +
+      '<div class="composer-row">' +
+        '<label class="sr-only" for="' + screen + '-model">模型</label>' +
+        '<select class="model" id="' + screen + '-model" data-model="1">' + options + "</select>" +
+        '<span class="run-state"><i class="dot" data-s="' + (runningNow ? "running" : "idle") + '"></i>' +
+          esc(runningNow ? "运行中 · 可引导或停止" : (stoppedNow ? "已停止 · 可继续发送" : "空闲 · 无运行中回合")) +
+        "</span>" +
+      "</div>" +
+      '<div class="composer-box">' +
+        '<label class="sr-only" for="' + screen + '-input">给架构师的消息</label>' +
+        '<textarea id="' + screen + '-input" data-composer="' + screen + '" rows="2" ' +
+          'placeholder="' + (runningNow ? "发送 steer 指令，架构师会在下一步读取…" : "描述目标、约束或改动范围…") + '">' +
+          esc(state.drafts[key] || "") +
+        "</textarea>" +
+        '<div class="composer-actions">' +
+          (runningNow ? '<button type="button" class="btn btn-danger" data-stop="' + screen + '">停止</button>' : "") +
+          '<button type="button" class="btn btn-primary" data-send="' + screen + '">' +
+            (runningNow ? "引导" : "发送") + "</button>" +
+        "</div>" +
+      "</div>" +
+      '<p class="composer-note"><span>Enter 发送 · Shift+Enter 换行</span>' +
+        (runningNow ? "<span>Esc 停止</span>" : "") +
+        '<span id="' + screen + '-note" aria-live="polite"></span></p>' +
+    "</div>";
+  }
+
+  /* ---------------- 抽屉 ---------------- */
+  function renderTabs() {
+    var s = session();
+    var counts = {
+      messages: (s.threads || []).length,
+      artifacts: (s.diffs || []).length + (s.logs || []).length + (s.queue || []).length
+    };
+    $("#a-tabs").innerHTML = TABS.map(function (t) {
+      var extra = counts[t[0]] ? '<span class="count">' + counts[t[0]] + "</span>" : "";
+      return '<button type="button" class="drawer-tab" role="tab" data-tab="' + t[0] +
+        '" aria-selected="' + (state.tab === t[0]) + '" aria-controls="a-drawer">' + t[1] + extra + "</button>";
+    }).join("");
+  }
+
+  function renderDrawer() {
+    var s = session();
+    var body = $("#a-drawer");
+    if (state.tab === "team") body.innerHTML = panelTeam(s);
+    else if (state.tab === "dispatch") body.innerHTML = panelDispatch(s);
+    else if (state.tab === "messages") body.innerHTML = panelMessages(s);
+    else if (state.tab === "artifacts") body.innerHTML = panelArtifacts(s);
+    else body.innerHTML = panelUsage(s);
+  }
+
+  function panelTeam(s) {
+    var stats = {};
+    (s.tasks || []).forEach(function (t) {
+      if (!stats[t.owner]) stats[t.owner] = { got: 0, rev: 0 };
+      stats[t.owner].got++;
+      if (t.reviewer) {
+        if (!stats[t.reviewer]) stats[t.reviewer] = { got: 0, rev: 0 };
+        stats[t.reviewer].rev++;
+      }
+    });
+    var rows = D.members.map(function (m) {
+      var entry = { presence: "offline", activity: "本会话未保留成员状态", since: "离线" };
+      (s.team || []).forEach(function (x) { if (x.id === m.id) entry = x; });
+      var st = stats[m.id] || { got: 0, rev: 0 };
+      var rel = s.detail
+        ? "任务 " + st.got + " · 复核 " + st.rev + (entry.since ? " · " + entry.since : "")
+        : "任务明细未采集" + (entry.since ? " · " + entry.since : "");
+      return '<div class="member">' +
+        '<span class="avatar" aria-hidden="true">' + m.mark + "</span>" +
+        "<div>" +
+          '<div class="member-name">' + esc(m.name) +
+            '<span class="status"><i class="dot" data-s="' + entry.presence + '"></i>' +
+              esc(PRESENCE[entry.presence] || "未知") + "</span>" +
+          "</div>" +
+          '<p class="member-act od-clamp-2">' + esc(entry.activity) + "</p>" +
+          '<p class="member-rel">' + esc(rel) + "</p>" +
+        "</div>" +
+      "</div>";
+    }).join("");
+    return '<div class="section-label">在场与当前动作<span class="rule"></span></div>' + rows;
+  }
+
+  function panelDispatch(s) {
+    var tasks = s.tasks || [];
+    if (!tasks.length) {
+      return '<div class="empty"><p class="empty-title">没有派单记录</p>' +
+        '<p class="empty-note">该会话未保留任务卡明细，无法还原派单链与复核关系。</p></div>';
+    }
+    var rows = tasks.map(function (t) {
+      var owner = memberName(t.owner);
+      var from = t.from ? memberName(t.from) : null;
+      return '<div class="rel-row">' +
+        '<span class="rel-task">' + esc(t.id) + "</span>" +
+        (from
+          ? '<span class="who">' + esc(from) + '</span><span class="arrow">→</span><span class="who">' + esc(owner) + "</span>"
+          : '<span class="who">' + esc(owner) + '</span><span>自建</span>') +
+        '<span class="rel-detail">' +
+          (t.dep ? '<span>依赖 <span class="dep">' + esc(t.dep) + "</span></span>" : "<span>无依赖</span>") +
+          "<span>复核 " + esc(t.reviewer ? memberName(t.reviewer) : "未指派") + "</span>" +
+        "</span>" +
+      "</div>";
+    }).join("");
+
+    var byId = {};
+    tasks.forEach(function (t) { byId[t.id] = t; });
+    var seen = {};
+    var chains = [];
+    tasks.forEach(function (t) {
+      if (!t.dep) return;
+      var path = [t.id];
+      var cursor = t;
+      var guard = 0;
+      while (cursor.dep && byId[cursor.dep] && guard < 10) {
+        path.unshift(cursor.dep);
+        cursor = byId[cursor.dep];
+        guard++;
+      }
+      var key = path.join(">");
+      if (path.length > 2 && !seen[key]) { seen[key] = 1; chains.push(path); }
+    });
+    chains.sort(function (a, b) { return b.length - a.length; });
+    chains = chains.slice(0, 3);
+    var edgeCount = tasks.filter(function (t) { return !!t.dep; }).length;
+    var chainHTML = chains.length
+      ? chains.map(function (chain) {
+          return '<div class="chain">' + chain.map(function (id) {
+            return "<span>" + esc(id) + "</span>";
+          }).join('<span class="arrow">→</span>') + "</div>";
+        }).join("") +
+        '<p class="mini-note">共 ' + edgeCount + " 条依赖边；显示最长的 " + chains.length + " 条链。</p>"
+      : '<p class="mini-note">任务之间没有两级以上的依赖。</p>';
+
+    var blockers = tasks.filter(function (t) { return t.status === "blocked"; });
+    var blockHTML = blockers.length
+      ? blockers.map(function (t) {
+          return '<div class="rel-row"><span class="rel-task">' + esc(t.id) + "</span><span>" + esc(t.title) +
+            " 阻塞中 · 复核 " + esc(t.reviewer ? memberName(t.reviewer) : "未指派") + "</span></div>";
+        }).join("")
+      : '<p class="mini-note">当前没有阻塞中的任务卡。</p>';
+
+    return '<div class="section-label">谁派给谁<span class="rule"></span></div>' + rows +
+      '<div class="section-label">依赖链<span class="rule"></span></div>' + (chainHTML || '<p class="mini-note">任务之间没有依赖关系。</p>') +
+      '<div class="section-label">阻塞<span class="rule"></span></div>' + blockHTML;
+  }
+
+  function miniThread(t) {
+    var replies = t.replies || [];
+    var replyHTML = replies.map(function (r) {
+      return '<div class="reply">' +
+        '<div class="msg-card-head">' +
+          '<span class="kind" data-k="' + r.kind + '">' + (KIND[r.kind] || "回应") + "</span>" +
+          "<span>" + esc(memberName(r.from)) + '</span><span class="arrow">→</span><span>' + esc(memberName(r.to)) + "</span>" +
+          '<span class="t">' + esc(r.time) + "</span>" +
+        "</div>" +
+        "<p>" + esc(r.text) + "</p>" +
+      "</div>";
+    }).join("");
+    return '<article class="msg-card">' +
+      '<div class="msg-card-head">' +
+        '<span class="kind" data-k="' + t.kind + '">' + (KIND[t.kind] || "消息") + "</span>" +
+        "<span>" + esc(memberName(t.from)) + '</span><span class="arrow">→</span><span>' + esc(memberName(t.to)) + "</span>" +
+        (t.taskId ? '<span class="thread-link">' + esc(t.taskId) + "</span>" : "") +
+        '<span class="t">' + esc(t.time) + "</span>" +
+        (t.kind === "blocker" ? '<span class="thread-open-badge">未解除</span>' : "") +
+      "</div>" +
+      "<p>" + esc(t.text) + "</p>" +
+      replyHTML +
+      (replies.length ? "" : '<p class="no-answer">尚无答复</p>') +
+    "</article>";
+  }
+
+  function panelMessages(s) {
+    var threads = s.threads || [];
+    if (!threads.length) {
+      return '<div class="empty"><p class="empty-title">没有团队消息</p>' +
+        '<p class="empty-note">该会话未保留消息线程。' + (s.detail ? "" : "本地存储只覆盖最近 3 个会话。") + "</p></div>";
+    }
+    return '<div class="section-label">按线程分组 · ' + threads.length + " 条<span class=\"rule\"></span></div>" +
+      threads.map(miniThread).join("");
+  }
+
+  function panelArtifacts(s) {
+    var diffs = s.diffs || [];
+    var logs = s.logs || [];
+    var queue = s.queue || [];
+    if (!diffs.length && !logs.length && !queue.length) {
+      return '<div class="empty"><p class="empty-title">没有产物记录</p>' +
+        '<p class="empty-note">该会话未保留文件改动、工具日志与合并队列。</p></div>';
+    }
+    var diffHTML = diffs.map(function (d, i) {
+      var id = "diff-" + i;
+      var st = TASK_STATE[d.status] || { label: "状态未知", dot: "idle" };
+      var body = (d.hunks || []).map(function (line) {
+        var cls = line.charAt(0) === "+" ? "add" : line.charAt(0) === "-" ? "del" : line.indexOf("@@") === 0 ? "hunk" : "";
+        return '<span class="dl ' + cls + '">' + esc(line) + "</span>";
+      }).join("");
+      return '<div class="acc-item">' +
+        '<button type="button" class="acc-head" data-expand="' + id + '" aria-expanded="false" aria-controls="' + id + '">' +
+          '<svg class="od-icon chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '<span class="acc-path od-truncate">' + esc(d.path) + "</span>" +
+          '<span class="acc-stat"><span class="add">+' + d.add + '</span> <span class="del">-' + d.del + "</span></span>" +
+          '<span class="status"><i class="dot" data-s="' + st.dot + '"></i>' + esc(d.status === "done" ? "已合并" : st.label) + "</span>" +
+        "</button>" +
+        '<div class="acc-body" id="' + id + '" hidden><pre class="diff">' + body + "</pre></div>" +
+      "</div>";
+    }).join("");
+
+    var logHTML = logs.map(function (l, i) {
+      var id = "log-" + i;
+      return '<div class="acc-item">' +
+        '<button type="button" class="acc-head" data-expand="' + id + '" aria-expanded="false" aria-controls="' + id + '">' +
+          '<svg class="od-icon chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '<span class="acc-path od-truncate"><span class="mono">' + esc(l.cmd) + "</span></span>" +
+          '<span class="acc-stat ' + (l.code === 0 ? "" : "bad") + '">退出 ' + l.code + "</span>" +
+        "</button>" +
+        '<div class="acc-body" id="' + id + '" hidden>' +
+          '<div class="log-line"><span class="t">' + esc(l.time) + '</span><span class="cmd">' + esc(l.summary) + "</span></div>" +
+          "<pre>" + esc(l.detail) + "</pre>" +
+        "</div>" +
+      "</div>";
+    }).join("");
+
+    var queueHTML = queue.length
+      ? queue.map(function (q) {
+          var stage = stageOf(s, q);
+          var label = stage === "merged" ? "已合并" : stage === "passed" ? "通过" : stage === "running" ? "检查中" : "未知";
+          return '<div class="rel-row"><span class="rel-task">' + esc(q.id) + "</span>" +
+            '<span class="who mono" style="font-size:10.5px">' + esc(q.branch) + "</span>" +
+            '<span class="rel-detail"><span>→ ' + esc(q.target) + "</span><span>检查 " + esc(label) + "</span></span></div>";
+        }).join("")
+      : '<p class="mini-note">没有排队中的合并请求。</p>';
+
+    return '<div class="section-label">文件改动 · ' + diffs.length + '</div>' + (diffHTML || '<p class="mini-note">没有文件改动记录。</p>') +
+      '<div class="section-label">工具日志 · ' + logs.length + '</div>' + (logHTML || '<p class="mini-note">没有工具日志。</p>') +
+      '<div class="section-label">合并队列 · ' + queue.length + '</div>' + queueHTML;
+  }
+
+  function panelUsage(s) {
+    var u = s.usage || {};
+    var ctx = u.context;
+    var cache = u.cache || { hit: null, note: "未采集" };
+    var speed = u.speed;
+    var unknownHTML = '<span class="un" title="未采集：本地 runtime 未上报该指标">未知</span>';
+
+    function nf(n) { return (n / 1000).toFixed(1) + "k"; }
+    var ctxValue = ctx ? Math.round(ctx.used / ctx.max * 100) + '<span class="unit">%</span>' : unknownHTML;
+    var ctxSub = ctx ? nf(ctx.used) + " / " + nf(ctx.max) + " tokens" : "本地未采集上下文占用";
+    var meter = ctx ? '<div class="meter"><i style="width:' + Math.round(ctx.used / ctx.max * 100) + '%"></i></div>' : "";
+    var speedValue = speed ? speed.tps + '<span class="unit">tok/s</span>' : unknownHTML;
+    var cacheValue = cache.hit == null ? unknownHTML : Math.round(cache.hit * 100) + '<span class="unit">%</span>';
+
+    var tools = u.tools;
+    var toolsLine = tools
+      ? '<div class="kv"><span class="k">工具调用</span><span class="v">' + tools.calls + " 次 · 失败 " + tools.failed + "</span></div>"
+      : '<div class="kv"><span class="k">工具调用</span><span class="v">' + unknownHTML + "</span></div>";
+
+    return '<div class="stat-grid">' +
+        '<div class="stat"><div class="stat-k">上下文</div><div class="stat-v">' + ctxValue + "</div>" + meter +
+          '<div class="stat-s">' + esc(ctxSub) + "</div>" +
+          '<div class="stat-s">' + (ctx ? esc(ctx.source) : "未采集") + "</div></div>" +
+        '<div class="stat"><div class="stat-k">输出速度</div><div class="stat-v">' + speedValue + "</div>" +
+          '<div class="stat-s">' + (speed ? esc(speed.source) : "本会话未采集采样") + "</div></div>" +
+        '<div class="stat"><div class="stat-k">缓存命中</div><div class="stat-v">' + cacheValue + "</div>" +
+          '<div class="stat-s">' + esc(cache.note || (cache.hit == null ? "未采集" : "")) + "</div></div>" +
+        '<div class="stat"><div class="stat-k">本轮耗时</div><div class="stat-v" style="font-size:14px">' +
+          (u.turn ? esc(u.turn) : unknownHTML) + "</div>" +
+          '<div class="stat-s">计入运行中的回合</div></div>' +
+      "</div>" +
+      '<div class="usage-block">' +
+        toolsLine +
+        '<div class="kv"><span class="k">模型</span><span class="v mono">' + esc(state.models[s.id] || s.model) + "</span></div>" +
+        '<div class="kv"><span class="k">会话</span><span class="v mono">' + esc(s.id) + "</span></div>" +
+        '<div class="kv"><span class="k">分支</span><span class="v mono">' + esc(s.branch) + "</span></div>" +
+      "</div>" +
+      '<p class="mini-note" style="margin-top:10px">数值只在本地 runtime 采样到时才显示；缓存命中、速度缺失时保持「未知」。</p>';
+  }
+
+  /* ---------------- B 泳道 ---------------- */
+  function usageBand(s) {
+    var u = s.usage || {};
+    var ctx = u.context;
+    var counts = taskCounts(s);
+    var stoppedNow = s.status === "running" && state.stopped[s.id];
+    var items = [];
+    items.push('<span class="u-item"><span class="k">上下文</span>' +
+      (ctx
+        ? "<b>" + Math.round(ctx.used / ctx.max * 100) + '%</b><span class="u-meter"><i style="width:' + Math.round(ctx.used / ctx.max * 100) + '%"></i></span>'
+        : '<b class="un" title="未采集">未知</b>') +
+      "</span>");
+    items.push('<span class="u-item"><span class="k">缓存命中</span>' +
+      (u.cache && u.cache.hit != null ? "<b>" + Math.round(u.cache.hit * 100) + "%</b>" : '<b class="un" title="未采集">未知</b>') + "</span>");
+    items.push('<span class="u-item"><span class="k">速度</span>' +
+      (u.speed ? "<b>" + u.speed.tps + "</b><span class=\"k\">tok/s</span>" : '<b class="un" title="未采集">未知</b>') + "</span>");
+    items.push('<span class="u-item"><span class="k">本轮</span>' +
+      (u.turn ? "<b>" + esc(u.turn) + "</b>" : '<b class="un" title="未采集">未知</b>') + "</span>");
+    items.push('<span class="u-item"><span class="k">任务</span><b>' + counts.done + "/" + counts.total + "</b><span class=\"k\">已合并</span></span>");
+    items.push('<span class="u-item"><span class="k">状态</span><b style="color:inherit">' + esc(stoppedNow ? "已停止" : s.statusLabel) + "</b></span>");
+    items.push('<span class="u-item"><span class="k">最后活动</span><b style="color:inherit;font-weight:500">' + esc(s.lastActive) + "</b></span>");
+    items.push('<span class="u-item"><span class="k">分支</span><b class="mono" style="font-weight:500">' + esc(s.branch) + "</b></span>");
+    if (!s.detail) items.push('<span class="u-item"><span class="k">任务明细未采集</span></span>');
+    items.push('<span class="spacer"></span>');
+    items.push('<button type="button" class="btn only-narrow" data-rail-toggle>对话</button>');
+    return items.join("");
+  }
+
+  function cardHTML(t) {
+    var st = TASK_STATE[t.status] || { label: "未知", dot: "idle" };
+    return '<button type="button" class="card" data-task="' + esc(t.id) + '">' +
+      '<span class="card-top"><span class="card-id">' + esc(t.id) + "</span>" +
+        '<span class="chip-status" data-s="' + t.status + '"><i class="dot" data-s="' + dotFor(t.status) + '"></i>' + esc(st.label) + "</span>" +
+      "</span>" +
+      '<span class="card-title">' + esc(t.title) + "</span>" +
+      '<span class="card-rel">' +
+        (t.from ? "<span>派自 " + esc(memberName(t.from)) + "</span>" : "<span>自建</span>") +
+        (t.dep ? "<span>依赖 " + esc(t.dep) + "</span>" : "") +
+        (t.reviewer ? "<span>复核 " + esc(memberName(t.reviewer)) + "</span>" : "") +
+      "</span>" +
+    "</button>";
+  }
+
+  function renderBoard() {
+    var s = session();
+    $("#b-usage").innerHTML = usageBand(s);
+
+    var lanes = D.members.map(function (m) {
+      var entry = { presence: "offline", activity: "本会话未保留成员状态" };
+      (s.team || []).forEach(function (x) { if (x.id === m.id) entry = x; });
+      var tasks = (s.tasks || []).filter(function (t) { return t.owner === m.id; });
+      return '<section class="lane" aria-label="' + esc(m.name) + ' 泳道">' +
+        '<header class="lane-head">' +
+          '<div class="lane-id">' +
+            '<span class="avatar" aria-hidden="true">' + m.mark + "</span>" +
+            '<span class="lane-name">' + esc(m.name) + "</span>" +
+            '<span class="status"><i class="dot" data-s="' + entry.presence + '"></i>' + esc(PRESENCE[entry.presence] || "未知") + "</span>" +
+          "</div>" +
+          '<p class="lane-act od-clamp-2">' + esc(entry.activity) + "</p>" +
+        "</header>" +
+        '<div class="lane-cards">' +
+          (tasks.length ? tasks.map(cardHTML).join("") : '<p class="lane-empty">没有派到此成员的任务</p>') +
+        "</div>" +
+      "</section>";
+    }).join("");
+
+    $("#board").innerHTML = '<svg id="dep-layer" aria-hidden="true"></svg>' + lanes;
+    requestAnimationFrame(drawDeps);
+  }
+
+  function drawDeps() {
+    var board = $("#board");
+    var layer = $("#dep-layer");
+    if (!board || !layer || !board.offsetWidth) return;
+    var w = board.offsetWidth;
+    var h = board.offsetHeight;
+    layer.setAttribute("width", w);
+    layer.setAttribute("height", h);
+    layer.setAttribute("viewBox", "0 0 " + w + " " + h);
+    layer.style.width = w + "px";
+    layer.style.height = h + "px";
+    var base = board.getBoundingClientRect();
+    var s = session();
+    var parts = [];
+    (s.tasks || []).forEach(function (t) {
+      if (!t.dep) return;
+      var fromEl = board.querySelector('[data-task="' + t.dep + '"]');
+      var toEl = board.querySelector('[data-task="' + t.id + '"]');
+      if (!fromEl || !toEl) return;
+      var a = fromEl.getBoundingClientRect();
+      var b = toEl.getBoundingClientRect();
+      var sx, sy, ex, ey, c1x, c1y, c2x, c2y;
+      if (Math.abs((b.top + b.height / 2) - (a.top + a.height / 2)) > Math.abs((b.left + b.width / 2) - (a.left + a.width / 2))) {
+        var down = b.top + b.height / 2 > a.top + a.height / 2;
+        sx = a.left + a.width / 2 - base.left;
+        sy = (down ? a.bottom : a.top) - base.top;
+        ex = b.left + b.width / 2 - base.left;
+        ey = (down ? b.top : b.bottom) - base.top;
+        c1x = sx; c1y = sy + (down ? 12 : -12);
+        c2x = ex; c2y = ey + (down ? -12 : 12);
+      } else {
+        var right = b.left + b.width / 2 > a.left + a.width / 2;
+        sx = (right ? a.right : a.left) - base.left;
+        sy = a.top + a.height / 2 - base.top;
+        ex = (right ? b.left : b.right) - base.left;
+        ey = b.top + b.height / 2 - base.top;
+        c1x = sx + (right ? 14 : -14); c1y = sy;
+        c2x = ex + (right ? -14 : 14); c2y = ey;
+      }
+      parts.push('<path d="M' + sx.toFixed(1) + " " + sy.toFixed(1) + " C " + c1x.toFixed(1) + " " + c1y.toFixed(1) +
+        ", " + c2x.toFixed(1) + " " + c2y.toFixed(1) + ", " + ex.toFixed(1) + " " + ey.toFixed(1) + '"/>' +
+        '<circle cx="' + ex.toFixed(1) + '" cy="' + ey.toFixed(1) + '" r="2.2"/>');
+    });
+    layer.innerHTML = parts.join("");
+  }
+
+  /* ---------------- 队列 ---------------- */
+  function stageOf(s, item) {
+    var key = s.id + ":" + item.id;
+    return state.queueOverride[key] || item.stage;
+  }
+
+  function renderQueue() {
+    var s = session();
+    var queue = s.queue || [];
+    $("#queue-count").textContent = queue.length ? queue.length + " 条" : "0";
+    if (!queue.length) {
+      $("#b-queue").innerHTML = '<div class="empty" style="margin:6px 0"><p class="empty-title">没有合并队列</p>' +
+        '<p class="empty-note">该会话没有保留合并请求记录。</p></div>';
+      return;
+    }
+    var rowsHTML = queue.map(function (q, i) {
+      var stage = stageOf(s, q);
+      var action;
+      if (stage === "unknown") {
+        action = '<button type="button" class="btn" disabled title="检查结果未采集，无法推进">等待检查</button>';
+      } else if (stage === "merged") {
+        action = '<span class="q-done">已合并</span>';
+      } else if (stage === "passed") {
+        action = '<button type="button" class="btn" data-merge="' + esc(q.id) + '">合并</button>';
+      } else {
+        action = '<button type="button" class="btn" data-advance="' + esc(q.id) + '">标记通过</button>';
+      }
+      var checks = stage === "running" ? "检查中" : stage === "passed" ? "通过" : stage === "merged" ? "通过" : "未知";
+      return '<div class="q-row">' +
+        '<span class="q-pos">' + (i + 1) + "</span>" +
+        "<div>" +
+          '<div class="q-branch od-truncate">' + esc(q.branch) + "</div>" +
+          '<div class="q-meta">' + esc(q.id) + " → " + esc(q.target) +
+            " · 检查 " + esc(checks) + " · 冲突 " + esc(q.conflicts) +
+            (q.tasks ? " · 关联 " + q.tasks + " 卡" : "") +
+          "</div>" +
+        "</div>" +
+        '<div class="q-act">' + action + "</div>" +
+      "</div>";
+    }).join("");
+
+    var diffCount = (s.diffs || []).length;
+    var logCount = (s.logs || []).length;
+    $("#b-queue").innerHTML = rowsHTML +
+      '<p class="mini-note" style="margin-top:9px">文件改动 ' + diffCount + " · 工具日志 " + logCount +
+        '<button type="button" class="link-btn" data-open-artifacts>在方案 A 查看产物</button></p>';
+  }
+
+  /* ---------------- B 消息 ---------------- */
+  function renderBottomMessages() {
+    var s = session();
+    var threads = s.threads || [];
+    $("#msg-filters").innerHTML = MSG_FILTERS.map(function (f) {
+      return '<button type="button" class="chip" data-msg-filter="' + f[0] + '" aria-pressed="' +
+        (state.msgFilter === f[0]) + '">' + f[1] + "</button>";
+    }).join("");
+
+    var shown = threads.filter(function (t) {
+      if (state.msgFilter === "all") return true;
+      if (state.msgFilter === "answer") return (t.replies || []).some(function (r) { return r.kind === "answer"; });
+      return t.kind === state.msgFilter;
+    });
+
+    if (!threads.length) {
+      $("#b-msgs").innerHTML = '<p class="mini-note" style="padding:8px 0">该会话没有消息线程记录。</p>';
+      return;
+    }
+    if (!shown.length) {
+      $("#b-msgs").innerHTML = '<p class="mini-note" style="padding:8px 0">该筛选下没有消息。</p>';
+      return;
+    }
+    $("#b-msgs").innerHTML = shown.map(function (t) {
+      var replies = t.replies || [];
+      return '<article class="msg-mini">' +
+        '<div class="msg-mini-head">' +
+          '<span class="kind" data-k="' + t.kind + '">' + (KIND[t.kind] || "消息") + "</span>" +
+          "<span>" + esc(memberName(t.from)) + '</span><span class="arrow">→</span><span>' + esc(memberName(t.to)) + "</span>" +
+          (t.kind === "blocker" ? '<span class="thread-open-badge">未解除</span>' : "") +
+          '<span class="t">' + esc(t.time) + "</span>" +
+        "</div>" +
+        "<p>" + esc(t.text) + "</p>" +
+        replies.map(function (r) {
+          return '<div class="reply"><div class="reply-head">' +
+              '<span class="kind" data-k="' + r.kind + '">' + (KIND[r.kind] || "回应") + "</span>" +
+              "<span>" + esc(memberName(r.from)) + '</span><span class="arrow">→</span><span>' + esc(memberName(r.to)) + "</span>" +
+              '<span class="t">' + esc(r.time) + "</span>" +
+            "</div><p>" + esc(r.text) + "</p></div>";
+        }).join("") +
+        (replies.length ? "" : '<p class="no-answer">尚无答复</p>') +
+      "</article>";
+    }).join("");
+  }
+
+  /* ---------------- B 右栏 ---------------- */
+  function renderRailHead() {
+    var s = session();
+    var stoppedNow = s.status === "running" && state.stopped[s.id];
+    $("#b-rail-head").innerHTML = "<h2>架构师对话</h2>" +
+      '<span class="branch od-truncate" title="' + esc(s.branch) + '">' + esc(s.branch) + "</span>" +
+      '<span class="status"><i class="dot" data-s="' + (stoppedNow ? "idle" : s.status) + '"></i>' +
+      esc(stoppedNow ? "已停止" : s.statusLabel) + "</span>";
+  }
+
+  /* ---------------- 任务详情 ---------------- */
+  function openTask(id, trigger) {
+    var s = session();
+    var task = null;
+    (s.tasks || []).forEach(function (t) { if (t.id === id) task = t; });
+    if (!task) return;
+    var related = (s.threads || []).filter(function (t) { return t.taskId === task.id; });
+    var st = TASK_STATE[task.status] || { label: "未知" };
+    $("#task-dialog-title").textContent = task.id + " · " + task.title;
+    $("#task-dialog-body").innerHTML =
+      '<div class="dlg-kv"><span class="k">状态</span><span class="v">' + esc(st.label) + "</span></div>" +
+      '<div class="dlg-kv"><span class="k">负责人</span><span class="v">' + esc(memberName(task.owner)) + "</span></div>" +
+      '<div class="dlg-kv"><span class="k">派单</span><span class="v">' +
+        (task.from ? esc(memberName(task.from)) + " → " + esc(memberName(task.owner)) : "自建任务") + "</span></div>" +
+      '<div class="dlg-kv"><span class="k">依赖</span><span class="v mono">' + esc(task.dep || "无") + "</span></div>" +
+      '<div class="dlg-kv"><span class="k">复核</span><span class="v">' + esc(task.reviewer ? memberName(task.reviewer) : "未指派") + "</span></div>" +
+      '<div class="dlg-section"><h3>相关消息</h3>' +
+        (related.length ? related.map(miniThread).join("") : '<p class="mini-note">该任务没有关联的消息线程。</p>') +
+      "</div>" +
+      '<p class="mini-note" style="margin-top:12px">任务卡内容来自本地记录，未采集的字段显示为未知。</p>';
+    state.dialogTrigger = trigger || null;
+    var dlg = $("#task-dialog");
+    if (!dlg.open) dlg.showModal();
+  }
+
+  /* ---------------- 交互 ---------------- */
+  function renderAll() {
+    var s = session();
+    $("#session-select").value = s.id;
+    renderTopMeta();
+    renderSessions();
+    renderAHead();
+    renderComposer("a");
+    renderComposer("b");
+    renderThreads();
+    renderTabs();
+    renderDrawer();
+    renderBoard();
+    renderQueue();
+    renderBottomMessages();
+    renderRailHead();
+  }
+
+  function setScreen(name) {
+    if (state.screen === name) return;
+    state.screen = name;
+    document.getElementById("screen-a").hidden = name !== "a";
+    document.getElementById("screen-b").hidden = name !== "b";
+    $$("[data-screen]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-screen") === name));
+    });
+    if (name === "b") {
+      renderBoard();
+      renderBottomMessages();
+      renderQueue();
+      renderRailHead();
+      var railThread = document.getElementById("b-thread");
+      if (railThread) railThread.scrollTop = railThread.scrollHeight;
+      requestAnimationFrame(drawDeps);
+    }
+  }
+
+  function selectSession(id) {
+    state.sessionId = id;
+    renderAll();
+    ["a-thread", "b-thread"].forEach(function (tid) {
+      var box = document.getElementById(tid);
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+    var btn = document.querySelector('[data-session="' + id + '"]');
+    if (state.screen === "a" && btn && document.getElementById("screen-a").contains(btn)) btn.focus();
+  }
+
+  function moveSelection(delta) {
+    if (state.screen !== "a") return;
+    var shown = D.sessions.filter(function (s) {
+      return state.statusFilter === "all" || s.status === state.statusFilter;
+    });
+    if (!shown.length) return;
+    var index = 0;
+    shown.forEach(function (s, i) { if (s.id === state.sessionId) index = i; });
+    var next = Math.min(shown.length - 1, Math.max(0, index + delta));
+    if (shown[next].id !== state.sessionId) selectSession(shown[next].id);
+  }
+
+  function send(screenName) {
+    var input = document.getElementById(screenName + "-input");
+    if (!input) return;
+    var text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    var s = session();
+    if (!s.conversation) s.conversation = [];
+    s.conversation.push({ role: "user", author: "你", time: clock(), text: text });
+    if (isRunning(s)) {
+      s.conversation.push({ role: "event", text: "已发送 steer 指令 · 架构师在下一步读取后重新安排派单" });
+    }
+    state.drafts[screenName + ":" + s.id] = "";
+    input.value = "";
+    renderThreads({ toBottom: true });
+    renderComposer(screenName);
+    var fresh = document.getElementById(screenName + "-input");
+    if (fresh) fresh.focus();
+    toast(isRunning(s) ? "已发送 steer 指令（本地记录）" : "已发送到会话（本地记录，不触发真实运行）");
+  }
+
+  function stopRun() {
+    var s = session();
+    if (!isRunning(s)) return;
+    state.stopped[s.id] = true;
+    if (s.conversation) s.conversation.push({ role: "event", text: "已停止当前运行（本地状态）" });
+    renderThreads({ toBottom: true });
+    renderComposer("a");
+    renderComposer("b");
+    renderAHead();
+    renderTopMeta();
+    renderSessions();
+    renderBoard();
+    renderRailHead();
+    toast("已停止当前运行");
+  }
+
+  function advanceQueue(id, stage) {
+    var s = session();
+    state.queueOverride[s.id + ":" + id] = stage;
+    renderQueue();
+    if (state.tab === "artifacts") renderDrawer();
+    toast(stage === "merged" ? id + " 已标记合并（本地）" : id + " 已标记检查通过（本地）");
+  }
+
+  function toggleTheme() {
+    state.theme = state.theme === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    $("#theme-btn").setAttribute("aria-label", state.theme === "dark" ? "切换浅色主题" : "切换深色主题");
+    requestAnimationFrame(drawDeps);
+  }
+
+  var toastTimer = null;
+  function toast(message) {
+    var el = $("#toast");
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2800);
+  }
+
+  /* ---------------- 命令面板 ---------------- */
+  function commandList() {
+    var list = [
+      { label: "切换到 对话中枢（方案 A）", hint: "1", run: function () { setScreen("a"); } },
+      { label: "切换到 派单台（方案 B）", hint: "2", run: function () { setScreen("b"); } },
+      { label: "切换深色 / 浅色主题", hint: "theme", run: toggleTheme }
+    ];
+    D.sessions.forEach(function (s) {
+      list.push({ label: "打开会话：" + s.name, hint: s.id, run: function () { selectSession(s.id); } });
+    });
+    TABS.forEach(function (tab) {
+      list.push({
+        label: "打开侧栏：" + tab[1], hint: "panel",
+        run: function () {
+          state.tab = tab[0];
+          state.drawerOpen = true;
+          document.getElementById("screen-a").classList.add("drawer-open");
+          renderTabs();
+          renderDrawer();
+          if (state.screen !== "a") setScreen("a");
+        }
+      });
+    });
+    return list;
+  }
+
+  function renderPalette(query) {
+    var q = (query || "").trim().toLowerCase();
+    state.paletteItems = commandList().filter(function (c) {
+      return (c.label + " " + (c.hint || "")).toLowerCase().indexOf(q) >= 0;
+    });
+    state.paletteIndex = 0;
+    paintPalette();
+  }
+
+  function paintPalette() {
+    var listEl = $("#palette-list");
+    if (!state.paletteItems.length) {
+      listEl.innerHTML = '<p class="palette-empty">没有匹配的命令</p>';
+      return;
+    }
+    listEl.innerHTML = state.paletteItems.map(function (c, i) {
+      return '<button type="button" class="palette-item" role="option" data-command="' + i + '" aria-selected="' +
+        (i === state.paletteIndex) + '"><span>' + esc(c.label) + "</span>" +
+        '<span class="hint">' + esc(c.hint || "") + "</span></button>";
+    }).join("");
+  }
+
+  function openPalette() {
+    var dlg = $("#palette");
+    var input = $("#palette-input");
+    input.value = "";
+    renderPalette("");
+    if (!dlg.open) dlg.showModal();
+    input.focus();
+  }
+
+  function runCommand(index) {
+    var cmd = state.paletteItems[index];
+    var dlg = $("#palette");
+    if (!cmd) return;
+    if (dlg.open) dlg.close();
+    cmd.run();
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  document.addEventListener("click", function (e) {
+    var target = e.target;
+    if (!target || !target.closest) return;
+
+    var expand = target.closest("[data-expand]");
+    if (expand) {
+      var panelId = expand.getAttribute("data-expand");
+      var panel = document.getElementById(panelId);
+      if (panel) {
+        var open = expand.getAttribute("aria-expanded") === "true";
+        expand.setAttribute("aria-expanded", String(!open));
+        panel.hidden = open;
+      }
+      return;
+    }
+
+    var sessionBtn = target.closest("[data-session]");
+    if (sessionBtn) { selectSession(sessionBtn.getAttribute("data-session")); return; }
+
+    var filterBtn = target.closest("[data-filter]");
+    if (filterBtn) {
+      state.statusFilter = filterBtn.getAttribute("data-filter");
+      renderSessions();
+      var filterAgain = document.querySelector('[data-filter="' + state.statusFilter + '"]');
+      if (filterAgain) filterAgain.focus();
+      return;
+    }
+
+    var tabBtn = target.closest("[data-tab]");
+    if (tabBtn) {
+      state.tab = tabBtn.getAttribute("data-tab");
+      renderTabs();
+      renderDrawer();
+      var tabAgain = document.querySelector('[data-tab="' + state.tab + '"]');
+      if (tabAgain) tabAgain.focus();
+      return;
+    }
+
+    var msgFilterBtn = target.closest("[data-msg-filter]");
+    if (msgFilterBtn) {
+      state.msgFilter = msgFilterBtn.getAttribute("data-msg-filter");
+      renderBottomMessages();
+      var msgAgain = document.querySelector('[data-msg-filter="' + state.msgFilter + '"]');
+      if (msgAgain) msgAgain.focus();
+      return;
+    }
+
+    var sendBtn = target.closest("[data-send]");
+    if (sendBtn) { send(sendBtn.getAttribute("data-send")); return; }
+
+    var stopBtn = target.closest("[data-stop]");
+    if (stopBtn) { stopRun(); return; }
+
+    var card = target.closest("[data-task]");
+    if (card) { openTask(card.getAttribute("data-task"), card); return; }
+
+    var advance = target.closest("[data-advance]");
+    if (advance) { advanceQueue(advance.getAttribute("data-advance"), "passed"); return; }
+
+    var merge = target.closest("[data-merge]");
+    if (merge) { advanceQueue(merge.getAttribute("data-merge"), "merged"); return; }
+
+    var screenBtn = target.closest("[data-screen]");
+    if (screenBtn) { setScreen(screenBtn.getAttribute("data-screen")); return; }
+
+    var goal = target.closest("[data-goto]");
+    if (goal) {
+      var where = goal.getAttribute("data-goto");
+      if (where === "messages") {
+        state.tab = "messages";
+        state.drawerOpen = true;
+        document.getElementById("screen-a").classList.add("drawer-open");
+        renderTabs();
+        renderDrawer();
+      }
+      return;
+    }
+
+    if (target.closest("[data-open-artifacts]")) {
+      state.tab = "artifacts";
+      state.drawerOpen = true;
+      document.getElementById("screen-a").classList.add("drawer-open");
+      setScreen("a");
+      renderTabs();
+      renderDrawer();
+      return;
+    }
+
+    if (target.closest("[data-drawer-toggle]")) {
+      document.getElementById("screen-a").classList.toggle("drawer-open");
+      return;
+    }
+
+    if (target.closest("[data-rail-toggle]")) {
+      document.getElementById("screen-b").classList.toggle("rail-open");
+      requestAnimationFrame(drawDeps);
+      return;
+    }
+
+    var closeBtn = target.closest("[data-close-dialog]");
+    if (closeBtn) {
+      var dlg = closeBtn.closest("dialog");
+      if (dlg) dlg.close();
+      return;
+    }
+
+    var commandBtn = target.closest("[data-command]");
+    if (commandBtn) { runCommand(Number(commandBtn.getAttribute("data-command"))); return; }
+
+    if (target.closest("#palette-btn")) { openPalette(); return; }
+    if (target.closest("#theme-btn")) { toggleTheme(); return; }
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      openPalette();
+      return;
+    }
+
+    if (e.key === "Escape") {
+      if (document.querySelector("dialog[open]")) return;
+      if (isRunning(session())) { e.preventDefault(); stopRun(); }
+      return;
+    }
+
+    var composer = e.target.closest ? e.target.closest("[data-composer]") : null;
+    if (composer && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send(composer.getAttribute("data-composer"));
+      return;
+    }
+
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable) return;
+
+    if (e.key === "1") { setScreen("a"); return; }
+    if (e.key === "2") { setScreen("b"); return; }
+    if (e.key === "j") { e.preventDefault(); moveSelection(1); return; }
+    if (e.key === "k") { e.preventDefault(); moveSelection(-1); return; }
+  });
+
+  document.addEventListener("input", function (e) {
+    var ta = e.target.closest ? e.target.closest("[data-composer]") : null;
+    if (!ta) return;
+    state.drafts[ta.getAttribute("data-composer") + ":" + session().id] = ta.value;
+  });
+
+  document.addEventListener("change", function (e) {
+    var sel = e.target.closest ? e.target.closest("[data-model]") : null;
+    if (!sel) return;
+    state.models[session().id] = sel.value;
+    renderAHead();
+  });
+
+  var paletteInput = $("#palette-input");
+  paletteInput.addEventListener("input", function () { renderPalette(paletteInput.value); });
+  paletteInput.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!state.paletteItems.length) return;
+      var step = e.key === "ArrowDown" ? 1 : -1;
+      state.paletteIndex = (state.paletteIndex + step + state.paletteItems.length) % state.paletteItems.length;
+      paintPalette();
+      var active = $("#palette-list [aria-selected=\"true\"]");
+      if (active) active.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runCommand(state.paletteIndex);
+    }
+  });
+
+  $("#task-dialog").addEventListener("close", function () {
+    if (state.dialogTrigger && document.contains(state.dialogTrigger)) {
+      state.dialogTrigger.focus();
+    }
+    state.dialogTrigger = null;
+  });
+
+  var resizeTick = null;
+  window.addEventListener("resize", function () {
+    if (resizeTick) cancelAnimationFrame(resizeTick);
+    resizeTick = requestAnimationFrame(drawDeps);
+  });
+
+  $("#session-select").innerHTML = D.sessions.map(function (s) {
+    return '<option value="' + esc(s.id) + '">' + esc(s.id) + " · " + esc(s.name) + "</option>";
+  }).join("");
+  $("#session-select").addEventListener("change", function () {
+    selectSession(this.value);
+  });
+
+  renderAll();
+})();
+
+</script>
+<script>
+/* exported snapshot: pin this file to variant A */
+window.addEventListener("load", function () {
+  var btn = document.querySelector('[data-screen="a"]');
+  if (btn) btn.click();
+});
+</script>
+</body>
+</html>
