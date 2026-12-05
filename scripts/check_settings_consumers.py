@@ -6,9 +6,12 @@ delegation / terminal / browser / approvals / tools.computer_use / gateway / rea
 写进 config.yaml 后运行时一个都不读——用户改了没效果，还以为自己改错了。
 
 判定规则：
-- 后端消费点 = 在 `core/ runtime/ harness/ tools/ providers/ integrations/ secrets/ api/`
-  里出现「读取该键」的证据；`api/system_config.py`（写入校验）、`storage/app_config.py`
+- 后端消费点 = 在 `core/ runtime/ harness/ tools/ providers/ integrations/ secrets/
+  storage/ api/` 与入口层 `backend/koven/*.py`（`cli.py` / `server_main.py`）里出现
+  「读取该键」的证据；`api/system_config.py`（写入校验）、`storage/app_config.py`
   （字段定义）、`storage/layout.py`（YAML 模板）**不算**消费点。
+- 证据优先取「完整键名 / `config.<a>.<b>` 链」命中的行，其次才回落到「同文件出现过
+  根段名 + 本行读叶子键」的宽松匹配（宽松匹配容易撞到 `listener.port` 这类同名字段）。
 - UI 出现 = `apps/desktop/src/components/settings/` 里出现该键的字符串字面量。
 - `UI 有 + 后端无` → FAIL（exit 1）；`后端有 + UI 无` → 警告；两边都没有 → 死键。
 
@@ -33,19 +36,24 @@ _NOT_CONSUMERS = {
     BACKEND / "storage" / "layout.py",
 }
 
-_SCAN_DIRS = ("core", "runtime", "harness", "tools", "providers", "integrations", "secrets", "api")
+_SCAN_DIRS = ("core", "runtime", "harness", "tools", "providers", "integrations", "secrets", "api", "storage", "")
+
+#: 上面的 ``""`` = 入口层 ``backend/koven/*.py``：`cli.py` 才是真正把 ``gateway.host`` /
+#: ``gateway.port`` 从 config.yaml 读出来交给 ``koven serve`` 的地方，`storage/bootstrap.py`
+#: 也直接读 ``config.gateway.host``。只把 `app_config.py` / `layout.py` 这两个定义/模板
+#: 文件排除（见 ``_NOT_CONSUMERS``），不整层排除——否则 ``gateway.host`` 永远查不到消费点。
+
+#: 证据行里出现 CJK 基本等于 docstring / 注释（仓库代码没有中文字面量），排在真代码行之后。
+_CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
 def _iter_backend_files():
-    # 包根目录下的模块也算消费方（`cli.py` 就是 gateway.host/port 的唯一解析点）
-    for path in BACKEND.glob("*.py"):
-        if path not in _NOT_CONSUMERS:
-            yield path
     for sub in _SCAN_DIRS:
-        base = BACKEND / sub
+        base = (BACKEND / sub) if sub else BACKEND
         if not base.is_dir():
             continue
-        for path in base.rglob("*.py"):
+        candidates = sorted(base.rglob("*.py")) if sub else sorted(base.glob("*.py"))
+        for path in candidates:
             if path in _NOT_CONSUMERS:
                 continue
             yield path
@@ -56,8 +64,24 @@ def _config_keys() -> list[str]:
     return sorted(set(re.findall(r'"([a-z_]+\.[a-z_]+(?:\.[a-z_]+)?)"\s*:\s*FieldSpec', text)))
 
 
+def _is_prose(line: str) -> bool:
+    """中文行基本都是 docstring / 注释（仓库代码里没有中文字面量）：证据优先级最低。"""
+
+    return bool(_CJK.search(line))
+
+
 def _consumer_evidence(key: str, sources: dict[Path, str]) -> str:
-    """返回第一条证据（`file:line`），没有就返回空串。"""
+    """返回第一条证据（`file:line`），没有就返回空串。
+
+    两轮扫描，每轮都优先取「真代码行」：
+
+    1. 精确命中：完整键名，或 ``config.<a>.<b>`` / ``.<a>.<b>`` 链；
+    2. 宽松命中：本行读叶子键（``.port`` / ``getattr(x, "port")``）且同一文件里出现过
+       根段名——容易撞到 ``listener.port`` 这类同名字段，所以永远排在最后。
+
+    只认「第一处命中」会把 ``providers/oauth/service.py`` 的 ``listener.port`` 当成
+    ``gateway.port`` 的消费点，也会让一句 docstring 顶掉真正读配置的代码行。
+    """
 
     parts = key.split(".")
     leaf = parts[-1]
@@ -65,26 +89,22 @@ def _consumer_evidence(key: str, sources: dict[Path, str]) -> str:
     literal = re.compile(re.escape(key))
     attr_chain = re.compile(rf"\bconfig\.{chain}\b|\.{chain}\b")
     leaf_getattr = re.compile(rf'(?:getattr\([^)]*,\s*"{re.escape(leaf)}"|\.{re.escape(leaf)}\b)')
-    # dict 读法：`gateway.get("host")` / `data["gateway"]["host"]` —— 处理器只认「同一段代码里
-    # 同时出现根段名」，避免把任意 .get("host") 当成消费点。
-    dict_get = re.compile(rf'(?:\.get\(\s*"{re.escape(leaf)}"\s*\)|\[\s*"{re.escape(leaf)}"\s*\])')
-    root_hint = re.compile(rf'\b{re.escape(parts[0])}\b|"{re.escape(parts[0])}"')
+    root_hint = re.compile(rf"\b{re.escape(parts[0])}\b")
 
-    for path, text in sources.items():
-        lines = text.splitlines()
-        file_has_root = bool(root_hint.search(text))
-        for index, line in enumerate(lines):
+    strict: list[tuple[tuple[bool, int, int], str]] = []
+    loose: list[tuple[tuple[bool, int, int], str]] = []
+    for index, (path, text) in enumerate(sources.items()):
+        relative = path.relative_to(ROOT).as_posix()
+        for lineno, line in enumerate(text.splitlines(), 1):
+            prose = _is_prose(line)
             if literal.search(line) or attr_chain.search(line):
-                return f"{path.relative_to(ROOT).as_posix()}:{index + 1}"
-            # getattr(config.agent, "max_turns") 这类：本行有 leaf 读取，且文件里出现过根段名
-            if leaf_getattr.search(line) and file_has_root:
-                return f"{path.relative_to(ROOT).as_posix()}:{index + 1}"
-            # 字典读法：前后 15 行里出现根段名（`gateway = data.get("gateway")` 与
-            # `host = gateway.get("host")` 常相邻）
-            if dict_get.search(line):
-                window = "\n".join(lines[max(0, index - 15) : index + 15])
-                if root_hint.search(window):
-                    return f"{path.relative_to(ROOT).as_posix()}:{index + 1}"
+                strict.append(((prose, index, lineno), f"{relative}:{lineno}"))
+            elif leaf_getattr.search(line) and root_hint.search(text):
+                loose.append(((prose, index, lineno), f"{relative}:{lineno}"))
+
+    for bucket in (strict, loose):
+        if bucket:
+            return min(bucket, key=lambda item: item[0])[1]
     return ""
 
 

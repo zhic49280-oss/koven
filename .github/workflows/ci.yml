@@ -1,6 +1,6 @@
 name: ci
 
-# 每次 push 到 main / PR：跑真实门禁（后端全量 + 前端单测 + 类型 + i18n + 文案）。
+# 每次 push 到 main / PR：跑真实门禁（后端全量 + 前端单测 + 类型 + i18n + 文案 + 资源目录 + 设置消费点）。
 # 与 docs/packaging.md 里记录的本机命令保持一致，CI 不另立标准。
 
 on:
@@ -62,9 +62,11 @@ jobs:
       - name: 单测
         working-directory: apps/desktop
         run: npm run test
-      - name: i18n 与文案门禁
+      - name: 静态门禁（i18n / 文案 / 资源目录 / 设置消费点）
         run: |
           uv venv .tmp/ci-venv --python 3.11
           uv pip install --python .tmp/ci-venv/Scripts/python.exe pyyaml
           .tmp/ci-venv/Scripts/python.exe scripts/check_i18n.py --strict
           .tmp/ci-venv/Scripts/python.exe scripts/check_ui_copy.py
+          .tmp/ci-venv/Scripts/python.exe scripts/check_assets.py
+          .tmp/ci-venv/Scripts/python.exe scripts/check_settings_consumers.py

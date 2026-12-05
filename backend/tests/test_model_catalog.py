@@ -19,6 +19,7 @@ import pytest
 from koven.api.models import get_model_meta
 from koven.providers import model_metadata as metadata
 from koven.storage import model_catalog as catalog
+from koven.storage.paths import AppPaths
 
 
 def _entry(
@@ -79,7 +80,44 @@ def test_invalid_entries_are_skipped_not_defaulted(tmp_path: Path) -> None:
         catalog.upsert_many([_entry()], "made-up", paths=tmp_path)
 
 
+def test_upsert_with_apppaths_does_not_rebuild_dirs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """写入路径不许再重建家目录（这就是 ``test_concurrent_upserts_do_not_lose_data`` 偶发失败的真凶）。
+
+    给 ``upsert_many`` 一个 ``AppPaths`` 实例时，``_resolve`` 必须原样返回它；
+    一旦有人改回每次写入都 ``AppPaths(...)``（``ensure_dirs()`` + ``Path.resolve()``），
+    这些锁外的句柄就会和锁内的 ``os.replace`` 抢同一个文件，并发用例又开始随机红。
+    """
+
+    paths = AppPaths(tmp_path)
+    calls: list[str] = []
+    original = AppPaths.ensure_dirs
+
+    def counting_ensure_dirs(self: AppPaths) -> None:
+        calls.append(str(self.root))
+        original(self)
+
+    monkeypatch.setattr(AppPaths, "ensure_dirs", counting_ensure_dirs)
+    catalog.upsert_many([_entry()], "endpoint", paths=paths)
+
+    assert calls == []
+    assert catalog.lookup("openai", "gpt-4o", "https://api.openai.com/v1", paths=paths) is not None
+
+
 def test_concurrent_upserts_do_not_lose_data(tmp_path: Path) -> None:
+    """8 线程并发 upsert：一条都不许丢，且不留 .tmp / 坏 JSON。
+
+    这里必须传 ``AppPaths`` 实例（与运行时一致：``providers.model_metadata.refresh``
+    在一个刷新批次里只构造一次 AppPaths，再传给 ``upsert_many``）。传裸 ``Path``
+    会让每次写入都在锁外重建 ``AppPaths`` 并 ``ensure_dirs()``——那串
+    ``mkdir`` / ``Path.resolve()``（Windows realpath 会持有不带 FILE_SHARE_DELETE
+    的句柄）会与另一线程锁内的 ``os.replace`` 抢同一个目标文件，偶发
+    ``PermissionError: [WinError 5] 拒绝访问``。也就是说偶发失败来自路径解析
+    与原子替换的窗口，不是读-改-写本身（后者全程在文件锁内）。
+    """
+
+    paths = AppPaths(tmp_path)
     threads = 8
     per_thread = 10
     barrier = threading.Barrier(threads)
@@ -92,7 +130,7 @@ def test_concurrent_upserts_do_not_lose_data(tmp_path: Path) -> None:
                 catalog.upsert_many(
                     [_entry(model=f"model-{index}-{item}", window=1000 + item)],
                     "endpoint",
-                    paths=tmp_path,
+                    paths=paths,
                 )
         except BaseException as exc:  # noqa: BLE001 - 线程里必须把异常带回主线程
             failures.append(exc)
@@ -104,7 +142,7 @@ def test_concurrent_upserts_do_not_lose_data(tmp_path: Path) -> None:
         thread.join(timeout=30)
 
     assert failures == []
-    rows = catalog.load(tmp_path)
+    rows = catalog.load(paths)
     assert len(rows) == threads * per_thread
     for index in range(threads):
         for item in range(per_thread):
@@ -113,7 +151,7 @@ def test_concurrent_upserts_do_not_lose_data(tmp_path: Path) -> None:
     # 原子写：目录里不应残留临时文件，文件本身必须是合法 JSON。
     tmp_files = [path for path in tmp_path.iterdir() if path.name.endswith(".tmp")]
     assert tmp_files == []
-    json.loads(catalog.catalog_path(tmp_path).read_text(encoding="utf-8"))
+    json.loads(catalog.catalog_path(paths).read_text(encoding="utf-8"))
 
 
 def test_endpoint_failure_is_reported_and_writes_nothing(
