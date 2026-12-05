@@ -35,6 +35,7 @@ from koven.core.plugins import PluginManager, create_skills_manager
 from koven.integrations.mcp_catalog import CATALOG, catalog_payload
 from koven.integrations.mcp_client import load_servers, public_record
 from koven.storage import node_runtime
+from koven.storage.app_config import AppConfig, load_config
 from koven.storage.paths import default_home
 
 __all__ = ["router", "builtin_probe_snapshot"]
@@ -96,7 +97,9 @@ class CapabilitiesOut(BaseModel):
 
 
 #: 内置能力清单（impl-spec §6.1）。前五项属于应用本体，不可关闭。
-#: ``computer_use`` 默认关闭，后续由 harness 工具开关（T1.5）接入配置后覆盖 enabled。
+#: ``computer_use`` 受 ``tools.computer_use`` 控制：True 只翻能力标记（以及这套
+#: 开关在界面上暴露的工具可见性），**不安装任何依赖**；真实后端仍由
+#: :func:`_probe_computer_use` 决定 ``available``。
 BUILTIN_CAPABILITIES: Final[tuple[BuiltinCapability, ...]] = (
     BuiltinCapability(
         id="files",
@@ -342,11 +345,35 @@ _BUILTIN_PROBES: Final[dict[str, Any]] = {
 }
 
 
-def _builtin_payload() -> list[dict[str, Any]]:
-    """内置能力清单 + 每次请求重新探测的运行状态（不在 import 期缓存）。"""
+def _load_settings() -> AppConfig:
+    """读取 ``<home>/config.yaml``；坏文件回退默认值（扩展页不能因此 500）。
+
+    只在聚合接口调用一次；真实探测仍是能力的权威来源，配置只决定开关标记。
+    """
+
+    try:
+        return load_config(default_home())
+    except Exception:  # noqa: BLE001 - 配置损坏不能拖垮扩展中心
+        return AppConfig()
+
+
+def _builtin_payload(config: Any = None) -> list[dict[str, Any]]:
+    """内置能力清单 + 每次请求重新探测的运行状态（不在 import 期缓存）。
+
+    ``tools.computer_use`` 为 True 时只把 ``enabled`` 标记置真；是否真的可用仍由
+    探针决定（缺后端时照样 ``available=false, degraded=true`` + 可读原因），
+    这里**绝不安装依赖、也不假装可用**。
+    """
+
+    settings = _load_settings() if config is None else config
+    computer_use_enabled = bool(
+        getattr(getattr(settings, "tools", None), "computer_use", False)
+    )
     payload: list[dict[str, Any]] = []
     for capability in BUILTIN_CAPABILITIES:
         item = capability.model_dump()
+        if capability.id == "computer_use":
+            item["enabled"] = computer_use_enabled
         probe = _BUILTIN_PROBES.get(capability.id)
         if probe is not None:
             try:
@@ -412,8 +439,9 @@ def _collect() -> dict[str, Any]:
     """同步聚合（在线程池执行，避免 ``which`` / 文件扫描阻塞事件循环）。"""
     manager = PluginManager()
     skills_manager = create_skills_manager(manager.paths)
+    settings = _load_settings()
     return {
-        "builtin": _builtin_payload(),
+        "builtin": _builtin_payload(settings),
         "mcp": _mcp_payload(),
         "skills": skills_manager.list_skills(),
         "plugins": manager.list_plugins(),

@@ -139,6 +139,7 @@ class Guardrails:
         *,
         approvals: str = "deny",
         approval_handler: ApprovalHandler | None = None,
+        approvals_label: str = "",
         destructive_matcher: Callable[[str], tuple[bool, str]] | None = None,
         repeat_limit: int = REPEAT_LIMIT,
     ) -> None:
@@ -149,6 +150,9 @@ class Guardrails:
             raise ValueError("repeat_limit 必须 >= 1")
         self._policy = policy
         self._approvals = mode
+        #: 事件里展示的审批来源标签：``ask`` 在无人值守路径被降级时传
+        #: ``ask->deny(no_operator)``，让前端/日志能区分「配置就是 deny」与「降级」。
+        self._approvals_label = str(approvals_label or "").strip()
         self._approval_handler = approval_handler
         self._destructive_matcher = destructive_matcher or is_destructive_command
         self._repeat_limit = int(repeat_limit)
@@ -293,7 +297,10 @@ class Guardrails:
                 approved = False
             if approved:
                 return None
-        return {"needs_approval": self._approvals == "ask", "approvals": self._approvals}
+        return {
+            "needs_approval": self._approvals == "ask",
+            "approvals": self._approvals_label or self._approvals,
+        }
 
     # ------------------------------------------------------------------
     # 回合后守卫

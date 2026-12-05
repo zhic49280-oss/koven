@@ -47,6 +47,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence, cast
 from koven.core.db import SwarmDB
 from koven.core.evidence_gate import EvidenceGate
 from koven.core.orchestrator import KovenOrchestrator
+from koven.core.session_manager import DEFAULT_SESSION_TITLE, derive_title_from_message
 from koven.core.tool_guard import ToolGuard
 from koven.core.worktree import WorktreeManager
 from koven.harness import delegation as delegation_module
@@ -73,7 +74,13 @@ from koven.runtime.memory_store import load_memory
 from koven.runtime.tool_sandbox import ToolSandbox
 from koven.runtime.verifier_flow import VerifierFlow
 from koven.schemas import WsEventEnvelope, WsEventType
-from koven.storage.app_config import AppConfig, ConfigError, load_config, streaming_enabled
+from koven.storage.app_config import (
+    AppConfig,
+    ConfigError,
+    destructive_command_policy,
+    load_config,
+    streaming_enabled,
+)
 from koven.storage.paths import AppPaths
 from koven.tools import builtin_tools, swarm_tools, web_tools
 from koven.tools.base import ComposedExecutor
@@ -537,16 +544,20 @@ class _HarnessEvents:
 
     def tool_result(self, session_id: str, outcome: ToolOutcome) -> None:  # noqa: ARG002
         self.outcomes.append(outcome)
-        self._emit(
-            "tool.completed",
-            self._payload(
-                tool=outcome.call.name,
-                call_id=outcome.call.id,
-                ok=bool(outcome.ok),
-                error_code=outcome.error_code,
-                duration_ms=int(outcome.duration_ms),
-            ),
-        )
+        meta = dict(outcome.meta or {})
+        payload: dict[str, Any] = {
+            "tool": outcome.call.name,
+            "call_id": outcome.call.id,
+            "ok": bool(outcome.ok),
+            "error_code": outcome.error_code,
+            "duration_ms": int(outcome.duration_ms),
+        }
+        # 危险命令被拒时把审批来源带给前端：``ask->deny(no_operator)`` 与配置
+        # 本来就是 ``deny`` 是两件事，不能都渲染成同一个「拒绝」而看不出降级。
+        approvals = str(meta.get("approvals") or "").strip()
+        if approvals:
+            payload["approvals"] = approvals
+        self._emit("tool.completed", self._payload(**payload))
 
     def turn_end(self, session_id: str, turn: Turn) -> None:  # noqa: ARG002
         # 中间轮（tool_calls）不发 llm.done，避免前端把「还要继续」误判成收尾。
@@ -857,6 +868,55 @@ class SwarmService:
             _LOGGER.warning("读取 config.yaml 失败，使用默认配置：%s", exc)
             return AppConfig()
 
+    def _destructive_policy(self) -> tuple[str, bool, str]:
+        """``approvals.destructive_commands`` → ``(approvals, block, note)``。
+
+        chat/headless 路径没有审批回调（没人能点「允许」），``ask`` 必须降为
+        ``deny`` 并在拦截 meta 里标明 ``ask->deny(no_operator)``——绝不静默放行。
+        """
+
+        approvals_cfg = getattr(self.config, "approvals", None)
+        raw = getattr(approvals_cfg, "destructive_commands", "deny")
+        return destructive_command_policy(raw, operator_available=False)
+
+    def _chat_guardrails(self, policy: RunPolicy) -> Guardrails:
+        """chat 一轮的守卫：审批策略来自配置，无人值守时如实降级。"""
+
+        approvals, _block, note = self._destructive_policy()
+        return Guardrails(policy, approvals=approvals, approvals_label=note)
+
+    def _auto_title_enabled(self) -> bool:
+        """``sessions.auto_title`` 的有效值（缺字段默认开启，与模板一致）。"""
+
+        sessions_cfg = getattr(self.config, "sessions", None)
+        return bool(getattr(sessions_cfg, "auto_title", True))
+
+    def _maybe_auto_title(
+        self, session: Mapping[str, Any], text: str, turn: Mapping[str, Any]
+    ) -> None:
+        """首条用户消息生成会话标题（本地启发式，不调用模型）。
+
+        只在 ``sessions.auto_title`` 开启、且这是会话第一条 turn（``seq == 1``）、
+        当前标题仍是默认值（或为空）时改名；用户已手动改过标题就不覆盖。
+        派生不出可用标题（空消息/纯标点）时保留默认标题，不编造。
+        """
+
+        if not self._auto_title_enabled() or int(turn.get("seq") or 0) != 1:
+            return
+        title = derive_title_from_message(text)
+        if not title:
+            return
+        current = str(session.get("title") or "").strip()
+        if current and current != DEFAULT_SESSION_TITLE:
+            return
+        session_id = str(session.get("id") or "").strip()
+        if not session_id:
+            return
+        try:
+            self.db.update_session(session_id, title=title)
+        except Exception as exc:  # noqa: BLE001 - 标题失败不能拖垮本轮对话
+            _LOGGER.warning("自动标题写库失败：%s", exc)
+
     # ---------------------------------------------------------------- 配置
     def provider_store(self) -> ProviderStore:
         if self._store is None:
@@ -996,16 +1056,23 @@ class SwarmService:
                     self.db, worktree_manager=WorktreeManager(self.paths)
                 ),
                 config=self.config,
+                # 模型窗口目录（storage 层唯一事实源）在运行时按 provider/model/base_url 查。
+                paths=self.paths,
             )
         return self._runtime
 
     def orchestrator(self) -> KovenOrchestrator:
         if self._orchestrator is None:
             provider_id, model = self._default_route()
+            approvals, block_destructive, note = self._destructive_policy()
             config = {
                 "default_provider": provider_id,
                 "default_model": model,
                 "default_mode": "collab",
+                # approvals.destructive_commands 映射到编排器既有的布尔语义；
+                # ``destructive_approvals`` 只用于拦截事件，标明是否为 ask 降级。
+                "block_destructive_commands": block_destructive,
+                "destructive_approvals": note or approvals,
             }
             self._orchestrator = KovenOrchestrator(
                 self.db,
@@ -1350,7 +1417,7 @@ class SwarmService:
         )
         executor = self.chat_executor(worktree, events, session_id)
         policy = self._chat_policy(session)
-        guardrails = Guardrails(policy, approvals="deny")
+        guardrails = self._chat_guardrails(policy)
 
         started = time.perf_counter()
         run_before = self._latest_run_id(session_id)
@@ -1468,6 +1535,7 @@ class SwarmService:
                 content=text,
                 attachments=attachment_rows or None,
             )
+            self._maybe_auto_title(session, text, turn_user)
             return await self._run_chat_turn(session_id, session, turn_user)
 
         # ---- 旧协作路径（有 Run / 显式 collab 模式）：完全保持原行为 ----
@@ -1478,6 +1546,7 @@ class SwarmService:
             content=text,
             attachments=attachment_rows or None,
         )
+        self._maybe_auto_title(session, text, turn_user)
         started = time.perf_counter()
         async with self.run_lock(session_id):
             turn = await loop.run_turn(session_id, text, mode=(str(mode or "") or None))

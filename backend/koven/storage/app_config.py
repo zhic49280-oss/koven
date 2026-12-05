@@ -34,6 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from .paths import AppPaths
 
 __all__ = [
+    "APPROVAL_POLICIES",
     "DEFAULT_CONFIG",
     "ENV_PREFIX",
     "SEARCH_SOURCES",
@@ -44,6 +45,7 @@ __all__ = [
     "apply_env_overrides",
     "config_path",
     "deep_merge",
+    "destructive_command_policy",
     "dump_config_text",
     "get_path",
     "load_config",
@@ -69,6 +71,9 @@ SEARCH_SOURCES: Final[tuple[str, ...]] = (
     "builtin",
     "browser",
 )
+
+#: ``approvals.destructive_commands`` 的合法值（与 :class:`ApprovalsConfig` 一致）。
+APPROVAL_POLICIES: Final[tuple[str, ...]] = ("allow", "ask", "deny")
 
 #: 代码内默认配置（与 ``config.yaml`` 模板一一对应）。
 DEFAULT_CONFIG: Final[dict[str, Any]] = {
@@ -570,6 +575,33 @@ def streaming_enabled(config: Any = None) -> bool:
     except Exception:  # noqa: BLE001 - 损坏的配置对象不能拖垮对话
         return True
     return True if value is None else bool(value)
+
+
+def destructive_command_policy(
+    raw: Any, *, operator_available: bool = False
+) -> tuple[str, bool, str]:
+    """把 ``approvals.destructive_commands`` 映射到既有两处语义。
+
+    返回 ``(approvals, block_destructive_commands, note)``：
+
+    - ``allow``：Guardrails 放行、编排器不再拦危险命令；
+    - ``deny``：Guardrails 拒绝、编排器拦截；
+    - ``ask``：有人值守时照常询问；**无人值守**（chat / headless 路径没有审批
+      回调）必须降为 ``deny``，并在事件 meta 里带上
+      ``ask->deny(no_operator)``，绝不静默放行；
+    - 未知/缺失值一律按 ``deny`` 处理（fail closed）。
+
+    ``note`` 为空串表示未降级；降级时由调用方原样写进拦截事件。
+    """
+
+    mode = str(raw or "").strip().lower()
+    if mode == "allow":
+        return "allow", False, ""
+    if mode == "ask" and operator_available:
+        return "ask", True, ""
+    if mode == "ask":
+        return "deny", True, "ask->deny(no_operator)"
+    return "deny", True, ""
 
 
 def _as_paths(value: AppPaths | str | os.PathLike[str] | None) -> AppPaths:

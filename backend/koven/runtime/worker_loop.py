@@ -130,10 +130,15 @@ class WorkerBudget:
     #: 窗口是供应商默认值（非显式配置）时为 True，事件/日志里标 ``estimated``；
     #: 估算窗口不参与会话折叠（压缩只认真实窗口）。
     context_window_estimated: bool = False
-    #: 窗口来源（``spec.context_window`` / ``config.agent.context_window`` /
-    #: ``provider_type_default:<type>`` / ``default_context_window``），落进
-    #: ``compaction_runs.meta.window_source``，便于事后区分真实/估算。
+    #: 窗口来源（``spec.context_window`` / ``model_catalog`` /
+    #: ``config.agent.context_window`` / ``provider_type_default:<type>`` /
+    #: ``default_context_window``），落进 ``compaction_runs.meta.window_source``，
+    #: 便于事后区分真实/估算。
     context_window_source: str = ""
+    #: 目录条目的校验时间与来源（``endpoint`` / ``models_dev``）；只有
+    #: ``context_window_source="model_catalog"`` 时非空，随 ``session_fold`` 一起记录。
+    context_window_verified_at: str = ""
+    context_window_verified_source: str = ""
 
     def __post_init__(self) -> None:
         if int(self.max_turns) < 1:
@@ -1086,7 +1091,7 @@ class LocalWorkerLoop:
             keep_recent_turns=self._keep_recent_turns,
             run_id=self.spec.run_id,
         )
-        return {
+        fold: dict[str, Any] = {
             "enabled": True,
             "window_source": source,
             "context_window": window,
@@ -1098,6 +1103,15 @@ class LocalWorkerLoop:
             "pressure_before": result.pressure_before,
             "reason": result.reason,
         }
+        # 命中模型窗口目录时：把「这个窗口是谁、什么时候验的」一起留痕，
+        # 事后能区分 endpoint 实测 / models.dev 注册表，而不是一个孤立数字。
+        verified_at = str(getattr(self.budget, "context_window_verified_at", "") or "")
+        if verified_at:
+            fold["verified_at"] = verified_at
+            fold["source"] = str(
+                getattr(self.budget, "context_window_verified_source", "") or ""
+            )
+        return fold
 
     async def _run_handoff(self) -> dict[str, Any]:
         """④ 原 handoff stub 的真实实现：确定性 ``fold_session``（零 LLM）。

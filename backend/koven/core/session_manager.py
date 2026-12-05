@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -37,10 +38,52 @@ from koven.core.worktree import WorktreeError, WorktreeManager
 from koven.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
+    "AUTO_TITLE_MAX_CHARS",
+    "DEFAULT_SESSION_TITLE",
     "SESSION_STATUSES",
     "SessionError",
     "SessionManager",
+    "derive_title_from_message",
 ]
+
+#: 新会话的默认标题；自动标题开关关闭时保持原样。
+DEFAULT_SESSION_TITLE = "新 Swarm 对话"
+
+#: 自动标题上限（字符数）。超过就截断，不加省略号（保证 ≤ 上限）。
+AUTO_TITLE_MAX_CHARS = 24
+
+
+def derive_title_from_message(text: str, *, max_chars: int = AUTO_TITLE_MAX_CHARS) -> str:
+    """从首条用户消息派生会话标题（本地启发式，**不调用模型**）。
+
+    规则：取第一个非空行 → 去掉 Unicode 标点 → 空白折叠为单空格 → 截断到
+    ``max_chars`` 个字符。没有任何可用正文时返回空串，调用方保留默认标题。
+    ``max_chars`` 小于 1 时按 1 处理（不返回空串骗调用方说已生成）。
+    """
+
+    line = ""
+    for candidate in str(text or "").splitlines():
+        if candidate.strip():
+            line = candidate.strip()
+            break
+    if not line:
+        return ""
+    kept: list[str] = []
+    pending_space = False
+    for char in line:
+        if unicodedata.category(char).startswith("P"):
+            # 标点直接丢；但英文单词之间丢了逗号/句号会粘连，补一个空格。
+            if kept and kept[-1].isascii() and kept[-1].isalnum():
+                pending_space = True
+            continue
+        if pending_space and not char.isspace():
+            kept.append(" ")
+        pending_space = False
+        kept.append(char)
+    cleaned = " ".join("".join(kept).split())
+    limit = max(1, int(max_chars))
+    return cleaned[:limit].strip()
+
 
 #: 会话状态徽章集合（03 §2.2 SessionListItem 与 DB status 对齐）。
 SESSION_STATUSES: tuple[str, ...] = (
@@ -225,7 +268,7 @@ class SessionManager:
         self,
         project_id: str,
         *,
-        title: str = "新 Swarm 对话",
+        title: str = DEFAULT_SESSION_TITLE,
         workspace_mode: str = "",
         agent_mode: str = "chat",
         workspace_path: str = "",
@@ -269,7 +312,7 @@ class SessionManager:
                 "请选择 isolated_worktree（推荐）/ readonly_head / direct_workspace。",
             )
         clean_agent_mode = self._normalize_agent_mode(agent_mode)
-        clean_title = str(title or "").strip() or "新 Swarm 对话"
+        clean_title = str(title or "").strip() or DEFAULT_SESSION_TITLE
         if len(clean_title) > 200:
             raise SessionError(
                 "SESSION_TITLE_TOO_LONG",

@@ -106,6 +106,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "max_card_rejections": 4,
     "max_run_cost_usd": 5.0,
     "watchdog_timeout_seconds": 180,
+    #: fail-closed 兜底；组合根会按审批设置注入真实值。
     "block_destructive_commands": True,
     "default_provider": "",
     "default_model": "",
@@ -1664,7 +1665,16 @@ class KovenOrchestrator:
                             status="blocked",
                             blocked_reason=f"危险命令被拦截：{command}（{why}）",
                         )
-                    return {"action": "block", "reason": f"危险命令被拦截：{why}", "code": "DESTRUCTIVE_COMMAND"}
+                    return {
+                        "action": "block",
+                        "reason": f"危险命令被拦截：{why}",
+                        "code": "DESTRUCTIVE_COMMAND",
+                        # 审批来源：配置 allow 时根本走不到这里；ask 在无人值守
+                        # 编排路径已降级为 deny，必须让事件能看出降级而非普通拒绝。
+                        "approvals": str(
+                            self.config.get("destructive_approvals") or "deny"
+                        ),
+                    }
             return None
 
         runs = self.controller_runs(session_id)

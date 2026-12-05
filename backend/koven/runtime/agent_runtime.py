@@ -39,6 +39,7 @@ from koven.runtime.worker_loop import (
     WorkerBudget,
     reap_orphan_compaction_runs,
 )
+from koven.storage import model_catalog
 
 __all__ = ["LocalAgentRuntime", "WorkerBudgetError"]
 
@@ -53,6 +54,17 @@ CLI_WORKER_DEFAULT_TIMEOUT_S = 900
 
 class WorkerBudgetError(ValueError):
     """无法为 worker 解析出合法预算（角色档案/窗口配置异常）。"""
+
+
+@dataclass(frozen=True)
+class _WindowResolution:
+    """窗口解析结果：数值 + 是否估算 + 来源 + 目录校验信息（命中目录时非空）。"""
+
+    window: int
+    estimated: bool
+    source: str
+    verified_at: str = ""
+    verified_source: str = ""
 
 
 @dataclass
@@ -99,6 +111,7 @@ class LocalAgentRuntime:
         orphan_compaction_seconds: float = ORPHAN_COMPACTION_SECONDS,
         cli_worker_runner: Any = None,
         config: Any = None,
+        paths: Any = None,
     ) -> None:
         self._gateway = gateway
         self._db = db
@@ -117,6 +130,9 @@ class LocalAgentRuntime:
         self._cli_worker_runner = cli_worker_runner
         #: 启动装配注入的 ``AppConfig``；压缩阈值/保留轮数/context_window 从这里读。
         self._config = config
+        #: 数据根（:class:`koven.storage.paths.AppPaths`）；注入后才查模型窗口目录，
+        #: 避免测试/旧装配读到用户家目录里真实存在的 ``model_catalog.json``。
+        self._paths = paths
 
         self._workers: dict[str, _WorkerHandle] = {}
         self._semaphores: dict[str, asyncio.Semaphore] = {}
@@ -338,47 +354,106 @@ class LocalAgentRuntime:
     def _build_budget(self, spec: WorkerTaskSpec, profile: RoleProfile) -> WorkerBudget:
         max_turns = int(spec.max_turns or profile.max_turns)
         timeout = int(spec.timeout_seconds or profile.timeout_seconds)
-        window, estimated, source = self._resolve_context_window(spec)
+        resolution = self._resolve_context_window_detail(spec)
         try:
             return WorkerBudget(
                 max_turns=max_turns,
                 timeout_seconds=timeout,
-                context_window=window,
+                context_window=resolution.window,
                 pressure_threshold=float(spec.pressure_threshold),
                 output_reserve_tokens=int(spec.output_reserve_tokens),
-                context_window_estimated=estimated,
-                context_window_source=source,
+                context_window_estimated=resolution.estimated,
+                context_window_source=resolution.source,
+                context_window_verified_at=resolution.verified_at,
+                context_window_verified_source=resolution.verified_source,
             )
         except ValueError as exc:
             raise WorkerBudgetError(str(exc)) from exc
 
     def _resolve_context_window(self, spec: WorkerTaskSpec) -> tuple[int, bool, str]:
-        """窗口来源优先级（真实来源才标 ``estimated=False``）：
+        """兼容旧签名：只返回 ``(window, estimated, source)``。"""
+
+        resolution = self._resolve_context_window_detail(spec)
+        return resolution.window, resolution.estimated, resolution.source
+
+    def _resolve_context_window_detail(self, spec: WorkerTaskSpec) -> "_WindowResolution":
+        """窗口来源优先级（**只有真实来源**才标 ``estimated=False``，可参与折叠）：
 
         1. ``spec.context_window``（调用方显式给出）；
-        2. ``config.agent.context_window``（用户在 config.yaml / 设置里显式配置）；
-        3. 供应商类型默认值 → 仍是**估算**（``estimated=True``）；
-        4. 全局兜底 :data:`DEFAULT_CONTEXT_WINDOW` → 估算。
+        2. ``model_catalog`` 里该 provider/model/base_url 的实测窗口（来源
+           ``endpoint`` / ``models_dev``，带 ``verified_at``）；
+        3. ``config.agent.context_window``（用户在 config.yaml / 设置里显式配置）；
+        4. 供应商类型默认值 → 仍是**估算**（``estimated=True``，不折叠）；
+        5. 全局兜底 :data:`DEFAULT_CONTEXT_WINDOW` → 估算。
+
+        目录查不到 / 查坏一律当作「没有这一层」，**绝不补一个窗口数字**。
         """
 
         if int(spec.context_window) > 0:
-            return int(spec.context_window), False, "spec.context_window"
+            return _WindowResolution(int(spec.context_window), False, "spec.context_window")
+
+        catalog = self._catalog_window(spec)
+        if catalog is not None:
+            return _WindowResolution(
+                catalog["context_window"],
+                False,
+                "model_catalog",
+                catalog["verified_at"],
+                catalog["source"],
+            )
+
         try:
             configured = int(getattr(getattr(self._config, "agent", None), "context_window", 0) or 0)
         except (TypeError, ValueError):
             configured = 0
         if configured > 0:
-            return configured, False, "config.agent.context_window"
-        provider_type = ""
-        try:
-            provider = self._gateway.provider(spec.provider_id)  # type: ignore[attr-defined]
-            provider_type = str(getattr(provider, "type", "") or "").lower()
-        except Exception:  # noqa: BLE001 - 网关未实现 provider() 时走兜底
-            provider_type = ""
+            return _WindowResolution(configured, False, "config.agent.context_window")
+        provider_type = self._provider_type(spec.provider_id)
         window = PROVIDER_CONTEXT_WINDOWS.get(provider_type)
         if window:
-            return int(window), True, f"provider_type_default:{provider_type}"
-        return DEFAULT_CONTEXT_WINDOW, True, "default_context_window"
+            return _WindowResolution(
+                int(window), True, f"provider_type_default:{provider_type}"
+            )
+        return _WindowResolution(DEFAULT_CONTEXT_WINDOW, True, "default_context_window")
+
+    def _catalog_window(self, spec: WorkerTaskSpec) -> Optional[dict[str, Any]]:
+        """查模型窗口目录；未注入 ``paths``、文件缺失/损坏、无该模型都返回 ``None``。
+
+        只有运行时装配了数据根（``paths``）才查目录：未注入时（单元测试/旧装配）
+        不去读用户家目录，避免测试结果被机器上的真实目录污染。
+        """
+
+        if self._paths is None:
+            return None
+        provider_id = str(getattr(spec, "provider_id", "") or "").strip()
+        model = str(getattr(spec, "model", "") or "").strip()
+        base_url = ""
+        if provider_id:
+            provider = self._provider(provider_id)
+            if provider is not None:
+                if not model:
+                    model = str(getattr(provider, "default_model", "") or "").strip()
+                if not model:
+                    # 与网关选模型的顺序一致：provider.models 的第一项。
+                    models = list(getattr(provider, "models", ()) or ())
+                    model = str(models[0]).strip() if models else ""
+                base_url = str(getattr(provider, "base_url", "") or "")
+        if not provider_id or not model:
+            return None
+        try:
+            record = model_catalog.lookup(provider_id, model, base_url, paths=self._paths)
+        except Exception:  # noqa: BLE001 - 目录读坏只意味着「没有真值」，不能阻断启动
+            return None
+        if not isinstance(record, Mapping):
+            return None
+        window = record.get("context_window")
+        if not isinstance(window, int) or isinstance(window, bool) or window <= 0:
+            return None
+        return {
+            "context_window": int(window),
+            "verified_at": str(record.get("verified_at") or ""),
+            "source": str(record.get("source") or ""),
+        }
 
     def _semaphore(self, role: str, max_concurrent: int) -> asyncio.Semaphore:
         semaphore = self._semaphores.get(role)
