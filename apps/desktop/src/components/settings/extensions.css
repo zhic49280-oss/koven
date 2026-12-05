@@ -57,7 +57,7 @@
 
 .ds-extx-row {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--sp-3);
   height: 56px;
@@ -78,16 +78,30 @@
 .ds-extx-row__icon {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--ds-radius-sm);
   background: var(--ds-surface-2);
-  color: var(--ds-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--fs-eyebrow);
-  font-weight: 700;
-  line-height: 1;
-  text-transform: uppercase;
+  color: var(--ds-text-secondary);
+  overflow: hidden;
+}
+
+.ds-extx-row__icon.has-logo {
+  background: transparent;
+}
+
+.ds-extx-row__glyph,
+.ds-extx-row__glyph > svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.ds-extx-row__logo {
+  display: block;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }
 
 .ds-extx-row__main {
@@ -100,7 +114,7 @@
 .ds-extx-row__line {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-width: 0;
 }
 
@@ -127,7 +141,7 @@
 .ds-extx-row__desc {
   min-width: 0;
   color: var(--ds-text-muted);
-  font-size: var(--fs-eyebrow);
+  font-size: var(--fs-meta);
   line-height: var(--lh-meta);
   white-space: nowrap;
   overflow: hidden;
@@ -273,7 +287,7 @@
 
 @media (max-width: 720px) {
   .ds-extx-row {
-    grid-template-columns: 20px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1fr);
     grid-template-areas:
       'icon main'
       'icon side';

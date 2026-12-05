@@ -17,6 +17,9 @@ import type { SecretCatalogItem, SecretStatusItem, SecretTestResult } from './se
 import { ProviderLogo } from './ProviderLogo'
 import { ErrorBanner, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
+import { toolLogoId, toolLogoSrc } from './toolIcons'
+
+export { toolLogoId, toolLogoSrc } from './toolIcons'
 
 export type ToolGroupId = 'search' | 'code' | 'image' | 'other' | 'subscription'
 
@@ -95,44 +98,6 @@ export function toolCapabilityLabelKey(capability: string): string | null {
     default:
       return null
   }
-}
-
-/**
- * 工具图标：优先读 assets/tools 下的同名真图（png / ico 混用，构建期打 url），
- * 没有同名图的 id 才回落到 assets/providers 的品牌图，最后才是 monogram。
- */
-const TOOL_ICON_FILES = import.meta.glob('../../assets/tools/*.{png,ico}', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-}) as Record<string, string>
-
-const TOOL_ICON_SRC: Record<string, string> = {}
-for (const [path, url] of Object.entries(TOOL_ICON_FILES)) {
-  const file = path.split('/').pop() ?? ''
-  TOOL_ICON_SRC[file.replace(/\.[a-z0-9]+$/i, '')] = url
-}
-
-/** assets/tools 里该工具 id 的图标地址；没落图返回 undefined（交给下一级兜底）。 */
-export function toolLogoSrc(id: string): string | undefined {
-  return TOOL_ICON_SRC[id]
-}
-
-/**
- * 没有自带同名图的 id 复用 assets/providers 里已有的同品牌图标（文件名 = 后端 catalog id）；
- * 仍没有就交给 monogram。这里只写「工具 id → 品牌 id」，同品牌内的入口别名（codex→openai 等）
- * 由 catalog 生成的 PROVIDER_LOGO_ALIAS 处理，前端不再重复一份。
- */
-const TOOL_LOGO_ID: Record<string, string> = {
-  'openai-image': 'openai',
-  'gemini-image': 'gemini',
-  'google-image-sub': 'gemini',
-  'codex-image': 'openai',
-  'hermes-image': 'nous',
-}
-
-export function toolLogoId(item: SecretCatalogItem): string {
-  return TOOL_LOGO_ID[item.id] ?? item.id
 }
 
 /** 状态列的一次真实校验结果（不含密钥，只含结论与延时）。 */
@@ -326,7 +291,7 @@ export function ToolRow({
             draggable={false}
           />
         ) : (
-          <ProviderLogo id={toolLogoId(item)} size={18} />
+          <ProviderLogo id={toolLogoId(item.id)} size={18} />
         )}
         <span className="ds-cfg-table__name" title={item.name}>
           {item.name}

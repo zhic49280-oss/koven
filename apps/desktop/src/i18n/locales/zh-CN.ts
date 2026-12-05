@@ -1408,4 +1408,7 @@ export const zhCN = {
   'composer.toast.cleared': '已清空输入',
   'composer.toast.done': '已完成',
   'composer.placeholderSteer': '运行中：回车发送引导，不会新开一轮',
+  // Extension center (batch 3): combined title, availability buckets, source glyph labels.
+  'settings.ext2.titleCount': '扩展中心 · {count} 项',
+  'settings.ext2.group.closed': '已关闭',
 } as const

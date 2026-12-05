@@ -40,10 +40,12 @@ import type {
   CapabilitySkillRecord,
   McpCatalogEntry,
 } from './settingsApi'
-import { ErrorBanner, SectionHead, Switch, toUiError } from './SettingsBits'
+import { ErrorBanner, Switch, toUiError } from './SettingsBits'
 import type { UiError } from './SettingsBits'
 import { ConfigRowField, useConfigForm } from './ConfigPage'
 import type { ConfigRowSpec } from './ConfigPage'
+import { builtinIcon, iconSvg, mcpIcon, pluginIcon, skillIcon } from './toolIcons'
+import type { ExtensionIcon } from './toolIcons'
 import './extensions.css'
 
 // 兼容旧调用方（配置中心既有测试）保留的精选目录导出；新界面直接展示全部条目。
@@ -258,6 +260,7 @@ export function shortDescription(text: string, maxUnits = 40): string {
 
 interface ExtensionRowProps {
   attrs?: Record<string, string>
+  icon: ExtensionIcon
   name: string
   description: string
   caps?: ReactNode
@@ -265,14 +268,31 @@ interface ExtensionRowProps {
   actions?: ReactNode
 }
 
-/** One 56px row: icon / name + short description / capability chips / status + action. */
-function ExtensionRow({ attrs, name, description, caps, status, actions }: ExtensionRowProps): JSX.Element {
+/** Brand image when the repo ships one; otherwise an inline 24×24 line glyph. */
+function ExtensionIconView({ icon }: { icon: ExtensionIcon }): JSX.Element {
+  if (icon.kind === 'logo') {
+    return (
+      <img
+        className="ds-extx-row__logo"
+        src={icon.src}
+        width={24}
+        height={24}
+        alt=""
+        loading="lazy"
+        draggable={false}
+      />
+    )
+  }
+  return <span className="ds-extx-row__glyph" dangerouslySetInnerHTML={{ __html: iconSvg(icon.name) }} />
+}
+
+/** One 56px row: icon / name + badges / tools or description on the second line. */
+function ExtensionRow({ attrs, icon, name, description, caps, status, actions }: ExtensionRowProps): JSX.Element {
   const short = shortDescription(description)
-  const initial = Array.from(name.trim())[0] ?? '?'
   return (
     <div className="ds-extx-row" role="listitem" data-ext-row="true" data-ext-status={status.tone} {...attrs}>
-      <span className="ds-extx-row__icon" aria-hidden="true">
-        {initial}
+      <span className={`ds-extx-row__icon${icon.kind === 'logo' ? ' has-logo' : ''}`} aria-hidden="true">
+        <ExtensionIconView icon={icon} />
       </span>
       <div className="ds-extx-row__main">
         <div className="ds-extx-row__line">
@@ -302,7 +322,7 @@ export interface ExtensionGroupProps {
   children: ReactNode
 }
 
-/** Small heading (已安装 / 可用 / 不可用) + the rows that belong to it. */
+/** Small eyebrow heading (可用 / 已关闭) + the rows that belong to it. */
 export function ExtensionGroup({ id, title, count, children }: ExtensionGroupProps): JSX.Element {
   return (
     <section className="ds-extx-group" data-ext-group={id}>
@@ -371,6 +391,82 @@ export function groupPlugins(items: readonly CapabilityPluginRecord[]): PluginGr
   }
 }
 
+// ---- two-bucket grouping (available / off) + category order ----------------
+
+export interface StateBuckets<T> {
+  available: T[]
+  closed: T[]
+}
+
+/** Split rows into the two visible groups: usable now, or switched off / not usable. */
+export function splitByState<T>(items: readonly T[], isActive: (item: T) => boolean): StateBuckets<T> {
+  const available: T[] = []
+  const closed: T[] = []
+  for (const item of items) {
+    if (isActive(item)) {
+      available.push(item)
+    } else {
+      closed.push(item)
+    }
+  }
+  return { available, closed }
+}
+
+export function builtinIsActive(capability: BuiltinCapabilityRecord): boolean {
+  return capability.available && !capability.degraded && capability.enabled
+}
+
+/** Installed entries follow their switch; installable catalog rows are usable until runtime is missing. */
+export function mcpIsActive(entry: CapabilityMcpRecord): boolean {
+  return entry.installed ? entry.enabled : entry.runtime_available !== false
+}
+
+export function skillIsActive(skill: CapabilitySkillRecord): boolean {
+  return skill.valid && skill.enabled
+}
+
+export function pluginIsActive(plugin: CapabilityPluginRecord): boolean {
+  return plugin.valid && plugin.enabled
+}
+
+const BUILTIN_CATEGORY_RANK: Record<string, number> = {
+  files: 0,
+  web_extract: 1,
+  browser: 1,
+  search: 2,
+  terminal: 2,
+  computer_use: 2,
+}
+
+/** Category order inside a group: files → network → execution → other. */
+export function builtinCategoryRank(id: string): number {
+  return BUILTIN_CATEGORY_RANK[id] ?? 3
+}
+
+const MCP_CATEGORY_RANK: Record<string, number> = {
+  files: 0,
+  filesystem: 0,
+  database: 0,
+  web: 1,
+  fetch: 1,
+  browser: 1,
+  vcs: 2,
+  code: 2,
+  terminal: 2,
+  'computer-use': 2,
+  computer: 2,
+  desktop: 2,
+}
+
+export function mcpCategoryRank(category: string): number {
+  return MCP_CATEGORY_RANK[category] ?? 3
+}
+
+/** Stable sort by category rank; unknown categories keep their backend order at the end. */
+export function sortByRank<T>(items: readonly T[], rankOf: (item: T) => number): T[] {
+  return [...items].sort((left, right) => rankOf(left) - rankOf(right))
+}
+
 // ---- capability cards (now compact rows) ----------------------------------
 
 /** 内置能力行：核心能力的开关永远置灰，并说明原因；不可用项只给状态与提示。 */
@@ -401,6 +497,7 @@ export function BuiltinCard({
   return (
     <ExtensionRow
       attrs={{ 'data-builtin-id': capability.id }}
+      icon={builtinIcon(capability.id)}
       name={capability.name}
       description={capability.tools.length === 0 ? t('settings.ext2.noTools') : capability.tools.join(' · ')}
       caps={
@@ -474,6 +571,7 @@ export function McpCard({
     <div className="ds-extx-item">
       <ExtensionRow
         attrs={{ 'data-mcp-id': entry.id }}
+        icon={mcpIcon(entry.id, entry.category)}
         name={entry.name}
         description={entry.description || t('settings.ext2.mcp.noDescription')}
         caps={
@@ -563,6 +661,7 @@ function SkillCard({
     <div className="ds-extx-item">
       <ExtensionRow
         attrs={{ 'data-skill-id': skill.id }}
+        icon={skillIcon(skill.source, skill.id)}
         name={skill.name}
         description={skill.description || t('settings.ext2.skills.noDescription')}
         caps={
@@ -649,6 +748,7 @@ function PluginCard({
     <div className="ds-extx-item">
       <ExtensionRow
         attrs={{ 'data-plugin-id': plugin.id }}
+        icon={pluginIcon()}
         name={plugin.name}
         description={plugin.description || t('settings.ext2.plugins.noDescription')}
         caps={
@@ -1015,12 +1115,14 @@ export default function ExtensionsTab(): JSX.Element {
     if (data.builtin.length === 0) {
       return <p className="ds-cfg-empty">{t('settings.ext2.empty.builtin')}</p>
     }
-    const groups = groupBuiltinCapabilities(data.builtin)
+    const buckets = splitByState(data.builtin, builtinIsActive)
+    const available = sortByRank(buckets.available, (item) => builtinCategoryRank(item.id))
+    const closed = sortByRank(buckets.closed, (item) => builtinCategoryRank(item.id))
     return (
       <div className="ds-extx-groups">
-        {groups.available.length > 0 ? (
-          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={groups.available.length}>
-            {groups.available.map((capability) => (
+        {available.length > 0 ? (
+          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={available.length}>
+            {available.map((capability) => (
               <BuiltinCard
                 key={capability.id}
                 capability={capability}
@@ -1029,9 +1131,9 @@ export default function ExtensionsTab(): JSX.Element {
             ))}
           </ExtensionGroup>
         ) : null}
-        {groups.unavailable.length > 0 ? (
-          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
-            {groups.unavailable.map((capability) => (
+        {closed.length > 0 ? (
+          <ExtensionGroup id="closed" title={t('settings.ext2.group.closed')} count={closed.length}>
+            {closed.map((capability) => (
               <BuiltinCard
                 key={capability.id}
                 capability={capability}
@@ -1051,17 +1153,21 @@ export default function ExtensionsTab(): JSX.Element {
     if (data.mcp.length === 0) {
       return <p className="ds-cfg-empty">{t('settings.ext2.empty.mcp')}</p>
     }
-    const groups = groupMcpEntries(data.mcp)
+    const buckets = splitByState(data.mcp, mcpIsActive)
+    const available = sortByRank(buckets.available, (item) => mcpCategoryRank(item.category))
+    const closed = sortByRank(buckets.closed, (item) => mcpCategoryRank(item.category))
     return (
       <div className="ds-extx-groups">
-        {groups.installed.length > 0 ? (
-          <ExtensionGroup id="installed" title={t('settings.ext2.group.installed')} count={groups.installed.length}>
-            {groups.installed.map((entry) => (
+        {available.length > 0 ? (
+          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={available.length}>
+            {available.map((entry) => (
               <McpCard
                 key={entry.id}
                 entry={entry}
                 busy={busy}
-                confirming={confirmKey === `mcp:install:${entry.id}` || confirmKey === `mcp:remove:${entry.id}`}
+                confirming={
+                  confirmKey === `mcp:install:${entry.id}` || confirmKey === `mcp:remove:${entry.id}`
+                }
                 error={
                   errors[`mcp:install:${entry.id}`] ??
                   errors[`mcp:toggle:${entry.id}`] ??
@@ -1075,31 +1181,20 @@ export default function ExtensionsTab(): JSX.Element {
             ))}
           </ExtensionGroup>
         ) : null}
-        {groups.available.length > 0 ? (
-          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={groups.available.length}>
-            {groups.available.map((entry) => (
+        {closed.length > 0 ? (
+          <ExtensionGroup id="closed" title={t('settings.ext2.group.closed')} count={closed.length}>
+            {closed.map((entry) => (
               <McpCard
                 key={entry.id}
                 entry={entry}
                 busy={busy}
-                confirming={confirmKey === `mcp:install:${entry.id}`}
-                error={errors[`mcp:install:${entry.id}`] ?? null}
-                onInstall={() => void handleMcpInstall(entry)}
-                onToggle={(next) => void handleMcpToggle(entry, next)}
-                onUninstall={() => void handleMcpUninstall(entry)}
-              />
-            ))}
-          </ExtensionGroup>
-        ) : null}
-        {groups.unavailable.length > 0 ? (
-          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
-            {groups.unavailable.map((entry) => (
-              <McpCard
-                key={entry.id}
-                entry={entry}
-                busy={busy}
-                confirming={false}
-                error={errors[`mcp:install:${entry.id}`] ?? null}
+                confirming={confirmKey === `mcp:remove:${entry.id}`}
+                error={
+                  errors[`mcp:install:${entry.id}`] ??
+                  errors[`mcp:toggle:${entry.id}`] ??
+                  errors[`mcp:remove:${entry.id}`] ??
+                  null
+                }
                 onInstall={() => void handleMcpInstall(entry)}
                 onToggle={(next) => void handleMcpToggle(entry, next)}
                 onUninstall={() => void handleMcpUninstall(entry)}
@@ -1116,13 +1211,13 @@ export default function ExtensionsTab(): JSX.Element {
       return <></>
     }
     const createError = errors['skill:create'] ?? null
-    const groups = groupUserSkills(userSkills)
+    const buckets = splitByState(userSkills, skillIsActive)
     return (
       <>
         <div className="ds-extx-toolbar">
           <h3 className="ds-extx-group__title">
             {t('settings.ext2.skills.user')}
-            <span className="ds-extx-group__count">{groups.installed.length + groups.unavailable.length}</span>
+            <span className="ds-extx-group__count">{userSkills.length}</span>
           </h3>
           <button
             type="button"
@@ -1169,9 +1264,12 @@ export default function ExtensionsTab(): JSX.Element {
           </div>
         </div>
 
-        {groups.installed.length > 0 ? (
-          <ExtensionGroup id="installed" title={t('settings.ext2.group.installed')} count={groups.installed.length}>
-            {groups.installed.map((skill) => (
+        {buckets.available.length === 0 && buckets.closed.length === 0 ? (
+          <p className="ds-cfg-empty">{t('settings.ext2.empty.skills')}</p>
+        ) : null}
+        {buckets.available.length > 0 ? (
+          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={buckets.available.length}>
+            {buckets.available.map((skill) => (
               <SkillCard
                 key={skill.id}
                 skill={skill}
@@ -1184,18 +1282,16 @@ export default function ExtensionsTab(): JSX.Element {
               />
             ))}
           </ExtensionGroup>
-        ) : (
-          <p className="ds-cfg-empty">{t('settings.ext2.empty.skills')}</p>
-        )}
-        {groups.unavailable.length > 0 ? (
-          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
-            {groups.unavailable.map((skill) => (
+        ) : null}
+        {buckets.closed.length > 0 ? (
+          <ExtensionGroup id="closed" title={t('settings.ext2.group.closed')} count={buckets.closed.length}>
+            {buckets.closed.map((skill) => (
               <SkillCard
                 key={skill.id}
                 skill={skill}
                 readonly={false}
                 busy={busy}
-                confirming={false}
+                confirming={confirmKey === `skill:delete:${skill.id}`}
                 error={errors[`skill:toggle:${skill.id}`] ?? errors[`skill:delete:${skill.id}`] ?? null}
                 onToggle={(next) => void handleSkillToggle(skill, next)}
                 onDelete={() => void handleSkillDelete(skill)}
@@ -1232,7 +1328,7 @@ export default function ExtensionsTab(): JSX.Element {
       return <></>
     }
     const installError = errors['plugin:install'] ?? null
-    const groups = groupPlugins(data.plugins)
+    const buckets = splitByState(data.plugins, pluginIsActive)
     return (
       <>
         <PluginAllowlistRow />
@@ -1269,9 +1365,12 @@ export default function ExtensionsTab(): JSX.Element {
           </div>
         </div>
 
-        {groups.installed.length > 0 ? (
-          <ExtensionGroup id="installed" title={t('settings.ext2.group.installed')} count={groups.installed.length}>
-            {groups.installed.map((plugin) => (
+        {buckets.available.length === 0 && buckets.closed.length === 0 ? (
+          <p className="ds-cfg-empty">{t('settings.ext2.empty.plugins')}</p>
+        ) : null}
+        {buckets.available.length > 0 ? (
+          <ExtensionGroup id="available" title={t('settings.ext2.group.available')} count={buckets.available.length}>
+            {buckets.available.map((plugin) => (
               <PluginCard
                 key={plugin.id}
                 plugin={plugin}
@@ -1283,17 +1382,15 @@ export default function ExtensionsTab(): JSX.Element {
               />
             ))}
           </ExtensionGroup>
-        ) : (
-          <p className="ds-cfg-empty">{t('settings.ext2.empty.plugins')}</p>
-        )}
-        {groups.unavailable.length > 0 ? (
-          <ExtensionGroup id="unavailable" title={t('settings.ext2.group.unavailable')} count={groups.unavailable.length}>
-            {groups.unavailable.map((plugin) => (
+        ) : null}
+        {buckets.closed.length > 0 ? (
+          <ExtensionGroup id="closed" title={t('settings.ext2.group.closed')} count={buckets.closed.length}>
+            {buckets.closed.map((plugin) => (
               <PluginCard
                 key={plugin.id}
                 plugin={plugin}
                 busy={busy}
-                confirming={false}
+                confirming={confirmKey === `plugin:remove:${plugin.id}`}
                 error={errors[`plugin:toggle:${plugin.id}`] ?? errors[`plugin:remove:${plugin.id}`] ?? null}
                 onToggle={(next) => void handlePluginToggle(plugin, next)}
                 onUninstall={() => void handlePluginUninstall(plugin)}
@@ -1307,18 +1404,18 @@ export default function ExtensionsTab(): JSX.Element {
 
   return (
     <div className="ds-cfg-page ds-cfg-page--extensions">
-      <section className="ds-cfg-sec ds-cfg-sec--grow" aria-label={t('settings.ext2.title')}>
-        <SectionHead
-          eyebrow={t('settings.ext2.eyebrow')}
-          title={t('settings.ext2.title')}
-          count={data === null ? undefined : t('settings.ext2.count', { count: total })}
-          hint={t('settings.ext2.hint')}
-          actions={
+      <section className="ds-cfg-sec ds-cfg-sec--grow" aria-label={t('settings.ext2.eyebrow')}>
+        <header className="ds-cfg-head" data-ext-head="true">
+          <div className="ds-cfg-head__titles">
+            <h2>{data === null ? t('settings.ext2.eyebrow') : t('settings.ext2.titleCount', { count: total })}</h2>
+          </div>
+          <p className="ds-cfg-hint">{t('settings.ext2.hint')}</p>
+          <div className="ds-cfg-head__actions">
             <button type="button" className="ds-cfg-btn" disabled={loading} onClick={() => void load(true)}>
               {t('settings.refresh')}
             </button>
-          }
-        />
+          </div>
+        </header>
 
         <div className="ds-cfg-choices" role="tablist" aria-label={t('settings.ext2.title')}>
           {SECTION_IDS.map((id) => (

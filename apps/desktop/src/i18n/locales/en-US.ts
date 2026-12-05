@@ -1410,4 +1410,7 @@ export const enUS: Record<MessageKey, string> = {
   'composer.toast.cleared': 'Input cleared',
   'composer.toast.done': 'Done',
   'composer.placeholderSteer': 'Running: Enter sends a steer to this turn',
+  // Extension center (batch 3): combined title, availability buckets, source glyph labels.
+  'settings.ext2.titleCount': 'Extension center · {count} items',
+  'settings.ext2.group.closed': 'Off',
 }

@@ -187,6 +187,17 @@ describe('extensions.css layout contract', () => {
     expect(CSS).toMatch(/\.ds-extx-row\s*\{[^}]*height:\s*56px/)
   })
 
+  it('reserves a 28px icon column and a 24px line glyph inside it', () => {
+    expect(CSS).toMatch(/\.ds-extx-row\s*\{[^}]*grid-template-columns:\s*28px/)
+    expect(CSS).toMatch(/\.ds-extx-row__icon\s*\{[^}]*width:\s*28px[^}]*height:\s*28px/)
+    expect(CSS).toMatch(/\.ds-extx-row__glyph[^{]*\{[^}]*width:\s*24px[^}]*height:\s*24px/)
+  })
+
+  it('uses the meta font size for the second line and 8px after the name', () => {
+    expect(CSS).toMatch(/\.ds-extx-row__desc\s*\{[^}]*font-size:\s*var\(--fs-meta\)/)
+    expect(CSS).toMatch(/\.ds-extx-row__line\s*\{[^}]*gap:\s*var\(--sp-3\)/)
+  })
+
   it('collapses to one column below 720px', () => {
     expect(CSS).toContain('@media (max-width: 720px)')
     expect(CSS).toMatch(/@media \(max-width: 720px\)[\s\S]*\.ds-extx-row\s*\{[^}]*grid-template-areas/)
