@@ -89,14 +89,20 @@
 - Board 使用 teamStore cards/status；不做假拖拽（拖列 S9 本轮不做，报告里注明）；合并动作走 `mergeSession` 并二次确认。
 - 验收：typecheck + 单测 + 空态。
 
-### W3 `A` 应用壳与接线
-- `src/App.tsx`、`src/components/shell/TitleBar.tsx`、`src/components/onboarding/**`、`src/components/shell/states/**`：启动加载（projects/providers/sessions/snapshot 沿用现有 effect）、52px 标题栏（brand、日常/工作室切换 + ⌘1/⌘2、项目/分支、运行状态、来源 popover、设置）、`SoloSpace`/`StudioSpace` 路由、SettingsDialog 挂载、ToastProvider、错误 banner、首启引导按 `koven-states.html` 14 重绘（3 步，可跳过）、全局快捷键。
-- 工作模式持久化沿用 `workMode.ts`（localStorage）；切换即换整个空间，保留各自草稿。
-- 验收：`npm run typecheck` + `npm run test` 全绿；`App.modes.test.tsx` 改写成新结构断言。
+### W3 `A` 应用壳与接线（细化）
+**文件**：`src/App.tsx`、`src/components/shell/TitleBar.tsx`（+`shell.css`）、`src/components/onboarding/**`（重绘）。
+- 启动：沿用现有 effect（projects/providers/sessions/snapshot/git-status/WS）。`providers.length===0` 时显示首启引导（`koven-states.html` 14：3 步、可跳过；第 2 步打开设置-模型；第 3 步团队预设没有写接口时只给「稍后自建」并注明）。
+- 标题栏 52px：品牌标记（`assets/brand`）、日常/工作室两段切换（⌘1/⌘2，`aria-selected`）、项目·分支 crumbs、运行状态 chip（来自 activeRun.phase，真实）、来源 popover（`GET /providers/catalog` 真实条数，三类 surface）、设置齿轮、右侧 `WINDOW_CONTROLS_RESERVED_PX` 留白；按钮区不参与 `-webkit-app-region: drag`。
+- 空间：`SoloSpace` 与 `StudioSpace` 都挂载、用 `hidden` 切换以保留各自滚动与 Composer 草稿；`workMode` 读写沿用 `workMode.ts`（normal/dev ↔ 日常/工作室）。
+- 接线：Fork（会话/本轮/wave）→ `forkSwarmSession`；停止 → `stopRun`（`ConfirmDialog` 说明会中断本轮 worker，无「保留快照/丢弃」选项，因为后端没有该参数）；引导 → `steerActiveRun`；决策卡 `onAnswer` → `steerSession(sessionId, text, question.card_id)`，`ok=false` 时明确提示「当前没有在跑的成员接收」，**不声称已回答**；陈旧上下文 `anchors.stale>0` → 顶部细条 + `regroundSession` 真动作（保留该能力）。
+- 全局：`ToastProvider`、错误 banner、设置弹层、`Esc` 关闭浮层；`App.modes.test.tsx` 改写为新结构断言（日常不出现项目导航，工作室出现）。
+- 禁止：保留旧 `Sidebar/TeamPanel/RunSummary(旧用法)/ContextHealthBar/TranscriptFeed(旧用法)/MemoryInspectorDrawer`；不新增依赖。
 
-### W4 清理与收口
-- 删除被替换的旧渲染组件、旧 CSS、旧组件测试（先 grep 引用）；不留孤儿文件。
-- 全量 typecheck/test + 7 门禁；`grep` 确认零 `ds-` 新增类、零硬编码中文、零假数据。
+### W4 清理与收口（细化）
+1. `grep` 引用后 `git rm`：`components/sidebar/{Sidebar,ModeSwitch,NewSessionDialog,ProjectSwitcher,SessionList}.tsx` 及其测试、`components/team/{TeamPanel,TeamBoard,TeamMembers,TeamDrawers,Stepper}.tsx` 及其旧测试、`components/shell/TitleBar.test.tsx`（旧实现）、`index.css` 的 LEGACY LAYOUT 段、`theme` 的旧 `--ds-*` 兼容层（确认 evolution.css 也已迁移或保留最小别名）。
+2. 保留：所有纯逻辑模块与其测试；`components/settings/**` 的业务逻辑。
+3. 全量 `typecheck + test + 7 门禁`；`docs/design/design-system.html` 的内嵌 `:root` 同步到新 tokens（否则 `check_design_system` 红）。
+
 
 ## 5. 派单纪律
 
