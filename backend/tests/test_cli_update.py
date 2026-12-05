@@ -979,3 +979,33 @@ def test_upgrade_refused_while_desktop_is_running(
 
     assert status == "failed"
     assert "桌面正在运行" in reason
+
+
+def test_upgrade_worker_refuses_while_desktop_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """桌面在跑时 worker 不许动 venv：宁可失败也不要把 koven.exe 装残。"""
+
+    home = tmp_path / "h"
+    (home / "cache" / "cli-upgrade").mkdir(parents=True)
+    wheel = _wheel(tmp_path, "9.9.9")
+    monkeypatch.setattr(cli, "_wait_for_process_exit", lambda pid, timeout: True)
+    monkeypatch.setattr(cli, "_resolve_cli_tool", lambda name, home_: "uv")
+    monkeypatch.setattr(cli, "_desktop_app_running", lambda: True)
+    monkeypatch.setattr(cli, "_UPGRADE_DESKTOP_WAIT_SECONDS", 0)
+    ran: list[tuple] = []
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: ran.append(a) or _Done())
+
+    args = cli.argparse.Namespace(
+        kind="uv", wheel=str(wheel), home=str(home), parent_pid=1, wait_seconds=0
+    )
+
+    assert cli._run_upgrade_worker(args) == 1
+    assert ran == []  # 一个安装命令都没跑
+    payload = json.loads(cli._cli_upgrade_result_path(home).read_text(encoding="utf-8"))
+    assert payload["ok"] is False
+    assert "桌面" in payload["reason"]
+
+
+class _Done:
+    returncode = 0

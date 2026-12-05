@@ -4430,6 +4430,9 @@ def _queue_cli_upgrade_after_exit(
 
 
 
+#: worker 等桌面退出的上限（秒）：等不到就不动 venv，写结果让用户重跑。
+_UPGRADE_DESKTOP_WAIT_SECONDS = 180
+
 #: 隐藏子命令名：只由 ``koven update`` 自己拉起，不写进帮助。
 _UPGRADE_WORKER_COMMAND = "_upgrade-worker"
 
@@ -4505,6 +4508,34 @@ def _run_upgrade_worker(args: argparse.Namespace) -> int:
     env = dict(os.environ)
     if kind == "uv":
         env.update(managed_uv_env(home))
+    # 桌面壳在跑就**绝不能动这个 venv**：uv 删不掉 Scripts，装到一半 koven.exe 变残废。
+    # 调度时已经拦过一次（_run_cli_upgrade_flow），但 worker 是父进程退出后才执行的——
+    # 用户完全可能在这几十秒里重新打开桌面，所以这里再等一次。
+    waited = 0
+    while _desktop_app_running() and waited < _UPGRADE_DESKTOP_WAIT_SECONDS:
+        if waited == 0:
+            note("desktop is running; waiting for it to exit before touching the venv")
+        time.sleep(5)
+        waited += 5
+    if _desktop_app_running():
+        note(f"desktop still running after {waited}s; abort without touching the venv")
+        result.write_text(
+            json.dumps(
+                {
+                    "ok": False,
+                    "reason": "Koven 桌面正在运行；先退出桌面再重跑 koven update",
+                    "log": str(log),
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+        return 1
+
     note("running: " + " ".join(argv))
     try:
         with log.open("a", encoding="utf-8") as handle:
