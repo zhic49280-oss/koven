@@ -37,6 +37,7 @@ chat 内的 ``koven_delegate`` 工具 → :func:`koven.harness.delegation.delega
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import logging
 import time
@@ -46,6 +47,7 @@ from typing import Any, AsyncIterator, Mapping, Sequence, cast
 from koven.core.db import SwarmDB
 from koven.core.evidence_gate import EvidenceGate
 from koven.core.orchestrator import KovenOrchestrator
+from koven.core.tool_guard import ToolGuard
 from koven.core.worktree import WorktreeManager
 from koven.harness import delegation as delegation_module
 from koven.harness.executor import ToolExecutor
@@ -751,7 +753,12 @@ class _ChatToolExecutor(ToolExecutor):
         self._defaults_provider = defaults_provider
 
     async def _default_dispatch(  # type: ignore[override]
-        self, call: ToolCall, *, session_id: str, policy: RunPolicy
+        self,
+        call: ToolCall,
+        *,
+        session_id: str,
+        policy: RunPolicy,
+        tool_guard: ToolGuard,
     ) -> Any:
         if self._defaults_provider is not None and call.name in {
             "koven_init_run",
@@ -764,7 +771,9 @@ class _ChatToolExecutor(ToolExecutor):
             filled = _apply_tool_defaults(call.name, dict(call.args), defaults)
             if filled != dict(call.args):
                 call = ToolCall(id=call.id, name=call.name, args=filled)
-        return await super()._default_dispatch(call, session_id=session_id, policy=policy)
+        return await super()._default_dispatch(
+            call, session_id=session_id, policy=policy, tool_guard=tool_guard
+        )
 
 
 class SwarmService:
@@ -1215,8 +1224,86 @@ class SwarmService:
             },
         )
 
+    #: 会话工作区已验证可写时的写范围：范围就是整个会话工作区。
+    #:
+    #: 这不是「默认全放行」：只有 (a) 会话/锁显式声明了 ownership，或
+    #: (b) ``workspace_mode`` 可写且工作区目录真实存在，才生效；取不到真实
+    #: ownership 时返回空元组（只读），harness 的写工具会被物理拒绝。
+    _WORKSPACE_WRITE_SCOPE: tuple[str, ...] = ("**",)
+
+    @staticmethod
+    def _clean_ownership(values: Any) -> tuple[str, ...]:
+        if isinstance(values, str):
+            values = (values,)
+        if not isinstance(values, (list, tuple, set, frozenset)):
+            return ()
+        cleaned: list[str] = []
+        for raw in values:
+            glob = str(raw or "").replace("\\", "/").strip()
+            if glob:
+                cleaned.append(glob)
+        return tuple(cleaned)
+
+    def _session_lock_ownership(self, session: Mapping[str, Any]) -> tuple[str, ...]:
+        """会话创建时通过 ``SessionCreate.ownership`` 声明的写范围（落在锁 meta）。"""
+
+        project_id = str(session.get("project_id") or "").strip()
+        session_id = str(session.get("id") or "").strip()
+        if not project_id or not session_id:
+            return ()
+        try:
+            rows = self.db.list_active_locks(project_id)
+        except Exception:  # noqa: BLE001 - 锁视图读失败按未声明处理
+            return ()
+        for row in rows:
+            if str(row.get("session_id") or "") != session_id:
+                continue
+            raw = row.get("meta_json")
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    meta = json.loads(raw)
+                except ValueError:
+                    meta = {}
+            elif isinstance(raw, Mapping):
+                meta = dict(raw)
+            else:
+                meta = {}
+            declared = self._clean_ownership(
+                meta.get("ownership") if isinstance(meta, Mapping) else None
+            )
+            if declared:
+                return declared
+        return ()
+
+    def _chat_ownership(self, session: Mapping[str, Any]) -> tuple[str, ...]:
+        """解析 chat 会话的真实写入范围；取不到就返回空（只读）。"""
+
+        declared = self._clean_ownership(session.get("ownership"))
+        if declared:
+            return declared
+        declared = self._session_lock_ownership(session)
+        if declared:
+            return declared
+        mode = str(session.get("workspace_mode") or "").strip().lower()
+        if mode == "readonly_head":
+            return ()
+        worktree = str(session.get("worktree_path") or "").strip()
+        if not worktree:
+            try:
+                project = self.db.get_project(str(session.get("project_id") or "")) or {}
+            except Exception:  # noqa: BLE001 - 项目读失败按无工作区处理
+                project = {}
+            worktree = str(project.get("root_path") or "").strip()
+        if not worktree or not Path(worktree).is_dir():
+            return ()  # 没有真实可写工作区 = 不许写
+        return self._WORKSPACE_WRITE_SCOPE
+
     def _chat_policy(self, session: Mapping[str, Any]) -> RunPolicy:
         """chat 的 RunPolicy：角色 ``main``（全量内置工具）、写权限限于会话工作区。
+
+        ``ownership`` 来自会话/锁的真实声明；只有能解析出非空写范围、且全局
+        ``agent.allow_writes`` 打开时 ``allow_writes`` 才为真——取不到就不许写。
+        harness executor 会用它做 ownership / Write-Before-Fresh-Read 硬校验。
 
         system prompt 的「身份」来自家目录 ``AGENTS.md``，「项目约定」来自会话
         工作区 ``AGENTS.md``（都是可选叠加），末尾始终追加固定行为约束——见
@@ -1224,14 +1311,16 @@ class SwarmService:
         """
 
         _provider, model = self._default_route()
+        ownership = self._chat_ownership(session)
+        agent_cfg = getattr(self.config, "agent", None)
+        config_allows_writes = bool(getattr(agent_cfg, "allow_writes", True))
         return RunPolicy(
             role="main",
             mode="chat",
             max_turns=CHAT_MAX_TURNS,
             max_cost_usd=CHAT_MAX_COST_USD,
-            allow_writes=True,
-            # ``**`` = 会话工作区内任意相对路径；守卫仍会拦绝对路径/危险命令。
-            ownership=("**",),
+            allow_writes=bool(ownership) and config_allows_writes,
+            ownership=ownership,
             model=model,
             system_prompt=build_chat_system_prompt(
                 home_root=self.paths.root,

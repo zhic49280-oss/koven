@@ -50,7 +50,11 @@ from pathlib import Path
 from typing import Any
 
 from koven.core.db import tool_call_from_log
+from koven.core.guard_errors import GuardBlocked
 from koven.core.guards import is_destructive_command
+from koven.core.path_guard import PATH_ARG_TOOLS, WRITE_PATH_TOOLS
+from koven.core.tool_guard import EXEC_TOOLS, ToolGuard
+from koven.core.write_guard import ANCHOR_TYPE
 from koven.roles.profiles import (
     WRITE_FORBIDDEN_ROLES,
     WRITE_TOOL_NAMES,
@@ -74,25 +78,11 @@ __all__ = [
     "WRITE_PATH_TOOLS",
 ]
 
-#: ``context_anchors.anchor_type``（与 ``session_fork`` / 现有测试一致）。
-ANCHOR_TYPE = "file"
-
 #: ``architect`` 单次运行内的直读上限（05 P3-07 固定 <= 3）。
 ARCHITECT_READ_CAP = 3
 
-#: 带 ``path`` 参数、必须做路径围禁的工具（``search_code`` 的 path 可缺省）。
-PATH_ARG_TOOLS: frozenset[str] = frozenset(
-    {"read_file", "list_dir", "search_code", "write_file", "edit_file", "delete_file"}
-)
-
-#: 会改盘的写类工具：需要 ownership + Write-Before-Fresh-Read。
-WRITE_PATH_TOOLS: frozenset[str] = frozenset({"write_file", "edit_file", "delete_file"})
-
 #: 只读工具：``architect`` 直读上限按这些名字计数。
 READ_TOOLS: frozenset[str] = frozenset({"read_file", "list_dir", "search_code", "git_inspect"})
-
-#: 执行类工具。
-EXEC_TOOLS: frozenset[str] = frozenset({"run_command"})
 
 #: 只读角色：整表禁用写/执行工具，但允许跑「只读白名单」命令来取证（B-D11）。
 READONLY_EXEC_ROLES: frozenset[str] = frozenset({"researcher"})
@@ -150,15 +140,7 @@ _WRITE_NAME_PREFIXES = (
     "exec_",
 )
 
-#: 后置重扫跳过的目录（与 ``builtin_tools.IGNORED_DIRS`` 语义一致，另加构建产物）。
-_SNAPSHOT_SKIP_DIRS: frozenset[str] = frozenset(
-    {".git", "node_modules", ".venv", "__pycache__", ".tmp", "dist", "build"}
-)
-
-#: 单次重扫的文件数上限，避免在巨型工作区里把工具调用拖死。
-_SNAPSHOT_MAX_FILES = 5_000
-
-_HASH_CHUNK = 1 << 20
+#: 后置重扫的跳过目录与上限由 :mod:`koven.core.write_guard` 统一维护。
 
 
 def _is_write_exec_name(name: str) -> bool:
@@ -171,55 +153,6 @@ def _is_write_exec_name(name: str) -> bool:
 def _role_value(role_profile: RoleProfile | str) -> str:
     role = getattr(role_profile, "role", role_profile)
     return str(getattr(role, "value", role) or "").strip().lower()
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_HASH_CHUNK), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _glob_match(path: str, pattern: str) -> bool:
-    """段感知 glob 匹配，支持 ``**`` 跨目录（``PurePath.match`` 在 3.11 不支持）。
-
-    ``backend/**`` 命中 ``backend/app.py`` 与 ``backend/x/y.py``；
-    ``**/*.py`` 命中任意层级的 ``.py``。单个 ``*`` 不跨 ``/``。
-    """
-
-    path_parts = [part for part in str(path or "").replace("\\", "/").split("/") if part]
-    pat_parts = [part for part in str(pattern or "").replace("\\", "/").split("/") if part]
-    if not pat_parts:
-        return False
-
-    def match(i: int, j: int) -> bool:
-        if j == len(pat_parts):
-            return i == len(path_parts)
-        segment = pat_parts[j]
-        if segment == "**":
-            if j == len(pat_parts) - 1:
-                return True
-            return any(match(k, j + 1) for k in range(i, len(path_parts) + 1))
-        if i >= len(path_parts):
-            return False
-        import fnmatch
-
-        if not fnmatch.fnmatchcase(path_parts[i], segment):
-            return False
-        return match(i + 1, j + 1)
-
-    return match(0, 0)
-
-
-class _Blocked(Exception):
-    """内部信号：带 code/hint 的拦截（不用于底层工具错误）。"""
-
-    def __init__(self, code: str, message: str, hint: str = "") -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.hint = hint
 
 
 class ToolSandbox:
@@ -248,8 +181,20 @@ class ToolSandbox:
             raise ValueError("ToolSandbox.session_id 不能为空")
         self._executor = executor
         self._db = db
-        self._root = Path(str(workspace_root)).resolve(strict=False)
-        self._real_root = Path(os.path.realpath(self._root))
+        self._session_id = str(session_id)
+        self._workspace_key = str(workspace_key or "session").strip() or "session"
+        self._run_id = str(run_id or "")
+        # 四道防线共用 core 实现（与 harness.executor 同一份逻辑）。
+        self._guard = ToolGuard(
+            workspace_root,
+            ownership=ownership,
+            db=db,
+            session_id=self._session_id,
+            workspace_key=self._workspace_key,
+            run_id=self._run_id,
+        )
+        self._root = self._guard.paths.root
+        self._real_root = self._guard.paths.real_root
         profile = (
             default_profile(role_profile)
             if isinstance(role_profile, str)
@@ -261,21 +206,15 @@ class ToolSandbox:
         # 工具 spec 的 roles=() 只表示「工具层不限制」，最终下发给哪些模型工具
         # 仍由这里的能力组二次裁切，避免 MCP browser_* 绕过 architect 只读红线。
         self._granted_toolsets = role_toolsets(self._role)
-        self._ownership = tuple(
-            str(glob).strip() for glob in (ownership or ()) if str(glob or "").strip()
-        )
-        self._session_id = str(session_id)
-        self._workspace_key = str(workspace_key or "session").strip() or "session"
+        self._ownership = self._guard.ownership
         self._orchestrator = orchestrator
         self._event_bus = event_bus
-        self._run_id = str(run_id or "")
         self._card_id = str(card_id or "")
         self._subagent_id = str(subagent_id or "")
         self._evidence_sink = evidence_sink
         self._cancel_token = cancel_token
         self._extras = dict(extras or {})
         self._architect_reads: list[str] = []
-        self._project_id_cache: str | None = None
         self._specs = tuple(getattr(executor, "specs", ()) or ())
         self._allowed_names = self._build_allowed_names()
 
@@ -386,33 +325,17 @@ class ToolSandbox:
         rel = ""
         target: Path | None = None
         try:
-            if name in PATH_ARG_TOOLS:
-                raw = args.get("path")
-                if raw is None and name in {"list_dir", "search_code"}:
-                    raw = "."
-                if not isinstance(raw, str) or not raw.strip():
-                    raise _Blocked("INVALID_ARGUMENT", f"{name} 需要非空字符串 path")
-                target, rel = self._resolve_path(raw)
-
-            if name in WRITE_PATH_TOOLS:
-                if not self._ownership_matches(rel):
-                    raise _Blocked(
-                        "NOT_OWNED",
-                        f"{rel} 不在本卡 ownership 范围内",
-                        f"本卡声明的写权限：{', '.join(self._ownership) or '（空，只读）'}；"
-                        "不要修改其他卡的文件。",
-                    )
-                assert target is not None
-                self._guard_write_freshness(rel, target)
+            # 防线 2/3：路径围禁 + ownership + Write-Before-Fresh-Read（core 唯一实现）。
+            rel, target = self._guard.check_target(name, args)
 
             if name in EXEC_TOOLS:
                 command = args.get("command")
                 if not isinstance(command, str) or not command.strip():
-                    raise _Blocked("INVALID_ARGUMENT", "run_command 需要非空字符串 command")
+                    raise GuardBlocked("INVALID_ARGUMENT", "run_command 需要非空字符串 command")
                 if self._role in READONLY_EXEC_ROLES:
                     ok, why = is_readonly_command(command)
                     if not ok:
-                        raise _Blocked(
+                        raise GuardBlocked(
                             "READONLY_COMMAND_DENIED",
                             f"只读角色只能运行只读命令：{why}",
                             "可用：git status/log/diff/show/rev-parse/ls-files/blame、"
@@ -420,13 +343,13 @@ class ToolSandbox:
                         )
                 destructive, why = is_destructive_command(command)
                 if destructive:
-                    raise _Blocked(
+                    raise GuardBlocked(
                         "DESTRUCTIVE_COMMAND",
                         f"危险命令被拦截：{why}",
                         "破坏性命令（强推/硬重置/根目录递归删除/DDL）一律禁止；"
                         "请改用可回滚的最小命令。",
                     )
-        except _Blocked as blocked:
+        except GuardBlocked as blocked:
             return self._blocked(
                 name,
                 args,
@@ -443,7 +366,7 @@ class ToolSandbox:
 
         if result.ok and name in WRITE_PATH_TOOLS:
             assert target is not None
-            self._sync_anchor_after_write(name, rel, target)
+            self._guard.sync_after_write(name, rel, target)
         if before is not None and result.ok:
             result = self._post_command_scan(result, before)
 
@@ -461,124 +384,12 @@ class ToolSandbox:
         return result
 
     # ------------------------------------------------------------------
-    # 防线 2：Canonical Path Containment
+    # 防线 2/3：全部委托 core.tool_guard（与 harness.executor 同一实现）
     # ------------------------------------------------------------------
-    def _within(self, candidate: Path, root: Path) -> bool:
-        try:
-            return candidate == root or candidate.is_relative_to(root)
-        except (OSError, ValueError):  # pragma: no cover - 极端路径
-            return False
-
     def _resolve_path(self, raw: str) -> tuple[Path, str]:
-        """解析并围禁路径，返回 ``(resolved, rel_posix)``；越界抛 ``_Blocked``。"""
+        """兼容入口：解析并围禁路径，返回 ``(resolved, rel_posix)``。"""
 
-        try:
-            candidate = Path(raw)
-            if not candidate.is_absolute():
-                candidate = self._root / candidate
-            resolved = candidate.resolve(strict=False)
-            real = Path(os.path.realpath(resolved))
-        except (OSError, ValueError, RuntimeError) as exc:
-            raise _Blocked("INVALID_ARGUMENT", f"路径非法：{raw!r}（{exc}）") from exc
-
-        # 双重校验：逻辑 resolve 防 ``../``/盘符切换，realpath 防 Junction/Symlink 逃逸。
-        if not self._within(resolved, self._root) or not self._within(real, self._real_root):
-            raise _Blocked(
-                "PATH_ESCAPE",
-                f"路径越出工作区：{raw}",
-                "只允许操作本卡 worktree 内的路径；不要使用 ../、其他盘符或指向外部的 junction。",
-            )
-        try:
-            rel = resolved.relative_to(self._root).as_posix()
-        except ValueError:  # pragma: no cover - 已被 _within 拦住
-            raise _Blocked("PATH_ESCAPE", f"路径越出工作区：{raw}") from None
-        if not rel or rel == ".":
-            rel = "."
-        return resolved, rel
-
-    # ------------------------------------------------------------------
-    # 防线 3：ownership + Write-Before-Fresh-Read
-    # ------------------------------------------------------------------
-    def _ownership_matches(self, rel: str) -> bool:
-        if not self._ownership:
-            return False  # 未声明 ownership = 只读（fail closed）
-        target = rel.strip("/") or "."
-        for raw in self._ownership:
-            glob = raw.replace("\\", "/").strip()
-            if not glob:
-                continue
-            if glob in {"*", "**", ".", "/"}:
-                return True
-            if glob.endswith("/"):
-                glob += "**"
-            if _glob_match(target, glob):
-                return True
-        return False
-
-    def _latest_anchor(self, rel: str) -> dict[str, Any] | None:
-        if self._db is None or not rel or rel == ".":
-            return None
-        try:
-            rows = self._db.list_anchors(
-                self._session_id,
-                workspace_key=self._workspace_key,
-                target_path=rel,
-                limit=200,
-            )
-        except Exception:  # noqa: BLE001 - 锚点查询失败不应放行写
-            return None
-        files = [row for row in rows if str(row.get("anchor_type") or ANCHOR_TYPE) == ANCHOR_TYPE]
-        if not files:
-            return None
-        return max(
-            files,
-            key=lambda row: float(row.get("last_verified_at") or row.get("created_at") or 0.0),
-        )
-
-    def _guard_write_freshness(self, rel: str, target: Path) -> None:
-        """目标已存在时必须有 fresh 锚点，否则拦截（提示先 read_file 重锚）。"""
-
-        if not target.exists() or target.is_dir():
-            return  # 新建文件无需先读；目录交给底层 IS_DIRECTORY
-        anchor = self._latest_anchor(rel)
-        if anchor is None:
-            raise _Blocked(
-                "WRITE_UNREAD_FILE",
-                f"{rel} 尚未读取，禁止盲写",
-                "先 read_file 读取该文件建立 fresh 锚点，再执行 write/edit/delete。",
-            )
-        status = str(anchor.get("status") or "")
-        if status != "fresh":
-            raise _Blocked(
-                "WRITE_STALE_ANCHOR",
-                f"{rel} 的锚点状态为 {status or 'unknown'}，内容可能已过期",
-                "先 read_file 重新锚定（会刷新 sha256），再执行写入。",
-            )
-        stored = str(anchor.get("content_sha256") or "")
-        if stored:
-            try:
-                current = _sha256_file(target)
-            except OSError as exc:
-                raise _Blocked("WRITE_FAILED", f"无法校验 {rel} 的当前内容：{exc}") from exc
-            if current != stored:
-                self._upsert_anchor(rel, "", 0.0, 0, status="stale", stale_reason="文件在锚点之后被外部修改")
-                raise _Blocked(
-                    "WRITE_STALE_ANCHOR",
-                    f"{rel} 的磁盘内容已偏离锚点 sha256（外部修改）",
-                    "先 read_file 重新锚定，再执行写入。",
-                )
-
-    def _sync_anchor_after_write(self, name: str, rel: str, target: Path) -> None:
-        if name == "delete_file" or not target.exists():
-            if self._latest_anchor(rel) is not None:
-                self._upsert_anchor(rel, "", 0.0, 0, status="stale", stale_reason="文件已被 delete_file 删除")
-            return
-        try:
-            stat = target.stat()
-            sha = _sha256_file(target)
-        except OSError:
-            return
-        self._upsert_anchor(rel, sha, stat.st_mtime, stat.st_size)
+        return self._guard.paths.resolve(raw)
 
     # ------------------------------------------------------------------
     # 防线 4：危险命令 + 后置重扫 + architect 直读上限
@@ -617,78 +428,19 @@ class ToolSandbox:
         return code, str(info.get("reason") or "编排层拒绝了本次工具调用"), ""
 
     def _snapshot(self) -> dict[str, tuple[int, int]]:
-        """工作区 ``(mtime_ns, size)`` 快照；不跟随 junction/symlink 目录。"""
+        """工作区 ``(mtime_ns, size)`` 快照（core.write_guard 唯一实现）。"""
 
-        root = self._root
-        snapshot: dict[str, tuple[int, int]] = {}
-        stack: list[tuple[Path, str]] = [(root, "")]
-        while stack:
-            directory, prefix = stack.pop()
-            try:
-                entries = list(os.scandir(directory))
-            except OSError:
-                continue
-            for entry in entries:
-                if entry.name in _SNAPSHOT_SKIP_DIRS:
-                    continue
-                rel = f"{prefix}/{entry.name}" if prefix else entry.name
-                try:
-                    if entry.is_dir(follow_symlinks=False):
-                        stack.append((Path(entry.path), rel))
-                    elif entry.is_file(follow_symlinks=False):
-                        stat = entry.stat(follow_symlinks=False)
-                        snapshot[rel] = (int(stat.st_mtime_ns), int(stat.st_size))
-                        if len(snapshot) >= _SNAPSHOT_MAX_FILES:
-                            return snapshot
-                except OSError:
-                    continue
-        return snapshot
+        return self._guard.snapshot()
 
     def _post_command_scan(
         self, result: ToolExecutionResult, before: Mapping[str, tuple[int, int]]
     ) -> ToolExecutionResult:
         """对比快照，刷新/失效锚点并发 ``context.stale.detected``。"""
 
-        after = self._snapshot()
-        added = sorted(set(after) - set(before))
-        deleted = sorted(set(before) - set(after))
-        modified = sorted(
-            path for path in set(after) & set(before) if after[path] != before[path]
-        )
-        if not (added or modified or deleted):
+        changes = self._guard.scan_changes(before)
+        if not changes["files"]:
             return result
-
-        refreshed = 0
-        marked = 0
-        for rel in added + modified:
-            anchor = self._latest_anchor(rel)
-            if anchor is None:
-                continue  # 没锚点的文件不会被读进上下文，无需刷新/失效
-            path = self._root / rel
-            try:
-                stat = path.stat()
-                sha = _sha256_file(path)
-            except OSError:
-                self._upsert_anchor(rel, "", 0.0, 0, status="stale", stale_reason="run_command 后文件不可读")
-                marked += 1
-                continue
-            self._upsert_anchor(rel, sha, stat.st_mtime, stat.st_size)
-            refreshed += 1
-        for rel in deleted:
-            if self._latest_anchor(rel) is None:
-                continue
-            self._upsert_anchor(rel, "", 0.0, 0, status="stale", stale_reason="文件已被 run_command 删除")
-            marked += 1
-
-        payload = {
-            "tool": "run_command",
-            "files": sorted(set(added) | set(modified) | set(deleted)),
-            "added": added,
-            "modified": modified,
-            "deleted": deleted,
-            "anchors_refreshed": refreshed,
-            "anchors_stale": marked,
-        }
+        payload = {"tool": "run_command", **changes}
         self._publish_stale(payload)
         meta = dict(result.meta or {})
         meta["workspace_changes"] = payload
@@ -716,18 +468,7 @@ class ToolSandbox:
     # 委托 / 日志 / DB 小工具
     # ------------------------------------------------------------------
     def _project_id(self) -> str:
-        if self._project_id_cache is not None:
-            return self._project_id_cache
-        project_id = ""
-        if self._db is not None:
-            try:
-                row = self._db.get_session(self._session_id)
-                if row:
-                    project_id = str(row.get("project_id") or "")
-            except Exception:  # noqa: BLE001 - 事件/锚点降级
-                project_id = ""
-        self._project_id_cache = project_id
-        return project_id
+        return self._guard.anchors.project_id()
 
     def _anchor_writer(self, rel: str, sha256: str, mtime: float, size: int) -> None:
         """注入 ``ToolContext.extras['anchor_writer']``，供 ``read_file`` 重锚。"""
@@ -744,24 +485,14 @@ class ToolSandbox:
         status: str = "fresh",
         stale_reason: str = "",
     ) -> dict[str, Any]:
-        if self._db is None or not rel or rel == ".":
-            return {}
-        try:
-            return self._db.upsert_context_anchor(
-                session_id=self._session_id,
-                anchor_type=ANCHOR_TYPE,
-                target_path=rel,
-                workspace_key=self._workspace_key,
-                project_id=self._project_id(),
-                run_id=self._run_id,
-                content_sha256=sha256,
-                file_mtime=mtime,
-                file_size=int(size),
-                status=status,
-                stale_reason=stale_reason,
-            )
-        except Exception:  # noqa: BLE001 - 锚点失败不改变工具本身的成败
-            return {}
+        return self._guard.anchors.upsert(
+            rel,
+            sha256,
+            mtime,
+            size,
+            status=status,
+            stale_reason=stale_reason,
+        )
 
     def _default_evidence_sink(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """把 run_command 的真实执行结果落 evidence_records（worker 默认 sink）。"""

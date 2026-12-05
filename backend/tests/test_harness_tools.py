@@ -164,7 +164,9 @@ async def test_executor_runs_write_tools_serially_in_order() -> None:
         _call("w1", "write_file", path="a.txt", content="a"),
         _call("w2", "write_file", path="b.txt", content="b"),
     ]
-    messages = await executor.run_all("s1", calls, RunPolicy(role="backend"))
+    messages = await executor.run_all(
+        "s1", calls, RunPolicy(role="backend", ownership=("**",))
+    )
 
     assert peak == 1
     assert order == ["a.txt", "b.txt"]

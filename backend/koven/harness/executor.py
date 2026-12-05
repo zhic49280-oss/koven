@@ -22,10 +22,13 @@ import os
 import re
 import time
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
 import koven.harness.tools as tool_registry
+from koven.core.guard_errors import GuardBlocked
+from koven.core.tool_guard import EXEC_TOOLS, WRITE_PATH_TOOLS, ToolGuard
 from koven.harness.types import EventSink, RunPolicy, ToolCall, ToolOutcome
 from koven.runtime.interfaces import ToolExecutionResult
 from koven.tools.base import ToolContext, ToolError
@@ -61,11 +64,12 @@ class ToolDispatch(Protocol):
     ) -> Any: ...
 
 
-def _blocked(call: ToolCall, code: str, reason: str, **meta: Any) -> ToolOutcome:
+def _blocked(call: ToolCall, code: str, reason: str, hint: str = "", **meta: Any) -> ToolOutcome:
+    content = f"[{code}] {reason}" + (f"\n提示：{hint}" if hint else "")
     return ToolOutcome(
         call=call,
         ok=False,
-        content=f"[{code}] {reason}",
+        content=content,
         error_code=code,
         meta={"blocked": True, **meta},
     )
@@ -130,8 +134,14 @@ class ToolExecutor:
         runnable: list[tuple[int, ToolCall, bool]] = []
         executed: set[int] = set()
 
+        # 四道防线（路径围禁 / ownership / Write-Before-Fresh-Read）在每次执行前
+        # 强制生效；worktree 根冻结在构造参数，调用方无法用 args 改执行面。
+        tool_guard = self._tool_guard(session_id, policy)
+        targets: dict[int, tuple[str, Path | None]] = {}
+
         for index, call in enumerate(call_list):
-            blocked = self._prepare(call, policy)
+            blocked, rel, target = self._prepare(call, policy, tool_guard)
+            targets[index] = (rel, target)
             if blocked is None and guard is not None:
                 blocked = self._guard_pre_call(guard, call)
             outcomes[index] = blocked
@@ -147,7 +157,10 @@ class ToolExecutor:
 
         async def _run_read(index: int, call: ToolCall) -> tuple[int, ToolOutcome]:
             async with semaphore:
-                return index, await self._one(call, session_id, policy, sink, guard)
+                rel, target = targets[index]
+                return index, await self._one(
+                    call, session_id, policy, sink, guard, tool_guard, rel, target
+                )
 
         if read_jobs:
             results = await asyncio.gather(
@@ -158,7 +171,10 @@ class ToolExecutor:
                 executed.add(index)
 
         for index, call, _ in write_jobs:
-            outcomes[index] = await self._one(call, session_id, policy, sink, guard)
+            rel, target = targets[index]
+            outcomes[index] = await self._one(
+                call, session_id, policy, sink, guard, tool_guard, rel, target
+            )
             executed.add(index)
 
         # 被权限/守卫提前拒绝的调用没有 tool_start，但仍要给前端一个 tool.result。
@@ -173,9 +189,42 @@ class ToolExecutor:
         ]
 
     # ------------------------------------------------------------------
+    # 四道防线（core.tool_guard 唯一实现，与 runtime.tool_sandbox 共用）
+    # ------------------------------------------------------------------
+    def _tool_guard(self, session_id: str, policy: RunPolicy) -> ToolGuard:
+        """按本次 Run 的策略构造门面；根目录只认构造期 ``worktree_path``。"""
+
+        db = self._context_extras.get("db")
+        run_id = str(self._context_extras.get("run_id") or "")
+        return ToolGuard(
+            self._worktree_path or os.getcwd(),
+            ownership=policy.ownership,
+            db=db,
+            session_id=session_id,
+            run_id=run_id,
+        )
+
+    # ------------------------------------------------------------------
     # 调用前校验（权限 / 存在性 / 参数）
     # ------------------------------------------------------------------
-    def _prepare(self, call: ToolCall, policy: RunPolicy) -> ToolOutcome | None:
+    def _prepare(
+        self,
+        call: ToolCall,
+        policy: RunPolicy,
+        tool_guard: ToolGuard,
+    ) -> tuple[ToolOutcome | None, str, Path | None]:
+        """策略校验 + 四道防线；返回 ``(blocked_or_None, rel, target)``。"""
+
+        blocked = self._check_policy(call, policy)
+        if blocked is not None:
+            return blocked, "", None
+        try:
+            rel, target = tool_guard.check_target(call.name, call.args)
+        except GuardBlocked as exc:
+            return _blocked(call, exc.code, exc.message, exc.hint), "", None
+        return None, rel, target
+
+    def _check_policy(self, call: ToolCall, policy: RunPolicy) -> ToolOutcome | None:
         binding = self._registry.get(call.name)
         if binding is None:
             return _blocked(call, "TOOL_NOT_FOUND", f"未注册的工具 {call.name!r}")
@@ -268,12 +317,19 @@ class ToolExecutor:
         policy: RunPolicy,
         sink: EventSink | None,
         guard: Any,  # noqa: ARG002 - 预留给未来的执行后守卫
+        tool_guard: ToolGuard,
+        rel: str,
+        target: Path | None,
     ) -> ToolOutcome:
         await self._emit(sink, "tool_start", session_id, call)
+        # 防线 4：执行类工具在执行前后各拍一次快照（只信真实文件系统）。
+        before = tool_guard.snapshot() if call.name in EXEC_TOOLS else None
         started = time.perf_counter()
         try:
             result = await asyncio.wait_for(
-                self._invoke_dispatch(call, session_id=session_id, policy=policy),
+                self._invoke_dispatch(
+                    call, session_id=session_id, policy=policy, tool_guard=tool_guard
+                ),
                 timeout=self.timeout_s,
             )
         except asyncio.TimeoutError:
@@ -308,6 +364,14 @@ class ToolExecutor:
                     error_code="TOOL_EXECUTION_FAILED",
                 )
             else:
+                if result.ok and call.name in WRITE_PATH_TOOLS and target is not None:
+                    tool_guard.sync_after_write(call.name, rel, target)
+                if before is not None and result.ok:
+                    changes = tool_guard.scan_changes(before)
+                    if changes["files"]:
+                        merged = dict(result.meta or {})
+                        merged["workspace_changes"] = changes
+                        result = replace(result, meta=merged)
                 content, meta = self._truncate(call, result.content, result.meta)
                 outcome = ToolOutcome(
                     call=call,
@@ -321,18 +385,30 @@ class ToolExecutor:
         return outcome
 
     async def _invoke_dispatch(
-        self, call: ToolCall, *, session_id: str, policy: RunPolicy
+        self,
+        call: ToolCall,
+        *,
+        session_id: str,
+        policy: RunPolicy,
+        tool_guard: ToolGuard,
     ) -> Any:
         if self._dispatch_impl is not None:
             value = self._dispatch_impl(call, session_id=session_id, policy=policy)
         else:
-            value = await self._default_dispatch(call, session_id=session_id, policy=policy)
+            value = await self._default_dispatch(
+                call, session_id=session_id, policy=policy, tool_guard=tool_guard
+            )
         if inspect.isawaitable(value):
             value = await value
         return value
 
     async def _default_dispatch(
-        self, call: ToolCall, *, session_id: str, policy: RunPolicy
+        self,
+        call: ToolCall,
+        *,
+        session_id: str,
+        policy: RunPolicy,
+        tool_guard: ToolGuard,
     ) -> ToolExecutionResult:
         """默认执行路径：查注册表 → 构造 ToolContext → 调 handler。"""
 
@@ -345,13 +421,16 @@ class ToolExecutor:
                 error_code="TOOL_NOT_FOUND",
             )
 
+        extras = dict(self._context_extras)
+        # read_file 通过 extras['anchor_writer'] 建立 fresh 锚点；与 sandbox 同一实现。
+        extras.setdefault("anchor_writer", tool_guard.anchor_writer)
         context = ToolContext(
             session_id=session_id,
-            worktree_path=self._worktree_path or os.getcwd(),
-            repo_root=self._worktree_path or os.getcwd(),
+            worktree_path=str(tool_guard.paths.root),
+            repo_root=str(tool_guard.paths.root),
             role=policy.role,
             ownership=policy.ownership,
-            extras=dict(self._context_extras),
+            extras=extras,
         )
         try:
             outcome = binding.handler(context, dict(call.args))

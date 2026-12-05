@@ -13,11 +13,11 @@
 
 from __future__ import annotations
 
-import fnmatch
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 from koven.core.guards import is_destructive_command
+from koven.core.ownership import ownership_matches as _ownership_matches_core
 from koven.harness.types import RunPolicy, ToolCall, Turn
 
 __all__ = [
@@ -98,35 +98,6 @@ def _is_write_tool(name: str) -> bool:
     return lowered in WRITE_TOOL_NAMES or lowered.startswith(_WRITE_NAME_PREFIXES)
 
 
-def _glob_match(path: str, pattern: str) -> bool:
-    """段感知 glob（支持 ``**`` 跨目录，单 ``*`` 不跨 ``/``）。
-
-    与 ``runtime/tool_sandbox.py`` 的私有实现语义一致；这里复制一份是为了
-    守卫可以独立单测，且不依赖 runtime 层。
-    """
-
-    path_parts = [part for part in str(path or "").replace("\\", "/").split("/") if part]
-    pat_parts = [part for part in str(pattern or "").replace("\\", "/").split("/") if part]
-    if not pat_parts:
-        return False
-
-    def match(i: int, j: int) -> bool:
-        if j == len(pat_parts):
-            return i == len(path_parts)
-        segment = pat_parts[j]
-        if segment == "**":
-            if j == len(pat_parts) - 1:
-                return True
-            return any(match(k, j + 1) for k in range(i, len(path_parts) + 1))
-        if i >= len(path_parts):
-            return False
-        if not fnmatch.fnmatchcase(path_parts[i], segment):
-            return False
-        return match(i + 1, j + 1)
-
-    return match(0, 0)
-
-
 def _relative_write_path(raw: Any) -> str | None:
     """把写工具参数里的 ``path`` 归一化为相对路径；绝对路径返回 None（越界）。"""
 
@@ -144,22 +115,13 @@ def _relative_write_path(raw: Any) -> str | None:
 
 
 def _ownership_matches(path: str, ownership: Sequence[str]) -> bool:
-    """空 ownership 表示「本策略不额外限制文件范围」，由沙箱兜底围禁。"""
+    """空 ownership 一律不命中（只读）。
 
-    if not ownership:
-        return True
-    target = str(path or "").strip("/") or "."
-    for raw in ownership:
-        glob = str(raw or "").replace("\\", "/").strip()
-        if not glob:
-            continue
-        if glob in {"*", "**", ".", "/"}:
-            return True
-        if glob.endswith("/"):
-            glob += "**"
-        if _glob_match(target, glob):
-            return True
-    return False
+    与 ``core.ownership`` / ``TOOLSandbox`` / ``harness.executor`` 同一语义：
+    「没取到写范围」不等于「可以写任意路径」。
+    """
+
+    return _ownership_matches_core(path, ownership)
 
 
 def _block(code: str, reason: str, **meta: Any) -> dict[str, Any]:
