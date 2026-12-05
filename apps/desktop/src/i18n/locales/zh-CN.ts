@@ -693,7 +693,6 @@ export const zhCN = {
   'settings.preset.saving': '正在保存并测试…',
   'settings.preset.expand': '展开 {name}',
   'settings.preset.noMatch': '没有匹配的提供方',
-  'settings.preset.addedNotice': '{name} 已添加',
   'settings.preset.reason.BASE_URL_REQUIRED': '先填服务地址才能保存',
   'settings.preset.reason.MODEL_REQUIRED': '先填模型名才能保存',
   'settings.preset.reason.API_KEY_REQUIRED': '先贴密钥才能保存',

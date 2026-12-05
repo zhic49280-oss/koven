@@ -46,15 +46,6 @@ import type { UiError } from './SettingsBits'
 
 const GROUP_FILTERS: readonly PresetGroupFilter[] = ['all', 'cn', 'global', 'local', 'custom']
 
-/** 保存成功的结论只停留 6 秒；横幅不长期占位。 */
-export const PRESET_NOTICE_MS = 6000
-
-/** 启动一次性消失计时器，返回清理函数（卸载或新提示时取消上一次计时）。 */
-export function scheduleNoticeClear(dismiss: () => void, ms = PRESET_NOTICE_MS): () => void {
-  const timer = setTimeout(dismiss, ms)
-  return () => clearTimeout(timer)
-}
-
 /** 与 useT() 同形的翻译函数；抽成类型便于纯函数单测。 */
 export type Translate = (key: MessageKey, vars?: MessageVars) => string
 
@@ -537,7 +528,6 @@ export interface PresetPanelProps {
   providers: readonly ProviderRecord[]
   busyId: string | null
   error: UiError | null
-  notice: string | null
   onSave: (preset: ProviderPresetRecord, draft: PresetDraft, apiKey: string) => void
   /** 测试注入的初始状态（运行时由组件自己管理）。 */
   initialQuery?: string
@@ -556,7 +546,6 @@ export function PresetPanel({
   providers,
   busyId,
   error,
-  notice,
   onSave,
   initialQuery,
   initialGroup,
@@ -633,7 +622,6 @@ export function PresetPanel({
       </div>
 
       <ErrorBanner error={error} />
-      {notice !== null ? <p className="ds-cfg-notice">{notice}</p> : null}
 
       <div className="ds-cfg-preset-list ds-cfg-scroll" role="list">
         {visible.length === 0 ? <p className="ds-cfg-empty">{t('settings.preset.noMatch')}</p> : null}
@@ -983,7 +971,6 @@ export default function ModelsTab(): JSX.Element {
   const [importOpen, setImportOpen] = useState(false)
   const [presetError, setPresetError] = useState<UiError | null>(null)
   const [presetBusyId, setPresetBusyId] = useState<string | null>(null)
-  const [presetNotice, setPresetNotice] = useState<string | null>(null)
 
   const loadProviders = useCallback(async (): Promise<void> => {
     setError(null)
@@ -1020,16 +1007,6 @@ export default function ModelsTab(): JSX.Element {
     void loadPresets()
     void loadSources()
   }, [loadProviders, loadPresets, loadSources])
-
-  // 保存成功的结论只留 6 秒，随后自动收起；新提示会重置计时。
-  useEffect(() => {
-    if (presetNotice === null) {
-      return undefined
-    }
-    return scheduleNoticeClear(() => {
-      setPresetNotice(null)
-    })
-  }, [presetNotice])
 
   const applyLastTest = (providerId: string, last: ProviderLastTest): void => {
     setProviders((current) =>
@@ -1170,7 +1147,6 @@ export default function ModelsTab(): JSX.Element {
   ): Promise<void> => {
     setPresetBusyId(preset.id)
     setPresetError(null)
-    setPresetNotice(null)
     try {
       const created: PresetCreateResult = await createProviderFromPreset({
         preset_id: preset.id,
@@ -1186,10 +1162,9 @@ export default function ModelsTab(): JSX.Element {
           last_test: created.provider.last_test ?? lastTestFromResult(created.test),
         })
       )
-      setPresetNotice(t('settings.preset.addedNotice', { name: created.provider.name }))
+      // 保存成功的反馈只靠预设行的「已添加」与表格状态列；不再弹顶部横幅。
     } catch (caught) {
       // 401 / 400 / 404 一律原样展示后端 detail.code / message，不做乐观成功。
-      setPresetNotice(null)
       setPresetError(toUiError(caught))
     } finally {
       setPresetBusyId(null)
@@ -1233,7 +1208,6 @@ export default function ModelsTab(): JSX.Element {
               providers={list}
               busyId={presetBusyId}
               error={presetError}
-              notice={presetNotice}
               onSave={(preset, draft, apiKey) => void handleSavePreset(preset, draft, apiKey)}
             />
           )}

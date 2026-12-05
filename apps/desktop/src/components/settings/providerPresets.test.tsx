@@ -6,18 +6,15 @@
  * 走到同一段渲染分支，不断言 mock 出来的「成功态」。
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nProvider } from '@/i18n'
-import { zhCN } from '@/i18n/locales/zh-CN'
 import {
   lastTestFromResult,
-  PRESET_NOTICE_MS,
   PresetPanel,
   ProviderTable,
   relativeAgo,
-  scheduleNoticeClear,
 } from './ModelsTab'
 import { ProviderLogo } from './ProviderLogo'
 import type { ProviderPresetRecord, ProviderRecord } from './settingsApi'
@@ -107,7 +104,6 @@ function panel(props: Partial<ComponentProps<typeof PresetPanel>> = {}): string 
       providers={PROVIDERS}
       busyId={null}
       error={null}
-      notice={null}
       onSave={() => undefined}
       {...props}
     />
@@ -497,11 +493,9 @@ describe('模型页 · 保存结果收敛（UX-01）', () => {
     expect(missing).not.toContain('更新并测试')
   })
 
-  it('保存成功横幅只说结论，不再向用户解释测试结果归属', () => {
-    const notice = zhCN['settings.preset.addedNotice'].replace('{name}', '小米 MiMo')
-    const html = panel({ notice })
-    expect(html).toContain('小米 MiMo 已添加')
-    expect(html).not.toContain('测试结果')
+  it('保存成功后不再弹顶部横幅，结论只留在预设行与状态列', () => {
+    const html = panel()
+    expect(html).not.toContain('ds-cfg-notice')
   })
 
   it('已添加后清掉该预设残留的密钥点，其他行不动', () => {
@@ -509,25 +503,5 @@ describe('模型页 · 保存结果收敛（UX-01）', () => {
     expect(clearAddedPresetKeys(keys, ['deepseek'])).toEqual({ 'xiaomi-plan': 'sk-new' })
     // 没有命中时返回同一个对象，避免无意义的重渲染。
     expect(clearAddedPresetKeys(keys, ['ollama'])).toBe(keys)
-  })
-
-  it('横幅 6 秒后自动收起，提前清理则不会再触发', () => {
-    vi.useFakeTimers()
-    try {
-      const dismiss = vi.fn()
-      scheduleNoticeClear(dismiss)
-      vi.advanceTimersByTime(PRESET_NOTICE_MS - 1)
-      expect(dismiss).not.toHaveBeenCalled()
-      vi.advanceTimersByTime(1)
-      expect(dismiss).toHaveBeenCalledTimes(1)
-
-      const cancelled = vi.fn()
-      const stop = scheduleNoticeClear(cancelled)
-      stop()
-      vi.advanceTimersByTime(PRESET_NOTICE_MS)
-      expect(cancelled).not.toHaveBeenCalled()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })

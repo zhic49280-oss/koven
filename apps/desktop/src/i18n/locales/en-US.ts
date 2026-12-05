@@ -693,7 +693,6 @@ export const enUS: Record<MessageKey, string> = {
   'settings.preset.saving': 'Saving and testing…',
   'settings.preset.expand': 'Expand {name}',
   'settings.preset.noMatch': 'No matching provider',
-  'settings.preset.addedNotice': '{name} added',
   'settings.preset.reason.BASE_URL_REQUIRED': 'Fill the service address before saving',
   'settings.preset.reason.MODEL_REQUIRED': 'Fill the model name before saving',
   'settings.preset.reason.API_KEY_REQUIRED': 'Paste the key before saving',
