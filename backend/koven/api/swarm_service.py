@@ -1286,6 +1286,8 @@ class SwarmService:
             context_extras={
                 "db": self.db,
                 "orchestrator": self.orchestrator(),
+                "config": self.config,
+                "paths": self.paths,
                 swarm_tools.DELEGATION_RUNTIME_KEY: self.runtime(),
                 swarm_tools.DELEGATION_SPEC_FACTORY_KEY: self._spec_factory,
             },

@@ -15,10 +15,14 @@
 - **不 import runtime 实现**：runtime、spec_factory 全部由组合根注入。harness
   只依赖 ``runtime.interfaces`` 的数据契约，避免 harness ↔ runtime 反向依赖
   （``harness/loop.py`` / ``harness/tools.py`` 的同一约束）。
-- **默认只读**：``ownership`` 为空时不授予任何写入边界，并把 ``spec.stage``
-  标成 :data:`READONLY_STAGE`；组合根（``SwarmService._executor_factory``）据此
-  把写/执行类工具从子代理的工具集里物理裁掉。只读角色（researcher / security）
-  本来就在 ``roles.registry.WRITE_FORBIDDEN_ROLE_IDS`` 里，双重保险。
+- **默认只读**：``ownership`` 显式给出时永远可写；留空时按
+  ``config.delegation.default_readonly`` 决定（配置缺失回落旧行为=只读）。
+  只读时把 ``spec.stage`` 标成 :data:`READONLY_STAGE`，组合根
+  （``SwarmService._executor_factory``）据此把写/执行类工具从子代理的工具集里物理
+  裁掉。只读角色（researcher / security）本来就在
+  ``roles.registry.WRITE_FORBIDDEN_ROLE_IDS`` 里，双重保险。
+- **worktree 隔离**：按 ``config.delegation.worktree_isolation``；``false`` 直接用
+  会话工作区，``true`` 才为子会话建独立 git worktree（非 git 仓/建失败回落并说明）。
 - **禁止递归委派**：子代理的 session 命中 :data:`_CHILD_SESSIONS` 时直接返回
   ``NESTED_DELEGATION``，不让「委派里再委派」无限套娃。
 """
@@ -98,6 +102,12 @@ class DelegateResult:
     error_code: str = ""
     turns: int = 0
     tokens: int = 0
+    #: 停机原因：``max_iterations(config)`` 表示轮次被 ``delegation.max_iterations`` 截断。
+    stop_reason: str = ""
+    #: 只读来源：``config.delegation.default_readonly`` / ``ownership`` / 空串（旧默认）。
+    readonly_source: str = ""
+    #: worktree 隔离回落原因（非空表示配置要求隔离但按会话工作区运行）。
+    worktree_note: str = ""
     diagnostics: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -115,6 +125,10 @@ class DelegateResult:
             "role": self.role,
             "turns": int(self.turns),
             "error_code": self.error_code,
+            "stop_reason": self.stop_reason,
+            "readonly_source": self.readonly_source,
+            "worktree_note": self.worktree_note,
+            "diagnostics": dict(self.diagnostics),
         }
 
 
@@ -122,6 +136,121 @@ def _normalize_role(raw: Any) -> str:
     text = str(raw or "").strip().lower()
     text = _ROLE_ALIASES.get(text, text)
     return text
+
+
+def _config_delegation(config: Any, key: str) -> Any:
+    """读 ``config.delegation.<key>``；支持 pydantic 对象与 dict，缺失返回 ``None``。"""
+
+    section = getattr(config, "delegation", None)
+    if section is None:
+        return None
+    if isinstance(section, Mapping):
+        return section.get(key)
+    return getattr(section, key, None)
+
+
+def _config_bool(config: Any, key: str) -> bool | None:
+    """把配置布尔值解析成 bool；缺失/坏值返回 ``None``（调用方决定回落）。"""
+
+    raw = _config_delegation(config, key)
+    if isinstance(raw, bool):
+        return raw
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on"}:
+        return True
+    if text in {"0", "false", "no", "off"}:
+        return False
+    return None
+
+
+def _resolve_readonly(
+    config: Any, ownership: Sequence[str]
+) -> tuple[bool, tuple[str, ...], str]:
+    """决定子代理是否只读，返回 ``(readonly, ownership_globs, source)``。
+
+    - 显式给 ``ownership``：永远可写，配置不覆盖（``source=ownership``）；
+    - 未给 ``ownership`` 且配置缺失：保持旧行为（只读，``source=""``）；
+    - 未给 ``ownership`` 且配置在：按 ``delegation.default_readonly`` 生效；
+      ``false`` 时把会话工作区（``**``）作为写范围，否则子代理即使拿到写工具也
+      没有可写边界，等于配置没生效。
+    """
+
+    if ownership:
+        return False, tuple(ownership), "ownership"
+    configured = _config_bool(config, "default_readonly")
+    if configured is None:
+        return True, (), ""
+    if configured:
+        return True, (), "config.delegation.default_readonly"
+    return False, ("**",), "config.delegation.default_readonly"
+
+
+def _resolve_workspace(
+    *,
+    config: Any,
+    paths: Any,
+    db: Any,
+    project_id: str,
+    child_session_id: str,
+    session_workspace: str,
+) -> tuple[str, str, str]:
+    """按 ``delegation.worktree_isolation`` 决定子代理工作目录。
+
+    返回 ``(working_directory, workspace_mode, note)``：
+
+    - ``false``（默认）：不建 worktree，直接用会话工作区；
+    - ``true``：为子会话建独立 git worktree；项目不是 git 仓 / 缺数据根 /
+      创建失败时回落到会话工作区，并在 ``note`` 里写清原因（不静默）。
+    """
+
+    isolation = _config_bool(config, "worktree_isolation")
+    if isolation is not True:
+        return str(session_workspace or "."), "", ""
+    if paths is None or db is None or not str(project_id or "").strip():
+        return (
+            str(session_workspace or "."),
+            "",
+            "worktree_isolation=true 但缺少数据根/项目信息，按会话工作区运行",
+        )
+    try:
+        project = db.get_project(str(project_id))
+    except Exception:  # noqa: BLE001 - 项目读失败按回落处理
+        project = None
+    if not project:
+        return (
+            str(session_workspace or "."),
+            "",
+            "worktree_isolation=true 但项目记录不存在，按会话工作区运行",
+        )
+    project_root = str(project.get("root_path") or "").strip()
+    if str(project.get("vcs_type") or "").strip().lower() != "git":
+        return (
+            project_root or str(session_workspace or "."),
+            "direct_workspace",
+            "worktree_isolation=true 但项目不是 git 仓，回落到项目目录",
+        )
+    try:
+        from koven.core.worktree import WorktreeManager
+
+        manager = WorktreeManager(paths)
+        info = manager.create(
+            project,
+            child_session_id,
+            str(project.get("default_base_branch") or ""),
+        )
+        worktree_path = str(info.get("worktree_path") or "").strip()
+        if not worktree_path:
+            raise RuntimeError("WorktreeManager 未返回 worktree_path")
+    except Exception as exc:  # noqa: BLE001 - 建 worktree 失败必须回落并说明
+        return (
+            str(session_workspace or "."),
+            "",
+            f"worktree_isolation=true 但创建 worktree 失败"
+            f"（{type(exc).__name__}: {exc}），按会话工作区运行",
+        )
+    return worktree_path, "isolated_worktree", ""
 
 
 def _failed(
@@ -145,15 +274,17 @@ def _failed(
 def _child_session(
     *,
     db: Any,
+    child_session_id: str,
     parent_session_id: str,
     project_id: str,
     role: str,
     task: str,
     working_directory: str,
+    workspace_mode: str = "",
 ) -> str:
     """建 child session；拿不到父会话/项目时退化为纯内存 id（不阻断委派）。"""
 
-    child_id = f"csess_{uuid.uuid4().hex[:12]}"
+    child_id = child_session_id or f"csess_{uuid.uuid4().hex[:12]}"
     if db is None or not parent_session_id:
         return child_id
     try:
@@ -163,11 +294,17 @@ def _child_session(
     pid = str(project_id or parent.get("project_id") or "")
     if not pid:
         return child_id
+    parent_mode = str(parent.get("workspace_mode") or "").strip()
+    # 没建独立 worktree 时只继承只读模式；其余记为 direct_workspace，避免子会话
+    # 声称拥有一个并不存在的 worktree。
+    mode = str(workspace_mode or "").strip()
+    if not mode:
+        mode = "readonly_head" if parent_mode == "readonly_head" else "direct_workspace"
     try:
         db.create_session(
             project_id=pid,
             title=f"delegate.{role}: {task[:40]}".strip(),
-            workspace_mode=str(parent.get("workspace_mode") or "isolated_worktree"),
+            workspace_mode=mode,
             worktree_path=str(working_directory or parent.get("worktree_path") or ""),
             base_branch=str(parent.get("base_branch") or "main"),
             parent_session_id=str(parent_session_id),
@@ -199,11 +336,11 @@ def _build_spec(
     role: str,
     task: str,
     ownership: Sequence[str],
+    readonly: bool,
     working_directory: str,
 ) -> Any:
     """优先用组合根注入的 spec_factory（保证与编排层同一套字段）。"""
 
-    readonly = not ownership
     kwargs: dict[str, Any] = {
         "session_id": child_session_id,
         "run_id": "",
@@ -244,6 +381,8 @@ def _finish(
     role: str,
     task: str,
     db: Any,
+    readonly_source: str = "",
+    worktree_note: str = "",
 ) -> DelegateResult:
     output = str(getattr(result, "output", "") or "")
     if len(output) > _OUTPUT_LIMIT:
@@ -258,6 +397,9 @@ def _finish(
         error_code=str(getattr(result, "error_code", "") or ""),
         turns=int(getattr(result, "turns", 0) or 0),
         tokens=int(getattr(result, "tokens", 0) or 0),
+        stop_reason=str(getattr(result, "stop_reason", "") or ""),
+        readonly_source=readonly_source,
+        worktree_note=worktree_note,
     )
 
 
@@ -274,6 +416,8 @@ async def delegate(
     project_id: str = "",
     db: Any = None,
     timeout_seconds: int = 0,
+    config: Any = None,
+    paths: Any = None,
 ) -> DelegateResult:
     """派一个子代理去干 ``task``，返回 :class:`DelegateResult`。
 
@@ -284,11 +428,12 @@ async def delegate(
     task:
         可独立执行的任务描述；子代理拿到的 system prompt 只包含它 + 只读约束。
     ownership:
-        允许写入的工作区相对 glob；**留空 = 只读**。
+        允许写入的工作区相对 glob；**留空时**按 ``delegation.default_readonly``
+        决定只读与否（显式给出时永远优先）。
     wait:
         ``True`` 等子代理跑完再返回结论；``False`` 立即返回 ``running``，
         任务在后台继续（用 :func:`pending_delegate` 取终态）。
-    runtime / spec_factory / db / parent_session_id / project_id:
+    runtime / spec_factory / db / parent_session_id / project_id / config / paths:
         组合根注入（``SwarmService.chat_executor`` 的 context_extras）。
     """
 
@@ -324,13 +469,25 @@ async def delegate(
         )
 
     scopes = tuple(str(item).strip() for item in (ownership or ()) if str(item or "").strip())
+    readonly, effective_scopes, readonly_source = _resolve_readonly(config, scopes)
+    child_id = f"csess_{uuid.uuid4().hex[:12]}"
+    resolved_dir, workspace_mode, worktree_note = _resolve_workspace(
+        config=config,
+        paths=paths,
+        db=db,
+        project_id=str(project_id or ""),
+        child_session_id=child_id,
+        session_workspace=str(working_directory or ""),
+    )
     child_id = _child_session(
         db=db,
+        child_session_id=child_id,
         parent_session_id=str(parent_session_id or ""),
         project_id=str(project_id or ""),
         role=normalized,
         task=body,
-        working_directory=str(working_directory or ""),
+        working_directory=str(resolved_dir or ""),
+        workspace_mode=workspace_mode,
     )
     _CHILD_SESSIONS.add(child_id)
 
@@ -342,8 +499,9 @@ async def delegate(
             project_id=str(project_id or ""),
             role=normalized,
             task=body,
-            ownership=scopes,
-            working_directory=str(working_directory or ""),
+            ownership=effective_scopes,
+            readonly=readonly,
+            working_directory=str(resolved_dir or ""),
         )
         if int(timeout_seconds or 0) > 0 and hasattr(spec, "__dataclass_fields__"):
             # frozen dataclass：只能通过 object.__setattr__ 覆盖超时（测试/调试用）。
@@ -370,7 +528,15 @@ async def delegate(
                 role=normalized,
                 task=body,
             )
-        return _finish(result, child_session_id=child_id, role=normalized, task=body, db=db)
+        return _finish(
+            result,
+            child_session_id=child_id,
+            role=normalized,
+            task=body,
+            db=db,
+            readonly_source=readonly_source,
+            worktree_note=worktree_note,
+        )
 
     if wait:
         return await _run()

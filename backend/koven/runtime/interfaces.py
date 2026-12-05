@@ -154,7 +154,7 @@ class WorkerTaskSpec:
 
 @dataclass(frozen=True)
 class WorkerResult:
-    """子成员终态（五个字段即验收口径；细节走回调/事件）。"""
+    """子成员终态（五个验收字段 + 可观测的 ``stop_reason``）。"""
 
     status: WorkerStatus
     turns: int = 0
@@ -162,6 +162,9 @@ class WorkerResult:
     tokens: int = 0
     error_code: str = ""
     output: str = ""
+    #: 停机原因（``max_turns`` / ``max_iterations(config)`` 等）；空串表示自然结束。
+    #: 轮次上限来自配置时显式标记，便于上层区分「配置截断」与「角色预算耗尽」。
+    stop_reason: str = ""
 
 
 @dataclass(frozen=True)

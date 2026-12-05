@@ -491,6 +491,7 @@ class LocalWorkerLoop:
         self._seed_messages()
         status: str = "failed"
         error_code = ""
+        stop_reason = ""
         try:
             while self.turns < self.budget.max_turns:
                 await self._drain_steers()
@@ -504,6 +505,7 @@ class LocalWorkerLoop:
             else:
                 status = "fused"
                 error_code = "MAX_TURNS"
+                stop_reason = "max_turns"
         except asyncio.CancelledError:
             await self._abort_open_run("CANCELLED")
             raise
@@ -527,6 +529,7 @@ class LocalWorkerLoop:
             tokens=int(self.last_measurement.total_tokens) if self.last_measurement else 0,
             error_code=error_code,
             output=self.last_output,
+            stop_reason=stop_reason,
         )
 
     def _seed_messages(self) -> None:

@@ -2,8 +2,11 @@
 
 职责边界（05 P3-03 / 01 §4.2）：
 
-- **并发上限**来自 ``RoleProfile.max_concurrent``（05 P3-01 的单一事实源），不是
-  编排层随手写的数字；同一角色的第 N+1 个 worker 在信号量上**排队**而不是并行。
+- **并发上限**来自 ``RoleProfile.max_concurrent``（05 P3-01 的单一事实源）与
+  ``config.delegation.max_concurrent_children`` 的较小值：同一角色的第 N+1 个
+  worker 在信号量上**排队**而不是并行；配置缺失/非法时只看角色值。
+- **轮次上限**是 ``RoleProfile.max_turns`` 与 ``config.delegation.max_iterations``
+  的较小值；被配置截断时结果标 ``stop_reason=max_iterations(config)``。
 - **超时**来自 ``RoleProfile.timeout_seconds``（spec 可显式覆盖，便于测试）；
   超时/取消都会走 ``LocalWorkerLoop.cleanup()`` → ``cleanup_worktree_processes``
   **按 pid 集合**杀掉本 worker 的子进程，再调结构化回调 ``on_worker_finished``。
@@ -21,7 +24,8 @@ import asyncio
 import inspect
 import time
 import uuid
-from dataclasses import dataclass, field
+from contextlib import AsyncExitStack
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Optional
 
 from koven.roles.profiles import RoleProfile, default_profile
@@ -84,6 +88,9 @@ class _WorkerHandle:
     steer_count: int = 0
     result: Optional[WorkerResult] = None
     callback_error: str = ""
+    #: ``config.delegation.max_iterations`` 生效且严格小于角色/规格预算时的上限值；
+    #: 0 表示配置没有收紧轮次（命中 MAX_TURNS 时不应标成 config 截断）。
+    config_max_iterations: int = 0
 
     @property
     def done(self) -> bool:
@@ -136,6 +143,9 @@ class LocalAgentRuntime:
 
         self._workers: dict[str, _WorkerHandle] = {}
         self._semaphores: dict[str, asyncio.Semaphore] = {}
+        #: ``delegation.max_concurrent_children`` 的全局闸门（跨角色）；None = 未配置/非法。
+        self._global_children_semaphore: Optional[asyncio.Semaphore] = None
+        self._global_children_limit = 0
         self._reaped = False
 
     # ---- 生命周期 -----------------------------------------------------
@@ -172,6 +182,14 @@ class LocalAgentRuntime:
             return await self._run_cli_worker(spec)
         profile = self._resolve_profile(spec.role)
         budget = self._build_budget(spec, profile)
+        # 配置的 max_iterations 是否真的收紧了本 worker（严格小于 role/spec 预算）。
+        role_max_turns = int(spec.max_turns or profile.max_turns)
+        configured_iterations = self._delegation_int("max_iterations")
+        config_max_iterations = (
+            configured_iterations
+            if configured_iterations is not None and configured_iterations < role_max_turns
+            else 0
+        )
         worker_id = str(spec.worker_id or f"wk_{uuid.uuid4().hex[:8]}")
         if worker_id in self._workers and not self._workers[worker_id].done:
             raise ValueError(f"worker_id 已在运行：{worker_id}")
@@ -185,6 +203,7 @@ class LocalAgentRuntime:
             budget=budget,
             queue=queue,
             loop=loop,
+            config_max_iterations=config_max_iterations,
         )
         self._workers[worker_id] = handle
         handle.task = asyncio.create_task(
@@ -353,6 +372,11 @@ class LocalAgentRuntime:
 
     def _build_budget(self, spec: WorkerTaskSpec, profile: RoleProfile) -> WorkerBudget:
         max_turns = int(spec.max_turns or profile.max_turns)
+        # ``delegation.max_iterations`` 是**硬上限**：与角色/规格预算取小。
+        # 非法/缺失时保持原值（回落 role 值，绝不因为配置读坏而抛）。
+        configured_iterations = self._delegation_int("max_iterations")
+        if configured_iterations is not None:
+            max_turns = min(max_turns, configured_iterations)
         timeout = int(spec.timeout_seconds or profile.timeout_seconds)
         resolution = self._resolve_context_window_detail(spec)
         try:
@@ -455,6 +479,43 @@ class LocalAgentRuntime:
             "source": str(record.get("source") or ""),
         }
 
+    def _delegation_raw(self, key: str) -> Any:
+        """读 ``config.delegation.<key>``；配置缺失/不是对象时返回 ``None``。"""
+
+        section = getattr(self._config, "delegation", None)
+        if section is None:
+            return None
+        if isinstance(section, Mapping):
+            return section.get(key)
+        return getattr(section, key, None)
+
+    def _delegation_int(self, key: str) -> Optional[int]:
+        """把配置整数解析成正数；缺失/坏值/``<1`` 一律返回 ``None``（回落角色值，不抛）。"""
+
+        raw = self._delegation_raw(key)
+        if isinstance(raw, bool) or raw is None:
+            return None
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return None
+        return value if value >= 1 else None
+
+    def _children_semaphore(self) -> Optional[asyncio.Semaphore]:
+        """``delegation.max_concurrent_children`` 的全局闸门（跨角色共享）。
+
+        与每个角色的 ``RoleProfile.max_concurrent`` 信号量**同时获取**，生效并发
+        因此是二者的较小值；配置读坏时返回 ``None``，只保留角色值。
+        """
+
+        limit = self._delegation_int("max_concurrent_children")
+        if limit is None:
+            return None
+        if self._global_children_semaphore is None or self._global_children_limit != limit:
+            self._global_children_semaphore = asyncio.Semaphore(limit)
+            self._global_children_limit = limit
+        return self._global_children_semaphore
+
     def _semaphore(self, role: str, max_concurrent: int) -> asyncio.Semaphore:
         semaphore = self._semaphores.get(role)
         if semaphore is None:
@@ -491,11 +552,16 @@ class LocalAgentRuntime:
 
     async def _guarded(self, handle: _WorkerHandle) -> WorkerResult:
         semaphore = self._semaphore(handle.spec.role, handle.profile.max_concurrent)
+        children_gate = self._children_semaphore()
         result: Optional[WorkerResult] = None
         info: dict[str, Any] = {}
         try:
             handle.status = "queued"
-            async with semaphore:
+            # 先拿全局闸门再拿角色闸门：生效并发 = min(配置全局上限, 角色上限)。
+            async with AsyncExitStack() as stack:
+                if children_gate is not None:
+                    await stack.enter_async_context(children_gate)
+                await stack.enter_async_context(semaphore)
                 handle.status = "running"
                 handle.started_at = time.time()
                 try:
@@ -517,7 +583,7 @@ class LocalAgentRuntime:
                     handle.status = result.status
                     info = await handle.loop.cleanup("finished")
         except asyncio.CancelledError:
-            # 还在排队就被取消：没有 loop 运行，仍按结构化取消返回。
+            # 还在排队（等全局/角色闸门）就被取消：没有 loop 运行，仍按结构化取消返回。
             handle.status = "cancelled"
             info = await handle.loop.cleanup("cancelled")
             result = self._terminal_result(handle, "cancelled", "CANCELLED")
@@ -525,6 +591,9 @@ class LocalAgentRuntime:
             if result is None:  # pragma: no cover - 防御性兜底
                 result = self._terminal_result(handle, "failed", "UNKNOWN")
                 handle.status = "failed"
+            elif handle.config_max_iterations and result.error_code == "MAX_TURNS":
+                # 配置硬上限真的生效：显式标 stop_reason，别让上层误以为角色预算耗尽。
+                result = replace(result, stop_reason="max_iterations(config)")
             handle.finished_at = time.time()
             handle.result = result
             await self._notify(handle, result, info)

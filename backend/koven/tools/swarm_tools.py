@@ -1342,6 +1342,8 @@ async def _delegate(ctx: ToolContext, args: Mapping[str, Any]) -> ToolExecutionR
         parent_session_id=str(ctx.session_id or ""),
         project_id=str(ctx.project_id or ""),
         db=extras.get("db"),
+        config=extras.get("config"),
+        paths=extras.get("paths"),
     )
     payload = result.as_dict()
     if len(payload["output"]) > DELEGATE_OUTPUT_LIMIT:
