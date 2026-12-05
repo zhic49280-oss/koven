@@ -8,8 +8,11 @@
 3. **WARN** 卡片选择器的 padding 任一分量 ≥ 20px（网页留白会把一屏压成半屏）；
 4. 打印统计：字号种类数 / 卡片数 / 状态色令牌使用数。
 
-扫描范围：`apps/desktop/src/index.css` 与 `apps/desktop/src/components/**/*.css`。
-排除：`components/team/**`（另一张卡负责）、`theme/*.css`（令牌事实源本身含 px 与 hex）。
+扫描范围：`apps/desktop/src/index.css` 与 `apps/desktop/src/components/**/*.css`（含 `components/team/**`，
+右栏 372px 是用户觉得最丑的一块，必须参与判定）。
+排除：`theme/*.css`（令牌事实源本身含 px 与 hex）。
+
+行号必须是真实行号：删注释时保留换行（注释字符换成空格），否则报错位置会和编辑器差几十行。
 
 用法：
     backend/.venv/Scripts/python.exe scripts/check_ui_density.py
@@ -18,7 +21,6 @@
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,15 +56,22 @@ def scanned_files() -> list[Path]:
     if index.exists():
         files.append(index)
     for path in sorted((SRC / "components").rglob("*.css")):
-        rel = path.relative_to(SRC).as_posix()
-        if rel.startswith("components/team/"):
-            continue  # 另一张卡负责
         files.append(path)
     return files
 
 
 def strip_comments(text: str) -> str:
-    return re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    """删注释但**保留换行**：注释内容换成空格，换行原样留下。
+
+    旧实现 `re.sub(r"/\\*.*?\\*/", "", ...)` 会把整段注释连换行一起删掉，
+    之后 `text.count("\\n", 0, pos)` 算出的行号比真实行号小（settings.css:232 → :206），
+    报错位置对不上，修的时候会找错地方。
+    """
+
+    def blank(match: re.Match[str]) -> str:
+        return "".join("\n" if char == "\n" else " " for char in match.group(0))
+
+    return re.sub(r"/\*.*?\*/", blank, text, flags=re.S)
 
 
 def main() -> int:

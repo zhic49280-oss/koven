@@ -7,7 +7,7 @@
 | 纯文案 / 日志行（终端输出、README、Release notes） | 语法或解析检查（`pwsh` Parser / `python -c "import x"`）+ 相关单测 | 全量 e2e、重新打包、跑桌面构建 |
 | 版本比较、路径解析、安装/升级步骤等逻辑 | 相关单测 + **一次**真机 e2e（真实家目录或临时家目录） | 重复多轮 e2e |
 | 发版 | 构建产物（wheel / zip / setup.exe）+ 一次干净安装 | 每改一行都重打包 |
-| 前端 UI | `npm --prefix apps/desktop run typecheck` + 相关 vitest + 一张截图 | 全量 vitest（除非改动公共令牌/组件） |
+| 前端 UI | `npm --prefix apps/desktop run typecheck` + 相关 vitest + 一张截图 + **密度门禁输出**（`python scripts/check_ui_density.py`；类名/重复选择器门禁 `check_ui_classes.py` / `check_css_dupes.py` 随 CI 跑，改了样式就一起看） | 全量 vitest（除非改动公共令牌/组件） |
 
 补充约定：
 

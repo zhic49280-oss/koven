@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "note": "存量悬空 ds-* 类（TSX 引用、CSS 零命中）：只拦新增。修掉一个就从这里删一条，不要整体重生成，否则新违规会被一起写进来。清单来源：2026-12-05 补门禁时实测，清理属另一批（改 apps/）。",
+  "classes": {
+    "ds-cfg-prov-stat__word": "存量：ModelsTab 提供方状态文案 span；CSS 只有 __dot，没有 __word 规则",
+    "ds-command-text": "存量：TranscriptFeed / 命令回显文本 span；样式靠父级 .ds-command-line，类名从未落地",
+    "ds-extx-chip--cap": "存量：ExtensionsTab 能力 chip 用了 12 处；CSS 只定义了 .ds-extx-chip--mono，--cap 规则从未落地",
+    "ds-health-popover": "存量：ContextHealthBar 弹层容器，只有内联 POPOVER_STYLE，没有 CSS 规则",
+    "ds-logs-entry": "存量：TeamPanel 日志按钮附加类；CSS 只有 .ds-logs-entry-label",
+    "ds-msg-block": "存量：TranscriptFeed 消息块容器；CSS 只有 .ds-msg-markdown / .ds-msg-body",
+    "ds-msg-menu": "存量：TranscriptFeed 消息操作 <details>，CSS 无规则（靠 .ds-msg-actions 布局）",
+    "ds-msg-menu-toggle": "存量：TranscriptFeed 消息操作 <summary>，CSS 无规则",
+    "ds-run-actions": "存量：TeamPanel 推进/合并按钮行，CSS 无规则",
+    "ds-run-actions__note": "存量：TeamPanel 操作提示文案，CSS 无规则",
+    "ds-tb-lang": "存量：TitleBar 语言切换按钮，样式走内联 style，无 CSS 规则",
+    "ds-turn-failure": "存量：TranscriptFeed 失败提示卡，CSS 无规则"
+  }
+}
