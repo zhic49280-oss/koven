@@ -1,0 +1,387 @@
+/* ==========================================================================
+   App shell (W3) — 52px title bar, stacked spaces, global status strip.
+
+   Visual source: docs/ui-redesign/koven-workspace.html (#titlebar).
+   Only tokens: colours from theme/tokens.css, sizes from theme/scale.css.
+   No hex / no bare font-size (scripts/check_ui_density.py enforces both).
+   ========================================================================== */
+
+.kv-app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+}
+
+/* -------------------------------- title bar ------------------------------- */
+
+.kv-titlebar {
+  position: relative;
+  z-index: 40;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-7);
+  padding: 0 var(--sp-5);
+  border-bottom: 1px solid var(--border-soft);
+  background: linear-gradient(180deg, var(--surface), var(--bg));
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* Drag regions swallow clicks: every control opts out explicitly. */
+.kv-titlebar button,
+.kv-titlebar input,
+.kv-titlebar__brand {
+  -webkit-app-region: no-drag;
+}
+
+.kv-titlebar__brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.kv-titlebar__mark {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-chip);
+  object-fit: contain;
+}
+
+.kv-titlebar__name {
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+
+/* --------------------------- 日常 / 工作室 switch ------------------------- */
+
+.kv-titlebar__modes {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+}
+
+.kv-titlebar__mode {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 28px;
+  padding: 0 var(--sp-6);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-12-5);
+  transition: background var(--dur-1) ease, color var(--dur-1) ease;
+}
+
+.kv-titlebar__mode:hover {
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.kv-titlebar__mode[aria-selected='true'] {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.kv-titlebar__kbd {
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  line-height: 14px;
+}
+
+/* --------------------------------- crumbs --------------------------------- */
+
+.kv-titlebar__crumbs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-12);
+}
+
+.kv-titlebar__repo {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+}
+
+.kv-titlebar__repo svg {
+  flex: none;
+  opacity: 0.65;
+}
+
+.kv-titlebar__repo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-titlebar__branch {
+  flex: none;
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.kv-titlebar__branch[data-dirty='true'] {
+  color: var(--st-blocked);
+}
+
+.kv-titlebar__folder {
+  flex: none;
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-xs);
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+/* ------------------------------- right side -------------------------------- */
+
+.kv-titlebar__right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-5);
+  margin-left: auto;
+}
+
+.kv-titlebar__run {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 5px var(--sp-4);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-11-5);
+}
+
+.kv-titlebar__run-id {
+  color: var(--muted-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.kv-titlebar__run-phase {
+  color: var(--fg);
+  font-size: var(--fs-11);
+  font-weight: 500;
+}
+
+.kv-titlebar__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.kv-titlebar__dot[data-live='true'] {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.kv-titlebar__src,
+.kv-titlebar__gear {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: 30px;
+  padding: 0 var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-11-5);
+  transition: background var(--dur-1) ease, color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+
+.kv-titlebar__src:hover,
+.kv-titlebar__gear:hover {
+  border-color: var(--border-soft);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.kv-titlebar__src[aria-expanded='true'] {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.kv-titlebar__src-count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+}
+
+.kv-titlebar__reserved {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.kv-titlebar__reserved[data-debug='true'] {
+  outline: 1px dashed var(--st-blocked);
+  outline-offset: -3px;
+}
+
+.kv-titlebar__reserved span {
+  color: var(--st-blocked);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+}
+
+/* --------------------------- sources popover ------------------------------ */
+
+.kv-titlebar__pop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) 0;
+}
+
+.kv-titlebar__pop-head {
+  padding: var(--sp-2) var(--sp-6) var(--sp-3);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10-5);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kv-titlebar__pop-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-6);
+}
+
+.kv-titlebar__pop-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: var(--fs-12-5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-titlebar__pop-state {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-11);
+}
+
+.kv-titlebar__pop-empty {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-6) var(--sp-5);
+  color: var(--muted);
+  font-size: var(--fs-12);
+  line-height: var(--lh-body);
+}
+
+.kv-titlebar__pop-foot {
+  margin-top: var(--sp-2);
+  padding: var(--sp-3) var(--sp-6) var(--sp-1);
+  border-top: 1px solid var(--border-soft);
+}
+
+.kv-titlebar__pop-act {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ------------------------------ status strip ------------------------------ */
+
+.kv-app__status {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-5) 0;
+}
+
+.kv-stale {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-5);
+  border: 1px solid var(--border-soft);
+  border-left: 2px solid var(--st-blocked);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
+  color: var(--muted-2);
+  font-size: var(--fs-11-5);
+}
+
+.kv-stale__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kv-stale__act {
+  flex: none;
+}
+
+/* Visually hidden live region: announces snapshot refresh without layout. */
+.kv-app__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* --------------------------------- spaces --------------------------------- */
+
+.kv-app__spaces {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Both spaces stay mounted (scroll position + composer drafts survive the
+   switch); `hidden` must win over the display rule below. */
+.kv-app__space {
+  height: 100%;
+  min-height: 0;
+}
+
+.kv-app__space[hidden] {
+  display: none;
+}

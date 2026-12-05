@@ -3,28 +3,39 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import type { JSX } from 'react'
 import TitleBar from '@/components/shell/TitleBar'
 import EmptyOnboarding from './EmptyOnboarding'
 import { renderMarkup } from '@/test/render'
 
 const noop = (): void => undefined
 
+function titleBar(): JSX.Element {
+  return (
+    <TitleBar
+      mode="normal"
+      onModeChange={noop}
+      projectName="demo"
+      branch={null}
+      connectivity="connected"
+      sources={[]}
+      onOpenSettings={noop}
+    />
+  )
+}
+
 describe('i18n 切换', () => {
-  it('标题栏连接状态随语言变化', () => {
-    const zh = renderMarkup(
-      <TitleBar projectName="demo" branch={null} sessionTitle="新对话" connectivity="connected" />,
-      'zh-CN'
-    )
-    const en = renderMarkup(
-      <TitleBar projectName="demo" branch={null} sessionTitle="New chat" connectivity="connected" />,
-      'en-US'
-    )
-    expect(zh).toContain('已连接')
+  it('标题栏空间与服务状态随语言变化', () => {
+    const zh = renderMarkup(titleBar(), 'zh-CN')
+    const en = renderMarkup(titleBar(), 'en-US')
+    expect(zh).toContain('日常')
     expect(zh).toContain('文件夹')
-    expect(en).toContain('Connected')
+    expect(zh).toContain('还没有接入模型来源')
+    expect(en).toContain('Daily')
     expect(en).toContain('Folder')
-    expect(zh).not.toContain('Connected')
-    expect(en).not.toContain('已连接')
+    expect(en).toContain('No model sources connected yet')
+    expect(zh).not.toContain('Daily')
+    expect(en).not.toContain('日常')
   })
 
   it('空态引导两步文案随语言变化', () => {

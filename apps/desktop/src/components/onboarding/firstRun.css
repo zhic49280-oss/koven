@@ -1,0 +1,141 @@
+/* ==========================================================================
+   First-run guide (W3) — step rail + path cards, from koven-states.html §14.
+
+   The dialog shell itself is the shared `kv-dialog` from the W2 layer; this file
+   only adds the onboarding pieces. Tokens only (no hex, no bare font-size).
+   ========================================================================== */
+
+.kv-firstrun .kv-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.kv-firstrun__rail {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kv-firstrun__railstep {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-11-5);
+}
+
+.kv-firstrun__railstep + .kv-firstrun__railstep::before {
+  content: '';
+  width: var(--sp-9);
+  height: 1px;
+  background: var(--border-soft);
+}
+
+.kv-firstrun__railnum {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-10);
+  font-weight: 500;
+}
+
+.kv-firstrun__railstep[data-state='on'] {
+  color: var(--fg);
+}
+
+.kv-firstrun__railstep[data-state='on'] .kv-firstrun__railnum {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kv-firstrun__railstep[data-state='done'] .kv-firstrun__railnum {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.kv-firstrun__pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.kv-firstrun__paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.kv-firstrun__path {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-5);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  color: var(--fg);
+  text-align: left;
+  transition: border-color var(--dur-1) ease, background var(--dur-1) ease;
+}
+
+.kv-firstrun__path b {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-12-5);
+  font-weight: 600;
+}
+
+.kv-firstrun__path span {
+  color: var(--muted);
+  font-size: var(--fs-11-5);
+  line-height: var(--lh-meta);
+}
+
+.kv-firstrun__path:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.kv-firstrun__path[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.kv-firstrun__path[aria-pressed='true'] span {
+  color: var(--muted-2);
+}
+
+.kv-firstrun__lead {
+  margin: 0;
+  color: var(--muted-2);
+  font-size: var(--fs-12-5);
+  line-height: var(--lh-body);
+}
+
+.kv-firstrun__note {
+  margin: 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: var(--fs-11);
+  line-height: var(--lh-body);
+}
+
+.kv-firstrun__spacer {
+  flex: 1 1 auto;
+}
+
+.kv-firstrun__skip {
+  margin-right: auto;
+}

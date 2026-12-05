@@ -1,164 +1,293 @@
 /**
- * 36px 自定义标题栏（P1-03）。
+ * Application title bar (UI redesign W3) — 52px, from
+ * `docs/ui-redesign/koven-workspace.html` (§titlebar).
  *
- * 布局（docs/design/03 §2.1 / OD-01）：
- *   [logo 项目名 · 分支/Plain Dir 徽章] [当前会话标题] [连通灯 + token 占位] [原生 - □ × 留白]
+ * Layout: brand mark · 日常/工作室 segmented switch · project·branch crumbs ·
+ * [run state chip] [model sources popover] [settings] · reserved native controls.
  *
- * 硬约束：
- * - 高度固定 36px（``--ds-titlebar-h``），整条 ``-webkit-app-region: drag``；
- * - 右上角 ``- □ ×`` 占位宽 138px（``WINDOW_CONTROLS_RESERVED_PX``）由原生
- *   ``titleBarOverlay`` 绘制，网页侧必须留空，且 header 的 ``z-index`` 高于工作台，
- *   任何抽屉/弹层都不得覆盖（工作台的抽屉限定在各自 pane 的 ``overflow: hidden`` 内）；
- * - 内部所有可交互元素（按钮/链接/输入）强制 ``no-drag``，否则点不动。
+ * Hard rules:
+ * - height comes from `shared/titlebar.ts` (`TITLEBAR_HEIGHT`) and the CSS token
+ *   `--titlebar-h`; the native overlay is drawn at exactly that height;
+ * - the bar itself is a drag region, every interactive child is `no-drag`
+ *   (otherwise the buttons cannot be clicked in Electron);
+ * - the trailing reserved block is `WINDOW_CONTROLS_RESERVED_PX` wide and never
+ *   covered by web content;
+ * - every value is real: the branch comes from `GET /projects/{id}/git-status`,
+ *   the run chip from the snapshot run phase, the sources from `/providers`.
+ *   There is no updater endpoint, so no update badge is drawn at all.
  */
 
-import { useEffect } from 'react'
+import { useRef, useState } from 'react'
 import type { JSX } from 'react'
-import { GitBranch, Settings, Sparkles } from 'lucide-react'
+import { Boxes, Folder, GitBranch, Settings } from 'lucide-react'
 import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
-import { useI18n } from '@/i18n'
-import { settingsStore } from '@/stores/settingsStore'
-import { evolutionStore, selectHasAppliedHistory, selectPendingCount, useEvolution } from '@/stores/evolutionStore'
-import EvolutionDialog, { EvolutionToast } from '@/components/evolution/EvolutionDialog'
+import { useT } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
+import { Popover } from '@/components/common'
+import type { WorkMode } from '@/components/sidebar/workMode'
 import brandMark from '@/assets/brand/koven-mark.png'
+import './shell.css'
 
 export type EngineConnectivity = 'connected' | 'connecting' | 'offline'
 
+/** One configured model source, mirrored from `ProviderSummary`. */
+export interface TitleBarSource {
+  id: string
+  name: string
+  hasKey: boolean
+}
+
 export interface TitleBarProps {
-  /** 当前项目名（文件夹名）。 */
+  /** 日常 (`normal`) / 工作室 (`dev`) — the same value `workMode.ts` stores. */
+  mode: WorkMode
+  onModeChange: (mode: WorkMode) => void
+  /** Current project name; empty string means "no project selected yet". */
   projectName: string
-  /** Git 分支名；``null`` 表示 Plain Dir（非 Git 目录）。 */
+  /** Real `git-status.current_branch`; `null` = folder without git. */
   branch: string | null
-  /** 中间当前会话标题。 */
-  sessionTitle: string
-  /** 后端引擎连通状态：绿 / 黄 / 红。 */
+  /** Real `git-status.is_dirty` (rendered as the `*` suffix). */
+  dirty?: boolean
+  /** `activeRun.phase` from the snapshot; `null` when nothing is running. */
+  runPhase?: string | null
+  /** `activeRun.id`; only rendered next to a live phase. */
+  runId?: string | null
   connectivity: EngineConnectivity
-  /** 当前会话 token 用量（占位，P3 接入真实计数）。 */
-  tokensUsed?: number
-  /** 预算上限；``null`` 表示未知。 */
-  tokenBudget?: number | null
-  /** 冒烟截图专用：可视化 138px 留白，生产环境永远 false。 */
+  /** `null` = not read yet (rendered as unknown, never as zero). */
+  sources: readonly TitleBarSource[] | null
+  onOpenSettings: () => void
+  /** Opens the model sources page (sources popover footer). */
+  onManageSources?: () => void
+  /** Screenshot smoke test only: visualises the reserved native-controls area. */
   debugReserved?: boolean
 }
 
-const CONNECTIVITY_KEY = {
+const CONNECTIVITY_KEY: Record<EngineConnectivity, MessageKey> = {
   connected: 'titlebar.connected',
   connecting: 'titlebar.connecting',
-  offline: 'titlebar.offline'
-} as const
+  offline: 'titlebar.offline',
+}
 
-function formatTokens(value: number): string {
-  return value.toLocaleString('en-US')
+const PHASE_KEY: Record<string, MessageKey> = {
+  planning: 'activity.phase.planning',
+  contract_locked: 'activity.phase.contract_locked',
+  running: 'activity.phase.running',
+  paused: 'activity.phase.paused',
+  verifying: 'activity.phase.verifying',
+  completed: 'activity.phase.completed',
+  cancelled: 'activity.phase.cancelled',
+  interrupted: 'activity.phase.interrupted',
+}
+
+interface SpaceSpec {
+  id: 'solo' | 'studio'
+  mode: WorkMode
+  labelKey: MessageKey
+  ariaKey: MessageKey
+  key: string
+}
+
+const SPACES: readonly SpaceSpec[] = [
+  { id: 'solo', mode: 'normal', labelKey: 'app.space.solo', ariaKey: 'app.space.soloKey', key: '1' },
+  { id: 'studio', mode: 'dev', labelKey: 'app.space.studio', ariaKey: 'app.space.studioKey', key: '2' },
+]
+
+/** `⌘` on macOS, `Ctrl+` elsewhere — mirrors the real accelerators in App. */
+export function modifierLabel(): string {
+  if (typeof navigator === 'undefined') {
+    return '⌘'
+  }
+  const platform = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`.toLowerCase()
+  return platform.includes('mac') ? '⌘' : 'Ctrl+'
+}
+
+function shortId(id: string): string {
+  return id.length > 6 ? id.slice(0, 6) : id
 }
 
 export default function TitleBar({
+  mode,
+  onModeChange,
   projectName,
   branch,
-  sessionTitle,
+  dirty = false,
+  runPhase = null,
+  runId = null,
   connectivity,
-  tokensUsed = 0,
-  tokenBudget = null,
-  debugReserved = false
+  sources,
+  onOpenSettings,
+  onManageSources,
+  debugReserved = false,
 }: TitleBarProps): JSX.Element {
-  const { t } = useI18n()
-  const pendingProposals = useEvolution(selectPendingCount)
-  const hasAppliedHistory = useEvolution(selectHasAppliedHistory)
-  const showEvolutionEntry = pendingProposals > 0 || hasAppliedHistory
+  const t = useT()
+  const sourcesRef = useRef<HTMLButtonElement>(null)
+  const [sourcesOpen, setSourcesOpen] = useState(false)
 
-  // 红点是全应用状态：在这里启动 30s 轮询（幂等），不依赖某个会话的 WS 连接。
-  useEffect(() => {
-    evolutionStore.start()
-  }, [])
+  const mod = modifierLabel()
+  const sourceCount = sources === null ? null : sources.length
+  const phaseLabel = runPhase !== null ? t(PHASE_KEY[runPhase] ?? 'app.run.idle') : t('app.run.idle')
+  const live = connectivity === 'connected' && runPhase !== null
+  const chipLabel = connectivity === 'connected' ? phaseLabel : t(CONNECTIVITY_KEY[connectivity])
+  const sourcesLabel =
+    sourceCount === null
+      ? t('app.sources.unknown')
+      : sourceCount === 0
+        ? t('app.sources.triggerEmpty')
+        : t('app.sources.trigger', { count: sourceCount })
 
   return (
-    <>
-      <header className="ds-titlebar" data-ds-titlebar style={{ height: TITLEBAR_HEIGHT }}>
-        <div className="ds-tb-left">
-          <img className="ds-tb-logo" src={brandMark} alt="" aria-hidden="true" draggable={false} />
-          <span className="ds-tb-project" title={projectName}>
-            {projectName}
-          </span>
-          {branch === null ? (
-            <span className="ds-tb-badge ds-tb-badge--plain" title={t('titlebar.folderHint')}>
-              {t('titlebar.folder')}
-            </span>
-          ) : (
-            <span className="ds-tb-badge" title={t('titlebar.branchHint', { branch })}>
-              <GitBranch aria-hidden="true" className="size-3" />
-              {branch}
-            </span>
-          )}
-        </div>
+    <header className="kv-titlebar" style={{ height: TITLEBAR_HEIGHT }} data-testid="app-titlebar">
+      <span className="kv-titlebar__brand">
+        <img className="kv-titlebar__mark" src={brandMark} alt="" aria-hidden="true" draggable={false} />
+        <span className="kv-titlebar__name">{t('app.brand')}</span>
+      </span>
 
-        <div className="ds-tb-center">
-          <span className="ds-tb-session" title={sessionTitle}>
-            {sessionTitle}
-          </span>
-        </div>
-
-        <div className="ds-tb-right ds-no-drag">
-          <span
-            className={`ds-engine ds-engine--${connectivity}`}
-            role="status"
-            aria-live="polite"
-            title={t(CONNECTIVITY_KEY[connectivity])}
+      <div className="kv-titlebar__modes" role="tablist" aria-label={t('app.space.aria')}>
+        {SPACES.map((space) => (
+          <button
+            key={space.id}
+            type="button"
+            role="tab"
+            className="kv-titlebar__mode"
+            data-space={space.id}
+            aria-selected={mode === space.mode}
+            aria-label={t(space.ariaKey)}
+            onClick={() => {
+              onModeChange(space.mode)
+            }}
           >
-            <span className="ds-engine-dot" aria-hidden="true" />
-            {t(CONNECTIVITY_KEY[connectivity])}
+            <span>{t(space.labelKey)}</span>
+            <kbd className="kv-titlebar__kbd">
+              {mod}
+              {space.key}
+            </kbd>
+          </button>
+        ))}
+      </div>
+
+      <div className="kv-titlebar__crumbs">
+        <span className="kv-titlebar__repo" title={projectName.length > 0 ? projectName : undefined}>
+          {branch === null ? (
+            <Folder size={13} aria-hidden="true" />
+          ) : (
+            <GitBranch size={13} aria-hidden="true" />
+          )}
+          <span>{projectName.length > 0 ? projectName : t('app.noProject')}</span>
+        </span>
+        {branch === null ? (
+          <span className="kv-titlebar__folder" title={t('titlebar.folderHint')}>
+            {t('titlebar.folder')}
           </span>
-          {tokenBudget !== null && tokensUsed > 0 ? (
-            <span className="ds-tb-tokens" title={t('titlebar.usage')}>
-              {formatTokens(tokensUsed)} / {formatTokens(tokenBudget)}
-            </span>
-          ) : null}
-          {showEvolutionEntry ? (
+        ) : (
+          <span
+            className="kv-titlebar__branch"
+            data-dirty={dirty ? 'true' : 'false'}
+            title={t('titlebar.branchHint', { branch })}
+          >
+            {branch}
+            {dirty ? '*' : null}
+          </span>
+        )}
+      </div>
+
+      <div className="kv-titlebar__right">
+        <span
+          className="kv-titlebar__run"
+          role="status"
+          aria-live="polite"
+          aria-label={t('app.run.chipAria', { phase: chipLabel })}
+        >
+          <i className="kv-titlebar__dot" data-live={live ? 'true' : 'false'} aria-hidden="true" />
+          {live && runId !== null ? <span className="kv-titlebar__run-id">{shortId(runId)}</span> : null}
+          <b className="kv-titlebar__run-phase">{chipLabel}</b>
+        </span>
+
+        <button
+          type="button"
+          ref={sourcesRef}
+          className="kv-titlebar__src"
+          aria-expanded={sourcesOpen}
+          aria-label={sourcesLabel}
+          title={sourcesLabel}
+          onClick={() => {
+            setSourcesOpen((open) => !open)
+          }}
+        >
+          <Boxes size={15} aria-hidden="true" />
+          <span className="kv-titlebar__src-count">
+            {sourceCount === null ? t('app.sources.unknown') : t('app.sources.count', { count: sourceCount })}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="kv-titlebar__gear"
+          aria-label={t('app.settings.aria')}
+          title={t('app.settings.aria')}
+          onClick={onOpenSettings}
+        >
+          <Settings size={15} aria-hidden="true" />
+        </button>
+      </div>
+
+      <Popover
+        open={sourcesOpen}
+        anchorEl={sourcesRef.current}
+        align="end"
+        width={320}
+        ariaLabel={t('app.sources.title', { count: sourceCount ?? 0 })}
+        onClose={() => {
+          setSourcesOpen(false)
+        }}
+      >
+        <div className="kv-titlebar__pop">
+          <div className="kv-titlebar__pop-head">
+            {sourceCount === null ? t('app.sources.unknown') : t('app.sources.title', { count: sourceCount })}
+          </div>
+          {sources === null ? (
+            <p className="kv-titlebar__pop-empty">{t('app.sources.unknown')}</p>
+          ) : sources.length === 0 ? (
+            <p className="kv-titlebar__pop-empty">{t('app.sources.empty')}</p>
+          ) : (
+            sources.map((source) => (
+              <div className="kv-titlebar__pop-row" key={source.id}>
+                <i className="kv-titlebar__dot" data-live={source.hasKey ? 'true' : 'false'} aria-hidden="true" />
+                <span className="kv-titlebar__pop-name" title={source.name}>
+                  {source.name}
+                </span>
+                <span className="kv-titlebar__pop-state">
+                  {source.hasKey ? t('app.sources.ready') : t('app.sources.missing')}
+                </span>
+              </div>
+            ))
+          )}
+          <div className="kv-titlebar__pop-foot">
             <button
               type="button"
-              className={`ds-tb-evo ds-no-drag${pendingProposals > 0 ? '' : ' ds-tb-evo--history'}`}
-              onClick={() => evolutionStore.open()}
-              aria-label={
-                pendingProposals > 0
-                  ? t('evolution.badgeAria', { count: pendingProposals })
-                  : t('evolution.historyEntry')
-              }
-              title={
-                pendingProposals > 0
-                  ? t('evolution.badgeAria', { count: pendingProposals })
-                  : t('evolution.historyEntry')
-              }
-              data-testid="evolution-badge"
+              className="kv-btn kv-btn--ghost kv-btn--sm kv-titlebar__pop-act"
+              onClick={() => {
+                setSourcesOpen(false)
+                if (onManageSources) {
+                  onManageSources()
+                  return
+                }
+                onOpenSettings()
+              }}
             >
-              <Sparkles aria-hidden="true" className="size-3" />
-              {pendingProposals > 0 ? (
-                <span className="ds-tb-evo__count">{pendingProposals > 99 ? '99+' : pendingProposals}</span>
-              ) : null}
-              {pendingProposals > 0 ? <span className="ds-tb-evo__dot" aria-hidden="true" /> : null}
+              {t('app.sources.manage')}
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="ds-tb-lang ds-no-drag"
-            onClick={() => settingsStore.open('general')}
-            title={t('settings.title')}
-            aria-label={t('settings.title')}
-          >
-            <Settings aria-hidden="true" className="size-3" />
-          </button>
+          </div>
         </div>
+      </Popover>
 
-        {/* Reserved for native window controls. */}
-        <div
-          className={`ds-tb-reserved${debugReserved ? ' is-debug' : ''}`}
-          data-ds-titlebar-reserved
-          aria-hidden="true"
-          style={{ width: WINDOW_CONTROLS_RESERVED_PX }}
-        >
-          {debugReserved ? <span>{WINDOW_CONTROLS_RESERVED_PX}px</span> : null}
-        </div>
-      </header>
-
-      <EvolutionDialog />
-      <EvolutionToast />
-    </>
+      {/* Reserved for the native `- □ ×` overlay; web content never enters it. */}
+      <div
+        className="kv-titlebar__reserved"
+        data-debug={debugReserved ? 'true' : 'false'}
+        aria-hidden="true"
+        style={{ width: WINDOW_CONTROLS_RESERVED_PX }}
+      >
+        {debugReserved ? <span>{WINDOW_CONTROLS_RESERVED_PX}px</span> : null}
+      </div>
+    </header>
   )
 }

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '@/App'
 import { I18nProvider } from '@/i18n'
 import SettingsDialog from '@/components/settings/SettingsDialog'
+import { ToastProvider } from '@/components/common'
 import { installCrashLogging } from '@/crashLog'
 import { settingsStore } from '@/stores/settingsStore'
 import { initTheme } from '@/stores/themeStore'
@@ -38,8 +39,11 @@ createRoot(container).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <App />
-        <SettingsDialog />
+        {/* One toast stack for the whole app: the shell, settings and spaces share it. */}
+        <ToastProvider>
+          <App />
+          <SettingsDialog />
+        </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>
   </StrictMode>

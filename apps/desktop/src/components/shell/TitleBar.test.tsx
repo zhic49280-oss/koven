@@ -1,87 +1,107 @@
 /**
- * 标题栏进化入口测试（P4-08）。
+ * Title bar (UI redesign W3) — SSR markup assertions.
  *
- * 左栏配置入口被另一张卡占用，红点改为标题栏「齿轮旁」的状态入口：
- * 有提案时才出现，`aria-label` 必须带真实数量；点击打开同一张弹窗。
+ * What must hold regardless of styling: the bar is the shared 52px height, the
+ * two spaces are tabs with `aria-selected`, the crumbs show the real branch
+ * (with the dirty `*`), the run chip carries the snapshot phase, the sources
+ * trigger names the real count, and the native-controls reserve is exactly
+ * `WINDOW_CONTROLS_RESERVED_PX` wide. There is no updater endpoint, so no update
+ * badge may exist.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { EvolutionProposal } from '@/types/swarm'
+import { describe, expect, it } from 'vitest'
+import { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
 import { renderMarkup } from '@/test/render'
-import { evolutionStore } from '@/stores/evolutionStore'
 import TitleBar from './TitleBar'
+import type { TitleBarProps } from './TitleBar'
 
-function proposal(id: string): EvolutionProposal {
-  return {
-    id,
-    version: 1,
-    status: 'pending',
-    title: '补全验收命令',
-    summary: '',
-    target_path: 'role_skills/backend/tdd.md',
-    base_sha256: 'a'.repeat(64),
-    unified_diff: '@@ -1,1 +1,1 @@\n-旧\n+新',
-    risk_note: '',
-    source_signal_ids: [],
-    created_at: 1_000,
-    applied_at: null,
-    rolled_back_at: null,
+const noop = (): void => undefined
+
+function render(
+  overrides: Partial<TitleBarProps> = {},
+  locale: 'zh-CN' | 'en-US' = 'zh-CN'
+): string {
+  const props: TitleBarProps = {
+    mode: 'normal',
+    onModeChange: noop,
+    projectName: 'koven-agent',
+    branch: 'main',
+    connectivity: 'connected',
+    sources: [
+      { id: 'anthropic', name: 'Anthropic', hasKey: true },
+      { id: 'deepseek', name: 'DeepSeek', hasKey: false },
+    ],
+    onOpenSettings: noop,
+    ...overrides,
   }
+  return renderMarkup(<TitleBar {...props} />, locale)
 }
 
-function renderTitleBar(locale: 'zh-CN' | 'en-US' = 'zh-CN'): string {
-  return renderMarkup(
-    <TitleBar projectName="koven-desktop" branch="feat/ui" sessionTitle="两级 Merge Queue" connectivity="connected" />,
-    locale
-  )
-}
-
-beforeEach(() => {
-  evolutionStore.reset()
-})
-
-afterEach(() => {
-  evolutionStore.reset()
-})
-
-describe('TitleBar 进化提案入口', () => {
-  it('没有待处理提案时不显示红点', () => {
-    const html = renderTitleBar()
-    expect(html).not.toContain('data-testid="evolution-badge"')
+describe('TitleBar 结构与真实数据', () => {
+  it('高度与窗口按钮留白来自 shared/titlebar', () => {
+    expect(TITLEBAR_HEIGHT).toBe(52)
+    const html = render()
+    expect(html).toContain('height:52px')
+    expect(html).toContain(`width:${WINDOW_CONTROLS_RESERVED_PX}px`)
+    expect(html).toContain('kv-titlebar__reserved')
   })
 
-  it('只剩已应用历史时保留「更新历史」入口，但不显示红点/计数', () => {
-    evolutionStore.hydrate([{ ...proposal('done'), status: 'applied', applied_at: 2_000 }])
+  it('两个空间是 aria-selected 的 tab，选中态跟随 mode', () => {
+    const solo = render({ mode: 'normal' })
+    expect(solo).toContain('role="tablist"')
+    expect(solo).toMatch(/data-space="solo"[^>]*aria-selected="true"/)
+    expect(solo).toMatch(/data-space="studio"[^>]*aria-selected="false"/)
 
-    const html = renderTitleBar()
-    expect(html).toContain('data-testid="evolution-badge"')
-    expect(html).toContain('ds-tb-evo--history')
-    expect(html).toContain('aria-label="更新历史"')
-    expect(html).not.toContain('ds-tb-evo__dot')
+    const studio = render({ mode: 'dev' })
+    expect(studio).toMatch(/data-space="studio"[^>]*aria-selected="true"/)
+    expect(studio).toMatch(/data-space="solo"[^>]*aria-selected="false"/)
   })
 
-  it('有待处理提案时显示计数红点，aria-label 含数量', () => {
-    evolutionStore.hydrate([proposal('a'), proposal('b')])
-    const html = renderTitleBar()
-
-    expect(html).toContain('data-testid="evolution-badge"')
-    expect(html).toContain('ds-tb-evo__dot')
-    expect(html).toContain('ds-tb-evo__count')
-    expect(html).toContain('aria-label="团队进化提案，2 条待处理"')
-    expect(html).toMatch(/ds-tb-evo__count[^>]*>2</)
+  it('分支 crumb 用真实分支名，脏工作区带星号', () => {
+    expect(render({ branch: 'feat/ui', dirty: false })).toContain('feat/ui')
+    const dirty = render({ branch: 'feat/ui', dirty: true })
+    expect(dirty).toContain('feat/ui*')
+    expect(dirty).toContain('data-dirty="true"')
   })
 
-  it('英文界面红点说明同步切换', () => {
-    evolutionStore.hydrate([proposal('a')])
-    const html = renderTitleBar('en-US')
-    expect(html).toContain('aria-label="Team evolution proposals, 1 pending"')
+  it('非 git 项目显示文件夹角标，不编造分支', () => {
+    const html = render({ branch: null, projectName: '' })
+    expect(html).toContain('文件夹')
+    expect(html).toContain('还没有项目')
+    expect(html).not.toContain('kv-titlebar__branch')
   })
 
-  it('打开状态把弹窗挂到标题栏同层，标题可见', () => {
-    evolutionStore.hydrate([proposal('a')])
-    evolutionStore.open()
-    const html = renderTitleBar()
-    expect(html).toContain('data-testid="evolution-dialog"')
-    expect(html).toContain('团队进化提案')
+  it('运行 chip 用快照里的 phase 与 run id；空闲时不编造', () => {
+    const live = render({ runPhase: 'verifying', runId: 'run-0123456789' })
+    expect(live).toContain('验收中')
+    expect(live).toContain('run-01')
+    expect(live).toContain('data-live="true"')
+
+    const idle = render()
+    expect(idle).toContain('空闲')
+    expect(idle).toContain('data-live="false"')
+  })
+
+  it('未连接时 chip 说连接状态，而不是假装有运行', () => {
+    const html = render({ connectivity: 'offline', runPhase: 'running', runId: 'run-1' })
+    expect(html).toContain('未连接')
+  })
+
+  it('来源入口写真实条数，未读取时写「未知」', () => {
+    expect(render()).toContain('已连接 2 个模型来源')
+    expect(render({ sources: [] })).toContain('还没有接入模型来源')
+    expect(render({ sources: null })).toContain('未知')
+  })
+
+  it('没有更新入口：不画角标、不提新版本', () => {
+    const html = render()
+    expect(html).not.toContain('update')
+    expect(html).not.toContain('0.3.0')
+  })
+
+  it('英文界面同步', () => {
+    const html = render({ runPhase: 'running', runId: 'run-abc' }, 'en-US')
+    expect(html).toContain('Studio')
+    expect(html).toContain('Running')
   })
 })
