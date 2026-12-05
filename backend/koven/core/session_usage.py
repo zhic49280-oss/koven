@@ -148,6 +148,11 @@ def build_session_usage(
         "used_tokens": used,
         "window": window,
         "ratio": _ratio(used, window),
+        # ``baseline`` 说明这个数字是**估算**还是**按 provider 回报锚定**的：
+        # ``estimated`` = 按字符类别估；``usage`` = 以最近一次真实 prompt_tokens 为锚再估增量。
+        # UI 据此决定是否显示 ``~``（Hermes 状态栏也是 ``~335.3k`` 这种估算形态）。
+        "baseline": measurement.baseline if measurement.nodes else None,
+        "anchored_at_seq": measurement.provider_anchor_seq if measurement.nodes else None,
     }
     payload["sources"]["window"] = (
         WINDOW_SOURCE_CATALOG if window is not None else WINDOW_SOURCE_UNAVAILABLE

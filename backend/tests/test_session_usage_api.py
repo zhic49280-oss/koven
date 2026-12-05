@@ -118,7 +118,14 @@ def test_empty_session_returns_200_with_all_null(client: TestClient, db: SwarmDB
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["context"] == {"used_tokens": None, "window": None, "ratio": None}
+    assert body["context"] == {
+        "used_tokens": None,
+        "window": None,
+        "ratio": None,
+        # baseline/anchored_at_seq：没有可测内容时也是 null（不补 "estimated"）
+        "baseline": None,
+        "anchored_at_seq": None,
+    }
     assert body["cache"] == {"prompt_tokens": None, "cached_tokens": None, "hit_ratio": None}
     assert body["speed"] == {
         "completion_tokens": None,

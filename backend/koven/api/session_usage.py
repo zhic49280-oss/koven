@@ -41,6 +41,11 @@ class ContextUsageOut(BaseModel):
     used_tokens: Optional[int] = None
     window: Optional[int] = None
     ratio: Optional[float] = None
+    #: ``estimated`` = 字符类别估算；``usage`` = 以 provider 回报的 prompt_tokens 为锚。
+    #: UI 据此决定是否给数字加 ``~``；``None`` = 还没有任何可测内容。
+    baseline: Optional[str] = None
+    #: 锚点所在 turn 序号（仅 ``baseline="usage"`` 时有值）。
+    anchored_at_seq: Optional[int] = None
 
 
 class CacheUsageOut(BaseModel):
