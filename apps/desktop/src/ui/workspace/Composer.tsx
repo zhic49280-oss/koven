@@ -740,6 +740,8 @@ export default function Composer({
                 loadUsage={loadUsage}
               />
 
+              {/* The usage line is hidden on empty sessions; this keeps hint and send pinned right. */}
+              <span style={{ flex: 1 }} aria-hidden="true" />
               {uploading > 0 ? (
                 <span className="hint">{t('composer.uploading', { count: uploading })}</span>
               ) : (

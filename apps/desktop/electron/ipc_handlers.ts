@@ -271,6 +271,11 @@ export function registerIpcHandlers(deps: IpcHandlerDeps = {}): string[] {
       throw new Error('invalid theme source')
     }
     nativeTheme.themeSource = arg
+    try {
+      writeFileSync(`${app.getPath('userData')}/theme-source.json`, arg, 'utf8')
+    } catch {
+      // 偏好写不进去只影响下次启动的原生按钮配色，界面照常。
+    }
     const win = parentWindow()
     if (win !== null) {
       const palette = themePalette(nativeTheme.shouldUseDarkColors)

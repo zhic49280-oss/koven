@@ -15,7 +15,7 @@
  *   剪贴板 PNG 兜底 + IPC 注册表）；``=3`` 截 1440×900 标题栏验收图。
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   app,
@@ -293,6 +293,14 @@ async function createWindow(
   resolved: ResolvedWindowState,
   overrides: WindowOverrides = {}
 ): Promise<BrowserWindow> {
+  // Renderer 的 `koven-theme` 在首帧前可能来不及通过 IPC 落到 nativeTheme；
+  // 启动时先读上次写下的偏好（没有就按设计稿默认深色），避免标题栏白条。
+  try {
+    const saved = readFileSync(`${app.getPath('userData')}/theme-source.json`, 'utf8').trim()
+    nativeTheme.themeSource = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark'
+  } catch {
+    nativeTheme.themeSource = 'dark'
+  }
   const palette = themePalette(nativeTheme.shouldUseDarkColors)
   const bounds: Rect = resolved.state.bounds
   const options: BrowserWindowConstructorOptions = {
