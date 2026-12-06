@@ -256,7 +256,7 @@
   .kv-settings-root .mem-item:first-of-type{border-top:0}
   .kv-settings-root .mem-item p{font-size:12px;line-height:1.55}
   .kv-settings-root .mem-item time{display:block;font:400 9.5px var(--font-mono);color:var(--fg-5);margin-top:3px}
-  .kv-settings-root .ext{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;
+  .kv-settings-root .ext{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;
     padding:12px 16px;border-top:1px solid var(--line-soft)}
   .kv-settings-root .ext:first-of-type{border-top:0}
   .kv-settings-root .ext .ic{width:30px;height:30px;border-radius:8px;background:var(--surface-3);display:grid;place-items:center;
@@ -418,6 +418,16 @@
     .kv-settings-root .cap-table{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
     .kv-settings-root .cap-table .what{grid-column:1/-1}
   }
+
+  /* 服务商标识：真实 logo，尺寸统一，任何主题下都有 1px 描边保证边缘 */
+  .kv-settings-root .src-logo{width:22px;height:22px;border-radius:5px;flex:none;object-fit:contain;
+    box-shadow:0 0 0 1px color-mix(in oklab, var(--fg-max) 13%, transparent)}
+  /* 事实注记：只放数据，不放解释句 */
+  .kv-settings-root .rnote{font:400 10.5px var(--font-mono);color:var(--fg-3);white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .kv-settings-root .mono-name{font-family:var(--font-mono);font-size:12px;font-weight:400;color:var(--fg-2)}
+  .kv-settings-root .panel-foot{display:flex;align-items:center;gap:8px;margin-top:4px;padding-top:10px;
+    border-top:1px solid var(--rule)}
 
   /* ---------- 减少动效 ---------- */
   @media (prefers-reduced-motion:reduce){
@@ -599,7 +609,7 @@
   .kv-settings-root .grp-hint{margin-left:auto;font-size:10.5px;color:var(--muted)}
   .kv-settings-root .slogo{display:none}
 
-  .kv-settings-root .conn{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:14px;align-items:center;
+  .kv-settings-root .conn{display:grid;grid-template-columns:22px minmax(0,1fr) 76px auto;gap:12px;align-items:center;
     padding:10px 0;border-top:1px solid var(--rule)}
   .kv-settings-root .grp-h + .conn,.kv-settings-root .conn:first-child{border-top:0}
   .kv-settings-root .conn-id{min-width:0}

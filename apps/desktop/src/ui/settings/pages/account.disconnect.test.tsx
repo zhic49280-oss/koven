@@ -111,8 +111,8 @@ describe('settings · disconnect dialog', () => {
 
     const row = document.querySelector('[data-conn="claude-code"]')
     expect(row).not.toBeNull()
-    // `.conn-right`: [读取/续期][断开] — the last one opens the confirmation.
-    const buttons = Array.from(row?.querySelectorAll('.conn-right button') ?? [])
+    // `.conn-acts`: [读取/续期][断开] — the last one opens the confirmation.
+    const buttons = Array.from(row?.querySelectorAll('.conn-acts button') ?? [])
     const opener = buttons[buttons.length - 1] as HTMLButtonElement
     expect(opener.textContent).toBe('断开')
     expect(opener.disabled).toBe(false)
@@ -124,9 +124,11 @@ describe('settings · disconnect dialog', () => {
     const form = dialog?.querySelector('form.modal')
     expect(form).not.toBeNull()
     expect(form?.querySelector('.modal-head h2')?.textContent).toBe('断开 Claude Code')
-    // The design's three paragraphs, on `.dlg-p`.
-    expect(Array.from(form?.querySelectorAll('.modal-body .dlg-p') ?? [])).toHaveLength(3)
-    expect(form?.querySelector('.modal-body')?.textContent).toContain('保险库里的凭据会被删除')
+    // The design's risk line plus two short paragraphs, on `.riskline` / `.dlg-p`.
+    expect(Array.from(form?.querySelectorAll('.modal-body .dlg-p') ?? [])).toHaveLength(2)
+    expect(form?.querySelector('.modal-body .riskline')?.textContent).toContain(
+      '正在用这个来源的会话，下一轮会失败'
+    )
 
     const foot = Array.from(form?.querySelectorAll('.modal-foot button') ?? [])
     expect(foot.map((button) => button.textContent)).toEqual(['取消', '断开'])

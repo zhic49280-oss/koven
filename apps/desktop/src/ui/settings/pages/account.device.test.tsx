@@ -123,8 +123,8 @@ describe('settings · device code', () => {
       await Promise.resolve()
     })
 
-    // Buttons in `.conn-right`: [登录][断开]. The login button is wired once ack.
-    const loginButton = row?.querySelectorAll('.conn-right button')[0]
+    // Buttons in `.conn-acts`: [登录][断开]. The login button is wired once ack.
+    const loginButton = row?.querySelectorAll('.conn-acts button')[0]
     expect(loginButton).toBeDefined()
     await click(loginButton ?? null)
 

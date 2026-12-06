@@ -205,7 +205,7 @@ describe('new app entry', () => {
     expect(document.querySelector('[data-testid="workspace-root"]')).not.toBeNull()
     expect(text()).toContain('默认工作区')
     expect(text()).toContain('main')
-    expect(document.querySelector('.tb-user')?.getAttribute('aria-label')).toBe(
+    expect(document.querySelector('.tb-conn')?.getAttribute('aria-label')).toBe(
       '已连接 2 个模型来源'
     )
     expect(workspaceStore.getState().activeProjectId).toBe('default')

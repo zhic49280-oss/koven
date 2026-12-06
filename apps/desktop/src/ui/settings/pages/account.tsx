@@ -1,9 +1,14 @@
 /**
- * 连接与授权 — design screen `account`.
+ * 连接与授权 — design screen `account` (settings v2, handoff §9/§10).
  *
  * One read builds the whole page from the backend's single provider catalog
  * (`GET /providers/catalog`) plus the real status sources: `/secrets`, `/providers`,
  * `/secrets/import/cli`, `/oauth/providers` and per-provider `/oauth/{p}/status`.
+ *
+ * v2 layout: a connection overview (four `.meter` rows + `.sec-foot` risk fold),
+ * three numbered `.grp` lists (subscription / official CLI / API key) whose rows are
+ * `conn-id · conn-st · conn-acts`, then a measured-usage panel and the footnote.
+ * Every count and meter value is real; nothing is padded with zeros.
  *
  * Wired actions: paste + verify an API key (`/providers/from-preset`), test a source,
  * remove a key, read a CLI token (risk ack required) and start a subscription login
@@ -14,7 +19,7 @@
 import type { JSX } from 'react'
 import { useState } from 'react'
 import { useI18n } from '@/i18n'
-import { Btn, Chip, PageHead, Panel, Row } from '../primitives'
+import { Btn, BtnLink, Chip, Group, Meter, PageHead, Panel, Row } from '../primitives'
 import {
   clearProviderKey,
   createProviderFromPreset,
@@ -41,6 +46,7 @@ import Modal from '../Modal'
 import { AuthDeviceCodeBoundary } from '@/ui/boundary'
 
 type Surface = 'subscription_login' | 'official_cli' | 'api_key'
+type ConnState = 'ok' | 'warn' | 'bad' | 'idle'
 
 interface AccountData {
   catalog: ProviderCatalogEntry[]
@@ -93,6 +99,7 @@ export default function AccountPage(): JSX.Element {
   const [acked, setAcked] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [device, setDevice] = useState<DeviceTarget | null>(null)
+  const [riskOpen, setRiskOpen] = useState(false)
   // Disconnecting a CLI / OAuth credential has no endpoint in this build: the
   // confirmation opens (so the copy and the risk are visible) but its confirm
   // button stays `data-wired="false"` instead of pretending to succeed.
@@ -103,8 +110,9 @@ export default function AccountPage(): JSX.Element {
   const cliSources = data?.cli.sources ?? []
   const oauthStates = data?.states ?? {}
 
+  // Unsupported sources are not operable entries: they never reach the list.
   const surfaceEntries = (surface: Surface): ProviderCatalogEntry[] =>
-    (data?.catalog ?? []).filter((entry) => entry.surface === surface)
+    (data?.catalog ?? []).filter((entry) => entry.surface === surface && entry.supported !== false)
 
   const providerOf = (id: string): ProviderRecord | undefined =>
     providers.find((provider) => provider.id === id)
@@ -117,9 +125,6 @@ export default function AccountPage(): JSX.Element {
 
   const configuredSecrets = (ids: readonly string[]): number =>
     ids.filter((id) => secretOf(id)?.configured === true).length
-
-  const connectedSources = providers.filter((provider) => provider.has_key)
-  const modelCount = connectedSources.reduce((total, provider) => total + provider.models.length, 0)
 
   const toastError = (caught: unknown): void => {
     toast.show(messageOf(caught))
@@ -215,30 +220,38 @@ export default function AccountPage(): JSX.Element {
     </label>
   )
 
+  const renderCap = (): JSX.Element => (
+    <span className="caps">{t('settings.v2.account.caps.models')}</span>
+  )
+
   const renderKeyRow = (entry: ProviderCatalogEntry): JSX.Element => {
     const provider = providerOf(entry.id)
     const on = provider?.has_key === true
     const secret = secretOf(entry.id)
+    const state: ConnState = on ? 'ok' : 'idle'
     return (
-      <div className="conn" key={`${entry.id}:${entry.auth_kind}`} data-conn={entry.id}>
-        <div className="conn-left">
-          <span className="slogo">{entry.label.slice(0, 1)}</span>
-          <div style={{ minWidth: 0 }}>
-            <div className="conn-name">
-              {entry.label}
-              <span className="flow">{t('settings.v2.account.flow.key')}</span>
-            </div>
-            <div className="conn-sub">
-              {on
-                ? `${t('settings.v2.account.key.configured')} · ${secret?.masked ?? '—'}`
-                : t('settings.v2.account.key.missing')}
-            </div>
+      <div
+        className="conn"
+        key={`${entry.id}:${entry.auth_kind}`}
+        data-conn={entry.id}
+        data-state={state}
+      >
+        <div className="conn-id">
+          <div className="conn-name">
+            {entry.label}
+            {renderCap()}
+          </div>
+          <div className="conn-sub">
+            {on
+              ? `${t('settings.v2.account.key.configured')} · ${secret?.masked ?? '—'}`
+              : t('settings.v2.account.key.missing')}
           </div>
         </div>
-        <div className="conn-right">
-          <Chip state={on ? 'ok' : ''}>
-            {on ? t('settings.v2.account.state.configured') : t('settings.v2.account.state.idle')}
-          </Chip>
+        <span className="conn-st" title={t('settings.v2.account.flow.key')}>
+          <i />
+          {on ? t('settings.v2.account.state.configured') : t('settings.v2.account.state.idle')}
+        </span>
+        <div className="conn-acts">
           {editing === entry.id ? (
             <>
               <input
@@ -294,23 +307,32 @@ export default function AccountPage(): JSX.Element {
     const source = cliOf(entry)
     const on = source?.detected === true
     const acknowledged = acked[entry.id] === true
+    const state: ConnState = on ? 'ok' : source !== undefined ? 'bad' : 'idle'
+    const stateText = on
+      ? t('settings.v2.account.state.read')
+      : source !== undefined
+        ? t('settings.v2.account.state.missing')
+        : t('settings.v2.account.state.idle')
     return (
-      <div className="conn" key={`${entry.id}:${entry.auth_kind}`} data-conn={entry.id}>
-        <div className="conn-left">
-          <span className="slogo">{entry.label.slice(0, 1)}</span>
-          <div style={{ minWidth: 0 }}>
-            <div className="conn-name">
-              {entry.label}
-              <span className="flow">{t('settings.v2.account.flow.cli')}</span>
-            </div>
-            <div className="conn-sub">{source?.how_to || entry.how_to || t('settings.v2.common.unknown')}</div>
+      <div
+        className="conn"
+        key={`${entry.id}:${entry.auth_kind}`}
+        data-conn={entry.id}
+        data-state={state}
+      >
+        <div className="conn-id">
+          <div className="conn-name">
+            {entry.label}
+            {renderCap()}
           </div>
+          <div className="conn-sub">{source?.how_to || entry.how_to || t('settings.v2.common.unknown')}</div>
         </div>
-        <div className="conn-right">
+        <span className="conn-st" title={t('settings.v2.account.flow.cli')}>
+          <i />
+          {stateText}
+        </span>
+        <div className="conn-acts">
           {!on ? renderAck(entry.id) : null}
-          <Chip state={on ? 'ok' : source?.detected === false ? 'bad' : ''}>
-            {on ? t('settings.v2.account.state.read') : t('settings.v2.account.state.missing')}
-          </Chip>
           <Btn
             wired={on || (source !== undefined && acknowledged && busy !== entry.id)}
             title={acknowledged ? undefined : t('settings.v2.account.ack.required')}
@@ -336,29 +358,38 @@ export default function AccountPage(): JSX.Element {
     const on = state === 'authorized'
     const acknowledged = acked[entry.id] === true
     const deviceOpen = device !== null && device.provider === providerId
+    const waiting = deviceOpen || state === 'pending'
+    const visual: ConnState = on ? 'ok' : waiting ? 'warn' : 'idle'
+    const stateText = on
+      ? t('settings.v2.account.state.connected')
+      : waiting
+        ? t('settings.v2.account.state.waiting')
+        : t('settings.v2.account.state.idle')
+    const brief = on
+      ? t('settings.v2.account.state.authorized')
+      : waiting
+        ? t('settings.v2.account.state.authorized.waiting')
+        : t('settings.v2.account.state.subBrief')
     return (
-      <div className="conn" key={`${entry.id}:${entry.auth_kind}`} data-conn={entry.id}>
-        <div className="conn-left">
-          <span className="slogo">{entry.label.slice(0, 1)}</span>
-          <div style={{ minWidth: 0 }}>
-            <div className="conn-name">
-              {entry.label}
-              <span className="flow">{t('settings.v2.account.flow.sub')}</span>
-            </div>
-            <div className="conn-sub">
-              {on
-                ? t('settings.v2.account.state.authorized')
-                : state === 'pending' || deviceOpen
-                  ? t('settings.v2.account.state.waiting')
-                  : t('settings.v2.account.state.idle')}
-            </div>
+      <div
+        className="conn"
+        key={`${entry.id}:${entry.auth_kind}`}
+        data-conn={entry.id}
+        data-state={visual}
+      >
+        <div className="conn-id">
+          <div className="conn-name">
+            {entry.label}
+            {renderCap()}
           </div>
+          <div className="conn-sub">{brief}</div>
         </div>
-        <div className="conn-right">
+        <span className="conn-st" title={t('settings.v2.account.flow.sub')}>
+          <i />
+          {stateText}
+        </span>
+        <div className="conn-acts">
           {!on ? renderAck(entry.id) : null}
-          <Chip state={on ? 'ok' : deviceOpen || state === 'pending' ? 'warn' : ''}>
-            {on ? t('settings.v2.account.state.connected') : t('settings.v2.account.state.idle')}
-          </Chip>
           <Btn
             wired={on ? false : acknowledged && !deviceOpen}
             title={acknowledged ? undefined : t('settings.v2.account.ack.required')}
@@ -366,9 +397,7 @@ export default function AccountPage(): JSX.Element {
               openDevice(entry)
             }}
           >
-            {deviceOpen || state === 'pending'
-              ? t('settings.v2.account.state.waiting')
-              : t('settings.v2.account.login')}
+            {waiting ? t('settings.v2.account.state.waiting') : t('settings.v2.account.login')}
           </Btn>
           <Btn variant="ghost" onClick={() => setDisconnect({ name: entry.label })}>
             {t('settings.v2.account.disconnect')}
@@ -393,9 +422,25 @@ export default function AccountPage(): JSX.Element {
     )
   }
 
-  const subCount = (data?.catalog ?? []).filter((entry) => entry.surface === 'subscription_login').length
-  const cliCount = (data?.catalog ?? []).filter((entry) => entry.surface === 'official_cli').length
-  const keyCount = (data?.catalog ?? []).filter((entry) => entry.surface === 'api_key').length
+  const catalogEntries = (data?.catalog ?? []).filter((entry) => entry.supported !== false)
+  const subEntries = surfaceEntries('subscription_login')
+  const cliEntries = surfaceEntries('official_cli')
+  const keyEntries = surfaceEntries('api_key')
+  // Before the first read resolves, counts stay unknown (`—`), never a coded 0.
+  const loaded = data !== null
+  const countOf = (on: number, total: number): string => (loaded ? `${on}/${total}` : '—')
+
+  const connectedSources = providers.filter((provider) => provider.has_key)
+  const modelCount = connectedSources.reduce((total, provider) => total + provider.models.length, 0)
+  const subOn = subEntries.filter(
+    (entry) => oauthStates[entry.oauth_provider || entry.id] === 'authorized'
+  ).length
+  const cliOn = cliEntries.filter((entry) => cliOf(entry)?.detected === true).length
+  const keyOn = keyEntries.filter((entry) => providerOf(entry.id)?.has_key === true).length
+  const connectedTotal = subOn + cliOn + keyOn
+  const allTotal = catalogEntries.length
+  const searchOn = configuredSecrets(SEARCH_SECRETS)
+  const imageOn = configuredSecrets(IMAGE_SECRETS)
 
   return (
     <>
@@ -406,92 +451,122 @@ export default function AccountPage(): JSX.Element {
       />
 
       <Panel
-        title={t('settings.v2.account.p0.title')}
-        desc={t('settings.v2.account.p0.desc')}
-        tag="GET /providers/catalog"
+        title={t('settings.v2.account.summary.title')}
+        tag={
+          loaded
+            ? t('settings.v2.account.summary.tag', {
+                sources: connectedTotal,
+                total: allTotal,
+                models: modelCount,
+              })
+            : t('settings.v2.common.loading')
+        }
+        id="settings-account-summary"
       >
-        <div className="srcline">
-          <div className="srcc">
-            <span className="k">{t('settings.v2.account.kind.sub')}</span>
-            <b>{`${(data?.catalog ?? []).filter((e) => e.surface === 'subscription_login' && oauthStates[e.oauth_provider || e.id] === 'authorized').length} / ${subCount}`}</b>
-            <span className="s">{t('settings.v2.account.kind.sub.note')}</span>
-          </div>
-          <div className="srcc">
-            <span className="k">{t('settings.v2.account.kind.cli')}</span>
-            <b>{`${cliSources.filter((source) => source.detected).length} / ${cliCount}`}</b>
-            <span className="s">{t('settings.v2.account.kind.cli.note')}</span>
-          </div>
-          <div className="srcc">
-            <span className="k">{t('settings.v2.account.kind.key')}</span>
-            <b>{`${connectedSources.length} / ${keyCount}`}</b>
-            <span className="s">{t('settings.v2.account.kind.key.note')}</span>
-          </div>
+        <div className="meters">
+          <Meter
+            name="models"
+            label={t('settings.v2.account.meter.models')}
+            ratio={allTotal === 0 ? 0 : connectedTotal / allTotal}
+            value={
+              loaded
+                ? t('settings.v2.account.meter.models.value', {
+                    sources: connectedTotal,
+                    models: modelCount,
+                  })
+                : t('settings.v2.common.loading')
+            }
+            action={{ label: t('settings.v2.account.meter.view'), onClick: () => go('models') }}
+          />
+          <Meter
+            name="search"
+            label={t('settings.v2.account.meter.search')}
+            ratio={searchOn / SEARCH_SECRETS.length}
+            value={
+              loaded
+                ? t('settings.v2.account.meter.configured', {
+                    n: searchOn,
+                    total: SEARCH_SECRETS.length,
+                  })
+                : t('settings.v2.common.loading')
+            }
+            action={{ label: t('settings.v2.account.meter.configure'), onClick: () => go('tools') }}
+          />
+          <Meter
+            name="image"
+            label={t('settings.v2.account.meter.image')}
+            ratio={imageOn / IMAGE_SECRETS.length}
+            value={
+              loaded
+                ? t('settings.v2.account.meter.configured', {
+                    n: imageOn,
+                    total: IMAGE_SECRETS.length,
+                  })
+                : t('settings.v2.common.loading')
+            }
+            action={{ label: t('settings.v2.account.meter.configure'), onClick: () => go('tools') }}
+          />
+          <Meter
+            name="exec"
+            label={t('settings.v2.account.meter.exec')}
+            ratio={1}
+            value={t('settings.v2.account.meter.exec.value')}
+          />
         </div>
-        <div className="riskbar">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-            <path d="M8 2.5 14 13H2z" />
-            <path d="M8 6.4v3M8 11.2v.4" />
-          </svg>
-          <span>{t('settings.v2.account.risk')}</span>
+        <div className="sec-foot">
+          <span>{t('settings.v2.account.secfoot')}</span>
+          <BtnLink
+            id="riskToggle"
+            testId="account-risk-toggle"
+            ariaExpanded={riskOpen}
+            ariaControls="riskBox"
+            onClick={() => setRiskOpen((open) => !open)}
+          >
+            {t('settings.v2.account.riskToggle')}
+          </BtnLink>
         </div>
-      </Panel>
-
-      <Panel title={t('settings.v2.account.p1.title')} desc={t('settings.v2.account.p1.desc')} tag={t('settings.v2.account.p1.tag')}>
-        {surfaceEntries('subscription_login').map(renderSubRow)}
-      </Panel>
-
-      <Panel title={t('settings.v2.account.p2.title')} desc={t('settings.v2.account.p2.desc')} tag={t('settings.v2.account.p2.tag')}>
-        {surfaceEntries('official_cli').map(renderCliRow)}
-      </Panel>
-
-      <Panel title={t('settings.v2.account.p3.title')} desc={t('settings.v2.account.p3.desc')} tag={t('settings.v2.account.p3.tag')}>
-        {surfaceEntries('api_key').map(renderKeyRow)}
-      </Panel>
-
-      <Panel title={t('settings.v2.account.p4.title')} desc={t('settings.v2.account.p4.desc')}>
-        <div className="cap-table">
-          <div className="what">
-            <b>{t('settings.v2.account.cap.models')}</b>
-            <span>{t('settings.v2.account.cap.models.note')}</span>
-          </div>
-          <span className="where">
-            {t('settings.v2.account.cap.models.value', { sources: connectedSources.length, models: modelCount })}
-          </span>
-          <button type="button" className="btn btn-ghost" onClick={() => go('models')}>
-            {t('settings.v2.account.cap.models.action')}
-          </button>
-        </div>
-        <div className="cap-table">
-          <div className="what">
-            <b>{t('settings.v2.account.cap.search')}</b>
-            <span>{t('settings.v2.account.cap.search.note')}</span>
-          </div>
-          <span className="where">{`${configuredSecrets(SEARCH_SECRETS)} / ${SEARCH_SECRETS.length} ${t('settings.v2.account.cap.configured')}`}</span>
-          <button type="button" className="btn btn-ghost" onClick={() => go('tools')}>
-            {t('settings.v2.account.cap.action')}
-          </button>
-        </div>
-        <div className="cap-table">
-          <div className="what">
-            <b>{t('settings.v2.account.cap.image')}</b>
-            <span>{t('settings.v2.account.cap.image.note')}</span>
-          </div>
-          <span className="where">{`${configuredSecrets(IMAGE_SECRETS)} / ${IMAGE_SECRETS.length} ${t('settings.v2.account.cap.configured')}`}</span>
-          <button type="button" className="btn btn-ghost" onClick={() => go('tools')}>
-            {t('settings.v2.account.cap.action')}
-          </button>
-        </div>
-        <div className="cap-table">
-          <div className="what">
-            <b>{t('settings.v2.account.cap.exec')}</b>
-            <span>{t('settings.v2.account.cap.exec.note')}</span>
-          </div>
-          <span className="where">{t('settings.v2.account.cap.exec.state')}</span>
-          <Chip state="ok">{t('settings.v2.account.cap.exec.ok')}</Chip>
+        <div className="riskbox" id="riskBox" data-testid="account-riskbox" hidden={!riskOpen}>
+          <p>
+            <b>{t('settings.v2.account.risk.b')}</b>
+            {t('settings.v2.account.risk.1')}
+          </p>
+          <p>{t('settings.v2.account.risk.2')}</p>
+          <p>{t('settings.v2.account.risk.3')}</p>
         </div>
       </Panel>
 
-      <Panel title={t('settings.v2.account.p5.title')} desc={t('settings.v2.account.p5.desc')}>
+      <Group
+        id="settings-account-sub"
+        title={t('settings.v2.account.p1.title')}
+        count={countOf(subOn, subEntries.length)}
+        hint={t('settings.v2.account.grp.sub.hint')}
+      >
+        {subEntries.map(renderSubRow)}
+      </Group>
+
+      <Group
+        id="settings-account-cli"
+        title={t('settings.v2.account.p2.title')}
+        count={countOf(cliOn, cliEntries.length)}
+        hint={t('settings.v2.account.grp.cli.hint')}
+      >
+        {cliEntries.map(renderCliRow)}
+      </Group>
+
+      <Group
+        id="settings-account-key"
+        title={t('settings.v2.account.p3.title')}
+        count={countOf(keyOn, keyEntries.length)}
+        hint={t('settings.v2.account.grp.key.hint')}
+      >
+        {keyEntries.map(renderKeyRow)}
+      </Group>
+
+      <Panel
+        title={t('settings.v2.account.p5.title')}
+        desc={t('settings.v2.account.p5.desc')}
+        tag={t('settings.v2.account.p5.tag')}
+      >
         <Row
           rowKey="account.quota.sub"
           label={t('settings.v2.account.r.quota.sub')}
@@ -499,9 +574,9 @@ export default function AccountPage(): JSX.Element {
           ctl={
             <>
               <Chip>{t('settings.v2.models.usage.none')}</Chip>
-              <Btn variant="ghost" wired={false}>
+              <BtnLink wired={false} onClick={() => undefined}>
                 {t('settings.v2.account.r.console')}
-              </Btn>
+              </BtnLink>
             </>
           }
         />
@@ -512,22 +587,18 @@ export default function AccountPage(): JSX.Element {
           ctl={<Chip>{t('settings.v2.account.r.quota.byKey')}</Chip>}
         />
         <Row
-          rowKey="account.quota.image"
-          label={t('settings.v2.account.r.quota.image')}
-          hint={t('settings.v2.account.r.quota.image.hint')}
-          ctl={<Chip>{t('settings.v2.account.r.quota.byAccount')}</Chip>}
-        />
-        <Row
           rowKey="account.usage"
           label={t('settings.v2.account.r.usage')}
           hint={t('settings.v2.account.r.usage.hint')}
           ctl={
-            <Btn variant="ghost" onClick={() => go('models')}>
+            <BtnLink onClick={() => go('models')}>
               {t('settings.v2.account.r.usage.action')}
-            </Btn>
+            </BtnLink>
           }
         />
       </Panel>
+
+      <p className="footnote">{t('settings.v2.account.footnote')}</p>
 
       {res.error !== null ? (
         <Panel>
@@ -558,7 +629,7 @@ export default function AccountPage(): JSX.Element {
           </>
         }
       >
-        <p className="dlg-p">{t('settings.v2.account.disconnect.body1')}</p>
+        <div className="riskline">{t('settings.v2.account.disconnect.risk')}</div>
         <p className="dlg-p">{t('settings.v2.account.disconnect.body2')}</p>
         <p className="dlg-p">{t('settings.v2.account.disconnect.body3')}</p>
       </Modal>

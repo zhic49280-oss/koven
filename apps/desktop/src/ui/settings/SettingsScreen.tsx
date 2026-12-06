@@ -19,8 +19,7 @@ import type { MessageKey } from '@/i18n/types'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
 import { WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
-import Portrait from '@/ui/workspace/Portrait'
-import { fetchSystemConfig, fetchSystemPaths } from '@/api/settings'
+import { fetchProviders, fetchSystemConfig, fetchSystemPaths } from '@/api/settings'
 import { useResource } from './useConfig'
 import { filterNav, pageIdOf } from './navModel'
 import SettingsIcon from './icons'
@@ -48,6 +47,8 @@ interface ChromeData {
   configFile: string
   connected: boolean
   connectError: string | null
+  /** Configured model sources (`/providers` with `has_key`); `null` = not read. */
+  sources: number | null
 }
 
 function PageFor({ tab, view }: { tab: SettingsTab; view: 'assign' | 'providers' }): JSX.Element {
@@ -105,12 +106,27 @@ export default function SettingsScreen(): JSX.Element | null {
     } catch {
       home = ''
     }
-    return { configFile: config.config_file || home, connected: true, connectError: null }
+    let sources: number | null = null
+    try {
+      sources = (await fetchProviders(signal)).filter((provider) => provider.has_key).length
+    } catch {
+      sources = null
+    }
+    return { configFile: config.config_file || home, connected: true, connectError: null, sources }
   })
 
   const chromeError = chrome.error
   const configFile = chrome.data?.configFile ?? ''
   const connected = chrome.data?.connected === true && chromeError === null
+  const sourceCount = chrome.data?.sources ?? null
+  const connLabel =
+    sourceCount === null
+      ? t('settings.v2.titlebar.sourcesUnknown')
+      : t('settings.v2.titlebar.sources', { count: sourceCount })
+  const connAria =
+    sourceCount === null
+      ? t('settings.v2.titlebar.sourcesUnknown')
+      : t('settings.v2.titlebar.connAria', { count: sourceCount })
 
   // Esc closes (the gear restores focus itself); Cmd/Ctrl+F focuses search.
   useEffect(() => {
@@ -207,11 +223,14 @@ export default function SettingsScreen(): JSX.Element | null {
               </div>
               <button
                 type="button"
-                className="avatar-btn"
-                aria-label={t('settings.v2.titlebar.account')}
+                className="conn-btn"
+                data-testid="settings-conn"
+                aria-label={connAria}
+                title={connAria}
                 onClick={() => go('account')}
               >
-                <Portrait role="neutral" size="s24" />
+                <i className="dot" data-state={connected ? 'ok' : 'bad'} />
+                <span>{connLabel}</span>
               </button>
             </header>
 

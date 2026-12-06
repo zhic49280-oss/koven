@@ -117,8 +117,8 @@ export default function ModelsPage({ initialView = 'assign' }: { initialView?: M
         desc={t('settings.v2.models.desc')}
       />
 
-      <div className="row" style={{ padding: '0 0 14px', border: 0 }}>
-        <div className="seg" role="tablist" style={{ marginLeft: 'auto' }}>
+      <div className="pane-switch">
+        <div className="seg" role="tablist">
           <button
             type="button"
             aria-pressed={view === 'assign'}

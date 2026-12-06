@@ -24,6 +24,11 @@
 :root {
   --sat: clamp(20px, 2.4vw, 40px);
   --r-chip: 6px;
+  /*
+   * `--font-sans` is used by the v2 run strip in `ui/design/workspace.css`, but the
+   * extracted token file keeps only display/body/mono. Same family list as the mock.
+   */
+  --font-sans: "IBM Plex Sans", "Microsoft YaHei", "PingFang SC", sans-serif;
 }
 
 /* Markdown emitted by `components/chat/markdown.ts` inside a message body:

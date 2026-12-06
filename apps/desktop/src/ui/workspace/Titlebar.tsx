@@ -202,7 +202,7 @@ export default function Titlebar({
         <div className="tb-wrap">
           <button
             type="button"
-            className="tb-user"
+            className="tb-conn"
             aria-expanded={sourcesOpen}
             aria-label={sourcesLabel}
             title={sourcesLabel}

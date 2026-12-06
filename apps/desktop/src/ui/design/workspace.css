@@ -780,6 +780,8 @@
   .tb-acct:hover{background:var(--raise-3)}
   .tb-acct.on{background:var(--ac-tint)}
   .tb-acct.on:hover{background:var(--ac-tint-2)}
+  .tb-acct .src-logo{width:26px;height:26px;border-radius:7px;object-fit:contain;
+    box-shadow:0 0 0 1px color-mix(in oklab, var(--fg-max) 13%, transparent)}
   .tb-acct .ava{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
     font:600 11px var(--font-body);color:var(--fg-max);
     background:color-mix(in oklch,var(--role) 34%,var(--nav));

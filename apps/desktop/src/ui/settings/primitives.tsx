@@ -174,6 +174,103 @@ export function PathBox({ children }: { children: ReactNode }): JSX.Element {
   )
 }
 
+/**
+ * A text-only row action — the design's `.btn-link` (one viewport may hold many,
+ * so it never carries a filled background).
+ */
+export function BtnLink({
+  children,
+  onClick,
+  wired = true,
+  title,
+  ariaExpanded,
+  ariaControls,
+  id,
+  testId,
+}: {
+  children: ReactNode
+  onClick?: () => void
+  wired?: boolean
+  title?: string
+  ariaExpanded?: boolean
+  ariaControls?: string
+  id?: string
+  testId?: string
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      className="btn-link"
+      id={id}
+      data-testid={testId}
+      data-wired={wired ? undefined : 'false'}
+      disabled={!wired}
+      title={title}
+      aria-expanded={ariaExpanded}
+      aria-controls={ariaControls}
+      onClick={wired ? onClick : undefined}
+    >
+      {children}
+    </button>
+  )
+}
+
+export interface MeterProps {
+  /** Stable id for `data-meter` / `data-mval` / `data-mbar` (tests, not copy). */
+  name: string
+  label: ReactNode
+  /** 0–1; clamped so a bad backend ratio cannot paint outside the track. */
+  ratio: number
+  value: ReactNode
+  action?: { label: ReactNode; onClick: () => void; wired?: boolean }
+}
+
+/** One segmented progress row: `label · bar · value · action` (design `.meter`). */
+export function Meter({ name, label, ratio, value, action }: MeterProps): JSX.Element {
+  const pct = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0))
+  return (
+    <div className="meter" data-meter={name}>
+      <span className="m-lbl">{label}</span>
+      <span className="m-bar" data-mbar={name}>
+        <i style={{ width: `${Math.round(pct * 100)}%` }} />
+      </span>
+      <span className="m-val" data-mval={name}>
+        {value}
+      </span>
+      {action !== undefined ? (
+        <BtnLink onClick={action.onClick} wired={action.wired !== false}>
+          {action.label}
+        </BtnLink>
+      ) : (
+        <span />
+      )}
+    </div>
+  )
+}
+
+export interface GroupProps {
+  title: ReactNode
+  /** `2/3` — real counts, never a coded total. */
+  count: ReactNode
+  hint?: ReactNode
+  id?: string
+  children: ReactNode
+}
+
+/** A numbered section without a card: `.grp` + `.grp-h` (settings v2 manual). */
+export function Group({ title, count, hint, id, children }: GroupProps): JSX.Element {
+  return (
+    <section className="panel grp" data-od-id={id}>
+      <div className="grp-h">
+        <h3>{title}</h3>
+        <span className="grp-n">{count}</span>
+        {hint !== undefined ? <span className="grp-hint">{hint}</span> : null}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 export interface BtnProps {
   children: ReactNode
   onClick?: () => void

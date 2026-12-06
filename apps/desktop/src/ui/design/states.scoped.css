@@ -636,6 +636,8 @@
 
   /* ---------- 16 授权与连接 ---------- */
   .kv-states-root .authrow{display:flex;align-items:center;gap:9px}
+  .kv-states-root .src-logo{width:26px;height:26px;flex:none;border-radius:7px;object-fit:contain;
+    box-shadow:0 0 0 1px color-mix(in oklab, var(--fg-max) 13%, transparent)}
   .kv-states-root .alogo{width:26px;height:26px;flex:none;border-radius:8px;display:grid;place-items:center;
     font:600 11px var(--font-body);color:var(--fg-2);background:var(--surface-2);
     box-shadow:inset 0 0 0 1px var(--border)}

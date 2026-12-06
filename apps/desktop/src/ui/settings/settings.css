@@ -6,6 +6,20 @@
  * `ui/design/settings.scoped.css`; no literal colour and no literal font size.
  */
 
+/*
+ * `docs/ui-redesign/koven-settings.html` defines the hairline `--rule` in its
+ * inline `:root`, but the extracted `ui/design/tokens.css` only carries colours /
+ * fonts / radii. Without it every `border-top:1px solid var(--rule)` collapses to
+ * `none`, so the v2 section separators would disappear. Same values as the mock.
+ */
+:root {
+  --rule: oklch(29.5% 0.03 261);
+}
+
+html[data-theme='light'] {
+  --rule: oklch(86% 0.008 261);
+}
+
 .kv-settings-root {
   position: fixed;
   inset: 0;

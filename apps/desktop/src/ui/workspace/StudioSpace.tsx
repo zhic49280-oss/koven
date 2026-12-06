@@ -553,19 +553,38 @@ export default function StudioSpace({
         </div>
 
         <div className="nav-foot">
-          <button type="button" className="who">
-            <Portrait role="architect" size="s28" />
-            <span className="txt">
-              <span className="name">{t('studio.nav.captain')}</span>
-              <span className="plan">
-                {t('studio.nav.mode.collab')}
-                {streamRun === null ? '' : ` · ${t('studio.nav.run', { id: shortId(streamRun.id) })}`}
+          {streamRun !== null ? (
+            <button
+              type="button"
+              className="run-strip"
+              aria-expanded={logsOpen}
+              aria-label={t('studio.nav.runStrip.aria', {
+                id: shortId(streamRun.id),
+                phase: t(phaseKey(streamRun.phase) ?? 'studio.status.live'),
+                working: working.length,
+                idle: idle.length,
+              })}
+              onClick={() => {
+                setLogsOpen((open) => !open)
+              }}
+            >
+              <span className="pulse" aria-hidden="true" />
+              <span className="txt">
+                <span className="name">
+                  {t('studio.nav.runStrip.name', {
+                    id: shortId(streamRun.id),
+                    phase: t(phaseKey(streamRun.phase) ?? 'studio.status.live'),
+                  })}
+                </span>
+                <span className="plan">
+                  {t('studio.nav.runStrip.plan', { working: working.length, idle: idle.length })}
+                </span>
               </span>
-            </span>
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path d="m6 4 4 4-4 4" />
-            </svg>
-          </button>
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="m6 4 4 4-4 4" />
+              </svg>
+            </button>
+          ) : null}
         </div>
       </nav>
 

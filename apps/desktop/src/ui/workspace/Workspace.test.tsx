@@ -19,7 +19,7 @@ import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '@/i18n'
 import { ModalsProvider } from '@/ui/states'
-import { mergeSession } from '@/api/client'
+import { fetchSessionSnapshot, mergeSession } from '@/api/client'
 import { WORK_MODE_STORAGE_KEY } from '@/lib/sidebar/workMode'
 import type { SessionSnapshot } from '@/api/client'
 import type { Card } from '@/types/swarm'
@@ -37,6 +37,7 @@ vi.mock('@/api/client', async (importOriginal) => {
 })
 
 const mergeSessionMock = vi.mocked(mergeSession)
+const fetchSessionSnapshotMock = vi.mocked(fetchSessionSnapshot)
 
 function card(id: string, status: Card['status'], title: string, role: Card['role']): Card {
   return {
@@ -231,6 +232,25 @@ describe('workspace shell', () => {
     expect(titlesByColumn('review')).toEqual(['启动引导的空态与首次配置'])
     expect(titlesByColumn('rejected')).toEqual(['团队预设的冲突校验'])
     expect(titlesByColumn('done')).toEqual(['并发写的索引字段决策'])
+
+    // v2 nav-foot: the run strip (with its live pulse) only exists while a run does.
+    const strip = document.querySelector('.nav-foot .run-strip')
+    expect(strip).not.toBeNull()
+    expect(strip?.querySelector('.pulse')).not.toBeNull()
+    expect(strip?.querySelector('.name')?.textContent).toContain('R1')
+  })
+
+  it('没有 run 时左栏不渲染 run-strip', async () => {
+    const empty = buildSnapshot()
+    empty.runs = []
+    fetchSessionSnapshotMock.mockResolvedValueOnce(empty)
+    workspaceStore.hydrateSnapshot(empty)
+    teamStore.hydrateSnapshot(empty)
+
+    mount('studio')
+    await flush()
+
+    expect(document.querySelector('.run-strip')).toBeNull()
   })
 
   it('合并确认：只有对话框里的确认按钮才调用合并接口', async () => {
