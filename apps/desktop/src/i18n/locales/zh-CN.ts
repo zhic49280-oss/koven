@@ -2646,4 +2646,8 @@ export const zhCN = {
   'boundary.narrow.legendMain': "主线",
   'boundary.narrow.legendRole': "角色色",
   'boundary.narrow.note': "绝不出现横向滚动条：主线宽度自适应，卡片内部换行。",
+
+  // 工作区 composer：拖入文件由附件边界上传，没有会话/项目时不允许
+  'composer.uploadUnavailable': "当前会话还不能上传附件",
+  'studio.nav.bulk': "多选",
 } as const

@@ -23,6 +23,8 @@ import { fetchSessionSnapshot, mergeSession } from '@/api/client'
 import { useModals } from '@/ui/states'
 import { ContextMenu, buildContextMenu } from '@/ui/desktop'
 import type { MenuItem } from '@/ui/desktop'
+import { BulkSessionsBoundary } from '@/ui/boundary'
+import type { BulkSessionItem } from '@/ui/boundary'
 import { draftOf, setDraft } from '@/lib/chat/drafts'
 import type { DraftMap } from '@/lib/chat/drafts'
 import type { SlashLine } from '@/lib/chat/slash'
@@ -162,6 +164,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
   const [pendingText, setPendingText] = useState<string | null>(null)
   const [commandLines, setCommandLines] = useState<Record<string, SlashLine[]>>({})
   const [creating, setCreating] = useState(false)
+  const [bulkMode, setBulkMode] = useState(false)
   const modals = useModals()
   const [sessionMenu, setSessionMenu] = useState<{ x: number; y: number; id: string; name: string } | null>(null)
 
@@ -249,6 +252,29 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
     },
     [activeSessionId, report]
   )
+
+  const bulkItems = useMemo<BulkSessionItem[]>(
+    () =>
+      sessions.map((session) => ({
+        id: session.id,
+        title: session.title.length > 0 ? session.title : t('chat.untitled'),
+        meta: shortId(session.id),
+        // Only the session that is actually running cannot be selected.
+        running: activeRun !== null && session.id === activeSessionId,
+      })),
+    [activeRun, activeSessionId, sessions, t]
+  )
+
+  // A bulk request only finished for real for this id: drop it from the store
+  // (the boundary own row is already gone; a failed row stays in both).
+  const handleBulkProcessed = useCallback((id: string): void => {
+    const current = workspaceStore.getState()
+    const next = current.sessions.filter((session) => session.id !== id)
+    workspaceStore.setSessions(next)
+    if (current.activeSessionId === id) {
+      workspaceStore.setActiveSession(next[0]?.id ?? null)
+    }
+  }, [])
 
   const handleStop = useCallback((): void => {
     if (activeSessionId === null || activeRun === null) {
@@ -366,39 +392,62 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
 
         <div className="nav-label">
           <span>{t('studio.nav.sessions')}</span>
+          <button
+            type="button"
+            aria-label={t('studio.nav.bulk')}
+            title={t('studio.nav.bulk')}
+            data-testid="workspace-session-bulk"
+            onClick={() => {
+              setBulkMode(true)
+            }}
+          >
+            {t('studio.nav.bulk')}
+          </button>
           <button type="button" aria-label={t('studio.nav.newSession')} onClick={handleNewSession}>
             ＋
           </button>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="workspace-session-list">
-          {sessions.map((session) => (
-            <button
-              type="button"
-              key={session.id}
-              className="sess"
-              aria-current={session.id === activeSessionId ? 'true' : undefined}
-              onClick={() => {
-                handleSelectSession(session.id)
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                setSessionMenu({
-                  x: event.clientX,
-                  y: event.clientY,
-                  id: session.id,
-                  name: session.title.length > 0 ? session.title : t('chat.untitled'),
-                })
-              }}
-            >
-              <span className="t">{session.title.length > 0 ? session.title : t('chat.untitled')}</span>
-              <span className="id">{shortId(session.id)}</span>
-              <span className="sub">
-                <i className="dot" aria-hidden="true" />
-                {sessionSub(session, t)}
-              </span>
-            </button>
-          ))}
-        </div>
+        {bulkMode ? (
+          <BulkSessionsBoundary
+            variant="nav"
+            initialSelecting
+            items={bulkItems}
+            onExit={() => {
+              setBulkMode(false)
+            }}
+            onProcessed={handleBulkProcessed}
+          />
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="workspace-session-list">
+            {sessions.map((session) => (
+              <button
+                type="button"
+                key={session.id}
+                className="sess"
+                aria-current={session.id === activeSessionId ? 'true' : undefined}
+                onClick={() => {
+                  handleSelectSession(session.id)
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  setSessionMenu({
+                    x: event.clientX,
+                    y: event.clientY,
+                    id: session.id,
+                    name: session.title.length > 0 ? session.title : t('chat.untitled'),
+                  })
+                }}
+              >
+                <span className="t">{session.title.length > 0 ? session.title : t('chat.untitled')}</span>
+                <span className="id">{shortId(session.id)}</span>
+                <span className="sub">
+                  <i className="dot" aria-hidden="true" />
+                  {sessionSub(session, t)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         <ContextMenu
           open={sessionMenu !== null}
           x={sessionMenu?.x ?? 0}

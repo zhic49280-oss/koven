@@ -28,6 +28,7 @@ export {
 export type {
   AttachmentItem,
   AttachmentItemStatus,
+  AttachDropBoundaryHandle,
   AttachDropBoundaryProps,
   UploadAttachmentFn,
 } from './AttachDropBoundary'

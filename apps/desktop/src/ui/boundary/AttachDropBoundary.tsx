@@ -14,8 +14,8 @@
  * The size/count limits are the design's (25 MB each, 100 MB total, 10 files).
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react'
-import type { DragEvent, JSX } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import type { DragEvent, JSX, ReactNode, Ref } from 'react'
 import { useT } from '@/i18n'
 import { uploadAttachment } from '@/api/chat'
 import type { AttachmentRef, UploadContext } from '@/api/chat'
@@ -49,6 +49,14 @@ export interface AttachmentItem {
 
 export type UploadAttachmentFn = (file: File, context: UploadContext) => Promise<AttachmentRef>
 
+/** Imperative seam for hosts that own their own 「+」 picker (the composer). */
+export interface AttachDropBoundaryHandle {
+  /** Gate + upload files exactly like a drop does. */
+  addFiles: (files: File[]) => void
+  /** Forget an uploaded file (the host removed its chip), freeing the quota. */
+  forget: (refId: string) => void
+}
+
 export interface AttachDropBoundaryProps {
   /** Real project/session ids; required for the multipart endpoint. */
   projectId: string
@@ -57,7 +65,17 @@ export interface AttachDropBoundaryProps {
   maxFileSizeBytes?: number
   maxTotalBytes?: number
   maxCount?: number
-  onUploaded?: (ref: AttachmentRef) => void
+  onUploaded?: (ref: AttachmentRef, file: File) => void
+  /** Number of files currently in flight, so the host can lock its send button. */
+  onBusyChange?: (count: number) => void
+  /**
+   * Inline mode: no demo card/h3/placeholder. `children` (the host's composer
+   * box) is rendered inside the drop zone, and only the non-done bars (uploading
+   * / failed / rejected) are drawn above it — finished files are the host's.
+   */
+  inline?: boolean
+  children?: ReactNode
+  ref?: Ref<AttachDropBoundaryHandle>
 }
 
 /** Extension gate shared by drop and picker; `null` means the file is allowed. */
@@ -114,6 +132,10 @@ export default function AttachDropBoundary({
   maxTotalBytes = ATTACH_MAX_TOTAL_BYTES,
   maxCount = ATTACH_MAX_COUNT,
   onUploaded,
+  onBusyChange,
+  inline = false,
+  children,
+  ref,
 }: AttachDropBoundaryProps): JSX.Element {
   const t = useT()
   const [items, setItems] = useState<AttachmentItem[]>([])
@@ -121,6 +143,11 @@ export default function AttachDropBoundary({
   const [notice, setNotice] = useState<'limit' | 'total' | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const nextKey = useRef(0)
+
+  const uploadingCount = items.filter((item) => item.status === 'uploading').length
+  useEffect(() => {
+    onBusyChange?.(uploadingCount)
+  }, [onBusyChange, uploadingCount])
 
   const totalBytes = useMemo(
     () => items.reduce((sum, item) => (item.status === 'uploading' || item.status === 'done' ? sum + item.size : sum), 0),
@@ -143,7 +170,7 @@ export default function AttachDropBoundary({
                 : row
             )
           )
-          onUploaded?.(ref)
+          onUploaded?.(ref, file)
         } catch (error) {
           setItems((current) =>
             current.map((row) =>
@@ -237,6 +264,17 @@ export default function AttachDropBoundary({
     [addFiles]
   )
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      addFiles,
+      forget: (refId: string) => {
+        setItems((current) => current.filter((item) => item.ref?.id !== refId))
+      },
+    }),
+    [addFiles]
+  )
+
   const itemSizeLabel = (item: AttachmentItem): string => {
     if (item.status === 'uploading') {
       return t('boundary.attach.uploading')
@@ -253,96 +291,161 @@ export default function AttachDropBoundary({
     return formatBytes(item.size)
   }
 
+  const renderBar = (item: AttachmentItem): JSX.Element => (
+    <span
+      key={item.key}
+      className={`att${item.status === 'error' || item.status === 'too-large' || item.status === 'illegal' ? ' err' : ''}`}
+      data-state={item.status}
+      data-testid={`attach-item-${item.key}`}
+    >
+      <span className="ico">{fileIcon(item.name)}</span>
+      {item.name}
+      <span className="sz" title={item.error}>
+        {itemSizeLabel(item)}
+      </span>
+      {item.status === 'error' ? (
+        <button
+          type="button"
+          className="rm retry"
+          aria-label={t('boundary.attach.retry')}
+          title={item.error ?? t('boundary.attach.retry')}
+          data-testid={`attach-retry-${item.key}`}
+          onClick={() => {
+            retryItem(item.key)
+          }}
+        >
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+            <path d="M13 3v3h-3" />
+          </svg>
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="rm"
+        aria-label={t('boundary.attach.remove', { name: item.name })}
+        onClick={() => {
+          removeItem(item.key)
+        }}
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M4 4l8 8M12 4l-8 8" />
+        </svg>
+      </button>
+    </span>
+  )
+
+  const dragHandlers = {
+    onDragEnter: (event: DragEvent<HTMLDivElement>): void => {
+      event.preventDefault()
+      setDragging(true)
+    },
+    onDragOver: (event: DragEvent<HTMLDivElement>): void => {
+      event.preventDefault()
+      setDragging(true)
+    },
+    onDragLeave: (event: DragEvent<HTMLDivElement>): void => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        setDragging(false)
+      }
+    },
+    onDrop: handleDrop,
+  }
+
+  const overlay = (
+    <div className={`dd-overlay${dragging ? ' on' : ''}`} aria-hidden={!dragging} data-testid="attach-overlay">
+      <div>
+        <b>{t('boundary.attach.dropTitle')}</b>
+        <span>{t('boundary.attach.dropHint', { max: formatBytes(maxFileSizeBytes) })}</span>
+      </div>
+    </div>
+  )
+
+  const limitNotices = (
+    <>
+      {notice === 'limit' ? (
+        <p className="hint err" data-testid="attach-limit">
+          {t('boundary.attach.limit', { max: maxCount })}
+        </p>
+      ) : null}
+      {notice === 'total' ? (
+        <p className="hint err" data-testid="attach-total">
+          {t('boundary.attach.totalLimit', { total: formatBytes(maxTotalBytes) })}
+        </p>
+      ) : null}
+    </>
+  )
+
+  const hiddenInput = (
+    <input
+      ref={inputRef}
+      type="file"
+      multiple
+      hidden
+      data-testid="attach-input"
+      onChange={(event) => {
+        addFiles(Array.from(event.target.files ?? []))
+        event.target.value = ''
+      }}
+    />
+  )
+
+  // Inline: the host's composer box is the drop zone. Finished files are the
+  // host's to draw; only the bars that still need the user (uploading / failed /
+  // rejected) stay here, so a failed upload keeps its real retry. The states
+  // root wraps only the bars and the overlay — the host's box must not inherit
+  // the states reset (buttons would lose their own design).
+  if (inline) {
+    const bars = items.filter((item) => item.status !== 'done')
+    return (
+      <div
+        className="kv-attach-host"
+        data-testid="attach-boundary"
+        onDragEnter={dragHandlers.onDragEnter}
+        onDragOver={dragHandlers.onDragOver}
+        onDragLeave={dragHandlers.onDragLeave}
+        onDrop={dragHandlers.onDrop}
+      >
+        <div className="attach-zone" data-testid="attach-zone">
+          {bars.length > 0 ? (
+            <div className="kv-states-root attach-inline">
+              <div className="atts" data-testid="attach-list">
+                {bars.map(renderBar)}
+              </div>
+            </div>
+          ) : null}
+          {children}
+          <div className="kv-states-root attach-inline attach-overlay">
+            <div className={`dd-overlay${dragging ? ' on' : ''}`} aria-hidden={!dragging} data-testid="attach-overlay">
+              <div>
+                <b>{t('boundary.attach.dropTitle')}</b>
+                <span>{t('boundary.attach.dropHint', { max: formatBytes(maxFileSizeBytes) })}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        {hiddenInput}
+        {notice === null ? null : <div className="kv-states-root attach-inline">{limitNotices}</div>}
+      </div>
+    )
+  }
+
   return (
     <div className="kv-states-root" data-testid="attach-boundary">
       <div className="demo">
         <h3>{t('boundary.attach.title')}</h3>
-        <div
-          className="composer-demo"
-          data-testid="attach-zone"
-          onDragEnter={(event) => {
-            event.preventDefault()
-            setDragging(true)
-          }}
-          onDragOver={(event) => {
-            event.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setDragging(false)
-            }
-          }}
-          onDrop={handleDrop}
-        >
+        <div className="composer-demo" data-testid="attach-zone" {...dragHandlers}>
           <div className="atts" data-testid="attach-list">
-            {items.map((item) => (
-              <span
-                key={item.key}
-                className={`att${item.status === 'error' || item.status === 'too-large' || item.status === 'illegal' ? ' err' : ''}`}
-                data-state={item.status}
-                data-testid={`attach-item-${item.key}`}
-              >
-                <span className="ico">{fileIcon(item.name)}</span>
-                {item.name}
-                <span className="sz" title={item.error}>
-                  {itemSizeLabel(item)}
-                </span>
-                {item.status === 'error' ? (
-                  <button
-                    type="button"
-                    className="rm retry"
-                    aria-label={t('boundary.attach.retry')}
-                    title={item.error ?? t('boundary.attach.retry')}
-                    data-testid={`attach-retry-${item.key}`}
-                    onClick={() => {
-                      retryItem(item.key)
-                    }}
-                  >
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
-                      <path d="M13 8a5 5 0 1 1-1.5-3.6" />
-                      <path d="M13 3v3h-3" />
-                    </svg>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="rm"
-                  aria-label={t('boundary.attach.remove', { name: item.name })}
-                  onClick={() => {
-                    removeItem(item.key)
-                  }}
-                >
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2">
-                    <path d="M4 4l8 8M12 4l-8 8" />
-                  </svg>
-                </button>
-              </span>
-            ))}
+            {items.map(renderBar)}
           </div>
           <div className="cm-input">{t('boundary.attach.placeholder')}</div>
           <div className="cm-foot">
             <span className="sp">{t('boundary.attach.foot', { max: formatBytes(maxFileSizeBytes), total: formatBytes(maxTotalBytes) })}</span>
           </div>
-          <div className={`dd-overlay${dragging ? ' on' : ''}`} aria-hidden={!dragging} data-testid="attach-overlay">
-            <div>
-              <b>{t('boundary.attach.dropTitle')}</b>
-              <span>{t('boundary.attach.dropHint', { max: formatBytes(maxFileSizeBytes) })}</span>
-            </div>
-          </div>
+          {overlay}
         </div>
         <div className="row" style={{ marginTop: 9 }}>
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            hidden
-            data-testid="attach-input"
-            onChange={(event) => {
-              addFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
+          {hiddenInput}
           <button
             type="button"
             className="btn sm"
@@ -354,16 +457,7 @@ export default function AttachDropBoundary({
             {t('boundary.attach.browse')}
           </button>
         </div>
-        {notice === 'limit' ? (
-          <p className="hint err" data-testid="attach-limit">
-            {t('boundary.attach.limit', { max: maxCount })}
-          </p>
-        ) : null}
-        {notice === 'total' ? (
-          <p className="hint err" data-testid="attach-total">
-            {t('boundary.attach.totalLimit', { total: formatBytes(maxTotalBytes) })}
-          </p>
-        ) : null}
+        {limitNotices}
         <div className="note">{t('boundary.attach.note')}</div>
       </div>
     </div>

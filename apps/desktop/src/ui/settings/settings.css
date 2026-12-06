@@ -50,3 +50,17 @@
   object-fit: contain;
   padding: 1px;
 }
+
+/* States widgets hosted inside a settings panel (device code, reduced motion)
+   keep the design's own DOM, but must not paint their page background inside
+   a panel. Structure only — no new colours, no literal sizes. */
+.kv-settings-root .kv-states-root {
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+/* The device-code card is the full-width row under a connection line. */
+.kv-settings-root .conn .devbox .kv-states-root {
+  padding: 0;
+}

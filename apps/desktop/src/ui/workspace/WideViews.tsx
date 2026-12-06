@@ -16,6 +16,7 @@ import Portrait from './Portrait'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { roleKey } from '@/lib/chat/roles'
+import { DiffReview } from '@/ui/desktop'
 import type { LiveActivity, MergeQueueView, TeamCardView } from '@/stores/teamStore'
 import {
   BOARD_COLUMNS,
@@ -250,7 +251,12 @@ export interface DiffViewProps {
   onBack: () => void
 }
 
-/** 改动审阅 needs a diff endpoint; the shell draws the frame and says so. */
+/**
+ * 改动审阅 (§22): the section frame is the workspace's, the review body is the
+ * desktop `DiffReview`. There is no diff endpoint in this build, so it gets an
+ * empty file list and keeps its own empty state — no line is invented, and
+ * 接受 / 拒绝 stay `data-wired="false"` until a review call really exists.
+ */
 export function DiffView({ kicker, onBack }: DiffViewProps): JSX.Element {
   const t = useT()
   return (
@@ -272,7 +278,7 @@ export function DiffView({ kicker, onBack }: DiffViewProps): JSX.Element {
           </button>
         </div>
       </div>
-      <p className="dim">{t('ws.diff.unavailable')}</p>
+      <DiffReview files={[]} />
     </section>
   )
 }

@@ -2638,4 +2638,7 @@ export const enUS: Record<MessageKey, string> = {
   'boundary.narrow.legendMain': "Main",
   'boundary.narrow.legendRole': "Role color",
   'boundary.narrow.note': "Never a horizontal scrollbar: the main column adapts and cards wrap.",
+
+  'composer.uploadUnavailable': "This session cannot upload attachments yet",
+  'studio.nav.bulk': "Select",
 }

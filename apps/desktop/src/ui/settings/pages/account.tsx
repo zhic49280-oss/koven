@@ -12,7 +12,7 @@
  */
 
 import type { JSX } from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useI18n } from '@/i18n'
 import { Btn, Chip, PageHead, Panel, Row } from '../primitives'
 import {
@@ -25,7 +25,6 @@ import {
   fetchProviders,
   fetchSecrets,
   importCliSource,
-  startOauth,
   testProvider,
 } from '@/api/settings'
 import type {
@@ -38,6 +37,7 @@ import type {
 } from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
+import { AuthDeviceCodeBoundary } from '@/ui/boundary'
 
 type Surface = 'subscription_login' | 'official_cli' | 'api_key'
 
@@ -50,10 +50,10 @@ interface AccountData {
   states: Record<string, string>
 }
 
-interface LoginPending {
+/** The provider whose device-code card is open; the boundary owns the flow. */
+interface DeviceTarget {
   provider: string
-  code: string
-  uri: string
+  riskNote: string
 }
 
 const SEARCH_SECRETS = ['tavily', 'brave', 'exa', 'firecrawl']
@@ -91,38 +91,12 @@ export default function AccountPage(): JSX.Element {
   const [draft, setDraft] = useState('')
   const [acked, setAcked] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<string | null>(null)
-  const [login, setLogin] = useState<LoginPending | null>(null)
+  const [device, setDevice] = useState<DeviceTarget | null>(null)
 
   const data = res.data
   const providers = data?.providers ?? []
   const cliSources = data?.cli.sources ?? []
   const oauthStates = data?.states ?? {}
-
-  // Poll a device login every 2s while it is in flight; stop on any final state.
-  useEffect(() => {
-    if (login === null) {
-      return
-    }
-    const timer = setInterval(() => {
-      fetchOauthStatus(login.provider)
-        .then((status) => {
-          if (status.state === 'authorized') {
-            setLogin(null)
-            res.reload()
-            toast.show(t('settings.v2.account.loggedIn'))
-          } else if (status.state === 'expired' || status.state === 'denied') {
-            setLogin(null)
-            toast.show(t('settings.v2.account.loginFailed'))
-          }
-        })
-        .catch(() => {
-          setLogin(null)
-        })
-    }, 2000)
-    return () => {
-      clearInterval(timer)
-    }
-  }, [login, res, t, toast])
 
   const surfaceEntries = (surface: Surface): ProviderCatalogEntry[] =>
     (data?.catalog ?? []).filter((entry) => entry.surface === surface)
@@ -217,25 +191,12 @@ export default function AccountPage(): JSX.Element {
     }
   }
 
-  const startLogin = async (entry: ProviderCatalogEntry): Promise<void> => {
-    setBusy(entry.id)
-    try {
-      const started = await startOauth(entry.oauth_provider || entry.id, true)
-      if (started.user_code !== undefined && started.user_code !== '') {
-        setLogin({
-          provider: entry.oauth_provider || entry.id,
-          code: started.user_code,
-          uri: started.verification_uri ?? '',
-        })
-      } else {
-        res.reload()
-      }
-      toast.show(t('settings.v2.account.loginStarted'))
-    } catch (caught) {
-      toastError(caught)
-    } finally {
-      setBusy(null)
-    }
+  // The device-code card starts the real flow: `POST /oauth/{p}/start` and the
+  // `GET /oauth/{p}/status` polling live inside the boundary now.
+  const openDevice = (entry: ProviderCatalogEntry): void => {
+    const provider = entry.oauth_provider || entry.id
+    const riskNote = (data?.oauth ?? []).find((row) => row.provider === provider)?.risk_note ?? ''
+    setDevice({ provider, riskNote })
   }
 
   const renderAck = (id: string): JSX.Element => (
@@ -365,10 +326,11 @@ export default function AccountPage(): JSX.Element {
   }
 
   const renderSubRow = (entry: ProviderCatalogEntry): JSX.Element => {
-    const state = oauthStates[entry.oauth_provider || entry.id] ?? ''
+    const providerId = entry.oauth_provider || entry.id
+    const state = oauthStates[providerId] ?? ''
     const on = state === 'authorized'
     const acknowledged = acked[entry.id] === true
-    const pending = login !== null && login.provider === (entry.oauth_provider || entry.id)
+    const deviceOpen = device !== null && device.provider === providerId
     return (
       <div className="conn" key={entry.id} data-conn={entry.id}>
         <div className="conn-left">
@@ -381,7 +343,7 @@ export default function AccountPage(): JSX.Element {
             <div className="conn-sub">
               {on
                 ? t('settings.v2.account.state.authorized')
-                : state === 'pending' || pending
+                : state === 'pending' || deviceOpen
                   ? t('settings.v2.account.state.waiting')
                   : t('settings.v2.account.state.idle')}
             </div>
@@ -389,45 +351,39 @@ export default function AccountPage(): JSX.Element {
         </div>
         <div className="conn-right">
           {!on ? renderAck(entry.id) : null}
-          <Chip state={on ? 'ok' : pending || state === 'pending' ? 'warn' : ''}>
+          <Chip state={on ? 'ok' : deviceOpen || state === 'pending' ? 'warn' : ''}>
             {on ? t('settings.v2.account.state.connected') : t('settings.v2.account.state.idle')}
           </Chip>
           <Btn
-            wired={on ? false : acknowledged && busy !== entry.id}
+            wired={on ? false : acknowledged && !deviceOpen}
             title={acknowledged ? undefined : t('settings.v2.account.ack.required')}
-            onClick={() => void startLogin(entry)}
+            onClick={() => {
+              openDevice(entry)
+            }}
           >
-            {pending || state === 'pending'
+            {deviceOpen || state === 'pending'
               ? t('settings.v2.account.state.waiting')
               : t('settings.v2.account.login')}
           </Btn>
           <Btn variant="ghost" wired={false}>
             {t('settings.v2.account.disconnect')}
           </Btn>
-          {pending && login !== null ? (
-            <div className="devbox">
-              <div className="step-lbl">{t('settings.v2.account.device.step', { uri: login.uri || '—' })}</div>
-              <div className="devcode">
-                <b>{login.code}</b>
-                <Btn
-                  variant="ghost"
-                  onClick={() => {
-                    void navigator.clipboard
-                      .writeText(login.code)
-                      .then(() => toast.show(t('settings.v2.common.copied')))
-                      .catch(() => toast.show(t('settings.v2.common.copyFailed')))
-                  }}
-                >
-                  {t('settings.v2.common.copy')}
-                </Btn>
-                <span className="poll">
-                  <i />
-                  {t('settings.v2.account.device.polling')}
-                </span>
-              </div>
-            </div>
-          ) : null}
         </div>
+        {deviceOpen && device !== null ? (
+          <div className="devbox" data-testid={`device-code-${providerId}`}>
+            <AuthDeviceCodeBoundary
+              provider={providerId}
+              label={entry.label}
+              riskNote={device.riskNote}
+              autoStart
+              onAuthorized={() => {
+                setDevice(null)
+                res.reload()
+                toast.show(t('settings.v2.account.loggedIn'))
+              }}
+            />
+          </div>
+        ) : null}
       </div>
     )
   }

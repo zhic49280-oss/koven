@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, ClipboardEvent, DragEvent, JSX, KeyboardEvent } from 'react'
+import type { ChangeEvent, ClipboardEvent, JSX, KeyboardEvent } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import type { AttachmentRef } from '@/api/chat'
@@ -63,6 +63,8 @@ import {
   isImageFile,
   revokePreviewUrl,
 } from '@/lib/chat/attachments'
+import { AttachDropBoundary } from '@/ui/boundary'
+import type { AttachDropBoundaryHandle, UploadAttachmentFn } from '@/ui/boundary'
 
 interface Draft {
   ref: AttachmentRef
@@ -141,6 +143,9 @@ export default function Composer({
 
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [uploading, setUploading] = useState(0)
+  // Files dropped on the box are uploaded by `AttachDropBoundary`; this is its
+  // in-flight count, so send stays locked until they land.
+  const [dropBusy, setDropBusy] = useState(0)
   const [sending, setSending] = useState(false)
   const [busyCommand, setBusyCommand] = useState<SlashCommandId | null>(null)
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null)
@@ -152,6 +157,7 @@ export default function Composer({
   const textarea = useRef<HTMLTextAreaElement | null>(null)
   const imageInput = useRef<HTMLInputElement | null>(null)
   const anyFileInput = useRef<HTMLInputElement | null>(null)
+  const boundary = useRef<AttachDropBoundaryHandle | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const valueRef = useRef(value)
   valueRef.current = value
@@ -235,6 +241,7 @@ export default function Composer({
     !sending &&
     busyCommand === null &&
     uploading === 0 &&
+    dropBusy === 0 &&
     (value.trim().length > 0 || drafts.length > 0)
 
   const addFiles = async (files: File[], imagesOnly: boolean): Promise<void> => {
@@ -300,10 +307,32 @@ export default function Composer({
     })()
   }
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>): void => {
-    event.preventDefault()
-    void addFiles(Array.from(event.dataTransfer.files), true)
-  }
+  // Dropped files go through the boundary: it gates extension/size, really
+  // uploads (`POST /projects/{id}/attachments`) and keeps the File for retry.
+  const uploadForBoundary = useCallback<UploadAttachmentFn>(
+    async (file) => {
+      if (upload !== undefined) {
+        return upload(file)
+      }
+      if (projectId === null || sessionId === null) {
+        throw new Error(t('composer.uploadUnavailable'))
+      }
+      return uploadAttachment(file, { projectId, sessionId })
+    },
+    [projectId, sessionId, t, upload]
+  )
+
+  const handleDropped = useCallback((ref: AttachmentRef, file: File): void => {
+    const image = isImageFile(file)
+    setDrafts((current) => [
+      ...current,
+      { ref, previewUrl: image ? createPreviewUrl(file) : null, name: file.name, image },
+    ])
+  }, [])
+
+  const handleDropBusy = useCallback((count: number): void => {
+    setDropBusy(count)
+  }, [])
 
   const handleImagePicker = (event: ChangeEvent<HTMLInputElement>): void => {
     const picked = event.target.files === null ? [] : Array.from(event.target.files)
@@ -318,6 +347,7 @@ export default function Composer({
   }
 
   const removeDraft = (index: number): void => {
+    const target = drafts[index]
     setDrafts((current) => {
       const next = [...current]
       const [removed] = next.splice(index, 1)
@@ -326,11 +356,16 @@ export default function Composer({
       }
       return next
     })
+    if (target !== undefined) {
+      // Free the boundary's quota for a dropped file the user just removed.
+      boundary.current?.forget(target.ref.id)
+    }
   }
 
   const clearDrafts = (): void => {
     for (const draft of drafts) {
       revokePreviewUrl(draft.previewUrl)
+      boundary.current?.forget(draft.ref.id)
     }
     setDrafts([])
   }
@@ -515,164 +550,174 @@ export default function Composer({
       <input ref={anyFileInput} type="file" multiple hidden onChange={handleAnyFilePicker} />
 
       <div className="composer-inner">
-        <div className="composer-box" onDragOver={(event) => event.preventDefault()} onDrop={handleDrop}>
-          <textarea
-            ref={textarea}
-            rows={1}
-            value={value}
-            placeholder={t(placeholderKey)}
-            aria-label={t('composer.inputTitle')}
-            disabled={sessionId === null}
-            data-testid="workspace-composer-input"
-            onChange={(event) => {
-              onChange(event.target.value)
-              setSlashIndex(0)
-            }}
-            onPaste={handlePaste}
-            onKeyDown={handleKeyDown}
-          />
-
-          {drafts.length > 0 ? (
-            <div className="drafts" data-testid="workspace-composer-drafts">
-              {drafts.map((draft, index) => (
-                <span className="model-chip" key={draft.ref.id}>
-                  {draft.previewUrl !== null ? (
-                    <img src={draft.previewUrl} alt={t('composer.draftAlt')} />
-                  ) : null}
-                  <span>{draft.image ? draft.ref.id : draft.name}</span>
-                  <button
-                    type="button"
-                    aria-label={draft.image ? t('composer.removeImage') : t('composer.removeAttachment')}
-                    onClick={() => {
-                      removeDraft(index)
-                    }}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="composer-bar">
-            <span className="tb-wrap">
-              <button
-                type="button"
-                className="ghost"
-                aria-label={t('composer.attachMenu')}
-                title={t('composer.attachMenu')}
-                aria-expanded={menuOpen}
-                disabled={sessionId === null}
-                data-testid="workspace-composer-attach"
-                onClick={() => {
-                  setMenuOpen((open) => !open)
-                }}
-              >
-                +
-              </button>
-              <div className={`tb-pop${menuOpen ? ' on' : ''}`} role="menu" aria-label={t('composer.attachMenu')}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="tb-row"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    anyFileInput.current?.click()
-                  }}
-                >
-                  {t('composer.menu.file')}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="tb-row"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    imageInput.current?.click()
-                  }}
-                >
-                  {t('composer.menu.image')}
-                </button>
-              </div>
-            </span>
-
-            <button
-              type="button"
-              className="model-chip"
-              data-wired="false"
-              title={t('composer.model.pickHint')}
-              aria-label={t('composer.model.label')}
-              onClick={() => {
-                onChange(value.length === 0 ? '/model ' : value)
-                textarea.current?.focus()
+        <AttachDropBoundary
+          ref={boundary}
+          inline
+          projectId={projectId ?? ''}
+          sessionId={sessionId ?? ''}
+          upload={uploadForBoundary}
+          onUploaded={handleDropped}
+          onBusyChange={handleDropBusy}
+        >
+          <div className="composer-box">
+            <textarea
+              ref={textarea}
+              rows={1}
+              value={value}
+              placeholder={t(placeholderKey)}
+              aria-label={t('composer.inputTitle')}
+              disabled={sessionId === null}
+              data-testid="workspace-composer-input"
+              onChange={(event) => {
+                onChange(event.target.value)
+                setSlashIndex(0)
               }}
-            >
-              <i className="dot" aria-hidden="true" />
-              {chipText}
-            </button>
+              onPaste={handlePaste}
+              onKeyDown={handleKeyDown}
+            />
 
-            {uploading > 0 ? (
-              <span className="hint">{t('composer.uploading', { count: uploading })}</span>
-            ) : (
-              <span className="hint">{t('composer.hintCompact')}</span>
-            )}
-
-            {runActive ? (
-              <button
-                type="button"
-                className="send"
-                aria-label={t('composer.stop')}
-                title={t('composer.stopHint')}
-                data-testid="workspace-composer-stop"
-                onClick={() => {
-                  onStop?.()
-                }}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" />
-                </svg>
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className={`send${canSend ? '' : ' idle'}`}
-                aria-label={t('composer.send')}
-                disabled={!canSend}
-                data-testid="workspace-composer-send"
-              >
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M8 12.5V3.8M4.2 7.6 8 3.8l3.8 3.8" />
-                </svg>
-              </button>
-            )}
-          </div>
-
-          {slashItems.length > 0 ? (
-            <span className="tb-wrap">
-              <div className="tb-pop on" role="listbox" aria-label={t('composer.slash.label')} data-testid="workspace-slash-menu">
-                {slashItems.map((command, index) => (
-                  <button
-                    key={command.id}
-                    type="button"
-                    role="option"
-                    aria-selected={index === slashIndex}
-                    className={`tb-row${index === slashIndex ? ' on' : ''}`}
-                    onMouseDown={(event) => {
-                      // Keep the textarea focused so the list does not close on blur.
-                      event.preventDefault()
-                    }}
-                    onClick={() => {
-                      pickSlash(command)
-                    }}
-                  >
-                    {`/${command.name}`}
-                    <span className="k">{t(command.summaryKey)}</span>
-                  </button>
+            {drafts.length > 0 ? (
+              <div className="drafts" data-testid="workspace-composer-drafts">
+                {drafts.map((draft, index) => (
+                  <span className="model-chip" key={draft.ref.id}>
+                    {draft.previewUrl !== null ? (
+                      <img src={draft.previewUrl} alt={t('composer.draftAlt')} />
+                    ) : null}
+                    <span>{draft.image ? draft.ref.id : draft.name}</span>
+                    <button
+                      type="button"
+                      aria-label={draft.image ? t('composer.removeImage') : t('composer.removeAttachment')}
+                      onClick={() => {
+                        removeDraft(index)
+                      }}
+                    >
+                      ×
+                    </button>
+                  </span>
                 ))}
               </div>
-            </span>
-          ) : null}
-        </div>
+            ) : null}
+
+            <div className="composer-bar">
+              <span className="tb-wrap">
+                <button
+                  type="button"
+                  className="ghost"
+                  aria-label={t('composer.attachMenu')}
+                  title={t('composer.attachMenu')}
+                  aria-expanded={menuOpen}
+                  disabled={sessionId === null}
+                  data-testid="workspace-composer-attach"
+                  onClick={() => {
+                    setMenuOpen((open) => !open)
+                  }}
+                >
+                  +
+                </button>
+                <div className={`tb-pop${menuOpen ? ' on' : ''}`} role="menu" aria-label={t('composer.attachMenu')}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tb-row"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      anyFileInput.current?.click()
+                    }}
+                  >
+                    {t('composer.menu.file')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tb-row"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      imageInput.current?.click()
+                    }}
+                  >
+                    {t('composer.menu.image')}
+                  </button>
+                </div>
+              </span>
+
+              <button
+                type="button"
+                className="model-chip"
+                data-wired="false"
+                title={t('composer.model.pickHint')}
+                aria-label={t('composer.model.label')}
+                onClick={() => {
+                  onChange(value.length === 0 ? '/model ' : value)
+                  textarea.current?.focus()
+                }}
+              >
+                <i className="dot" aria-hidden="true" />
+                {chipText}
+              </button>
+
+              {uploading > 0 ? (
+                <span className="hint">{t('composer.uploading', { count: uploading })}</span>
+              ) : (
+                <span className="hint">{t('composer.hintCompact')}</span>
+              )}
+
+              {runActive ? (
+                <button
+                  type="button"
+                  className="send"
+                  aria-label={t('composer.stop')}
+                  title={t('composer.stopHint')}
+                  data-testid="workspace-composer-stop"
+                  onClick={() => {
+                    onStop?.()
+                  }}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className={`send${canSend ? '' : ' idle'}`}
+                  aria-label={t('composer.send')}
+                  disabled={!canSend}
+                  data-testid="workspace-composer-send"
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M8 12.5V3.8M4.2 7.6 8 3.8l3.8 3.8" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            {slashItems.length > 0 ? (
+              <span className="tb-wrap">
+                <div className="tb-pop on" role="listbox" aria-label={t('composer.slash.label')} data-testid="workspace-slash-menu">
+                  {slashItems.map((command, index) => (
+                    <button
+                      key={command.id}
+                      type="button"
+                      role="option"
+                      aria-selected={index === slashIndex}
+                      className={`tb-row${index === slashIndex ? ' on' : ''}`}
+                      onMouseDown={(event) => {
+                        // Keep the textarea focused so the list does not close on blur.
+                        event.preventDefault()
+                      }}
+                      onClick={() => {
+                        pickSlash(command)
+                      }}
+                    >
+                      {`/${command.name}`}
+                      <span className="k">{t(command.summaryKey)}</span>
+                    </button>
+                  ))}
+                </div>
+              </span>
+            ) : null}
+          </div>
+        </AttachDropBoundary>
 
         {notice !== null ? (
           <div className="tb-note" role="status" data-testid="workspace-composer-notice">

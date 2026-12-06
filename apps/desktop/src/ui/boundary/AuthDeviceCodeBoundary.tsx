@@ -60,6 +60,8 @@ export interface AuthDeviceCodeBoundaryProps {
   riskNote?: string
   /** Default poll cadence when the backend does not return `interval`. */
   pollIntervalMs?: number
+  /** Start the flow as soon as it mounts (a host row already carries the risk ack). */
+  autoStart?: boolean
   /** Injectable for tests; defaults to the real API. */
   start?: StartOauthFn
   status?: StatusOauthFn
@@ -95,6 +97,7 @@ export default function AuthDeviceCodeBoundary({
   label,
   riskNote,
   pollIntervalMs,
+  autoStart = false,
   start = startOauth,
   status = fetchOauthStatus,
   onAuthorized,
@@ -139,6 +142,16 @@ export default function AuthDeviceCodeBoundary({
       setBusy(false)
     }
   }, [provider, start])
+
+  // Auto-start once (host rows already collected the risk ack themselves).
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (!autoStart || autoStarted.current) {
+      return
+    }
+    autoStarted.current = true
+    void begin()
+  }, [autoStart, begin])
 
   // Poll the real status endpoint while waiting; stop on any terminal phase.
   useEffect(() => {

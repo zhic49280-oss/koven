@@ -123,3 +123,46 @@
 .kv-states-root .vp-stage-shell {
   width: 100%;
 }
+
+/* Inline host (the workspace composer): the drop zone *is* the host's own box,
+   so only structure is added here — no new colours or sizes. The states root
+   wraps only the bars / overlay, never the host's own controls. */
+.kv-attach-host {
+  position: relative;
+}
+.kv-attach-host .attach-zone {
+  position: relative;
+}
+.kv-attach-host .attach-overlay {
+  pointer-events: none;
+}
+.kv-states-root.attach-inline {
+  background: transparent;
+}
+.kv-states-root.attach-inline .atts {
+  margin: 0 0 6px;
+}
+.kv-states-root.attach-inline .hint {
+  margin-top: 6px;
+}
+.kv-states-root.attach-inline .dd-overlay {
+  border-radius: var(--r-panel);
+}
+
+/* Session nav host: the bulk list stands in for `.sess` rows inside the 248px
+   project nav, so the demo page background/typography must not leak in. */
+.kv-states-root.bulk-nav {
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+.kv-states-root.bulk-nav .msrow {
+  border-radius: 6px;
+}
+.kv-states-root.bulk-nav .bulkbar {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kv-states-root.bulk-nav .bulkbar .btn {
+  height: 24px;
+}

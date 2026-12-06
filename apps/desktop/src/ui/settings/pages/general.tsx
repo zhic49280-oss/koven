@@ -21,7 +21,7 @@ import {
 import { Btn, PageHead, Panel, PathBox, Row, Seg, Switch } from '../primitives'
 import { useToast } from '../context'
 import { messageOf, useResource } from '../useConfig'
-import { motionSourceKey, useMotionPreference } from '../motion'
+import { MotionPreferences } from '@/ui/desktop'
 
 const THEME_ORDER: readonly UiThemePref[] = ['dark', 'light', 'system']
 const THEME_KEYS: Record<UiThemePref, MessageKey> = {
@@ -40,7 +40,6 @@ const THEME_SWATCH: Record<UiThemePref, { left: string; right: string }> = {
 export default function GeneralPage(): JSX.Element {
   const { t, locale, setLocale } = useI18n()
   const theme = useUiTheme()
-  const motion = useMotionPreference()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
 
@@ -159,20 +158,10 @@ export default function GeneralPage(): JSX.Element {
         />
         <Row
           rowKey="appearance.motion"
+          tall
           label={t('settings.v2.general.r.motion.label')}
           hint={t('settings.v2.general.r.motion.hint')}
-          ctl={
-            <div className="row-ctl" style={{ gap: 9 }}>
-              <span className="chip" style={{ fontSize: '9.5px' }}>
-                {t(motionSourceKey(motion.preference) as MessageKey)}
-              </span>
-              <Switch
-                checked={motion.reduce}
-                label={t('settings.v2.general.r.motion.label')}
-                onChange={(next) => motion.setPreference(next ? 'reduce' : 'full')}
-              />
-            </div>
-          }
+          ctl={<MotionPreferences />}
         />
       </Panel>
 

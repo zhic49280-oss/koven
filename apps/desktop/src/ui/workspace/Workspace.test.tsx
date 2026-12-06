@@ -265,4 +265,56 @@ describe('workspace shell', () => {
     await flush()
     expect(mergeSessionMock).toHaveBeenCalledWith('s1', 'r1')
   })
+
+  it('改动审阅：没有 diff 数据时给空态，接受/拒绝保持未接线', async () => {
+    const snapshot = buildSnapshot()
+    workspaceStore.hydrateSnapshot(snapshot)
+    teamStore.hydrateSnapshot(snapshot)
+    teamStore.ingestEvent({
+      type: 'merge.updated',
+      actor: 'system',
+      payload: {
+        merge_id: 1,
+        branch: 'feat/session-unique',
+        target_branch: 'main',
+        status: 'queued',
+        conflict_files: [],
+        detail: '会话表唯一索引',
+      },
+    })
+
+    mount('studio')
+    await flush()
+
+    click('.nav-item[data-view-target="merge"]')
+    click('.merge-row button.ghost')
+    expect(document.querySelector('[data-testid="workspace-canvas"]')?.getAttribute('data-view')).toBe('diff')
+
+    // Empty state, not an invented diff; the review buttons are not wired.
+    expect(document.querySelector('[data-testid="diff-empty"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="workspace-diff"]')?.getAttribute('data-wired')).toBe(
+      'false'
+    )
+  })
+
+  it('会话多选：进入多选后轨道换成批量条，取消回到普通列表', async () => {
+    const snapshot = buildSnapshot()
+    workspaceStore.hydrateSnapshot(snapshot)
+    teamStore.hydrateSnapshot(snapshot)
+
+    mount('studio')
+    await flush()
+
+    // Default: single click switches sessions (the plain .sess list is mounted).
+    expect(document.querySelector('[data-testid="workspace-session-list"]')).not.toBeNull()
+
+    click('[data-testid="workspace-session-bulk"]')
+    expect(document.querySelector('[data-testid="bulk-boundary"]')).not.toBeNull()
+    expect(document.querySelector('[data-testid="workspace-session-list"]')).toBeNull()
+    expect(document.querySelector('[data-testid="bulk-row-s1"]')).not.toBeNull()
+
+    click('[data-testid="bulk-cancel"]')
+    expect(document.querySelector('[data-testid="bulk-boundary"]')).toBeNull()
+    expect(document.querySelector('[data-testid="workspace-session-list"]')).not.toBeNull()
+  })
 })
