@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Deque, Iterable, Mapping, Optional
 
+from koven.core import notifications as notifications_module
 from koven.core.evidence_gate import EvidenceGate, extract_evidence_ids
 from koven.core.guards import (
     check_cost_budget,
@@ -614,7 +615,10 @@ class KovenOrchestrator:
         self.record_run_summary(
             session_id, run_id, self.collect_run_summary(session_id, cards, run_id=run_id)
         )
-        return self.db.get_run(session_id, run_id) or run
+        final = self.db.get_run(session_id, run_id) or run
+        # 收口通知只写真实落库后的状态（含阻塞卡计数），不猜「大概完成了」。
+        notifications_module.notify_run_completed(self.db, final, cards)
+        return final
 
     def _create_card_record(self, *, sid: str, run: Mapping[str, Any], raw: Mapping[str, Any], index: int) -> dict[str, Any]:
         item = dict(raw or {})
@@ -760,6 +764,9 @@ class KovenOrchestrator:
         sid, run = self._require_run(run_id)
         updated = self.db.update_run(sid, run_id, phase="paused") or run
         self._emit("run.updated", {"run_id": run_id, "phase": "paused"})
+        notifications_module.notify_run_paused(
+            self.db, updated, note="Run 被暂停，等待人工处理。"
+        )
         return {"ok": True, "run": updated}
 
     def resume_run(self, run_id: str) -> dict[str, Any]:
@@ -1506,6 +1513,12 @@ class KovenOrchestrator:
                 to_role="architect",
             )
             self._emit("run.cost_breaker", {"run_id": run_id, "total_cost_usd": total, "limit": limit})
+            notifications_module.notify_run_failed(
+                self.db,
+                run,
+                reason=message,
+                error_code="BUDGET_EXCEEDED",
+            )
         return {"total_cost_usd": total, "breaker": breaker, "message": message}
 
     def token_watermark(self, session_id: str, run_id: str = "") -> int:

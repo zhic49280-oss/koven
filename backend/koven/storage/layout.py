@@ -157,6 +157,9 @@ streaming:
 
 approvals:
   destructive_commands: ask       # allow | ask | deny
+  enabled: false                  # 命令执行前挂起等审批（需要有人看界面）
+  timeout_seconds: 300            # 审批等待上限，超时按拒绝处理
+  tools: [run_command, terminal]  # 需要审批的工具
 
 sessions:
   auto_title: true
@@ -224,6 +227,9 @@ streaming:
 
 approvals:
   destructive_commands: ask
+  enabled: false
+  timeout_seconds: 300
+  tools: [run_command, terminal]
 
 sessions:
   auto_title: true

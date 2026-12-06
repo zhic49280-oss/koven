@@ -57,6 +57,8 @@ EXPECTED_TABLES = {
     "anchor_events",
     "card_rejections",
     "tool_prune_runs",
+    "notifications",
+    "tool_approvals",
 }
 
 REQUIRED_INDEXES = {
@@ -93,6 +95,12 @@ REQUIRED_INDEXES = {
     "idx_rejections_session",
     "idx_rejections_card",
     "idx_tool_prune_session",
+    "idx_notifications_created",
+    "idx_notifications_unread",
+    "idx_notifications_session",
+    "idx_notifications_dedupe",
+    "idx_approvals_status",
+    "idx_approvals_session",
 }
 
 

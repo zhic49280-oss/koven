@@ -200,7 +200,9 @@ def test_v14_upgrades_v13_database_without_rewriting_history(tmp_path: Path) -> 
     conn.commit()
     assert current_version(conn) == 13
 
-    assert apply_migrations(conn) == [14]
+    assert apply_migrations(conn) == [
+        version for version, _sql, _desc in MIGRATIONS if version > 13
+    ]
     row = conn.execute(
         "SELECT provider_id, model FROM swarm_sessions WHERE id = 's1'"
     ).fetchone()

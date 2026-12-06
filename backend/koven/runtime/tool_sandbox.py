@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from koven.core.db import tool_call_from_log
+from koven.core.approvals import ApprovalOutcome
 from koven.core.guard_errors import GuardBlocked
 from koven.core.guards import is_destructive_command
 from koven.core.path_guard import PATH_ARG_TOOLS, WRITE_PATH_TOOLS
@@ -176,6 +177,7 @@ class ToolSandbox:
         evidence_sink: Any = None,
         cancel_token: Any = None,
         extras: Mapping[str, Any] | None = None,
+        approval_gate: Any = None,
     ) -> None:
         if not str(session_id or "").strip():
             raise ValueError("ToolSandbox.session_id 不能为空")
@@ -214,6 +216,8 @@ class ToolSandbox:
         self._evidence_sink = evidence_sink
         self._cancel_token = cancel_token
         self._extras = dict(extras or {})
+        #: v15 命令审批闸门：``None`` / 未启用时 ``requires()`` 恒 False，不阻塞。
+        self._approval_gate = approval_gate
         self._architect_reads: list[str] = []
         self._specs = tuple(getattr(executor, "specs", ()) or ())
         self._allowed_names = self._build_allowed_names()
@@ -361,6 +365,22 @@ class ToolSandbox:
                 call_id=call_id,
             )
 
+        # v15：命令审批。必须在**任何执行**之前挂起；拒绝/超时都返回结构化错误，
+        # 底层执行器零调用。闸门未启用时 `_approval_verdict` 直接返回 None。
+        verdict = await self._approval_verdict(name, args, worker_id=worker_id)
+        if verdict is not None:
+            return self._blocked(
+                name,
+                args,
+                verdict.error_code or "APPROVAL_DENIED",
+                verdict.message or "工具调用未获批准",
+                "在界面里批准后重试；如果命令不该跑，请换一条更小的命令。",
+                started=started,
+                worker_id=worker_id,
+                call_id=call_id,
+                meta={"approval_id": verdict.approval_id},
+            )
+
         before = self._snapshot() if name in EXEC_TOOLS else None
         result = await self._delegate(name, args, worker_id=worker_id)
 
@@ -463,6 +483,66 @@ class ToolSandbox:
             bus.publish(event)
         except Exception:  # noqa: BLE001 - 事件失败不影响锚点刷新与工具结果
             return
+
+    # ------------------------------------------------------------------
+    # v15：命令审批（工具执行前真正挂起）
+    # ------------------------------------------------------------------
+    async def _approval_verdict(
+        self, name: str, args: Mapping[str, Any], *, worker_id: str
+    ) -> ApprovalOutcome | None:
+        """需要审批就挂起等待；``None`` 表示直接放行（闸门关闭/工具不在名单）。"""
+
+        gate = self._approval_gate
+        if gate is None:
+            return None
+        requires = getattr(gate, "requires", None)
+        if not callable(requires) or not requires(name):
+            return None
+        try:
+            outcome = await gate.request(
+                session_id=self._session_id,
+                tool_name=name,
+                args=dict(args),
+                run_id=self._run_id,
+                card_id=self._card_id,
+                worker_id=worker_id,
+                role=self._role,
+                reason=self._approval_reason(name, args),
+            )
+        except Exception as exc:  # noqa: BLE001 - 闸门故障一律 fail closed
+            return ApprovalOutcome(
+                allowed=False,
+                status="error",
+                error_code="APPROVAL_UNAVAILABLE",
+                message=(
+                    "[APPROVAL_UNAVAILABLE] 审批闸门异常，未获批准的命令不会执行："
+                    f"{type(exc).__name__}: {exc}"
+                ),
+            )
+        if isinstance(outcome, ApprovalOutcome):
+            return None if outcome.allowed else outcome
+        # 鸭子类型兜底：只要 `allowed` 是 True 就放行。
+        if bool(getattr(outcome, "allowed", False)):
+            return None
+        return ApprovalOutcome(
+            allowed=False,
+            status=str(getattr(outcome, "status", "") or "denied"),
+            approval_id=str(getattr(outcome, "approval_id", "") or ""),
+            error_code=str(getattr(outcome, "error_code", "") or "APPROVAL_DENIED"),
+            message=str(getattr(outcome, "message", "") or "工具调用未获批准"),
+        )
+
+    @staticmethod
+    def _approval_reason(name: str, args: Mapping[str, Any]) -> str:
+        """给审批人看的一句话：带真实命令（截断），不含上下文的废话。"""
+
+        command = args.get("command")
+        if command is None:
+            command = args.get("cmd")
+        text = str(command or "").strip()
+        if text:
+            return f"{name}: {text[:300]}"
+        return f"{name} 需要审批后执行"
 
     # ------------------------------------------------------------------
     # 委托 / 日志 / DB 小工具
@@ -624,6 +704,7 @@ class ToolSandbox:
         started: float,
         worker_id: str = "",
         call_id: str = "",
+        meta: Mapping[str, Any] | None = None,
     ) -> ToolExecutionResult:
         content = f"[{code}] {message}" + (f"\n提示：{hint}" if hint else "")
         self._log(
@@ -635,13 +716,15 @@ class ToolSandbox:
             worker_id=worker_id,
             call_id=call_id,
         )
+        payload = {"blocked": True, "reason": code}
+        payload.update(dict(meta or {}))
         return ToolExecutionResult(
             tool_name=name,
             ok=False,
             content=content,
             error_code=code,
             activity_kind=TOOL_ACTIVITY.get(name, ""),
-            meta={"blocked": True, "reason": code},
+            meta=payload,
         )
 
     def _json_safe(self, args: Mapping[str, Any]) -> dict[str, Any]:

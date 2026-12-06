@@ -78,6 +78,17 @@ def _json_loads(raw: Any, default: Any) -> Any:
         return default
 
 
+def _json_args(value: Any) -> str:
+    """把工具参数落成 JSON 文本；不可序列化的值退化成 ``str``（审批不能让工具崩）。"""
+
+    try:
+        return json.dumps(
+            dict(value or {}), ensure_ascii=False, separators=(",", ":"), default=str
+        )
+    except (TypeError, ValueError):
+        return "{}"
+
+
 def tool_call_dedupe_key(call: Mapping[str, Any]) -> str:
     """``chat_turns.tool_calls_json`` 条目的去重键。
 
@@ -3393,6 +3404,383 @@ class SwarmDB:
                 .fetchall()
             )
         return [self._compaction(row) or {} for row in rows]
+
+    # ---- 通知中心（v15） ----------------------------------------------
+    @staticmethod
+    def _notification(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        """水合一行通知：``read`` 是 ``read_at IS NOT NULL`` 的派生布尔。"""
+
+        if row is None:
+            return None
+        data = dict(row)
+        data["read"] = data.get("read_at") is not None
+        return data
+
+    def add_notification(
+        self,
+        *,
+        kind: str,
+        title: str,
+        body: str = "",
+        level: str = "info",
+        project_id: str = "",
+        session_id: str = "",
+        run_id: str = "",
+        card_id: str = "",
+        source: str = "",
+        source_id: str = "",
+        dedupe_key: Optional[str] = None,
+        created_at: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """追加一条通知（收件箱是 append-only，不改历史行）。
+
+        ``dedupe_key`` 非空时按部分唯一索引幂等：同一 ``dedupe_key`` 只会有一条，
+        重复触发返回**已有行**（调用方据此不重复提醒）。品牌不补默认标题——
+        ``kind`` / ``title`` 必填，缺了就是调用方的 bug。
+        """
+
+        kind_text = str(kind or "").strip()
+        title_text = str(title or "").strip()
+        if not kind_text:
+            raise ValueError("通知 kind 必填")
+        if not title_text:
+            raise ValueError("通知 title 必填")
+        key = str(dedupe_key).strip() if dedupe_key is not None else ""
+        dedupe: Optional[str] = key or None
+        ts = float(created_at if created_at is not None else _now())
+        nid = _new_id("ntf")
+        inserted = False
+        with self.tx() as conn:
+            cursor = conn.execute(
+                """
+                INSERT OR IGNORE INTO notifications (
+                    id, project_id, session_id, run_id, card_id, kind, level,
+                    title, body, source, source_id, dedupe_key, read_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                """,
+                (
+                    nid,
+                    str(project_id or ""),
+                    str(session_id or ""),
+                    str(run_id or ""),
+                    str(card_id or ""),
+                    kind_text,
+                    str(level or "info"),
+                    title_text,
+                    str(body or ""),
+                    str(source or ""),
+                    str(source_id or ""),
+                    dedupe,
+                    ts,
+                ),
+            )
+            inserted = int(cursor.rowcount or 0) > 0
+            if inserted:
+                row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone()
+            elif dedupe:
+                row = conn.execute(
+                    "SELECT * FROM notifications WHERE dedupe_key = ?", (dedupe,)
+                ).fetchone()
+            else:  # pragma: no cover - 无 dedupe 时 INSERT 不会失败
+                row = None
+        return self._notification(row) or {}
+
+    def get_notification(self, notification_id: str) -> Optional[dict[str, Any]]:
+        nid = str(notification_id or "").strip()
+        if not nid:
+            return None
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute("SELECT * FROM notifications WHERE id = ?", (nid,))
+                .fetchone()
+            )
+        return self._notification(row)
+
+    def list_notifications(
+        self,
+        *,
+        session_id: str = "",
+        unread_only: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """按时间倒序列出通知。
+
+        这里**不做会话门禁**：通知是"用户收件箱"，不是 swarm 会话状态；
+        ``session_id`` 只是可选过滤条件（空 = 全部会话）。
+        """
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        sid = str(session_id or "").strip()
+        if sid:
+            clauses.append("session_id = ?")
+            params.append(sid)
+        if unread_only:
+            clauses.append("read_at IS NULL")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = (
+            f"SELECT * FROM notifications {where} "
+            "ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+        )
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(sql, params + [max(1, int(limit)), max(0, int(offset))])
+                .fetchall()
+            )
+        return [self._notification(row) or {} for row in rows]
+
+    def count_notifications(
+        self, *, session_id: str = "", unread_only: bool = False
+    ) -> int:
+        """统计通知条数（``unread_only`` 只算未读）。"""
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        sid = str(session_id or "").strip()
+        if sid:
+            clauses.append("session_id = ?")
+            params.append(sid)
+        if unread_only:
+            clauses.append("read_at IS NULL")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute(f"SELECT COUNT(*) FROM notifications {where}", params)
+                .fetchone()
+            )
+        return int(row[0] or 0) if row else 0
+
+    def count_unread_notifications(self, *, session_id: str = "") -> int:
+        """:meth:`count_notifications` 的未读别名。"""
+
+        return self.count_notifications(session_id=session_id, unread_only=True)
+
+    def mark_notification_read(
+        self, notification_id: str, *, now: Optional[float] = None
+    ) -> Optional[dict[str, Any]]:
+        """标记单条已读（幂等：已读行的 ``read_at`` 不被覆盖）。"""
+
+        nid = str(notification_id or "").strip()
+        if not nid:
+            return None
+        ts = float(now if now is not None else _now())
+        with self.tx() as conn:
+            row = conn.execute("SELECT * FROM notifications WHERE id = ?", (nid,)).fetchone()
+            if row is None:
+                return None
+            if row["read_at"] is None:
+                conn.execute(
+                    "UPDATE notifications SET read_at = ? WHERE id = ? AND read_at IS NULL",
+                    (ts, nid),
+                )
+                row = conn.execute(
+                    "SELECT * FROM notifications WHERE id = ?", (nid,)
+                ).fetchone()
+        return self._notification(row)
+
+    def mark_all_notifications_read(
+        self, *, session_id: str = "", now: Optional[float] = None
+    ) -> int:
+        """把（可选会话范围内的）未读全部置已读，返回本次实际更新条数。"""
+
+        ts = float(now if now is not None else _now())
+        sid = str(session_id or "").strip()
+        with self.tx() as conn:
+            if sid:
+                cursor = conn.execute(
+                    "UPDATE notifications SET read_at = ? WHERE read_at IS NULL AND session_id = ?",
+                    (ts, sid),
+                )
+            else:
+                cursor = conn.execute(
+                    "UPDATE notifications SET read_at = ? WHERE read_at IS NULL", (ts,)
+                )
+            return int(cursor.rowcount or 0)
+
+    # ---- 命令审批（v15） ----------------------------------------------
+    @staticmethod
+    def _approval(row: sqlite3.Row | None) -> Optional[dict[str, Any]]:
+        """水合一行审批：``args_json`` 在边界解析为 ``args`` 字典。"""
+
+        if row is None:
+            return None
+        data = dict(row)
+        data["args"] = _json_loads(data.pop("args_json", "{}"), {})
+        return data
+
+    def create_tool_approval(
+        self,
+        *,
+        tool_name: str,
+        args: Mapping[str, Any] | None = None,
+        session_id: str = "",
+        run_id: str = "",
+        card_id: str = "",
+        worker_id: str = "",
+        role: str = "",
+        reason: str = "",
+        timeout_s: float = 0.0,
+        requested_at: Optional[float] = None,
+    ) -> dict[str, Any]:
+        """落一条 ``pending`` 审批，返回完整行（``args`` 已解析）。"""
+
+        tool = str(tool_name or "").strip()
+        if not tool:
+            raise ValueError("审批必须带 tool_name")
+        ts = float(requested_at if requested_at is not None else _now())
+        timeout = float(timeout_s or 0.0)
+        expires = ts + timeout if timeout > 0 else 0.0
+        aid = _new_id("apr")
+        with self.tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO tool_approvals (
+                    id, session_id, run_id, card_id, worker_id, role, tool_name,
+                    args_json, reason, status, scope, decided_by, decision_note,
+                    requested_at, expires_at, decided_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'once', '', '', ?, ?, NULL)
+                """,
+                (
+                    aid,
+                    str(session_id or ""),
+                    str(run_id or ""),
+                    str(card_id or ""),
+                    str(worker_id or ""),
+                    str(role or ""),
+                    tool,
+                    _json_args(args),
+                    str(reason or ""),
+                    ts,
+                    expires,
+                ),
+            )
+            row = conn.execute("SELECT * FROM tool_approvals WHERE id = ?", (aid,)).fetchone()
+        return self._approval(row) or {}
+
+    def get_tool_approval(self, approval_id: str) -> Optional[dict[str, Any]]:
+        aid = str(approval_id or "").strip()
+        if not aid:
+            return None
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute("SELECT * FROM tool_approvals WHERE id = ?", (aid,))
+                .fetchone()
+            )
+        return self._approval(row)
+
+    def list_tool_approvals(
+        self,
+        *,
+        session_id: str = "",
+        status: str = "pending",
+        tool_name: str = "",
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """按请求时间升序列出审批；``status=""`` 表示不过滤（历史回看）。"""
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        sid = str(session_id or "").strip()
+        if sid:
+            clauses.append("session_id = ?")
+            params.append(sid)
+        state = str(status or "").strip()
+        if state:
+            clauses.append("status = ?")
+            params.append(state)
+        tool = str(tool_name or "").strip()
+        if tool:
+            clauses.append("tool_name = ?")
+            params.append(tool)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._lock:
+            rows = (
+                self._get_conn()
+                .execute(
+                    f"SELECT * FROM tool_approvals {where} "
+                    "ORDER BY requested_at ASC, id ASC LIMIT ?",
+                    params + [max(1, int(limit))],
+                )
+                .fetchall()
+            )
+        return [self._approval(row) or {} for row in rows]
+
+    def decide_tool_approval(
+        self,
+        approval_id: str,
+        *,
+        status: str,
+        scope: str = "",
+        decided_by: str = "",
+        note: str = "",
+        now: Optional[float] = None,
+    ) -> Optional[dict[str, Any]]:
+        """CAS 决定一次审批；已决定的行原样返回（不改写）。
+
+        返回行里 ``status`` 就是**权威终态**：调用方据此判断自己是否赢得这次决定。
+        """
+
+        target = str(status or "").strip()
+        if target not in {"allowed", "denied", "timeout", "cancelled"}:
+            raise ValueError(f"非法审批终态：{status!r}")
+        aid = str(approval_id or "").strip()
+        if not aid:
+            return None
+        ts = float(now if now is not None else _now())
+        with self.tx() as conn:
+            row = conn.execute("SELECT * FROM tool_approvals WHERE id = ?", (aid,)).fetchone()
+            if row is None:
+                return None
+            if str(row["status"]) == "pending":
+                new_scope = str(scope or row["scope"] or "once")
+                if new_scope not in {"once", "session"}:
+                    new_scope = "once"
+                conn.execute(
+                    """
+                    UPDATE tool_approvals
+                    SET status = ?, scope = ?, decided_by = ?, decision_note = ?, decided_at = ?
+                    WHERE id = ? AND status = 'pending'
+                    """,
+                    (
+                        target,
+                        new_scope,
+                        str(decided_by or ""),
+                        str(note or ""),
+                        ts,
+                        aid,
+                    ),
+                )
+                row = conn.execute(
+                    "SELECT * FROM tool_approvals WHERE id = ?", (aid,)
+                ).fetchone()
+        return self._approval(row)
+
+    def has_session_approval_grant(self, session_id: str, tool_name: str) -> bool:
+        """会话级放行（``scope='session'`` 且已 ``allowed``）是否已存在。"""
+
+        sid = require_session_id(session_id)
+        tool = str(tool_name or "").strip()
+        if not tool:
+            return False
+        with self._lock:
+            row = (
+                self._get_conn()
+                .execute(
+                    """
+                    SELECT 1 FROM tool_approvals
+                    WHERE session_id = ? AND tool_name = ? AND status = 'allowed' AND scope = 'session'
+                    LIMIT 1
+                    """,
+                    (sid, tool),
+                )
+                .fetchone()
+            )
+        return row is not None
 
 
 # ---------------------------------------------------------------------------

@@ -48,6 +48,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
+from koven.core import notifications as notifications_module
 from koven.core.db import SwarmDB
 from koven.core.lock_manager import LockConflict, LockManager
 from koven.storage.paths import AppPaths
@@ -1152,6 +1153,9 @@ class MergeQueue:
         return True, " | ".join(evidence)
 
     def _emit_merge_updated(self, item: dict[str, Any]) -> None:
+        # 终态（merged/failed/conflict）同时进通知中心：这是合并的**唯一**出口，
+        # 所有 `_mark_failed` / 冲突 / 成功路径都经过这里，不会漏写。
+        notifications_module.notify_merge_updated(self._db, item)
         self._emit(
             {
                 "type": "merge.updated",

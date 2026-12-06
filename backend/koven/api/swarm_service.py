@@ -61,6 +61,7 @@ from koven.providers.native_search import native_search_backend
 from koven.providers.store import ProviderStore
 from koven.providers.types import NormalizedChunk, merge_tool_calls
 from koven.providers.vault import DpapiVault
+from koven.core.approvals import APPROVAL_DEFAULT_TOOLS, ApprovalGate, coerce_tools
 from koven.roles.profiles import default_profile
 from koven.runtime.agent_runtime import LocalAgentRuntime
 from koven.runtime.cli_worker import CliWorkerRunner
@@ -1078,6 +1079,8 @@ class SwarmService:
         self._orchestrator: KovenOrchestrator | None = None
         self._loop: ControllerLoop | None = None
         self._brain: GatewayBrain | None = None
+        #: v15 命令审批闸门（进程级单例；REST decide 与工具挂起必须共享它）。
+        self._approval_gate: ApprovalGate | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self.max_controller_tokens = int(max_controller_tokens)
         self.defaults: dict[str, dict[str, Any]] = {}
@@ -1117,6 +1120,29 @@ class SwarmService:
 
         approvals, _block, note = self._destructive_policy()
         return Guardrails(policy, approvals=approvals, approvals_label=note)
+
+    def approval_gate(self) -> ApprovalGate:
+        """进程内命令审批闸门（v15，惰性单例）。
+
+        配置来源 ``config.approvals``：
+
+        - ``enabled``（默认 **false**）：关闭时 ``requires()`` 恒 False，工具直接执行，
+          不写任何审批行——无人值守环境（CI / headless / 纯 CLI）不会被审批卡住；
+        - ``timeout_seconds``（默认 300）：等待决定的真实上限，超时按拒绝处理；
+        - ``tools``（默认 ``run_command`` / ``terminal``）：需要审批的工具名。
+        """
+
+        if self._approval_gate is None:
+            cfg = getattr(self.config, "approvals", None)
+            raw_tools = getattr(cfg, "tools", None)
+            tools = coerce_tools(raw_tools) if raw_tools is not None else APPROVAL_DEFAULT_TOOLS
+            self._approval_gate = ApprovalGate(
+                self.db,
+                enabled=bool(getattr(cfg, "enabled", False)),
+                timeout_s=float(getattr(cfg, "timeout_seconds", 300) or 300),
+                tools=tools,
+            )
+        return self._approval_gate
 
     def _auto_title_enabled(self) -> bool:
         """``sessions.auto_title`` 的有效值（缺字段默认开启，与模板一致）。"""
@@ -1371,6 +1397,7 @@ class SwarmService:
             orchestrator=self.orchestrator(),
             event_bus=self._bus,
             subagent_id=str(spec.worker_id or ""),
+            approval_gate=self.approval_gate(),
         )
 
     def runtime(self) -> LocalAgentRuntime:
@@ -1863,6 +1890,7 @@ class SwarmService:
             events=events,
             worktree_path=str(worktree or ""),
             timeout_s=CHAT_TOOL_TIMEOUT_S,
+            approval_gate=self.approval_gate(),
             context_extras={
                 "db": self.db,
                 "orchestrator": self.orchestrator(),

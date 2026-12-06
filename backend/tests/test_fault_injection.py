@@ -330,13 +330,16 @@ def _spawn_fault_child(
     pidfile = tmp_path / f"{mode}.pid"
     log = (tmp_path / f"{mode}.log").open("wb")
     child_env = os.environ.copy()
-    child_env["PYTHONPATH"] = str(REPO_ROOT) + os.pathsep + child_env.get("PYTHONPATH", "")
+    # 子进程必须用**本工作树**的 ``backend`` 目录，而不是 editable 安装指到的仓库
+    # （在 worktree 里跑测试时两者可能不是同一份代码，迁移版本会对不上）。
+    backend_root = REPO_ROOT / "backend"
+    child_env["PYTHONPATH"] = str(backend_root) + os.pathsep + child_env.get("PYTHONPATH", "")
     proc = subprocess.Popen(
         [
             PYTHON,
             str(script),
             "--backend",
-            str(REPO_ROOT),
+            str(backend_root),
             "--db",
             str(env.db.db_path),
             "--project",

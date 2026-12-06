@@ -153,7 +153,12 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
         "keep_recent_turns": 12,
     },
     "streaming": {"enabled": True},
-    "approvals": {"destructive_commands": "ask"},
+    "approvals": {
+        "destructive_commands": "ask",
+        "enabled": False,
+        "timeout_seconds": 300,
+        "tools": ["run_command", "terminal"],
+    },
     "sessions": {
         "auto_title": True,
     },
@@ -585,6 +590,16 @@ class StreamingConfig(_Base):
 
 class ApprovalsConfig(_Base):
     destructive_commands: Literal["allow", "ask", "deny"] = "ask"
+    #: v15 交互式命令审批：开启后 ``tools`` 里的工具在**执行前**落库并挂起等待
+    #: UI 的 allow/deny。默认关闭 = 无人值守环境（CI / headless / 纯 CLI）绝不因
+    #: 审批卡住工具调用；连审批记录都不会写。
+    enabled: bool = False
+    #: 等待决定的超时（秒）；超时按**拒绝**处理并写 ``APPROVAL_TIMEOUT``。
+    timeout_seconds: int = Field(300, ge=5, le=3600)
+    #: 需要审批的工具名（默认只审能执行任意命令的两个入口）。
+    tools: list[str] = Field(
+        default_factory=lambda: ["run_command", "terminal"]
+    )
 
 
 class SessionsConfig(_Base):

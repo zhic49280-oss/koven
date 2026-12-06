@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from koven.api.attachments import router as attachments_router
+from koven.api.approvals import router as approvals_router
 from koven.api.auth import BearerAuthMiddleware
 from koven.api.auth import router as auth_router
 from koven.api.capabilities import router as capabilities_router
@@ -33,6 +34,7 @@ from koven.api.merges import router as merges_router
 from koven.api.models import router as models_router
 from koven import __version__
 from koven.api.nous_auth import router as nous_auth_router
+from koven.api.notifications import router as notifications_router
 from koven.api.oauth import router as oauth_router
 from koven.api.plugins import router as plugins_router
 from koven.api.projects import router as projects_router
@@ -154,6 +156,8 @@ def create_app() -> FastAPI:
     app.include_router(skills_router)
     app.include_router(evolution_router)
     app.include_router(imports_router)
+    app.include_router(notifications_router)
+    app.include_router(approvals_router)
     app.include_router(system_router)
     app.include_router(system_config_router)
     app.include_router(updates_router)

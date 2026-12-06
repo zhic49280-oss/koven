@@ -151,6 +151,7 @@ class ToolExecutor:
         worktree_path: str = "",
         context_extras: Mapping[str, Any] | None = None,
         disabled: frozenset[str] | tuple[str, ...] | list[str] | None = None,
+        approval_gate: Any = None,
     ) -> None:
         if float(timeout_s) <= 0:
             raise ValueError("timeout_s 必须 > 0")
@@ -191,6 +192,8 @@ class ToolExecutor:
         )
         self._worktree_path = str(worktree_path or "")
         self._context_extras = dict(context_extras or {})
+        #: v15 命令审批闸门（chat/harness 路径）；``None`` = 不审批直执行。
+        self._approval_gate = approval_gate
 
     # ------------------------------------------------------------------
     # 对外入口
@@ -372,6 +375,56 @@ class ToolExecutor:
                 )
         return None
 
+    async def _approval_block(
+        self, call: ToolCall, session_id: str, policy: RunPolicy
+    ) -> ToolOutcome | None:
+        """v15：需要审批就在执行前挂起；拒绝/超时/闸门故障都返回结构化失败。"""
+
+        gate = self._approval_gate
+        if gate is None:
+            return None
+        requires = getattr(gate, "requires", None)
+        if not callable(requires) or not requires(call.name):
+            return None
+        extras = self._context_extras
+        command = str(dict(call.args).get("command") or "").strip()
+        reason = f"{call.name}: {command[:300]}" if command else f"{call.name} 需要审批后执行"
+        try:
+            outcome = await gate.request(
+                session_id=session_id,
+                tool_name=call.name,
+                args=dict(call.args),
+                run_id=str(extras.get("run_id") or ""),
+                card_id=str(extras.get("card_id") or ""),
+                worker_id=str(extras.get("worker_id") or ""),
+                role=str(getattr(policy, "role", "") or ""),
+                reason=reason,
+            )
+        except Exception as exc:  # noqa: BLE001 - 闸门故障 fail closed
+            return ToolOutcome(
+                call=call,
+                ok=False,
+                content=(
+                    "[APPROVAL_UNAVAILABLE] 审批闸门异常，未获批准的命令不会执行："
+                    f"{type(exc).__name__}: {exc}"
+                ),
+                error_code="APPROVAL_UNAVAILABLE",
+                meta={"blocked": True},
+            )
+        if bool(getattr(outcome, "allowed", False)):
+            return None
+        code = str(getattr(outcome, "error_code", "") or "APPROVAL_DENIED")
+        return ToolOutcome(
+            call=call,
+            ok=False,
+            content=str(getattr(outcome, "message", "") or "工具调用未获批准"),
+            error_code=code,
+            meta={
+                "blocked": True,
+                "approval_id": str(getattr(outcome, "approval_id", "") or ""),
+            },
+        )
+
     @staticmethod
     def _guard_pre_call(guard: Any, call: ToolCall) -> ToolOutcome | None:
         """守卫异常也不能拖垮循环：异常按 ``GUARDRAIL_ERROR`` 拒绝本次调用。"""
@@ -411,6 +464,10 @@ class ToolExecutor:
         target: Path | None,
     ) -> ToolOutcome:
         await self._emit(sink, "tool_start", session_id, call)
+        # v15：命令审批在执行前挂起；拒绝/超时直接作为结构化失败返回。
+        approval = await self._approval_block(call, session_id, policy)
+        if approval is not None:
+            return approval
         # 防线 4：执行类工具在执行前后各拍一次快照（只信真实文件系统）。
         before = tool_guard.snapshot() if call.name in EXEC_TOOLS else None
         started = time.perf_counter()

@@ -37,6 +37,7 @@ __all__ = [
     "SCHEMA_V11",
     "SCHEMA_V12",
     "SCHEMA_V14",
+    "SCHEMA_V15",
     "SCHEMA_V7",
     "SCHEMA_V8",
     "SCHEMA_V9",
@@ -735,6 +736,76 @@ ALTER TABLE swarm_sessions ADD COLUMN provider_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE swarm_sessions ADD COLUMN model TEXT NOT NULL DEFAULT '';
 """
 
+# ---------------------------------------------------------------------------
+# v15：通知中心 + 命令审批（用户可见的两条新链路）
+# ---------------------------------------------------------------------------
+#: **只新增两张表**，不改任何已发布列。两张表都不挂外键：
+#:
+#: - 通知是「用户的收件箱」，生命周期长于会话/运行/合并项——会话被删后历史通知
+#:   仍应可读，因此不 ``ON DELETE CASCADE``（挂 FK 会把通知一起删掉）。
+#: - 审批是「一次工具调用的决定」，可能发生在会话之外（headless/子代理），
+#:   存的是当时的快照（session/run/card/worker/tool/args），不依赖目标行仍存在。
+#:
+#: ``notifications.dedupe_key`` 用**可空文本 + 部分唯一索引**做幂等：
+#: 同一次 Run 收口只应产生一条通知；而手动暂停、合并重试这类**可以重复发生**的
+#: 事件留 ``NULL``（SQLite 唯一索引忽略 NULL），不会被误去重。不使用空串默认值，
+#: 否则多条 NULL 语义会撞成一条。
+#:
+#: ``tool_approvals`` 只追加、不改语义：``status`` 从 ``pending`` 单向前进到
+#: ``allowed`` / ``denied`` / ``timeout`` / ``cancelled``，由 ``UPDATE ... WHERE
+#: status='pending'`` 的 CAS 保证「一个审批只被决定一次」。
+SCHEMA_V15: Final = """
+CREATE TABLE IF NOT EXISTS notifications (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    run_id TEXT NOT NULL DEFAULT '',
+    card_id TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT 'info',
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    source_id TEXT NOT NULL DEFAULT '',
+    dedupe_key TEXT,
+    read_at REAL,
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_created
+    ON notifications(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_unread
+    ON notifications(read_at, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_session
+    ON notifications(session_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe
+    ON notifications(dedupe_key) WHERE dedupe_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS tool_approvals (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL DEFAULT '',
+    run_id TEXT NOT NULL DEFAULT '',
+    card_id TEXT NOT NULL DEFAULT '',
+    worker_id TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT '',
+    tool_name TEXT NOT NULL,
+    args_json TEXT NOT NULL DEFAULT '{}',
+    reason TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending',
+    scope TEXT NOT NULL DEFAULT 'once',
+    decided_by TEXT NOT NULL DEFAULT '',
+    decision_note TEXT NOT NULL DEFAULT '',
+    requested_at REAL NOT NULL,
+    expires_at REAL NOT NULL DEFAULT 0,
+    decided_at REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_approvals_status
+    ON tool_approvals(status, requested_at);
+CREATE INDEX IF NOT EXISTS idx_approvals_session
+    ON tool_approvals(session_id, tool_name, status);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -751,6 +822,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (12, SCHEMA_V12, "v12: card_rejections append-only log for B-A4 rejection cards"),
     (13, SCHEMA_V13, "v13: tool_prune_runs audit log for POST /sessions/{id}/prune"),
     (14, SCHEMA_V14, "v14: swarm_sessions provider_id/model for session-level model selection"),
+    (15, SCHEMA_V15, "v15: notifications inbox + tool_approvals command approval queue"),
 ]
 
 
