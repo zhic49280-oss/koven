@@ -1,14 +1,13 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import App from '@/App'
+import App from '@/ui/App'
 import { I18nProvider } from '@/i18n'
-import SettingsScreen from '@/ui/settings/SettingsScreen'
-import { ToastProvider } from '@/components/common'
 import { installCrashLogging } from '@/crashLog'
 import { settingsStore } from '@/stores/settingsStore'
 import { initTheme } from '@/stores/themeStore'
-import '@/index.css'
+// The design's @font-face set (local woff2 subsets, no network); the retired
+// `index.css` used to be the only importer of it.
+import '@/theme/fonts.css'
 
 // B-B4: 渲染层未捕获异常写本机 logs/renderer-crash.log（不联网上报）。
 installCrashLogging()
@@ -21,30 +20,22 @@ if (!container) {
   throw new Error('Missing #root mount point: check apps/desktop/index.html')
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false
-    }
-  }
-})
-
 // 冒烟/截图用：`?settings=1` 启动即打开设置面板（不影响正常使用）。
 if (new URLSearchParams(window.location.search).has('settings')) {
   settingsStore.open('general')
 }
 
+/*
+ * The new UI owns its own base styles (`ui/design/workspace.css` is the design's
+ * `body` reset) and its own toast: `Workspace` keeps the shell's error toast and
+ * `SettingsScreen` brings a `ToastProvider` for its pages, so main.tsx mounts no
+ * toast provider of its own. `I18nProvider` stays: every new string goes through
+ * `t('key')`.
+ */
 createRoot(container).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <I18nProvider>
-        {/* One toast stack for the whole app: the shell, settings and spaces share it. */}
-        <ToastProvider>
-          <App />
-          <SettingsScreen />
-        </ToastProvider>
-      </I18nProvider>
-    </QueryClientProvider>
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </StrictMode>
 )
