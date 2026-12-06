@@ -20,9 +20,10 @@ import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import { readWorkMode, writeWorkMode } from '@/lib/sidebar/workMode'
 import { settingsStore } from '@/stores/settingsStore'
-import { selectActiveProjectId, selectProjects, useWorkspace } from '@/stores/workspaceStore'
+import { selectActiveProjectId, selectProjects, selectSessions, useWorkspace, workspaceStore } from '@/stores/workspaceStore'
 import SoloSpace from './SoloSpace'
 import StudioSpace from './StudioSpace'
+import CommandPalette from './CommandPalette'
 import Titlebar from './Titlebar'
 import type { EngineConnectivity, SpaceId, TitlebarSource } from './Titlebar'
 import './workspace.css'
@@ -62,12 +63,26 @@ export default function Workspace({
   const t = useT()
   const projects = useWorkspace(selectProjects)
   const activeProjectId = useWorkspace(selectActiveProjectId)
+  const sessions = useWorkspace(selectSessions)
 
   const [space, setSpace] = useState<SpaceId>(() => initialSpace ?? spaceFromPreference())
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [requestedView, setRequestedView] = useState<'chat' | 'board' | 'timeline' | 'merge' | 'diff' | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const project = projects.find((item) => item.id === activeProjectId) ?? null
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const changeSpace = useCallback((next: SpaceId): void => {
     setSpace(next)
@@ -139,6 +154,9 @@ export default function Workspace({
         sources={sources}
         onOpenSettings={openSettings}
         onManageSources={onManageSources}
+        onOpenPalette={() => {
+          setPaletteOpen(true)
+        }}
       />
 
       <SoloSpace
@@ -148,7 +166,27 @@ export default function Workspace({
           changeSpace('studio')
         }}
       />
-      <StudioSpace active={space === 'studio'} reportError={notify} />
+      <StudioSpace active={space === 'studio'} reportError={notify} requestedView={requestedView} />
+
+      <CommandPalette
+        open={paletteOpen}
+        sessions={sessions}
+        onClose={() => {
+          setPaletteOpen(false)
+        }}
+        onSpace={(next) => {
+          changeSpace(next)
+        }}
+        onView={(next) => {
+          changeSpace('studio')
+          setRequestedView(next)
+        }}
+        onSession={(sessionId) => {
+          workspaceStore.setActiveSession(sessionId)
+        }}
+        onOpenSettings={onOpenSettings}
+        onManageSources={onManageSources}
+      />
 
       <div
         className={`toast${toast === null ? '' : ' on'}${toast !== null && toast.error ? ' err' : ''}`}

@@ -44,6 +44,7 @@ export interface TitlebarProps {
   sources: readonly TitlebarSource[] | null
   onOpenSettings: () => void
   onManageSources?: () => void
+  onOpenPalette?: () => void
 }
 
 const CONNECTIVITY_KEY: Record<EngineConnectivity, MessageKey> = {
@@ -73,6 +74,7 @@ export default function Titlebar({
   sources,
   onOpenSettings,
   onManageSources,
+  onOpenPalette,
 }: TitlebarProps): JSX.Element {
   const t = useT()
   const [sourcesOpen, setSourcesOpen] = useState(false)
@@ -157,14 +159,14 @@ export default function Titlebar({
       </div>
 
       <div className="titlebar-right">
-        {/* The command palette exists in the mock but has no implementation yet. */}
         <button
           type="button"
           className="icon-btn"
           aria-label={t('ws.palette.aria')}
           title={t('ws.palette.aria')}
-          data-wired="false"
-          disabled
+          onClick={() => {
+            onOpenPalette?.()
+          }}
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
             <circle cx="7" cy="7" r="4.2" />

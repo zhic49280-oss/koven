@@ -317,4 +317,22 @@ describe('workspace shell', () => {
     expect(document.querySelector('[data-testid="bulk-boundary"]')).toBeNull()
     expect(document.querySelector('[data-testid="workspace-session-list"]')).not.toBeNull()
   })
+  it('命令面板：按钮打开，Esc 关闭', async () => {
+    mount('solo')
+    await flush()
+
+    click('[aria-label="命令面板"]')
+    await flush()
+    expect(document.querySelector('.palette.open')).not.toBeNull()
+    expect(document.body.textContent).toContain('切换到工作室空间')
+
+    const input = document.querySelector('.palette-input input')
+    expect(input).not.toBeNull()
+    act(() => {
+      input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    await flush()
+    expect(document.querySelector('.palette.open')).toBeNull()
+  })
+
 })

@@ -79,6 +79,8 @@ export type StudioView = 'chat' | 'board' | 'timeline' | 'merge' | 'diff'
 export interface StudioSpaceProps {
   active: boolean
   reportError: (message: string) => void
+  /** Palette asks for a specific view; changes only when the value changes. */
+  requestedView?: StudioView | null
 }
 
 const VIEWS: ReadonlyArray<{ id: StudioView; labelKey: MessageKey; icon: JSX.Element }> = [
@@ -138,7 +140,11 @@ function sessionSub(session: SwarmSession, t: (key: MessageKey, vars?: Record<st
   return clockLabel(session.updated_at)
 }
 
-export default function StudioSpace({ active, reportError }: StudioSpaceProps): JSX.Element {
+export default function StudioSpace({
+  active,
+  reportError,
+  requestedView = null,
+}: StudioSpaceProps): JSX.Element {
   const { t } = useI18n()
 
   const projects = useWorkspace(selectProjects)
@@ -157,6 +163,12 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
   const mergeQueue = useTeam(selectMergeQueue)
 
   const [view, setView] = useState<StudioView>('chat')
+
+  useEffect(() => {
+    if (requestedView !== null) {
+      setView(requestedView)
+    }
+  }, [requestedView])
   const [railOpen, setRailOpen] = useState(false)
   const [roleFilter, setRoleFilter] = useState<string>('all')
   const [logsOpen, setLogsOpen] = useState(false)
