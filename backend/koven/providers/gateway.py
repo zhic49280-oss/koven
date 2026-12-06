@@ -28,6 +28,9 @@ from .adapters.cli_adapter import CLI_AGENT_TYPES, CliAgentAdapter
 from .adapters.codex_responses import CodexResponsesAdapter
 from .adapters.gemini_adapter import GeminiAdapter
 from .adapters.openai_compat import OpenAICompatAdapter
+from .cli_agent import find_spec as find_cli_spec
+from .cli_agent import scan_cli
+from .cli_models import catalog_for
 from .codex import CODEX_PROVIDER_TYPE, CodexAuthError, model_catalog as codex_model_catalog, read_auth
 from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
 from .reasoning import normalize_reasoning_effort
@@ -526,9 +529,56 @@ class LLMGateway:
                 "usage": {},
             }
 
+    async def _list_cli_models(self, provider: ProviderConfig) -> list[str]:
+        """本机 CLI 的模型清单：装机 + 登录态 + 官方文档清单，缺一就明确报错。"""
+
+        cli_id = str(provider.cli_id or "").strip()
+        spec = find_cli_spec(cli_id)
+        if spec is None:
+            raise LLMError(
+                LLMErrorCode.MODEL_NOT_FOUND,
+                f"供应商 {provider.id} 没有可用的本机 CLI（cli_id={cli_id or '(空)'}）",
+                provider=provider.id,
+            )
+        status = await asyncio.to_thread(scan_cli, spec.id)
+        if status is None or not status.installed:
+            raise LLMError(
+                LLMErrorCode.MODEL_NOT_FOUND,
+                f"未在 PATH 找到 {spec.label} 可执行文件"
+                f"（{spec.executables[0]}）；请先安装该 CLI",
+                provider=provider.id,
+            )
+        if not status.available:
+            raise LLMError(
+                LLMErrorCode.AUTH_FAILED,
+                f"{spec.label} 已安装但没有登录态；先在终端里用该 CLI 登录一次再取模型清单",
+                provider=provider.id,
+            )
+        catalog = catalog_for(spec.id)
+        models = list(catalog.models) if catalog is not None else []
+        if not models:
+            # 官方文档没有可核实的清单：只认用户自己记录的 models，否则如实报错。
+            models = [str(item) for item in provider.models if str(item).strip()]
+        if not models:
+            raise LLMError(
+                LLMErrorCode.MODEL_NOT_FOUND,
+                f"{spec.label} 没有官方可核实的模型清单（不猜模型名）；"
+                "可在供应商配置里手工填写 models",
+                provider=provider.id,
+            )
+        return models
+
     async def list_models(self, provider_id: str) -> list[str]:
-        """真实请求供应商 /models 端点（失败抛 LLMError，绝不返回硬编码列表）。"""
+        """真实请求供应商 /models 端点（失败抛 LLMError，绝不返回硬编码列表）。
+
+        本机 CLI provider（``cli_agent``）没有 HTTP /models 端点：清单来自
+        :mod:`koven.providers.cli_models`（官方文档可核实的 id），并且**必须先确认
+        该 CLI 真的装了且处于登录态**，否则明确报错，不返回「看起来能用」的列表。
+        """
+
         provider = self.provider(provider_id)
+        if str(provider.type or "").lower() in CLI_AGENT_TYPES:
+            return await self._list_cli_models(provider)
         cfg = self._cfg(provider, "", None, None)
         key = cfg["api_key"]
         kind = str(cfg.get("type") or "openai").lower()

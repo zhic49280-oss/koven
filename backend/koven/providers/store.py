@@ -247,7 +247,12 @@ class ProviderStore:
             "credential_kind": normalize_credential_kind(credential_kind),
             "credential_ref": credential_ref,
             "cli_id": cli_id,
+            # CLI 自带搜索不是 Koven 工具：这里永远是 False（请求里写 true 也忽略）。
+            "native_search": False,
         }
+        models_source = str(payload.get("models_source") or "").strip()
+        if kind in _CLI_PROVIDER_TYPES and models_source:
+            record["models_source"] = models_source
         for rate_key in ("input_rate", "output_rate"):
             if payload.get(rate_key) is not None:
                 record[rate_key] = float(payload[rate_key])

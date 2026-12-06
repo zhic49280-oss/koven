@@ -59,7 +59,12 @@ class CliAgentAdapter:
         if self._factory is not None:
             return self._factory(spec, self._cfg)
         timeout_s = self._cfg.get("timeout_s")
-        return CliAgent(spec, timeout_s=float(timeout_s or 120.0))
+        return CliAgent(
+            spec,
+            timeout_s=float(timeout_s or 120.0),
+            # 用户选的模型：只有该 CLI 有官方 --model 入口时才写进 argv。
+            model=str(self._cfg.get("model") or ""),
+        )
 
     async def stream_chat(
         self,

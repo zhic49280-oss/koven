@@ -228,6 +228,11 @@ class ProviderConfig:
     credential_ref: str = ""
     #: ``type="cli_agent"`` 时指向本机 CLI（hermes/codex/...）；其它类型恒为空。
     cli_id: str = ""
+    #: 本机 CLI provider 的模型清单出处（官方文档 URL）；API 供应商为空。
+    models_source: str = ""
+    #: 是否使用供应商自带的搜索工具。**恒为 False**：CLI 自带搜索不是 Koven 工具，
+    #: 搜索一律走 Koven 自己的搜索路由（api/search.py）。
+    native_search: bool = False
     #: 上一次真实连接测试的结果：``{at, latency_ms, ok, code, model}``；
     #: 从未测试过 / 老配置无此字段 / 字段损坏时一律 ``None``（向后兼容）。
     last_test: dict[str, Any] | None = None
@@ -272,6 +277,8 @@ class ProviderConfig:
             credential_kind=normalize_credential_kind(raw.get("credential_kind")),
             credential_ref=str(raw.get("credential_ref") or "").strip(),
             cli_id=str(raw.get("cli_id") or "").strip().lower(),
+            models_source=str(raw.get("models_source") or "").strip(),
+            native_search=False,  # 旧配置即使写了 true 也按 False 读：一律不用 CLI 搜索
             last_test=normalize_last_test(raw.get("last_test")),
         )
 
@@ -292,5 +299,7 @@ class ProviderConfig:
             "credential_kind": self.credential_kind,
             "credential_ref": self.credential_ref,
             "cli_id": self.cli_id,
+            "models_source": self.models_source,
+            "native_search": self.native_search,
             "last_test": dict(self.last_test) if self.last_test is not None else None,
         }

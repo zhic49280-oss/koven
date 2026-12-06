@@ -19,7 +19,8 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from koven.providers.cli_agent import CliAgent, find_spec, scan_clis
+from koven.providers.cli_agent import CliAgent, CliSpec, find_spec, scan_cli, scan_clis
+from koven.providers.cli_models import catalog_for, default_model_for
 from koven.providers.codex import (
     CODEX_BASE_URL,
     CODEX_PROVIDER_TYPE,
@@ -66,6 +67,10 @@ class ProviderIn(BaseModel):
     credential_ref: str = ""
     #: ``type="cli_agent"`` 时指向本机 CLI（B-D8a）。
     cli_id: str = ""
+    #: 模型清单出处（官方文档 URL）；仅本机 CLI 有值。
+    models_source: str = ""
+    #: 恒为 False：CLI 自带搜索不是 Koven 工具（请求里写 True 也会被存成 False）。
+    native_search: bool = False
     api_key: str | None = Field(default=None, repr=False)
 
 
@@ -85,6 +90,10 @@ class ProviderOut(BaseModel):
     credential_kind: str = "api_key"
     credential_ref: str = ""
     cli_id: str = ""
+    #: 模型清单出处（官方文档 URL）；API 供应商为空。
+    models_source: str = ""
+    #: 是否使用供应商自带搜索：本机 CLI provider 恒为 False。
+    native_search: bool = False
     #: 上一次真实连接测试的持久化结论；从未测试/老配置为 None。
     last_test: dict[str, Any] | None = None
     has_key: bool
@@ -191,6 +200,11 @@ class CliStatusOut(BaseModel):
     verified: bool
     docs: str
     tools_note: str
+    #: 官方文档可核实的模型 id；未安装/未登录时为空列表（不给「看起来能用」的清单）。
+    models: list[str] = Field(default_factory=list)
+    models_source: str = ""
+    #: 恒 False：CLI 自带搜索不是 Koven 工具。
+    native_search: bool = False
 
 
 class CliScanOut(BaseModel):
@@ -323,11 +337,41 @@ async def _persist_test_result(store: ProviderStore, result: Mapping[str, Any]) 
 @router.get("/providers", response_model=list[ProviderOut])
 async def list_providers() -> list[ProviderOut]:
     records = await _with_store(lambda store: store.list())
-    return [ProviderOut(**record) for record in records]
+    return [ProviderOut(**_with_cli_models(record)) for record in records]
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+def _cli_login_hint(spec: CliSpec) -> str:
+    """登录态从哪来：文件路径 + 环境变量名（只说名字，不含值）。"""
+
+    parts = [f"登录文件 {item}" for item in spec.login_paths]
+    parts.extend(f"环境变量 {name}" for name in spec.login_env)
+    return "、".join(parts) or "该 CLI 没有已知登录入口"
+
+
+def _with_cli_models(record: dict[str, Any]) -> dict[str, Any]:
+    """本机 CLI provider 没记录模型时用官方文档清单补上（只补响应，不改盘）。
+
+    老版本 ``POST /providers/cli/{id}`` 建出来的记录 ``models`` 是空的；这里让
+    ``GET /providers`` 也能拿到清单。清单出处仍写在 ``models_source`` 里。
+    """
+
+    if str(record.get("type") or "") != "cli_agent":
+        return record
+    if record.get("models"):
+        return record
+    catalog = catalog_for(str(record.get("cli_id") or ""))
+    if catalog is None:
+        return record
+    data = dict(record)
+    data["models"] = list(catalog.models)
+    data["models_source"] = data.get("models_source") or catalog.source
+    if not data.get("default_model"):
+        data["default_model"] = catalog.default_model
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -399,16 +443,46 @@ async def ask_with_cli(payload: CliAskIn) -> CliAskOut:
 
 @router.post("/providers/cli/{cli_id}", response_model=ProviderOut, status_code=201)
 async def create_cli_provider(cli_id: str) -> ProviderOut:
-    """把一台本机 CLI 注册成可选供应商（``type=cli_agent``，不需要 Key）。"""
+    """把一台本机**已装机且已登录**的 CLI 注册成可选供应商（``type=cli_agent``，不需要 Key）。
+
+    判断只看真实证据：``<cli> --version`` 能跑（装了）+ 登录文件/环境变量存在（登录过）。
+    模型清单来自 :mod:`koven.providers.cli_models`（官方文档可核实的 id，查不到就空）。
+    搜索不走 CLI：记录里 ``native_search`` 恒为 False，搜索仍走 Koven 自己的路由。
+    """
 
     spec = find_spec(cli_id)
     if spec is None:
         raise _error(404, "CLI_UNKNOWN", f"未知本机 CLI：{cli_id}")
+    status = await asyncio.to_thread(scan_cli, spec.id)
+    if status is None:
+        raise _error(404, "CLI_UNKNOWN", f"未知本机 CLI：{cli_id}")
+    if not status.installed:
+        raise _error(
+            400,
+            "CLI_NOT_INSTALLED",
+            f"未在 PATH 找到 {spec.label} 可执行文件（{spec.executables[0]}）；"
+            "先安装并在终端里登录一次，再添加为供应商",
+        )
+    if not status.available:
+        raise _error(
+            400,
+            "CLI_NOT_LOGGED_IN",
+            f"{spec.label} 已安装，但没有发现登录态（{_cli_login_hint(spec)}）；"
+            "先在终端里用该 CLI 登录一次，再添加为供应商",
+        )
+
+    catalog = catalog_for(spec.id)
     data: dict[str, Any] = {
         "id": f"cli-{spec.id}",
         "name": f"{spec.label}（本机 CLI）",
         "type": "cli_agent",
         "cli_id": spec.id,
+        # 官方文档可核实的模型 id；文档没写就是空列表，不编。
+        "models": list(catalog.models) if catalog is not None else [],
+        "default_model": default_model_for(spec.id),
+        "models_source": catalog.source if catalog is not None else "",
+        # 复用 CLI 自己的登录态，Koven 不保存任何 token。
+        "credential_kind": "oauth_cli_import",
         "enabled": True,
         "timeout_s": 180.0,
     }
@@ -782,8 +856,13 @@ async def provider_models(provider_id: str) -> ProviderModelsOut:
     try:
         models = await gateway.list_models(provider_id)
     except LLMError as exc:
+        # CLI provider 的登录态问题按 401 报，别混进 400「参数错」。
+        status_code = {
+            "UPSTREAM_5XX": 502,
+            "AUTH_FAILED": 401,
+        }.get(exc.code.value, 400)
         raise HTTPException(
-            status_code=502 if exc.code.value == "UPSTREAM_5XX" else 400,
+            status_code=status_code,
             detail={"code": exc.code.value, "message": str(exc), "provider_id": provider_id},
         ) from exc
     finally:

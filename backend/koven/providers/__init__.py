@@ -7,12 +7,14 @@
 from __future__ import annotations
 
 from .cli_agent import (
+    CLI_ALIASES,
     CLI_IDS,
     CLI_SPECS,
     CliAgent,
     CliSpec,
     CliStatus,
     CliTurnResult,
+    scan_cli,
     scan_clis,
 )
 from .vault import (
@@ -43,12 +45,14 @@ __all__ = [
     "InvalidCredentialRef",
     "CRYPTPROTECT_UI_FORBIDDEN",
     "SECRETS_FILENAME",
-    #: B-D8a：本机 CLI 单轮推理后端（无工具）
+    #: B-D8a：本机 CLI 单轮推理后端（无工具；``native_search`` 恒 False）
+    "CLI_ALIASES",
     "CLI_IDS",
     "CLI_SPECS",
     "CliAgent",
     "CliSpec",
     "CliStatus",
     "CliTurnResult",
+    "scan_cli",
     "scan_clis",
 ]

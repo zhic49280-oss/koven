@@ -28,6 +28,10 @@ CLI                    单轮入口
 ``verified=True`` 表示 2026-12-04 在本机用真实 CLI 跑通过 stdin 单轮；
 ``False`` 表示本机没装该 CLI，argv 按官方文档写、**未经实测**，扫描结果里也照实标注。
 
+模型：``claude`` / ``qwen`` 在官方文档里明确有 ``--model`` 入口，选中的模型会写进 argv
+（``model_args``）；其余 CLI 没有官方入口，Koven 侧的模型选择只影响展示，实际用什么由
+CLI 自己的配置决定——不假装能切。模型清单本身见 :mod:`koven.providers.cli_models`。
+
 分层：``providers``（第 1 层），只依赖 stdlib，不 import ``api`` / ``core``。
 """
 
@@ -43,9 +47,13 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable, Final, Mapping, Sequence
 
+from .cli_models import catalog_for
+
 __all__ = [
+    "CLI_ALIASES",
     "CLI_IDS",
     "CLI_SPECS",
     "AGENT_MODES",
@@ -55,9 +63,11 @@ __all__ = [
     "CliTurnResult",
     "PROMPT_TRANSPORTS",
     "build_argv",
+    "default_home",
     "find_spec",
     "kill_process_tree",
     "render_single_prompt",
+    "scan_cli",
     "scan_clis",
     "spec_ids",
 ]
@@ -84,9 +94,15 @@ class CliSpec:
     executables: tuple[str, ...]
     #: prompt-free argv；``message_file`` 模式用 ``{prompt_file}`` 占位。
     args: tuple[str, ...]
+    #: 官方 id 之外的别名（``claude-code`` → ``claude``）：只用于查找，不进 ``CLI_IDS``。
+    aliases: tuple[str, ...] = ()
     #: B-D8b：**卡片执行器**模式的 argv（允许该 CLI 自带工具写工作区）。
     #: 为空表示该 CLI 没有单独的执行器入口，退回单轮 ``args``（只读问答，不能干活）。
     worker_args: tuple[str, ...] = ()
+    #: 选模型用的 argv 片段（含 ``{model}`` 占位），拼在单轮/执行器 argv 之前。
+    #: 为空表示该 CLI 没有官方 ``--model`` 入口：此时 Koven 侧选模型只影响展示，
+    #: 实际用什么由 CLI 自己的配置决定（不假装能切）。
+    model_args: tuple[str, ...] = ()
     version_args: tuple[str, ...] = ("--version",)
     prompt_transport: str = "stdin"
     #: 登录态探测（相对 home，支持 glob）；只做存在性判断，**绝不读取内容**。
@@ -141,7 +157,9 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         id="claude",
         label="Claude Code",
         executables=("claude",),
+        aliases=("claude-code", "claude_code"),
         args=("-p", "--tools", ""),
+        model_args=("--model", "{model}"),
         worker_args=("-p", "--permission-mode", "acceptEdits"),
         worker_notes="acceptEdits 允许改文件；未在本机真实跑过写盘任务",
         login_paths=(".claude.json", ".claude/.credentials.json"),
@@ -155,7 +173,9 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
         id="qwen",
         label="Qwen Code",
         executables=("qwen",),
+        aliases=("qwen-code", "qwen_code"),
         args=(),
+        model_args=("--model", "{model}"),
         worker_args=(),
         worker_notes="headless 默认带工具；未在本机真实跑过写盘任务",
         login_paths=(".qwen/oauth_creds.json",),
@@ -224,6 +244,11 @@ CLI_SPECS: Final[tuple[CliSpec, ...]] = (
 
 CLI_IDS: Final[tuple[str, ...]] = tuple(spec.id for spec in CLI_SPECS)
 
+#: 别名 → 官方 id（``claude-code`` / ``qwen`` 文档与用户口中的常见写法）。
+CLI_ALIASES: Final[Mapping[str, str]] = MappingProxyType(
+    {alias: spec.id for spec in CLI_SPECS for alias in spec.aliases}
+)
+
 
 # ---------------------------------------------------------------------------
 # 注册表
@@ -237,11 +262,15 @@ def spec_ids(specs: Sequence[CliSpec] | None = None) -> tuple[str, ...]:
 
 
 def find_spec(cli_id: str, specs: Sequence[CliSpec] | None = None) -> CliSpec | None:
-    """按 id 取 spec；未知返回 ``None``（调用方决定 404 还是报错）。"""
+    """按 id 或官方别名取 spec；未知返回 ``None``（调用方决定 404 还是报错）。"""
 
     wanted = str(cli_id or "").strip().lower()
-    for spec in specs if specs is not None else CLI_SPECS:
+    chosen = specs if specs is not None else CLI_SPECS
+    for spec in chosen:
         if spec.id == wanted:
+            return spec
+    for spec in chosen:
+        if wanted in spec.aliases:
             return spec
     return None
 
@@ -280,6 +309,11 @@ class CliStatus:
     verified: bool
     docs: str
     tools_note: str
+    #: 官方文档可核实的模型 id；未安装/未登录时为空（不给「看起来能用」的清单）。
+    models: tuple[str, ...] = ()
+    models_source: str = ""
+    #: 恒 False：CLI 自带的搜索工具不是 Koven 工具，搜索走 Koven 自己的路由。
+    native_search: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -296,6 +330,9 @@ class CliStatus:
             "verified": self.verified,
             "docs": self.docs,
             "tools_note": self.tools_note,
+            "models": list(self.models),
+            "models_source": self.models_source,
+            "native_search": self.native_search,
         }
 
 
@@ -344,6 +381,16 @@ def _run_version(argv: Sequence[str], timeout_s: float) -> str:
     return text.splitlines()[0].strip()[:200]
 
 
+def default_home() -> Path:
+    """登录态探测用的 home 目录。
+
+    单独成函数是为了让 API/REST 的测试能把这个目录指到 tmp（monkeypatch 本函数），
+    而不必 mock ``subprocess`` 或伪造整个 ``Path.home``。
+    """
+
+    return Path.home()
+
+
 def scan_clis(
     *,
     home: str | os.PathLike[str] | None = None,
@@ -359,7 +406,7 @@ def scan_clis(
     ``shutil.which`` + 子进程 ``--version``（不会执行任何模型调用）。
     """
 
-    home_path = Path(home).expanduser() if home is not None else Path.home()
+    home_path = Path(home).expanduser() if home is not None else default_home()
     environment = env if env is not None else os.environ
     lookup = which or shutil.which
     probe = version_probe or _run_version
@@ -388,6 +435,12 @@ def scan_clis(
         if installed and not version:
             reason = (reason + "；--version 无输出").lstrip("；")
 
+        catalog = catalog_for(spec.id)
+        # 只有真的能用（已安装且已登录/允许匿名）才给模型清单：
+        # 未登录时列出「可选项」等于把没验证过的东西当成可用。
+        models = catalog.models if (catalog is not None and available) else ()
+        models_source = catalog.source if models else ""
+
         results.append(
             CliStatus(
                 id=spec.id,
@@ -403,9 +456,26 @@ def scan_clis(
                 verified=spec.verified,
                 docs=spec.docs,
                 tools_note=spec.tools_note,
+                models=models,
+                models_source=models_source,
             )
         )
     return results
+
+
+def scan_cli(
+    cli_id: str,
+    *,
+    specs: Sequence[CliSpec] | None = None,
+    **kwargs: Any,
+) -> CliStatus | None:
+    """只扫一个 CLI（未知 id 返回 ``None``）；参数与 :func:`scan_clis` 相同。"""
+
+    spec = find_spec(cli_id, specs)
+    if spec is None:
+        return None
+    statuses = scan_clis(specs=(spec,), **kwargs)
+    return statuses[0] if statuses else None
 
 
 # ---------------------------------------------------------------------------
@@ -476,21 +546,31 @@ def _fill_prompt_file(args: Sequence[str], prompt_file: str) -> list[str]:
     return [str(arg).replace("{prompt_file}", prompt_file) for arg in args]
 
 
+def _fill_model_args(args: Sequence[str], model: str) -> list[str]:
+    """把 ``{model}`` 换成实际模型名；模型为空时整体省略（不传空 ``--model``）。"""
+
+    name = str(model or "").strip()
+    if not args or not name:
+        return []
+    return [str(arg).replace("{model}", name) for arg in args]
+
+
 def build_argv(
     spec: CliSpec,
     executable: str,
     *,
     prompt_file: str = "",
     args: Sequence[str] | None = None,
+    model: str = "",
 ) -> list[str]:
     """拼 argv（**不含 prompt 本体**；``message_file`` 只放临时文件路径）。
 
     ``args`` 为空时用单轮 ``spec.args``；执行器模式由调用方显式传
-    ``spec.worker_args``（B-D8b）。
+    ``spec.worker_args``（B-D8b）。``model`` 只在 spec 声明了 ``model_args`` 时生效。
     """
 
     chosen = tuple(args) if args is not None else spec.args
-    argv = [executable, *chosen]
+    argv = [executable, *_fill_model_args(spec.model_args, model), *chosen]
     if spec.prompt_transport == "message_file":
         if not prompt_file:
             raise ValueError(f"{spec.id} 需要 prompt 临时文件路径")
@@ -523,11 +603,14 @@ class CliAgent:
         env: Mapping[str, str] | None = None,
         which: Callable[[str], str | None] = shutil.which,
         agent_mode: str = "single",
+        model: str = "",
     ) -> None:
         if agent_mode not in AGENT_MODES:
             raise ValueError(f"agent_mode 必须是 {AGENT_MODES}，收到 {agent_mode!r}")
         self.spec = spec
         self.agent_mode = agent_mode
+        #: 选中的模型名：只有 spec 声明了 ``model_args`` 时才会写进 argv。
+        self.model = str(model or "").strip()
         self._executable = executable or resolve_executable(spec, which)
         self._timeout_s = max(1.0, float(timeout_s or 120.0))
         #: 测试注入：完整 argv 前缀（Windows 上假的 ``.cmd`` 无法直接 exec python 脚本时用）。
@@ -577,15 +660,20 @@ class CliAgent:
                 if self.agent_mode == "worker" and self.spec.worker_args
                 else self.spec.args
             )
+            model_args = _fill_model_args(self.spec.model_args, self.model)
             if self._launcher:
-                argv = [*self._launcher]
+                argv = [*self._launcher, *model_args]
                 if self.spec.prompt_transport == "message_file":
                     argv = _fill_prompt_file([*argv, *chosen_args], prompt_file)
                 else:
                     argv.extend(chosen_args)
             else:
                 argv = build_argv(
-                    self.spec, self._executable, prompt_file=prompt_file, args=chosen_args
+                    self.spec,
+                    self._executable,
+                    prompt_file=prompt_file,
+                    args=chosen_args,
+                    model=self.model,
                 )
 
             env = None
