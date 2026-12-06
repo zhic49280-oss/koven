@@ -67,6 +67,14 @@ Koven = 本地 AI 开发团队。三层，**CLI 是根本，桌面端只是壳**
 目录本身就是架构：`backend/koven` 是引擎、`apps/desktop` 是壳、`docs/design` 只读底稿。
 **资源目录同属架构**，一条概念只允许一个落点：
 
+- 桌面表现层唯一入口是 `apps/desktop/src/ui/`（渲染 + 交互）；`main.tsx` 只做组合根。
+- `ui/` 只能依赖 `src/api`（REST/WS 适配）、`src/lib`（纯逻辑）、`src/stores`、`src/types`、`src/i18n`；
+  禁止 import `src/components`、`electron/`、`backend/`，禁止直接 `fetch`/`new WebSocket`。
+- 协议与数据适配放 `src/api` 或 `src/lib`，不得反向依赖 `ui`；旧 `src/components` 目录迁完即删。
+- 视觉唯一来源是 `docs/ui-redesign`：`src/ui/design/**` 是生成物，不得手改；
+  `scripts/check_ui_design_source.py` 校验哈希，`scripts/check_ui_layers.py` 校验分层；
+  `scripts/check_ui_dom_parity.py` 记录设计稿 class 覆盖基线，整块漏渲染会变红。
+
 - 提供方品牌图：`apps/desktop/src/assets/providers/<catalog_id>.<png|ico>`，id 只能来自
   `backend/koven/providers/catalog.py`；国内/国际站共用一张图，不按站点复制。
 - 工具图标若与 provider 重复，删掉，用 `logo_id` 指向 providers。
@@ -92,7 +100,7 @@ npm --prefix apps/desktop run typecheck
 # 后端：只跑相关文件，不跑全量
 cd backend && .venv/Scripts/python.exe -m pytest tests/test_<相关>.py -q
 
-# 提交前七个门禁全过（CI 里同样跑）
+# 提交前十个门禁全过（CI 里同样跑）
 python scripts/check_i18n.py --strict
 python scripts/check_ui_copy.py
 python scripts/check_schema_sync.py
@@ -100,9 +108,12 @@ python scripts/check_import_layers.py
 python scripts/check_assets.py              # 图标：一概念一落点、无 md5 重复、别名不漂移
 python scripts/check_settings_consumers.py  # 设置页能改的键必须有后端消费点
 python scripts/check_doc_refs.py            # 文档里引用的文件/符号必须真实存在
+python scripts/check_ui_layers.py           # 新 UI 只依赖 api/lib/stores/types/i18n，无 ds-*
+python scripts/check_ui_design_source.py    # ui/design 与 docs/ui-redesign 哈希一致
+python scripts/check_ui_dom_parity.py       # 设计稿 class 覆盖，新增缺口即红
+```
 
 **新增设置项 = 同时接上消费点**；只写 config 不接线会让 `check_settings_consumers` 变红。
-```
 
 - 分层检查是硬约束：`schemas(0) → storage/providers/integrations/secrets(1) → core/roles(2) → runtime/tools/harness(3) → api(4) → server_main/cli(5)`。`api/` 里不许 `import sqlite3` / `subprocess`。
 - JSX 里的**中英注释都会被 `check_ui_copy` / `check_i18n` 扫到**：注释也写英文，或改到 i18n key。
