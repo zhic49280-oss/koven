@@ -1,0 +1,45 @@
+/**
+ * The few rules the design does not cover: the overlay wrapper and the
+ * disabled appearance of design controls that have no backend yet.
+ *
+ * Colours and sizes come from the design tokens inherited from
+ * `ui/design/settings.scoped.css`; no literal colour and no literal font size.
+ */
+
+.kv-settings-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.kv-settings-root .switch:disabled,
+.kv-settings-root .theme-card:disabled,
+.kv-settings-root .preset:disabled,
+.kv-settings-root .swatch-btn:disabled,
+.kv-settings-root .member:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kv-settings-root .seg button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kv-settings-root .tb-search input {
+  color: var(--fg);
+}
+
+.kv-settings-root .nav-foot .path {
+  display: block;
+}
+
+/* The design hides `.nav-empty` by default and lets script flip it; React uses
+   the `hidden` attribute, so map that state onto the same look. */
+.kv-settings-root .nav-empty:not([hidden]) {
+  display: block;
+}
+
+.kv-settings-root .nav-empty[hidden] {
+  display: none;
+}

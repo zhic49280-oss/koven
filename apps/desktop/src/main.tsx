@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from '@/App'
 import { I18nProvider } from '@/i18n'
-import SettingsDialog from '@/components/settings/SettingsDialog'
+import SettingsScreen from '@/ui/settings/SettingsScreen'
 import { ToastProvider } from '@/components/common'
 import { installCrashLogging } from '@/crashLog'
 import { settingsStore } from '@/stores/settingsStore'
@@ -42,7 +42,7 @@ createRoot(container).render(
         {/* One toast stack for the whole app: the shell, settings and spaces share it. */}
         <ToastProvider>
           <App />
-          <SettingsDialog />
+          <SettingsScreen />
         </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>
