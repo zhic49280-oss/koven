@@ -830,6 +830,93 @@
   .ackline input:checked::after{content:"";position:absolute;left:2px;top:3px;width:7px;height:3px;
     border-left:1.8px solid var(--accent-ink);border-bottom:1.8px solid var(--accent-ink);transform:rotate(-45deg)}
 
+  /* ---- 25 · 模型选择（输入区） ---- */
+  .mp-box{border:1px solid var(--border);border-radius:12px;background:var(--field);padding:9px 10px 8px}
+  .mp-bar{display:flex;align-items:center;gap:8px;min-height:24px}
+  .mp-chip{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 5px 0 7px;border-radius:6px;
+    border:1px solid var(--border-soft);background:var(--surface-2);color:var(--fg-2);
+    font:400 10.5px var(--font-mono);cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+  .mp-chip:hover{background:var(--raise-3);border-color:var(--border-2);color:var(--fg-hi)}
+  .mp-chip[aria-expanded="true"]{background:var(--ac-tint);border-color:var(--ac-line);color:var(--ac-hi)}
+  .mp-chip .dot{width:4px;height:4px;border-radius:50%;background:var(--ok)}
+  .mp-chip svg{width:11px;height:11px;color:var(--fg-4)}
+  .mp-panel{margin-top:9px;border:1px solid var(--border-2);border-radius:12px;background:var(--panel);display:none}
+  .mp-panel.on{display:block}
+  .mp-search{display:flex;align-items:center;gap:7px;padding:9px 10px;border-bottom:1px solid var(--border-soft)}
+  .mp-search svg{width:13px;height:13px;color:var(--fg-4);flex:0 0 auto}
+  .mp-search input{flex:1;min-width:0;border:0;background:transparent;font-size:12px;color:var(--fg);outline:none}
+  .mp-search input::placeholder{color:var(--fg-5)}
+  .mp-search kbd{font:400 9.5px/15px var(--font-mono);color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:0 4px}
+  .mp-list{max-height:250px;overflow-y:auto;padding:4px 5px 6px}
+  .mp-g{display:flex;align-items:center;gap:6px;padding:7px 6px 5px}
+  .mp-g b{font-size:11px;font-weight:500;color:var(--fg-hi)}
+  .mp-g .src{font:500 8.5px var(--font-mono);letter-spacing:.04em;color:var(--fg-4);
+    border:1px solid var(--border);border-radius:99px;padding:1px 5px}
+  .mp-g .st{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
+  .mp-g .st i{width:4px;height:4px;border-radius:50%;background:var(--ok)}
+  .mp-r{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;align-items:center;gap:8px;
+    width:100%;height:31px;padding:0 7px;border-radius:7px;text-align:left;
+    font:400 11.5px var(--font-mono);color:var(--fg-hi);transition:background .1s}
+  .mp-r:hover{background:var(--raise-3)}
+  .mp-r[aria-selected="true"]{background:var(--ac-tint);color:var(--fg-max)}
+  .mp-r .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mp-r .win{font-size:10px;color:var(--muted)}
+  .mp-r .win.na{color:var(--muted)}
+  .mp-r .tick{width:12px;height:12px;color:var(--accent);opacity:0}
+  .mp-r[aria-selected="true"] .tick{opacity:1}
+  .mp-empty{padding:22px 16px;text-align:center;font-size:11.5px;color:var(--fg-3);line-height:1.7}
+  .mp-empty b{display:block;color:var(--fg-hi);font-weight:500;margin-bottom:4px;font-size:12px}
+  .mp-ft{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--border-soft);
+    font-size:10.5px;color:var(--muted);line-height:1.5}
+  .mp-ft button{margin-left:auto;flex:0 0 auto;color:var(--ac-text-hi);font-size:10.5px}
+  .mp-ft button:hover{color:var(--accent)}
+  .sk{height:9px;border-radius:4px;background:linear-gradient(90deg,var(--surface-2),var(--raise),var(--surface-2));
+    background-size:200% 100%;animation:skmove 1.4s linear infinite}
+  @keyframes skmove{0%{background-position:0 0}100%{background-position:-200% 0}}
+
+  /* ---- 26 · 用量读数 ---- */
+  .u-strip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 7px;border-radius:6px;
+    border:1px solid var(--border-soft);background:var(--surface-2);font:400 10.5px var(--font-mono);color:var(--muted)}
+  .u-strip .u-pct{color:var(--fg-2);font-weight:500}
+  .u-strip .u-sep{width:1px;height:9px;background:var(--border)}
+  .u-strip .u-kv{display:inline-flex;align-items:baseline;gap:3px}
+  .u-strip .u-kv b{color:var(--fg-2);font-weight:500}
+  .u-meter{position:relative;width:42px;height:3px;border-radius:2px;background:var(--surface-3);flex:0 0 auto}
+  .u-meter i{position:absolute;inset:0 auto 0 0;width:var(--pct,0%);border-radius:2px;background:var(--accent);
+    transition:width .3s ease,background .2s}
+  .u-meter b{position:absolute;top:-3px;bottom:-3px;left:var(--th,75%);width:1px;border-radius:1px;background:var(--border-3)}
+  .u-strip.warn .u-meter i{background:var(--amber)}
+  .u-strip.warn .u-pct{color:var(--am-text)}
+  .u-strip.crit .u-meter i{background:var(--danger)}
+  .u-strip.crit .u-pct{color:var(--dg-text)}
+  .u-strip.unknown .u-meter i{display:none}
+  .u-strip.unknown .u-meter{background:repeating-linear-gradient(90deg,var(--surface-3) 0 3px,transparent 3px 6px)}
+  .u-card{border:1px solid var(--border-2);border-radius:12px;background:var(--panel);max-width:326px}
+  .up-hd{display:flex;align-items:baseline;gap:6px;padding:11px 12px 9px}
+  .up-hd b{font-size:11.5px;font-weight:600}
+  .up-hd span{margin-left:auto;font:400 10px var(--font-mono);color:var(--muted)}
+  .up-bar-wrap{padding:0 12px 4px}
+  .up-bar{position:relative;height:6px;border-radius:3px;background:var(--surface-3)}
+  .up-bar i{position:absolute;inset:0 auto 0 0;width:var(--pct,0%);border-radius:3px;background:var(--accent);
+    transition:width .3s ease,background .2s}
+  .up-bar b{position:absolute;top:-4px;bottom:-4px;left:var(--th,75%);width:1px;background:var(--border-3);border-radius:1px}
+  .up-scale{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font:400 9.5px var(--font-mono);color:var(--muted)}
+  .up-scale .th{color:var(--fg-4)}
+  .up-rows{padding:6px 12px 4px}
+  .up-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;
+    padding:5px 0;border-top:1px solid var(--border-soft);font-size:11px}
+  .up-row:first-child{border-top:0}
+  .up-row dt{color:var(--muted);white-space:nowrap}
+  .up-row dd{margin:0;text-align:right;font:400 10.5px var(--font-mono);color:var(--fg-hi)}
+  .up-row dd small{color:var(--muted);margin-left:5px;font-size:9.5px}
+  .up-ft{display:flex;align-items:center;gap:8px;padding:8px 12px 10px;border-top:1px solid var(--border-soft);
+    font-size:10px;color:var(--muted);line-height:1.6}
+  .up-ft button{margin-left:auto;flex:0 0 auto;font-size:10px;color:var(--ac-text-hi)}
+  .up-ft button:hover{color:var(--accent)}
+  .up-strip.crit .up-bar i{background:var(--danger)}
+  .u-states{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  #uStates .btn[aria-pressed="true"]{background:var(--ac-tint);border-color:var(--ac-line);color:var(--fg)}
+
   @media (max-width:960px){
     .shell{grid-template-columns:1fr}
     .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--border-soft);padding:16px 0}
@@ -878,6 +965,8 @@
       <a href="#diff"><span>22</span>改动审阅</a>
       <a href="#crash"><span>23</span>崩溃兜底</a>
       <a href="#motion"><span>24</span>减少动效</a>
+      <a href="#models"><span>25</span>模型选择</a>
+      <a href="#usage"><span>26</span>用量读数</a>
     </nav>
     <div class="rail-foot">
       <b>全部可点</b>
@@ -894,7 +983,7 @@
       </div>
       <div class="eyebrow">State layer · 缺口补齐</div>
       <h1>弹窗与状态层</h1>
-      <p class="lede">工作台和设置页只画了「跑通的那条路」。这一页补齐<b>打断、确认、失败、空、加载</b>，以及首启、更新、授权、附件、多选、窄窗、右键菜单、拖列、改动审阅、崩溃恢复与减少动效：11 类弹窗、3 类轻浮层、4 类空态、4 类错误、3 档断点、5 类桌面交互。所有浮层共用一套尺寸、关闭规则和焦点策略。</p>
+      <p class="lede">工作台和设置页只画了「跑通的那条路」。这一页补齐<b>打断、确认、失败、空、加载</b>，以及首启、更新、授权、附件、多选、窄窗、右键菜单、拖列、改动审阅、崩溃恢复、减少动效，和输入区的模型选择与用量读数：11 类弹窗、3 类轻浮层、4 类空态、4 类错误、3 档断点、5 类桌面交互。所有浮层共用一套尺寸、关闭规则和焦点策略。</p>
     </header>
 
     <!-- 01 -->
@@ -1879,6 +1968,112 @@
         <div class="note">减少动效不是「全部关掉」：<b>120ms 淡入保留为 1ms 瞬显</b>，位置变化仍然发生，只是不再有轨迹。签名交接线停在 58% 处，明确表示「已经在对方那里」。</div>
       </div>
       <div class="note" style="margin-top:10px">实现方式：全局 <span class="mono">animation-duration / transition-duration: 1ms</span> 兜底，再对交接线、脉冲、Toast 单独给静止终态。<b>不要只写媒体查询</b>——设置里的开关和系统偏好是两条来源，得都能生效。</div>
+    </section>
+
+    <!-- 25 -->
+    <section id="models" data-od-id="model-picker-section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-k">25 · Model picker</div>
+          <h2>模型不在设置里选一次，而在输入框上随时换</h2>
+          <p>清单来自 <span class="mono">GET /providers</span>——每个已启用来源自带 <span class="mono">models[]</span> 与 <span class="mono">default_model</span>；
+             窗口只写 <span class="mono">model_catalog</span> 里的真值，查不到就是「未知」。切换只作用于本会话，不动全局默认。</p>
+        </div>
+        <div class="tag">可点</div>
+      </div>
+      <div class="grid g2">
+        <div class="demo">
+          <h3>打开之后：一个来源只出现一次</h3>
+          <p>搜索同时匹配模型名与来源名；↕ 移动、⏎ 选中、Esc 关闭并把焦点交回触发按钮。</p>
+          <div class="mp-box" id="mpDemo">
+            <div class="mp-bar">
+              <button class="mp-chip" type="button" id="mpChip" aria-expanded="false" aria-haspopup="listbox">
+                <i class="dot"></i><span id="mpName">Opus 4.5</span>
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4.8 6.6 3.2 3.2 3.2-3.2"/></svg>
+              </button>
+              <span style="margin-left:auto;font:400 10px var(--font-mono);color:var(--fg-5)">⌘⏎ 发送</span>
+            </div>
+            <div class="mp-panel" id="mpPanel"></div>
+          </div>
+          <div class="note">「未知」不是 0：目录里没有窗口就照实写未知，不拿 200k 顶替。底部一行说清<b>这次切换的作用范围</b>——日常改会话，工作室只改队长。</div>
+        </div>
+        <div class="demo">
+          <h3>四种「没内容」</h3>
+          <p>选择器最常坏的四种情况，每一种都要有话说、有下一步，而不是空白面板。</p>
+          <div style="display:grid;gap:8px" id="mpStates">
+            <div>
+              <div class="albl">读取来源中</div>
+              <div class="mp-box" style="margin-top:5px">
+                <div class="sk" style="width:58%"></div>
+                <div class="sk" style="width:82%;margin-top:7px"></div>
+                <div class="sk" style="width:44%;margin-top:7px"></div>
+                <div style="font-size:10px;color:var(--fg-5);margin-top:8px">正在读取来源…</div>
+              </div>
+            </div>
+            <div>
+              <div class="albl">一个来源都没连</div>
+              <div class="mp-box" style="margin-top:5px;text-align:center;padding:13px 12px">
+                <div style="font-size:11.5px;color:var(--fg-hi);font-weight:500">还没有连接任何来源</div>
+                <div style="font-size:10.5px;color:var(--fg-4);margin-top:3px;line-height:1.6">连一个订阅账号，或粘一个 Key，就能在这里选模型。</div>
+                <button class="btn sm" style="margin-top:9px">去连接来源</button>
+              </div>
+            </div>
+            <div>
+              <div class="albl">目录读取失败</div>
+              <div class="mp-box" style="margin-top:5px;padding:10px 11px">
+                <div class="inline-err">目录读取失败 · <span class="mono">GET /providers</span> 超时（8s）</div>
+                <div style="display:flex;align-items:center;gap:8px;font-size:10px;color:var(--fg-5);margin-top:7px">
+                  上次成功 12:38<button class="btn sm" style="margin-left:auto;height:24px">重试</button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="albl">搜索无结果</div>
+              <div class="mp-box" style="margin-top:5px;padding:0">
+                <div class="mp-empty"><b>没有匹配的模型</b>换个关键词，或去「管理连接」加一个来源</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 26 -->
+    <section id="usage" data-od-id="usage-section">
+      <div class="sec-head">
+        <div>
+          <div class="sec-k">26 · Usage</div>
+          <h2>用量读数：三个数，每个都有出处</h2>
+          <p>上下文 = <span class="mono">measure()</span> 的总量（有 provider 回报时以真实 <span class="mono">prompt_tokens</span> 为锚，加 <span class="mono">~</span>）；
+             缓存 = 最近一次成功调用的 <span class="mono">cached / prompt</span>；速度 = <span class="mono">completion / 延迟</span>。
+             任一为 <span class="mono">null</span> 就整段不出现或写「未知」，<b>不补 0</b>。</p>
+        </div>
+        <div class="tag">可切换</div>
+      </div>
+      <div class="grid g2">
+        <div class="demo">
+          <h3>输入区那一行</h3>
+          <p>条上的竖线是压缩阈值（<span class="mono">compression.max_context_ratio</span>，默认 0.75），不是写死的 80%。</p>
+          <div class="u-states" id="uStates">
+            <button class="btn sm" data-u="0">正常</button>
+            <button class="btn sm" data-u="1">估算 ~</button>
+            <button class="btn sm" data-u="2">窗口未知</button>
+            <button class="btn sm" data-u="3">接近阈值</button>
+            <button class="btn sm" data-u="4">已超阈值</button>
+            <button class="btn sm" data-u="5">新会话</button>
+          </div>
+          <div class="mp-box" style="display:flex;justify-content:center;padding:13px 10px">
+            <div class="u-strip" id="uStrip"></div>
+          </div>
+          <div class="note" id="uNote"></div>
+        </div>
+        <div class="demo">
+          <h3>点开之后：每行都标来源</h3>
+          <p>不给百分比就完事——缓存是多少 token 命中、耗时多少、哪一次调用、什么时候更新，全在一张卡里。</p>
+          <div class="u-card" id="uCard"></div>
+          <div class="note">卡片脚上写着口径：<b>按最近一次成功调用</b>，失败行不参与统计。</div>
+        </div>
+      </div>
     </section>
   </main>
 </div>
@@ -3114,6 +3309,172 @@
     });
     document.addEventListener('koven:theme', sync); sync();
   })();
+})();
+</script>
+<script>
+/* 25 · 模型选择 / 26 · 用量读数 —— 状态页里的两个可点示例 */
+(function(){
+  var $ = function(s, r){ return (r || document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var esc = function(s){ return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+
+  var GROUPS = [
+    { p:'Nous Portal', kind:'订阅登录', st:'已授权', ms:[ { m:'Hermes-4-405B', w:null } ] },
+    { p:'Claude Code', kind:'官方 CLI', st:'已读取', ms:[ { m:'Opus 4.5', w:200000 }, { m:'Sonnet 4.5', w:200000 } ] },
+    { p:'Codex CLI',  kind:'官方 CLI', st:'已读取', ms:[ { m:'gpt-5-codex', w:null } ] },
+    { p:'DeepSeek',   kind:'API Key', st:'HTTP 200', ms:[ { m:'deepseek-chat', w:64000 }, { m:'deepseek-reasoner', w:64000 } ] },
+    { p:'智谱 GLM',   kind:'API Key', st:'HTTP 200', ms:[ { m:'glm-4.6', w:200000 } ] }
+  ];
+  var sel = 'Opus 4.5';
+  var panel = $('#mpPanel'), chip = $('#mpChip'), nameEl = $('#mpName');
+  var fmtWin = function(w){ return w === null ? '未知' : (w >= 1000000 ? (w / 1000000).toFixed(1) + 'M' : Math.round(w / 1000) + 'k'); };
+
+  function rows(q){
+    var n = (q || '').trim().toLowerCase(), out = [];
+    GROUPS.forEach(function(g){
+      var ms = g.ms.filter(function(it){ return n === '' || it.m.toLowerCase().indexOf(n) > -1 || g.p.toLowerCase().indexOf(n) > -1; });
+      if (ms.length) out.push({ g:g, ms:ms });
+    });
+    return out;
+  }
+
+  function paint(q){
+    var groups = rows(q);
+    var list = $('.mp-list', panel);
+    if (!list) return;
+    if (!groups.length) {
+      list.innerHTML = '<div class="mp-empty"><b>没有匹配的模型</b>换个关键词，或去「管理连接」加一个来源</div>';
+      return;
+    }
+    list.innerHTML = groups.map(function(x){
+      return '<div class="mp-group" role="group" aria-label="' + esc(x.g.p) + '">' +
+        '<div class="mp-g"><b>' + esc(x.g.p) + '</b><span class="src">' + esc(x.g.kind) + '</span>' +
+        '<span class="st"><i></i>' + esc(x.g.st) + '</span></div>' +
+        x.ms.map(function(it){
+          return '<button class="mp-r" type="button" role="option" data-pick="' + esc(it.m) + '" aria-selected="' + (it.m === sel) + '">' +
+            '<span class="nm">' + esc(it.m) + '</span>' +
+            '<span class="win' + (it.w === null ? ' na' : '') + '">' + fmtWin(it.w) + '</span>' +
+            '<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 8.4 6.3 11.6 13 4.6"/></svg>' +
+            '</button>';
+        }).join('') + '</div>';
+    }).join('');
+  }
+
+  if (panel && chip && nameEl) {
+    panel.innerHTML =
+      '<div class="mp-search">' +
+        '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>' +
+        '<input type="text" placeholder="搜索模型或来源" aria-label="搜索模型" autocomplete="off">' +
+        '<kbd>Esc</kbd>' +
+      '</div><div class="mp-list" role="listbox" aria-label="模型列表"></div>' +
+      '<div class="mp-ft"><span>5 个来源 · 改动只作用于本会话</span><button type="button">管理连接</button></div>';
+    paint('');
+
+    var input = $('.mp-search input', panel);
+    var list = $('.mp-list', panel);
+
+    function open(){
+      panel.classList.add('on');
+      chip.setAttribute('aria-expanded', 'true');
+      input.value = '';
+      paint('');
+      input.focus();
+    }
+    function close(back){
+      panel.classList.remove('on');
+      chip.setAttribute('aria-expanded', 'false');
+      if (back) chip.focus();
+    }
+    function pick(m){
+      sel = m;
+      nameEl.textContent = m;
+      close(true);
+    }
+    chip.addEventListener('click', function(){ panel.classList.contains('on') ? close(true) : open(); });
+    input.addEventListener('input', function(){ paint(input.value); });
+    input.addEventListener('keydown', function(e){
+      var rs = $$('.mp-r', list);
+      if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
+      if (!rs.length) return;
+      if (e.key === 'Enter') { e.preventDefault(); pick(rs[0].getAttribute('data-pick')); }
+    });
+    list.addEventListener('click', function(e){
+      var r = e.target.closest('[data-pick]');
+      if (r) pick(r.getAttribute('data-pick'));
+    });
+    $('.mp-ft button', panel).addEventListener('click', function(){ close(true); });
+  }
+
+  /* ---------------- 26 ---------------- */
+  var U = [
+    { key:'正常',      used:53600,  win:200000,  base:'usage',     prompt:52400,  cached:15720,  comp:1180, lat:25200, at:'12:41',
+      note:'条上没有到竖线：27% 距离压缩阈值还有一段。' },
+    { key:'估算 ~',    used:336000, win:1000000, base:'estimated', prompt:302000, cached:208000, comp:1180, lat:25200, at:'12:39',
+      note:'还没有 provider 回报的 prompt_tokens，数字前加 ~，表示按字符类别估出来的。' },
+    { key:'窗口未知',  used:53600,  win:null,    base:'usage',     prompt:52400,  cached:15720,  comp:1180, lat:25200, at:'12:41',
+      note:'model_catalog 里没有这个模型的窗口：不显示百分比、不给分母，条改成虚纹。' },
+    { key:'接近阈值',  used:156000, win:200000,  base:'usage',     prompt:152000, cached:114000, comp:1180, lat:25200, at:'12:44',
+      note:'过了 75% 阈值转琥珀：下一轮会按 compression 配置压缩，不是报错。' },
+    { key:'已超阈值',  used:212000, win:200000,  base:'usage',     prompt:208000, cached:156000, comp:1180, lat:25200, at:'12:47',
+      note:'超出窗口时写「超出」而不是 190%：条画满，详情里给出超出了多少 token。' },
+    { key:'新会话',    used:null,   win:200000,  base:null,        prompt:null,   cached:null,  comp:null, lat:null,  at:null,
+      note:'一次调用都没有：整行不渲染，也不显示 0%。这一格是说明用的留白。' }
+  ];
+  var strip = $('#uStrip'), card = $('#uCard'), noteEl = $('#uNote'), btns = $$('#uStates [data-u]');
+  var fmt = function(n){ return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ','); };
+
+  function draw(i){
+    var d = U[i];
+    var pct = (d.used !== null && d.win) ? d.used / d.win : null;
+    var over = pct !== null && pct > 1;
+    var cls = 'u-strip' + (pct === null ? ' unknown' : (over ? ' crit' : (pct >= 0.75 ? ' warn' : '')));
+    var pctText = d.used === null ? '' : (pct === null ? '窗口未知' : (over ? '超出' : (d.base === 'estimated' ? '~' : '') + Math.round(pct * 100) + '%'));
+    var cachePct = (d.prompt && d.cached !== null) ? Math.round(d.cached / d.prompt * 100) : null;
+    var speed = (d.comp !== null && d.lat) ? (d.comp / (d.lat / 1000)).toFixed(1) : null;
+    var style = '--pct:' + (pct === null ? '0%' : Math.min(100, pct * 100).toFixed(1) + '%') + ';--th:75%';
+
+    if (d.used === null) {
+      strip.className = 'u-strip';
+      strip.style = '';
+      strip.innerHTML = '<span style="color:var(--fg-5)">新会话 · 读数整行不渲染</span>';
+    } else {
+      strip.className = cls;
+      strip.style = style;
+      strip.innerHTML = '<span class="u-meter" aria-hidden="true"><i></i><b></b></span>' +
+        '<span class="u-pct">' + pctText + '</span>' +
+        (cachePct !== null ? '<span class="u-sep"></span><span class="u-kv"><span>缓存</span><b>' + cachePct + '%</b></span>' : '') +
+        (speed !== null ? '<span class="u-sep"></span><span class="u-kv"><b>' + speed + '</b><span>t/s</span></span>' : '');
+    }
+    noteEl.innerHTML = d.note;
+
+    var row = function(k, v, sub){
+      return '<div class="up-row"><dt>' + k + '</dt><dd>' + v + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
+    };
+    var ctxValue = d.win === null ? fmt(d.used) : fmt(d.used) + ' / ' + fmt(d.win);
+    var ctxSub = d.win === null ? '窗口未知' : (over ? '超出 ' + fmt(d.used - d.win) : Math.round(pct * 100) + '%');
+    card.innerHTML =
+      '<div class="up-hd"><b>会话用量</b><span>' + (d.at ? '更新于 ' + d.at : '尚无记录') + '</span></div>' +
+      '<div class="up-bar-wrap"><div class="up-bar" style="' + style + '"><i></i><b></b></div>' +
+        '<div class="up-scale"><span>0</span><span class="th">压缩阈值 75%</span><span>' + (d.win === null ? '未知' : fmtWin(d.win)) + '</span></div></div>' +
+      '<div class="up-rows">' +
+        row('上下文', d.used === null ? '—' : ctxValue, d.used === null ? '尚未测量' : ctxSub) +
+        row('输入', d.prompt === null ? '—' : fmt(d.prompt), d.base === 'estimated' ? '含估算' : '') +
+        row('缓存命中', cachePct === null ? '—' : cachePct + '%', d.cached === null ? '' : fmt(d.cached) + ' / ' + fmt(d.prompt)) +
+        row('输出', d.comp === null ? '—' : fmt(d.comp), '') +
+        row('耗时', d.lat === null ? '—' : (d.lat / 1000).toFixed(1) + 's', '') +
+        row('来源', 'llm_requests', d.win === null ? '窗口无记录' : 'model_catalog') +
+      '</div>' +
+      '<div class="up-ft"><span>按最近一次成功调用 · 缺数据不补 0</span></div>';
+
+    btns.forEach(function(b, k){ b.setAttribute('aria-pressed', String(k === i)); });
+  }
+
+  if (strip && card) {
+    btns.forEach(function(b){
+      b.addEventListener('click', function(){ draw(Number(b.getAttribute('data-u'))); });
+    });
+    draw(0);
+  }
 })();
 </script>
 </body>

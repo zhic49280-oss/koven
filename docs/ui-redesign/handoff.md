@@ -60,8 +60,11 @@ koven-agent/docs/ui-redesign/
 | **S8 边界状态** | 首启 3 步、更新（下载/安装分离）、厂商授权中途态（设备码等待/被拒/过期/state 不匹配/续期失败/Key 401）、附件拖拽、多选批量、窄窗三档 | `koven-states.html` 14–19 + `koven-workspace.html` 标题栏 | 窄窗 820 无横向滚动；被拒与过期都能原地重发码、不重启应用；401 留在行内不弹窗；安装必须显式点 |
 | **S9 桌面交互** | 右键菜单（会话/成员/卡片/分支，含一层钻入）、看板拖列（含拒绝规则）、改动审阅（文件清单 + 统一 diff + 已读门禁）、渲染进程崩溃三段兜底、减少动效接线 | `koven-states.html` 20–24 + `koven-workspace.html`（看板/合并队列/改动审阅） | 右键能用 Shift+F10 打开、Esc 逐层退；拖到「完成」被拒并说明缺验收；批准在未全部已读时 disabled；崩溃第 2 次进安全模式、第 3 次只给诊断；开减少动效后交接线不动 |
 | **S10 浅色主题** | 72 枚语义令牌的双主题取值；`html[data-theme="light"]` 覆盖；`assets/theme.js` 三态解析；标题栏/入口页/状态页切换控件；设置页主题卡与角色色板重绘 | `tokens.css` + `brand-spec.md` 浅色章节 + 四个 html | 切到浅色后无一处仍用深色底/亮字；`--fg`≥19:1、角色色≥6:1 on `#fff`；`--scrim` 独立于 `--bg`；刷新后保持；`system` 跟随系统实时变；角色色板在切主题后重绘 |
+| **S11 模型选择器** | 输入区模型 chip 改为按钮 + 向上弹出的分组选择器（来源分组、搜索、↑↓/⏎/Esc、窗口真值、空/加载/错误/无结果四态、底部作用范围说明）；标题栏与侧栏的设置图标换成齿轮 | `koven-workspace.html`（两个 composer）+ `koven-states.html` 25 | 数据只来自 `GET /providers`；窗口查不到写「未知」不补 200k；选中后两个 composer 的 chip 同步；点击外面/Esc 都关且焦点回按钮；空态有「去连接来源」 |
+| **S12 用量读数** | 输入区一行：上下文占比（含压缩阈值刻度）/ 缓存命中 / 生成速度 + 点开的详情卡（token 明细、耗时、上次调用、更新时间、来源）；null 规则与琥珀/危险态 | `koven-workspace.html` + `koven-states.html` 26 | 字段与 `GET /sessions/{id}/usage` 一一对应；`used_tokens` 为 null 时整行不渲染；`window` 为 null 显示「窗口未知」；`baseline=estimated` 加 `~`；阈值读 `compression.max_context_ratio` 而非写死 80% |
 
-**S0 → S1 → (S2/S3 并行) → S4 → S5 → S6 → S8 → S9 → S10**。S7 独立，别和 UI 混在一个 PR。
+**S0 → S1 → (S2/S3 并行) → S4 → S5 → S6 → S8 → S9 → S10 → S11 → S12**。S7 独立，别和 UI 混在一个 PR。
+S11 只是前端外观就能做完，但「选了模型真的换模型」要等第八节的契约补齐；先做 UI 时把选择结果写到 composer 状态里，标注 TODO 指向第八节。
 S10 依赖 S0（令牌先落 `src/theme/tokens.css`），其余卡片若先做，请按语义名引用而不是照抄稿里的深色值。
 
 ## 三、保真度分级（避免 AI 过度发挥或过度简化）
@@ -93,6 +96,8 @@ S10 依赖 S0（令牌先落 `src/theme/tokens.css`），其余卡片若先做�
 | 崩溃 | 第 1 次自动重载 + 恢复 banner、第 2 次安全模式、第 3 次只给导出诊断与错误 ID | ✅ 23 |
 | 动效 | 全局 1ms 兜底 + 交接线/脉冲/Toast 静止终态；系统偏好与设置开关两条来源都生效（共用 `localStorage['koven-motion']`） | ✅ 24 + 设置页「通用与外观 › 减少动效」真接线 |
 | 主题 | 深色工坊 / 浅色工作室 / 跟随系统三态；72 枚语义令牌双取值；四页共用 `koven-theme`；设置页主题卡 + 角色色板随主题重绘；`--scrim`、`--shadow-ink` 与 `--bg` 解耦 | ✅ `tokens.css` + 四个 html 标题栏/入口页/状态页 |
+| 模型选择 | 按来源分组、搜索、键盘三键、窗口真值/未知、当前项勾选、底部作用范围；读取中 / 无来源 / 目录失败 / 搜索无结果 | ✅ 25 + `koven-workspace.html` 两个 composer |
+| 用量 | 正常 / 估算 `~` / 窗口未知 / 接近阈值（琥珀）/ 超出窗口（危险）/ 新会话不渲染；详情卡 6 行读数 | ✅ 26 + `koven-workspace.html` 两个 composer |
 
 **仍未画**：从系统拖文件进窗口（需 Electron `webUtils.getPathForFile`）、附件上传进度、长列表虚拟滚动、多窗口。看板/状态页里的拖列现在是真实 HTML5 拖放，不是按钮模拟；跨窗口拖拽才属于 Electron 层。落地时这些状态先列出来问，不要自己发明视觉。
 
@@ -117,6 +122,8 @@ grep -rn "oklch(\|#[0-9a-f]\{6\}" src --include="*.tsx" --include="*.css" | grep
 8. 设置里打开「减少动效」，交接线停在中段、脉冲不再扩散，工作台与状态页同时生效；
 9. 切到「浅色工作室」，逐屏看有没有还留着深底或亮字：过程栏、看板、弹窗、右键菜单、Toast、diff 双栏；
 10. 切到「跟随系统」，改系统外观，界面跟着变；刷新后三档选择都还在。
+11. 点输入框左侧的模型 chip：面板向上弹出、贴在 chip 上，搜索「deep」只剩 DeepSeek 两行；↑↓ 走项、⏎ 选中后 chip 文字变了；Esc 关闭且焦点回到 chip；点面板外面也关；
+12. 点用量那一行：详情卡向上弹出，六行数字与接口对得上；点「刷新」数字重算不跳位；切到一个窗口未知的模型后，「27%」变成「窗口未知」，条变成虚纹。
 
 ## 六、已知阻塞
 
@@ -145,3 +152,74 @@ grep -rn "oklch(\|#[0-9a-f]\{6\}" src --include="*.tsx" --include="*.css" | grep
 3. **同一个 provider 允许出现两次**（xAI 订阅 + xAI Key），去重键是 `(id, auth_kind)`，不是 `id`。
 
 能力归属：连上订阅不只换到模型，`secrets_catalog.json` 里 `hermes-image / codex-image / google-image-sub` 带 `capabilities: ["image","subscription"]`，这是「会员还带生图额度」的代码依据；搜索额度则是 `search_registry.py` 四家 Key 的事。两处都在「工具与密钥」统一管理，**不要在连接页再抄一份清单**。
+
+## 八、输入区：模型选择与用量读数（S11 / S12 的实现口径）
+
+这一节是给实现的人看的，原型里点得通的部分都对应下面的真实接口。
+
+### 8.1 模型清单从哪来
+
+| 用途 | 接口 | 关键字段 |
+|---|---|---|
+| 来源与模型 | `GET /api/v1/providers` | `id / name / type / enabled / models[] / default_model / credential_kind / has_key / key_source / last_test` |
+| 单来源的实时模型列表 | `GET /api/v1/providers/{id}/models` | `provider_id / models[]`（真打供应商 `/models`，失败返回原因） |
+| 窗口 | `GET /api/v1/models/meta?provider=&model=` | `context_window`（可能为 `null`，此时 `reason:"unknown"`，不许补默认值） |
+| 刷新目录 | `POST /api/v1/models/refresh` | `updated / providers[] / errors[]`（逐 provider 的真实失败原因） |
+
+规则：
+
+1. **只列 `enabled=true` 的来源**，模型取 `models[]`；`default_model` 只用来决定首次选中的那一项，不参与渲染成第二行。
+2. 分组标题就是来源名，右侧小标签写 `credential_kind` 对应的入口（订阅 / 官方 CLI / API Key）——和设置页「连接与授权」的口径一致。
+3. **窗口查不到就写「未知」**。这是原型里刻意保留的 `na` 样式，因为 Windows 上很多 CLI 来源没有 `model_catalog` 记录；给个 200k 会让上下文占比变成假数。
+4. 列表顺序：当前选中 → 最近使用 → 其余按来源顺序。**不要**按字母排，用户找的是「我上次用的那个」。
+
+### 8.2 选了之后真的换模型吗（当前是断的）
+
+- `POST /api/v1/sessions/{session_id}/turns` 的 body 里**没有** `provider_id` / `model` 字段；
+- `swarm_sessions` 表也**没有**这两个列；
+- 实际调用时 `runtime/agent_runtime.py` 取的是 `provider.default_model`（约 459 行）；
+- 前端 `Composer.tsx` 里 chip 注释写得很直白：`the picker itself is not wired yet (data-wired="false")`，点它只是往输入框塞 `/model `。
+
+所以现状是：**chip 是只读装饰，`/model` 只改本地状态**。S11 要把面板做出来，必须先补一条契约，二选一：
+
+- **会话级（推荐）**：`swarm_sessions` 加 `provider_id` / `model` 两列 + `PATCH /api/v1/sessions/{id}`；选择器写一次，后续每一轮都读它。UI 上「只作用于本会话」这句话才成立。
+- **单轮级**：`turns` body 加 `provider_id` / `model`，随每次发送带上；适合做「这一轮临时换个便宜模型」的快捷键，但会让每一轮都得记住当前选择。
+
+两条都不做就把面板上线，等于装了一个不接线的旋钮——这是必须提前跟用户说清的。
+
+### 8.3 用量从哪来
+
+`GET /api/v1/sessions/{session_id}/usage?limit=50`，响应（`api/session_usage.py` 的 `SessionUsageOut`）：
+
+```json
+{
+  "context": { "used_tokens": 53600, "window": 200000, "ratio": 0.268,
+               "baseline": "usage", "anchored_at_seq": 12 },
+  "cache":   { "prompt_tokens": 52400, "cached_tokens": 15720, "hit_ratio": 0.3 },
+  "speed":   { "completion_tokens": 1180, "latency_ms": 25200, "tokens_per_second": 46.827 },
+  "model":   { "provider": "anthropic", "model": "claude-opus-4-5" },
+  "updated_at": "2026-12-06T04:41:00Z",
+  "sources": { "window": "model_catalog", "usage": "llm_requests" }
+}
+```
+
+渲染规则（原型已按此实现，**实现时不要放宽**）：
+
+| 情况 | 显示 |
+|---|---|
+| `context.used_tokens = null` | 整行不渲染（新会话），不是 `0/0` |
+| `context.window = null` | 「窗口未知」，不给分母、不画百分比，条改虚纹 |
+| `context.baseline = "estimated"` | 百分比与 token 数前加 `~` |
+| `ratio > 1` | 写「超出」，条画满，详情里给「超出 N token」，不要写 190% |
+| `cache.hit_ratio = null` | 不渲染缓存段（`0` 是真 0，照实显示） |
+| `speed.tokens_per_second = null` | 不渲染速度段 |
+| 全部为 null | 整行隐藏 |
+
+- **阈值不是 80%**：读 `compression.max_context_ratio`（`storage/app_config.py` 默认 `0.75`，API 允许 `0.1–0.95`，设置页给的是 `0.8 / 0.95` 两档）。条上的竖线就是这个值，改设置要跟着动。
+- **刷新时机**：打开面板时读一次 + 每轮 run 结束（WS 完成事件）读一次。**不要**挂 `setInterval` 轮询——这个接口每次都开一次 DB 连接（`api/session_usage.py` 的 `_load_usage`）。
+- 已经有一半了：`apps/desktop/src/lib/chat/sessionUsage.ts` 的 `formatUsageLine / usageDetailRows` 就是这套规则的纯格式化，目前只被 `/usage` 命令用。S12 应该**复用这两个函数**渲染常驻行与详情卡，不要再写一遍数字格式化。
+
+### 8.4 视觉上的两条硬约束
+
+1. **一个输入区只有一处主操作**：发送键是实心 teal，chip 和用量都是 `--surface-2` 的弱按钮，`aria-expanded` 时换成 `--ac-tint` + `--ac-line`。不要给 chip 也上实心色。
+2. **两个浮层都向上弹、都贴着自己的触发器**：选择器 `left:0`，详情卡 `right:0`，底部 `calc(100% + 8px)`。不要做成居中模态——这两个都是「边看边选」的工具，不是要打断的动作。
