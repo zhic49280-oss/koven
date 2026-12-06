@@ -17,7 +17,7 @@ import {
   fetchDiagnosticsArchive,
   fetchSystemPaths,
   openSystemDir,
-} from '@/ui/settingsApi'
+} from '@/api/settings'
 import { Btn, PageHead, Panel, PathBox, Row, Seg, Switch } from '../primitives'
 import { useToast } from '../context'
 import { messageOf, useResource } from '../useConfig'

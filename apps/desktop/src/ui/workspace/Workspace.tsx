@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
-import { readWorkMode, writeWorkMode } from '@/components/sidebar/workMode'
+import { readWorkMode, writeWorkMode } from '@/lib/sidebar/workMode'
 import { settingsStore } from '@/stores/settingsStore'
 import { selectActiveProjectId, selectProjects, useWorkspace } from '@/stores/workspaceStore'
 import SoloSpace from './SoloSpace'

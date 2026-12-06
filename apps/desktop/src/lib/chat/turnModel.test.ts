@@ -20,7 +20,7 @@ import {
   turnFailureOf,
 } from './turnModel'
 import type { RetrySend } from './turnModel'
-import type { TurnBody } from './chatApi'
+import type { TurnBody } from '@/api/chat'
 
 function turn(overrides: Partial<ChatTurn> = {}): ChatTurn {
   return {

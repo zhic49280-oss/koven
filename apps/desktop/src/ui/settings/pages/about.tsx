@@ -11,7 +11,7 @@ import { useCallback, useState } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { Btn, PageHead, Panel, Row } from '../primitives'
-import { fetchDiagnosticsArchive } from '@/ui/settingsApi'
+import { fetchDiagnosticsArchive } from '@/api/settings'
 import { messageOf } from '../useConfig'
 import { useToast } from '../context'
 

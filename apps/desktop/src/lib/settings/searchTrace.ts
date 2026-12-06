@@ -8,7 +8,7 @@
  */
 
 import type { MessageKey } from '@/i18n/types'
-import type { SearchOutcomeRecord } from './settingsApi'
+import type { SearchOutcomeRecord } from '@/api/settings'
 
 /** Stable backend error code → user-facing reason key. */
 export const SEARCH_FAILURE_KEYS: Record<string, MessageKey> = {

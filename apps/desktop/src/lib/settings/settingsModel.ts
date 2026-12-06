@@ -12,7 +12,7 @@ import type {
   ProviderRecord,
   ProviderTestResult,
   RoleProfileRecord,
-} from './settingsApi'
+} from '@/api/settings'
 import type { RoleId } from '@/types/swarm'
 
 export const ROLE_IDS: readonly RoleId[] = [

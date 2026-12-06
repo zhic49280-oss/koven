@@ -5,7 +5,7 @@
  * Base64/blob，消息正文只带附件 id（05 P4-04 防敷衍红线）。
  */
 
-import type { AttachmentRef } from './chatApi'
+import type { AttachmentRef } from '@/api/chat'
 
 export function isImageFile(file: File): boolean {
   return file.type.startsWith('image/')

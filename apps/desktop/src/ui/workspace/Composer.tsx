@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, JSX, KeyboardEvent } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import type { AttachmentRef } from '@/components/chat/chatApi'
+import type { AttachmentRef } from '@/api/chat'
 import {
   buildTurnBody,
   compactSession,
@@ -36,7 +36,7 @@ import {
   refreshModelCatalog,
   sendTurn,
   uploadAttachment,
-} from '@/components/chat/chatApi'
+} from '@/api/chat'
 import {
   findSlashCommand,
   filterSlashCommands,
@@ -44,7 +44,7 @@ import {
   parseSlashCommand,
   routeSlashResult,
   slashQuery,
-} from '@/components/chat/slash'
+} from '@/lib/chat/slash'
 import type {
   SlashApi,
   SlashCommandId,
@@ -54,7 +54,7 @@ import type {
   SlashLine,
   SlashModelOption,
   SlashResult,
-} from '@/components/chat/slash'
+} from '@/lib/chat/slash'
 import {
   createLocalFileRef,
   createPreviewUrl,
@@ -62,7 +62,7 @@ import {
   imageFilesFromList,
   isImageFile,
   revokePreviewUrl,
-} from '@/components/chat/attachments'
+} from '@/lib/chat/attachments'
 
 interface Draft {
   ref: AttachmentRef

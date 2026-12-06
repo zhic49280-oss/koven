@@ -15,7 +15,7 @@ import type { JSX } from 'react'
 import Portrait from './Portrait'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import { roleKey } from '@/components/chat/roles'
+import { roleKey } from '@/lib/chat/roles'
 import type { LiveActivity, MergeQueueView, TeamCardView } from '@/stores/teamStore'
 import {
   BOARD_COLUMNS,

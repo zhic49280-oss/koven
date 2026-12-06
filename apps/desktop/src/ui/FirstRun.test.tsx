@@ -21,10 +21,10 @@ import FirstRun, {
   readFirstRunDone,
   writeFirstRunDone,
 } from './FirstRun'
-import { applyTeamPreset, fetchTeamPresets } from '@/ui/settingsApi'
-import type { TeamPresetRecord } from '@/ui/settingsApi'
+import { applyTeamPreset, fetchTeamPresets } from '@/api/settings'
+import type { TeamPresetRecord } from '@/api/settings'
 
-vi.mock('@/ui/settingsApi', () => ({
+vi.mock('@/api/settings', () => ({
   fetchTeamPresets: vi.fn(),
   applyTeamPreset: vi.fn(),
 }))

@@ -16,7 +16,7 @@ import { saveStatus } from './saveStatus'
 const putSystemConfig = vi.fn()
 const fetchSystemConfig = vi.fn()
 
-vi.mock('@/ui/settingsApi', () => ({
+vi.mock('@/api/settings', () => ({
   fetchSystemConfig: () => fetchSystemConfig(),
   putSystemConfig: (key: string, value: unknown) => putSystemConfig(key, value),
   fetchSystemPaths: async () => ({

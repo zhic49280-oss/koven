@@ -18,8 +18,8 @@ import { useMemo, useState } from 'react'
 import Portrait from './Portrait'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
-import { renderMarkdown } from '@/components/chat/markdown'
-import type { SlashLine } from '@/components/chat/slash'
+import { renderMarkdown } from '@/lib/chat/markdown'
+import type { SlashLine } from '@/lib/chat/slash'
 import type { BoardMessage, ChatTurn } from '@/types/swarm'
 import {
   boardKindKey,

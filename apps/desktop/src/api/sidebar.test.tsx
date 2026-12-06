@@ -15,8 +15,8 @@ import {
   forkSwarmSession,
   initProjectGit,
   listSessions,
-} from './sidebarApi'
-import type { InitGitResult } from './sidebarApi'
+} from '@/api/sidebar'
+import type { InitGitResult } from '@/api/sidebar'
 import type { Project } from '@/types/swarm'
 
 const SESSION: SwarmSession = {

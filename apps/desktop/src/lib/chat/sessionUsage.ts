@@ -14,7 +14,7 @@
  */
 
 import type { MessageKey } from '@/i18n/types'
-import type { SessionUsage } from './chatApi'
+import type { SessionUsage } from '@/api/chat'
 
 export type UsageTranslate = (key: MessageKey, vars?: Record<string, string | number>) => string
 

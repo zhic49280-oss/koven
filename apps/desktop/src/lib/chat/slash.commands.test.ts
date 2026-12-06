@@ -14,14 +14,14 @@ import type {
   SessionExportResult,
   SessionPruneResult,
   SessionUsage,
-} from './chatApi'
+} from '@/api/chat'
 import {
   parseModelsRefresh,
   parseSessionCompact,
   parseSessionExport,
   parseSessionPrune,
   parseSessionUsage,
-} from './chatApi'
+} from '@/api/chat'
 import {
   SLASH_COMMANDS,
   filterSlashCommands,

@@ -9,8 +9,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
-import { fetchSystemConfig, putSystemConfig } from '@/ui/settingsApi'
-import type { SystemConfigValue } from '@/ui/settingsApi'
+import { fetchSystemConfig, putSystemConfig } from '@/api/settings'
+import type { SystemConfigValue } from '@/api/settings'
 import { saveStatus } from './saveStatus'
 
 /** Human-readable message for anything thrown by the API layer. */

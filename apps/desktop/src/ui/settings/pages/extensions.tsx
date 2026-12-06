@@ -10,7 +10,7 @@ import type { JSX } from 'react'
 import { useState } from 'react'
 import { useI18n } from '@/i18n'
 import { Btn, Chip, PageHead, Panel, Row, Switch } from '../primitives'
-import { fetchCapabilities, setMcpServerEnabled } from '@/ui/settingsApi'
+import { fetchCapabilities, setMcpServerEnabled } from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useToast } from '../context'
 

@@ -8,7 +8,7 @@ import { readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { providerLogoSrc, providerMonogram } from '@/components/settings/providerIcons'
+import { providerLogoSrc, providerMonogram } from '@/lib/settings/providerIcons'
 import { ProviderLogo } from './models'
 
 const assetsDir = resolve(import.meta.dirname, '..', '..', '..', 'assets', 'providers')

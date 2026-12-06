@@ -18,7 +18,7 @@ import type {
   SessionExportResult,
   SessionPruneResult,
   SessionUsage,
-} from './chatApi'
+} from '@/api/chat'
 
 /** 命令只认这些 id；新增命令 = 在 `SLASH_COMMANDS` 里加一条。 */
 export type SlashCommandId =

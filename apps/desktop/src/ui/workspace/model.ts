@@ -10,7 +10,7 @@
 import type { BoardMessage, ChatTurn, RoleId } from '@/types/swarm'
 import { isRoleId } from '@/stores/teamStore'
 import type { BoardColumn, LiveActivity, MergeQueueView, TeamCardView, TeamMemberView } from '@/stores/teamStore'
-import type { SessionUsage } from '@/components/chat/chatApi'
+import type { SessionUsage } from '@/api/chat'
 import type { MessageKey, Locale } from '@/i18n/types'
 import type { SnapshotRun } from '@/api/client'
 

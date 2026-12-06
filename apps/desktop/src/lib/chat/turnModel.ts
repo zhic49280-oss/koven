@@ -10,9 +10,9 @@
 import type { ChatTurn, ChatTurnSegments, CardRejection } from '@/types/swarm'
 import { fetchSessionSnapshot } from '@/api/client'
 import { workspaceStore } from '@/stores/workspaceStore'
-import { buildTurnBody, sendTurn } from './chatApi'
-import type { TurnBody } from './chatApi'
-import { relativeTime } from '@/components/sidebar/format'
+import { buildTurnBody, sendTurn } from '@/api/chat'
+import type { TurnBody } from '@/api/chat'
+import { relativeTime } from '@/lib/sidebar/format'
 import type { MessageKey } from '@/i18n/types'
 import { messageAttachmentItems } from './attachmentItems'
 

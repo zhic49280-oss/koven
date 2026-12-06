@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { zhCN } from '@/i18n/locales/zh-CN'
 import type { MessageKey } from '@/i18n/types'
-import type { SessionUsage } from './chatApi'
+import type { SessionUsage } from '@/api/chat'
 import {
   formatCount,
   formatLatency,

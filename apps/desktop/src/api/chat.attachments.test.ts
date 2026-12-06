@@ -3,8 +3,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { fetchAttachmentObjectUrl } from './chatApi'
-import type { FetchLike } from './chatApi'
+import { fetchAttachmentObjectUrl } from '@/api/chat'
+import type { FetchLike } from '@/api/chat'
 
 const runtime = async (): Promise<{ baseUrl: string; token: string }> => ({
   baseUrl: 'http://sidecar.test',

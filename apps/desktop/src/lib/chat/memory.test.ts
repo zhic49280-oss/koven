@@ -7,7 +7,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeMemory } from '@/stores/workspaceStore'
-import { patchMemory } from './chatApi'
+import { patchMemory } from '@/api/chat'
 
 describe('patchMemory', () => {
   it('PATCH /sessions/{id}/memory 携带 memory_id 与操作字段', async () => {

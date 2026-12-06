@@ -22,7 +22,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '@/i18n'
 import { ApiError } from '@/api/client'
 import type { SessionSnapshot } from '@/api/client'
-import { WORK_MODE_STORAGE_KEY } from '@/components/sidebar/workMode'
+import { WORK_MODE_STORAGE_KEY } from '@/lib/sidebar/workMode'
 import type { ProjectGitStatus, SwarmSession } from '@/types/swarm'
 import { workspaceStore } from '@/stores/workspaceStore'
 import App from './App'
@@ -42,13 +42,13 @@ vi.mock('@/api/client', async (importOriginal) => {
   }
 })
 
-vi.mock('@/ui/onboardingApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/ui/onboardingApi')>()
+vi.mock('@/api/onboarding', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/onboarding')>()
   return { ...actual, listProviders: () => listProvidersMock() }
 })
 
-vi.mock('@/components/sidebar/sidebarApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/sidebar/sidebarApi')>()
+vi.mock('@/api/sidebar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/sidebar')>()
   return {
     ...actual,
     listSessions: () => listSessionsMock(),
@@ -67,8 +67,8 @@ vi.mock('@/api/wsClient', () => ({
   },
 }))
 
-vi.mock('@/ui/settingsApi', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/ui/settingsApi')>()
+vi.mock('@/api/settings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/settings')>()
   return {
     ...actual,
     fetchTeamPresets: async () => [],

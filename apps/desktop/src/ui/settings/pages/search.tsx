@@ -17,7 +17,7 @@ import {
   fetchSecrets,
   probeSearchSource,
   selectSearchSource,
-} from '@/ui/settingsApi'
+} from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useToast } from '../context'
 

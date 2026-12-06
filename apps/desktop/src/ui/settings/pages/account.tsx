@@ -27,7 +27,7 @@ import {
   importCliSource,
   startOauth,
   testProvider,
-} from '@/ui/settingsApi'
+} from '@/api/settings'
 import type {
   CliSourceRecord,
   CliSourcesRecord,
@@ -35,7 +35,7 @@ import type {
   ProviderCatalogEntry,
   ProviderRecord,
   SecretStatusItem,
-} from '@/ui/settingsApi'
+} from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
 

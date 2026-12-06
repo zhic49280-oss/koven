@@ -21,8 +21,8 @@ import {
   fetchRoles,
   fetchTeamPresets,
   updateRole,
-} from '@/ui/settingsApi'
-import type { RolePatch, RoleProfileRecord } from '@/ui/settingsApi'
+} from '@/api/settings'
+import type { RolePatch, RoleProfileRecord } from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useToast } from '../context'
 
