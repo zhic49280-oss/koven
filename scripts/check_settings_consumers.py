@@ -12,7 +12,7 @@ delegation / terminal / browser / approvals / tools.computer_use / gateway / rea
   （字段定义）、`storage/layout.py`（YAML 模板）**不算**消费点。
 - 证据优先取「完整键名 / `config.<a>.<b>` 链」命中的行，其次才回落到「同文件出现过
   根段名 + 本行读叶子键」的宽松匹配（宽松匹配容易撞到 `listener.port` 这类同名字段）。
-- UI 出现 = `apps/desktop/src/components/settings/` 里出现该键的字符串字面量。
+- UI 出现 = `apps/desktop/src/ui/settings/` 里出现该键的字符串字面量。
 - `UI 有 + 后端无` → FAIL（exit 1）；`后端有 + UI 无` → 警告；两边都没有 → 死键。
 
 用法：`python scripts/check_settings_consumers.py [--json]`

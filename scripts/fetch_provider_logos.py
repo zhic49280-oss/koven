@@ -39,7 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 ASSETS = ROOT / "apps" / "desktop" / "src" / "assets" / "providers"
-INDEX = ROOT / "apps" / "desktop" / "src" / "components" / "settings" / "providerIcons.ts"
+INDEX = ROOT / "apps" / "desktop" / "src" / "lib" / "settings" / "providerIcons.ts"
 PRESET_FILE = BACKEND / "koven" / "config" / "provider_presets.json"
 
 sys.path.insert(0, str(BACKEND))

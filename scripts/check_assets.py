@@ -36,7 +36,7 @@ PROVIDERS = ASSETS / "providers"
 TOOLS = ASSETS / "tools"
 ROLES = ASSETS / "roles"
 SWARM_TYPES = ROOT / "apps" / "desktop" / "src" / "types" / "swarm.ts"
-INDEX = ROOT / "apps" / "desktop" / "src" / "components" / "settings" / "providerIcons.ts"
+INDEX = ROOT / "apps" / "desktop" / "src" / "lib" / "settings" / "providerIcons.ts"
 
 #: 允许存在、但不是 catalog id 的图标 stem。留空是目标状态：新资源先加进 catalog。
 ALLOWED_ALIASES: frozenset[str] = frozenset()
