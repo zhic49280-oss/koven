@@ -42,6 +42,7 @@ from koven.api.providers import router as providers_router
 from koven.api.roles import router as roles_router
 from koven.api.search import router as search_router
 from koven.api.secrets import router as secrets_router
+from koven.api.session_diff import router as session_diff_router
 from koven.api.session_export import router as session_export_router
 from koven.api.sessions import router as sessions_router
 from koven.api.session_bulk import router as session_bulk_router
@@ -143,6 +144,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions_router)
     app.include_router(session_bulk_router)
     app.include_router(cards_router)
+    app.include_router(session_diff_router)
     app.include_router(session_export_router)
     app.include_router(session_usage_router)
     app.include_router(session_maintenance_router)
