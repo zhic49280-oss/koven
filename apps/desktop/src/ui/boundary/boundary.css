@@ -1,0 +1,125 @@
+/*
+ * Boundary states (§15–§19) — `docs/ui-redesign/koven-states.html`.
+ *
+ * The visual contract is the design's own `<style>` block, already scoped to
+ * `.kv-states-root` in `ui/design/states.scoped.css`. This file only imports it
+ * and fills the few dynamic pieces the static mock could not express:
+ *
+ * - the base `.chip` rule (the states page only carries `.chip.bad`, the base
+ *   rule lives in `koven-settings.html` for the same design family);
+ * - the auth card uses `.statebox` but the mock inlines `padding:12px` and
+ *   left-aligns it;
+ * - the attachment bars need an uploading tint and icon sizing for the retry
+ *   control;
+ * - the bulk list hides the checkbox column until multi-select mode.
+ *
+ * No new design tokens, no literal colours, no literal font sizes.
+ */
+
+@import '../design/states.scoped.css';
+
+/* Base chip: copied from `docs/ui-redesign/koven-settings.html` `.chip`. */
+.kv-states-root .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--raise);
+}
+.kv-states-root .chip .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.kv-states-root .chip.ok {
+  color: var(--ok);
+  border-color: color-mix(in oklab, var(--ok-tint-2) 50%, transparent);
+  background: color-mix(in oklab, var(--ok-tint) 30%, transparent);
+}
+.kv-states-root .chip.ok .dot {
+  background: var(--ok);
+}
+.kv-states-root .chip.warn {
+  color: var(--amber);
+  border-color: color-mix(in oklab, var(--am-line) 50%, transparent);
+  background: color-mix(in oklab, var(--am-tint) 30%, transparent);
+}
+.kv-states-root .chip.warn .dot {
+  background: var(--amber);
+}
+
+/* Auth card: the mock inlines this on `.statebox`. */
+.kv-states-root .authbox {
+  min-height: 0;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 12px;
+  text-align: left;
+}
+.kv-states-root .authfoot .sp {
+  margin-left: auto;
+}
+.kv-states-root .authbox .ackline {
+  margin-top: 10px;
+}
+.kv-states-root .authbox .hint {
+  margin-top: 8px;
+}
+
+/* Update popover actions: the mock inlines width/margin on its button. */
+.kv-states-root .pop .pop-action {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* Attachment bar: uploading tint + icon sizes for retry / remove. */
+.kv-states-root .att[data-state='uploading'] .sz {
+  color: var(--accent);
+}
+.kv-states-root .att .rm svg {
+  width: 9px;
+  height: 9px;
+}
+.kv-states-root .att .rm.retry svg {
+  width: 11px;
+  height: 11px;
+}
+.kv-states-root .att .rm.retry:hover {
+  background: var(--am-tint);
+  color: var(--am-hi);
+}
+
+/* Bulk list: the checkbox column only exists once multi-select mode starts. */
+.kv-states-root .mslist:not(.selecting) .msrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.kv-states-root .mslist:not(.selecting) .msrow .cbx {
+  display: none;
+}
+.kv-states-root .bulkhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.kv-states-root .bulkconfirm {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.kv-states-root .bulkconfirm .row {
+  margin-top: 2px;
+}
+
+/* Narrow preview: the mock sets frame width/scale from JS; this is the card
+   wrapper for that widget (the frame itself keeps the design's classes). */
+.kv-states-root .vp-stage-shell {
+  width: 100%;
+}

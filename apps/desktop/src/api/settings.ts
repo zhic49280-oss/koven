@@ -670,6 +670,11 @@ export async function fetchProviderCatalog(signal?: AbortSignal): Promise<Provid
   return toProviderCatalog(await getJson<unknown>('/providers/catalog', signal))
 }
 
+/**
+ * `GET /oauth/{provider}/status` 的真实响应字段（与 `OAuthStatusOut` 对齐）。
+ * 设备码流程只在这里拿到倒计时/轮询节奏/失败原因；缺字段时保持 `undefined`，
+ * 界面不补默认值、不假装成功。
+ */
 export interface OAuthStatusRecord {
   provider: string
   label: string
@@ -677,6 +682,16 @@ export interface OAuthStatusRecord {
   state: string
   supported: boolean
   provider_ready: boolean
+  user_code?: string
+  verification_uri?: string
+  verification_uri_complete?: string
+  expires_in?: number
+  interval?: number
+  error_code?: string
+  message?: string
+  client_id?: string
+  reason?: string
+  browser_opened?: boolean
 }
 
 export async function fetchSecretCatalog(signal?: AbortSignal): Promise<SecretCatalogItem[]> {
