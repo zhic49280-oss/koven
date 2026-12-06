@@ -35,11 +35,12 @@ from koven.core.lock_manager import DEFAULT_TTL_SECONDS, LockManager, LockError
 from koven.core.project_manager import probe
 from koven.core.snapshot_backup import SnapshotBackup
 from koven.core.worktree import WorktreeError, WorktreeManager
-from koven.schemas import RoleId
+from koven.schemas import CardStatus, RoleId
 from koven.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
     "AUTO_TITLE_MAX_CHARS",
+    "CARD_STATUSES",
     "DEFAULT_SESSION_TITLE",
     "SESSION_STATUSES",
     "SessionError",
@@ -98,6 +99,10 @@ SESSION_STATUSES: tuple[str, ...] = (
 )
 
 _WORKSPACE_MODES = {"readonly_head", "isolated_worktree", "direct_workspace"}
+
+#: 看板卡片状态集合：唯一真源是 ``schemas.CardStatus``（与 TS ``CARD_STATUSES`` 同序同名）。
+#: PATCH 非法值时由 API 层 Literal/枚举校验返回 422，核心层兜底抛结构化 400。
+CARD_STATUSES: tuple[str, ...] = tuple(item.value for item in CardStatus)
 
 #: 会话级代理模式：chat = 普通聊天（默认），collab = 旧多智能体协作。
 #: 只允许这两个值；PATCH/创建时非法值由 API 层映射 422、核心层抛结构化 400。
@@ -566,6 +571,61 @@ class SessionManager:
                 "SESSION_NOT_FOUND", f"会话不存在：{session_id}", "请刷新会话列表。", status_code=404
             )
         return self._ensure_workspace_path(updated)
+
+    # ---- 看板卡片 -----------------------------------------------------
+
+    def update_card_status(
+        self, card_id: str, *, status: str, session_id: str = ""
+    ) -> dict[str, Any]:
+        """改单张卡的看板状态（列），返回更新后的整行。
+
+        - ``session_id`` 可选：给了就先确认会话存在，再确认该卡确实属于它；
+          没给时按 ``cards.id``（全局唯一主键）定位，写入仍走会话作用域；
+        - ``status`` 只接受 :data:`CARD_STATUSES`（``schemas.CardStatus`` 的六个值），
+          非法值抛结构化 400，不静默改写成别的列；
+        - 卡不存在 / 会话对不上抛 404，**不**新建卡、不吞异常；
+        - 写入只动 ``status`` + ``last_activity_at`` / ``updated_at``（由 DAL 统一盖时间），
+          其余字段（owner、证据、worktree）原样保留。
+        """
+
+        cid = str(card_id or "").strip()
+        scope = str(session_id or "").strip()
+        if not cid:
+            raise SessionError(
+                "CARD_NOT_FOUND",
+                "卡片不存在：card_id 为空",
+                "请刷新看板后重试。",
+                status_code=404,
+            )
+        if scope:
+            # 会话写错时报 SESSION_NOT_FOUND，而不是含糊的 CARD_NOT_FOUND。
+            self.get_session(scope)
+        card = self._db.find_card(cid)
+        if card is None or (scope and str(card.get("session_id") or "") != scope):
+            raise SessionError(
+                "CARD_NOT_FOUND",
+                f"卡片不存在：{cid}",
+                "请刷新看板后重试；卡片可能已被删除，或不属于该会话。",
+                status_code=404,
+            )
+        clean_status = str(status or "").strip()
+        if clean_status not in CARD_STATUSES:
+            raise SessionError(
+                "CARD_STATUS_INVALID",
+                f"非法卡片状态：{status!r}",
+                f"status 只能是 {', '.join(CARD_STATUSES)} 之一。",
+            )
+        updated = self._db.update_card(
+            str(card["session_id"]), cid, status=clean_status
+        )
+        if updated is None:
+            raise SessionError(
+                "CARD_UPDATE_FAILED",
+                f"卡片更新失败：{cid}",
+                "记录可能已被其他操作删除；请刷新看板确认。",
+                status_code=409,
+            )
+        return updated
 
     def delete_session(self, session_id: str) -> dict[str, Any]:
         """释放锁 → 删除 Worktree → 删除 DB 行；失败保留记录并返回结构化错误。"""

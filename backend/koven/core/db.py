@@ -946,6 +946,23 @@ class SwarmDB:
             )
         return self._card(row)
 
+    def find_card(self, card_id: str) -> Optional[dict[str, Any]]:
+        """按主键 ``cards.id`` 定位单张卡（跨会话）。
+
+        为什么需要：看板列拖拽的 API 只有卡 id（``PATCH /cards/{card_id}``），
+        没有会话上下文。``cards.id`` 是全局唯一主键，按 PK 取一行不违反「禁止
+        无会话全表遍历」的约束（不是按会话扫描，也不会串台）；拿到真实
+        ``session_id`` 后，后续写入仍走 :meth:`update_card` 的会话作用域。
+        空 id 返回 ``None``。
+        """
+
+        cid = str(card_id or "").strip()
+        if not cid:
+            return None
+        with self._lock:
+            row = self._get_conn().execute("SELECT * FROM cards WHERE id = ?", (cid,)).fetchone()
+        return self._card(row)
+
     def list_cards(
         self,
         session_id: str,

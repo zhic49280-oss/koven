@@ -436,6 +436,29 @@ class AttachmentStore:
         return _parse_meta(raw, expected_session=expected_session)
 
     # ---- 清理 ---------------------------------------------------------
+    def delete(self, att_id: str) -> AttachmentMeta | None:
+        """删除附件本体与它的元数据记录；不存在返回 ``None``。
+
+        Koven 的附件**没有独立 DB 表**：一份附件 = 目录里的 ``<att_id>.<ext>``
+        数据文件 + 同目录的 ``<att_id>.meta.json`` 记录（DB 只在
+        ``chat_turns.attachments_json`` / ``board_messages.attachments_json``
+        里持有引用）。因此这里的「删记录」就是删这份 sidecar，顺序是先真数据、
+        后记录：
+
+        - 图片 unlink 失败（占用 / 权限）→ ``OSError`` 原样抛出，记录保留，
+          调用方拿到 5xx 而不是一个假的「已删除」；
+        - 记录 unlink 失败 → 同样抛出：此时图片已不存在，``get()`` 自然返回
+          ``None``（下次下载 404），不会留下可下载的残片；
+        - 非法 / 不存在的 id 返回 ``None``（API 层映射 404），不做目录猜测。
+        """
+
+        meta = self.get(att_id)
+        if meta is None:
+            return None
+        self._attachment_path(meta).unlink()
+        self._meta_path(meta.session_id, meta.id).unlink()
+        return meta
+
     def delete_session(self, session_id: str) -> bool:
         """同步删除整个会话附件目录；目录不存在返回 ``False``。"""
         session_dir = self.session_dir(session_id)

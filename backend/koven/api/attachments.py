@@ -5,6 +5,9 @@
   :class:`koven.storage.AttachmentStore`，本层只做参数/HTTP 映射；
 - ``GET /api/v1/attachments/{attachment_id}``：带 Bearer 鉴权（中间件已就位）
   的流式下载，``Content-Type`` 由落盘时识别出的魔数决定；
+- ``DELETE /api/v1/attachments/{attachment_id}``：删除本体 + ``.meta.json``
+  记录（附件没有独立 DB 表，sidecar 就是它的记录），不存在返回 404；
+  磁盘错误不吞，映射 500 让调用方知道「没删掉」；
 - 响应体永远只有引用元数据，**绝不出现 Base64 / ``data:`` 前缀**，避免
   SQLite 与 JSON 被图片撑爆（05 P1-07 防敷衍红线）。
 
@@ -40,6 +43,15 @@ class AttachmentUploadResponse(BaseModel):
     size: int
     width: int | None = None
     height: int | None = None
+
+
+class AttachmentDeleteResponse(BaseModel):
+    """删除成功的引用（只回 id + 布尔，不回文件内容）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    deleted: bool = True
 
 
 def get_attachment_store() -> AttachmentStore:
@@ -96,3 +108,19 @@ def download_attachment(attachment_id: str) -> StreamingResponse:
         "Cache-Control": "private, no-store",
     }
     return StreamingResponse(chunks, media_type=meta.mime, headers=headers)
+
+
+@router.delete("/attachments/{attachment_id}", response_model=AttachmentDeleteResponse)
+def delete_attachment(attachment_id: str) -> AttachmentDeleteResponse:
+    """删除附件本体 + ``.meta.json`` 记录；不存在 404，磁盘失败 500（不吞错）。"""
+    store = get_attachment_store()
+    try:
+        meta = store.delete(attachment_id)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"failed to delete attachment {attachment_id}: {exc}",
+        ) from exc
+    if meta is None:
+        raise HTTPException(status_code=404, detail="attachment not found")
+    return AttachmentDeleteResponse(id=meta.id)
