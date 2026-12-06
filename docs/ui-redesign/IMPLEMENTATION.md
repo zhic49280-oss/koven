@@ -8,8 +8,8 @@
 
 | 设计稿 | 位置 | 真实数据/接口 |
 |---|---|---|
-| 工作台（日常 / 工作室 / 看板 / 时间线 / 合并队列） | `ui/workspace/**` | projects / sessions / snapshot / git-status / WS |
-| 设置中心 14 屏（深/浅/system） | `ui/settings/**` | config / providers / oauth / presets / tools |
+| 工作台（日常 / 工作室 / 看板 / 时间线 / 合并队列 / 命令面板） | `ui/workspace/**` | projects / sessions / snapshot / git-status / WS；⌘K 面板已接 |
+| 设置中心 14 屏（深/浅/system，含新建成员/断开连接 modal、preset-strip） | `ui/settings/**` | config / providers / oauth / presets / tools |
 | 首启三步 | `ui/FirstRun.tsx` | providers / team-presets |
 | 状态层 01–13（弹窗/抽屉/Toast/空态/错误/骨架/表单/状态图形） | `ui/states/**` | 设计稿 DOM/class，含真实删除/中断/合并回调 |
 | 业务弹窗 02–07（删除/移除成员/审批/中断/新建成员/合并门禁/预算） | `ui/states/dialogs/**` | 见下表 |
