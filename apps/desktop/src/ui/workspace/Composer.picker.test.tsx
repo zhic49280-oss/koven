@@ -3,8 +3,8 @@
  * S11 模型选择器：四态、键盘、选中同步两个区的 chip。
  *
  * 断言的是**接线**：`GET /providers` 的数据怎么进列表、`GET /models/meta` 的
- * null 怎么写「未知」、↑↓/⏎/Esc 的落点，以及「选择只改本地显示」这件事
- * （`data-wired="false"` + 面板底部的真实说明）。
+ * null 怎么写「未知」、↑↓/⏎/Esc 的落点，以及选中会走 `PATCH /sessions/{id}`
+ * （本文件给桩；真实请求与回退在 `Composer.modelWiring.test.tsx` 里测）。
  */
 
 import { act } from 'react'
@@ -105,6 +105,12 @@ interface MountOptions {
   single?: boolean
 }
 
+/** 选中会真发 `PATCH /sessions/{id}`；这里给一个成功的桩，避免走网络。 */
+const PATCH_OK = async (_sessionId: string, providerId: string, model: string) => ({
+  providerId,
+  model,
+})
+
 function mount(options: MountOptions = {}): void {
   const globals = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   globals.IS_REACT_ACT_ENVIRONMENT = true
@@ -132,6 +138,7 @@ function mount(options: MountOptions = {}): void {
             onManageModels={options.onManage}
             loadProviders={loadProviders}
             loadModelMeta={loadMeta}
+            patchModel={PATCH_OK}
             loadConfig={async () => ({
               config_file: '',
               exists: true,
@@ -153,6 +160,7 @@ function mount(options: MountOptions = {}): void {
               onManageModels={options.onManage}
               loadProviders={loadProviders}
               loadModelMeta={loadMeta}
+              patchModel={PATCH_OK}
               loadConfig={async () => ({
                 config_file: '',
                 exists: true,
@@ -352,9 +360,9 @@ describe('键盘与选中', () => {
     )
     expect(names).toEqual(['Sonnet 4.5', 'Sonnet 4.5'])
     expect(pop()?.className ?? '').not.toContain('on')
-    // 只改本地显示：chip 明确标着还没接线。
-    expect(chips()[0]?.getAttribute('data-wired')).toBe('false')
-    expect(pop()?.textContent).toContain('换模型还没接通')
+    // 已接通：chip 不再标「未接线」，底部说明写明会写入当前会话。
+    expect(chips()[0]?.getAttribute('data-wired')).toBeNull()
+    expect(pop()?.textContent).toContain('选中即写入当前会话')
   })
 
   it('⏎ 选中的行回写到 chip，并成为下次打开时的首屏高亮', async () => {

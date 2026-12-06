@@ -1,23 +1,31 @@
 /**
  * 搜索 — design screen `search`.
  *
- * Real: the provider segment comes from `GET /search/providers` (only configured
- * sources are clickable), switching calls `PUT /search/provider`, and 测试 sends a
- * real probe (`POST /search/test`). The key row shows the masked value of the
- * selected source's own secret ref. Count / rules rows have no endpoint.
+ * Real and wired:
+ * - 检索通道 / 正文抓取 come from `GET /search/backends`; each option carries the
+ *   backend's own `available` + `reason`, so an option without a key or login is
+ *   disabled instead of being optimistically switched. Choosing issues
+ *   `PUT /search/backends` (one field per write) and re-reads the real state.
+ * - 订阅登录 shows `GET /search/managed` (local login fact + gateway origins);
+ *   it never claims entitlement that only the service can answer.
+ * - 密钥 row shows the masked value of the selected source's own secret ref, and
+ *   测试 sends a real probe (`POST /search/test`).
+ * Count / rules rows still have no endpoint and stay disabled.
  */
 
 import type { JSX } from 'react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useI18n } from '@/i18n'
+import type { MessageKey } from '@/i18n/types'
 import { Btn, Chip, PageHead, Panel, PathBox, Row, Seg, Switch } from '../primitives'
 import { NumberField, TextArea } from '../fields'
 import {
-  fetchSearchSources,
+  fetchSearchBackends,
   fetchSecrets,
   probeSearchSource,
-  selectSearchSource,
+  putSearchBackends,
 } from '@/api/settings'
+import type { SearchBackendOption, SearchChannelRecord } from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useToast } from '../context'
 
@@ -26,16 +34,64 @@ function secretIdOf(ref: string): string {
   return parts.length === 0 ? ref : (parts[parts.length - 1] ?? '')
 }
 
+/** 不可用原因：后端给机器码，界面只翻自己认识的那几个；其余照抄 hint。 */
+function reasonKey(option: SearchBackendOption): MessageKey {
+  if (option.reason === 'MISSING_KEY') {
+    return 'settings.v2.wiring.reason.missingKey'
+  }
+  if (option.reason === 'NO_TOKEN') {
+    return 'settings.v2.wiring.reason.noToken'
+  }
+  return 'settings.v2.wiring.reason.unsupported'
+}
+
+function blockedLine(
+  options: readonly SearchBackendOption[],
+  t: (key: MessageKey, vars?: Record<string, string>) => string
+): string {
+  return options
+    .filter((option) => !option.available)
+    .map((option) => `${option.label} · ${option.hint.length > 0 ? option.hint : t(reasonKey(option))}`)
+    .join('；')
+}
+
+function channelSeg(
+  channel: SearchChannelRecord,
+  busy: boolean,
+  onPick: (id: string) => void,
+  ariaLabel: string
+): JSX.Element {
+  return (
+    <Seg
+      ariaLabel={ariaLabel}
+      value={channel.selected === '' ? null : channel.selected}
+      onChange={(next) => {
+        if (!busy) {
+          onPick(next)
+        }
+      }}
+      options={channel.options.map((option) => ({
+        value: option.id,
+        label: option.label,
+        wired: option.available,
+      }))}
+    />
+  )
+}
+
 export default function SearchPage(): JSX.Element {
   const { t } = useI18n()
   const toast = useToast()
-  const sources = useResource('settings-search', (signal) => fetchSearchSources(signal))
+  const backends = useResource('settings-search-backends', (signal) => fetchSearchBackends(signal))
   const secrets = useResource('settings-search-secrets', (signal) => fetchSecrets(signal))
   const [busy, setBusy] = useState(false)
 
-  const providers = sources.data?.providers ?? []
-  const selected = sources.data?.selected ?? ''
-  const active = providers.find((item) => item.id === selected) ?? null
+  const search = backends.data?.search
+  const extract = backends.data?.extract
+  const searchOptions = search?.options ?? []
+  const extractOptions = extract?.options ?? []
+  const managed = backends.data?.managed ?? null
+  const active = searchOptions.find((item) => item.id === search?.selected) ?? null
   const masked = (() => {
     if (active === null) {
       return ''
@@ -43,14 +99,17 @@ export default function SearchPage(): JSX.Element {
     const id = secretIdOf(active.secret_ref)
     return secrets.data?.find((item) => item.id === id)?.masked ?? ''
   })()
+  const blockedSearch = useMemo(() => blockedLine(searchOptions, t), [searchOptions, t])
+  const blockedExtract = useMemo(() => blockedLine(extractOptions, t), [extractOptions, t])
 
-  const switchSource = async (id: string): Promise<void> => {
+  const saveChannel = async (patch: { search?: string; extract?: string }): Promise<void> => {
     setBusy(true)
     try {
-      await selectSearchSource(id)
-      sources.reload()
+      await putSearchBackends(patch)
+      backends.reload()
       toast.show(t('settings.v2.common.saved'))
     } catch (caught) {
+      // 后端拒绝时配置没变：只报原因，界面仍显示真实选中项。
       toast.show(messageOf(caught))
     } finally {
       setBusy(false)
@@ -86,24 +145,44 @@ export default function SearchPage(): JSX.Element {
 
       <Panel title={t('settings.v2.search.p1.title')} desc={t('settings.v2.search.p1.desc')}>
         <Row
-          rowKey="search.provider"
-          label={t('settings.v2.search.r.provider.label')}
-          hint={t('settings.v2.search.r.provider.hint')}
+          rowKey="search.backend"
+          label={t('settings.v2.wiring.search.backend.label')}
+          hint={t('settings.v2.wiring.search.backend.hint')}
           ctl={
-            <Seg
-              ariaLabel={t('settings.v2.search.r.provider.label')}
-              value={selected === '' ? null : selected}
-              onChange={(next) => {
-                if (!busy) {
-                  void switchSource(next)
-                }
-              }}
-              options={providers.map((provider) => ({
-                value: provider.id,
-                label: provider.name,
-                wired: provider.configured,
-              }))}
-            />
+            search === undefined ? (
+              <Chip>{t('settings.v2.common.unknown')}</Chip>
+            ) : (
+              channelSeg(
+                search,
+                busy,
+                (id) => {
+                  void saveChannel({ search: id })
+                },
+                t('settings.v2.wiring.search.backend.label')
+              )
+            )
+          }
+        />
+        <Row
+          rowKey="search.managed"
+          label={t('settings.v2.wiring.managed.label')}
+          hint={t('settings.v2.wiring.managed.hint')}
+          ctl={
+            <div className="row-ctl">
+              <Chip state={managed?.token_present === true ? 'ok' : ''}>
+                {managed?.token_present === true
+                  ? t('settings.v2.wiring.managed.signedIn')
+                  : t('settings.v2.wiring.managed.signedOut')}
+              </Chip>
+              <PathBox>
+                {managed === null || managed.search.gateway === ''
+                  ? t('settings.v2.common.unknown')
+                  : t('settings.v2.wiring.managed.gateway', {
+                      search: managed.search.gateway,
+                      extract: managed.extract.gateway,
+                    })}
+              </PathBox>
+            </div>
           }
         />
         <Row
@@ -120,6 +199,37 @@ export default function SearchPage(): JSX.Element {
           }
         />
         <Row
+          rowKey="search.extract"
+          label={t('settings.v2.wiring.search.extract.label')}
+          hint={t('settings.v2.wiring.search.extract.hint')}
+          ctl={
+            extract === undefined ? (
+              <Chip>{t('settings.v2.common.unknown')}</Chip>
+            ) : (
+              channelSeg(
+                extract,
+                busy,
+                (id) => {
+                  void saveChannel({ extract: id })
+                },
+                t('settings.v2.wiring.search.extract.label')
+              )
+            )
+          }
+        />
+        {blockedSearch.length > 0 || blockedExtract.length > 0 ? (
+          <Row
+            rowKey="search.blocked"
+            stack
+            label={t('settings.v2.wiring.blocked.label')}
+            ctl={
+              <span className="hint" data-testid="settings-search-blocked">
+                {[blockedSearch, blockedExtract].filter((line) => line.length > 0).join('；')}
+              </span>
+            }
+          />
+        ) : null}
+        <Row
           rowKey="search.count"
           label={t('settings.v2.search.r.count.label')}
           ctl={
@@ -133,19 +243,6 @@ export default function SearchPage(): JSX.Element {
               />
               <span className="mono dim">{t('settings.v2.search.r.count.unit')}</span>
             </div>
-          }
-        />
-        <Row
-          rowKey="search.extract"
-          label={t('settings.v2.search.r.extract.label')}
-          hint={t('settings.v2.search.r.extract.hint')}
-          ctl={
-            <Switch
-              checked={false}
-              wired={false}
-              label={t('settings.v2.search.r.extract.label')}
-              onChange={() => undefined}
-            />
           }
         />
         <Row
@@ -178,12 +275,12 @@ export default function SearchPage(): JSX.Element {
         />
       </Panel>
 
-      {sources.error !== null ? (
+      {backends.error !== null ? (
         <Panel title={t('settings.v2.search.p1.title')}>
           <Row
-            label={<span>{sources.error}</span>}
+            label={<span>{backends.error}</span>}
             ctl={
-              <Btn variant="ghost" onClick={sources.reload}>
+              <Btn variant="ghost" onClick={backends.reload}>
                 {t('settings.v2.common.retry')}
               </Btn>
             }
@@ -191,9 +288,12 @@ export default function SearchPage(): JSX.Element {
         </Panel>
       ) : null}
 
-      {active === null ? (
+      {backends.data !== null && searchOptions.length === 0 ? (
         <Panel>
-          <Row label={t('settings.v2.search.r.provider.hint')} ctl={<Chip>{t('settings.v2.common.unknown')}</Chip>} />
+          <Row
+            label={t('settings.v2.search.r.provider.hint')}
+            ctl={<Chip>{t('settings.v2.common.unknown')}</Chip>}
+          />
         </Panel>
       ) : null}
     </>

@@ -236,6 +236,26 @@ export class WorkspaceStore {
   }
 
   /**
+   * 会话级模型写入成功后同步本地缓存：`PATCH /sessions/{id}` 返回的
+   * `provider_id/model` 与列表/当前会话保持一致，切走再回来不会回显旧值。
+   */
+  setSessionModel(sessionId: string, providerId: string, model: string): void {
+    const patched = (session: SwarmSession): SwarmSession => ({
+      ...session,
+      provider_id: providerId,
+      model,
+    })
+    const sessions = this.state.sessions.map((item) =>
+      item.id === sessionId ? patched(item) : item
+    )
+    const activeSession =
+      this.state.activeSession?.id === sessionId
+        ? patched(this.state.activeSession)
+        : this.state.activeSession
+    this.update({ sessions, activeSession })
+  }
+
+  /**
    * 原子切换 activeSessionId：
    * - 同一个 id → no-op（避免重复清空）；
    * - 不同 id / null → 先落选中态，再整体清空会话级切片。

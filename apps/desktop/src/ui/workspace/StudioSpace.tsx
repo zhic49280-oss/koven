@@ -30,8 +30,10 @@ import type { DraftMap } from '@/lib/chat/drafts'
 import type { SlashLine } from '@/lib/chat/slash'
 import { roleKey } from '@/lib/chat/roles'
 import { buildQuickSessionInput, createSwarmSession } from '@/api/sidebar'
+import { patchSessionModel } from '@/api/chat'
 import { afterUserTurn, reloadSnapshot, steerActiveRun } from '@/lib/workspace/sessionActions'
 import { settingsStore } from '@/stores/settingsStore'
+import { composerModelStore } from '@/stores/composerModelStore'
 import {
   selectMergeQueue,
   selectTeamActivities,
@@ -244,6 +246,15 @@ export default function StudioSpace({
         const current = workspaceStore.getState()
         workspaceStore.setSessions([created, ...current.sessions.filter((item) => item.id !== created.id)])
         workspaceStore.setActiveSession(created.id)
+        // 新会话没有模型：把输入区里先选的模型写进刚建好的会话，再拉快照回显。
+        const pendingModel = composerModelStore.getSnapshot().choice
+        if (pendingModel !== null) {
+          try {
+            await patchSessionModel(created.id, pendingModel.providerId, pendingModel.model)
+          } catch (error) {
+            report(error)
+          }
+        }
         await reloadSnapshot(created.id)
       } catch (error) {
         report(error)
@@ -661,6 +672,7 @@ export default function StudioSpace({
           <Composer
             projectId={project?.id ?? null}
             sessionId={activeSessionId}
+            sessionModel={activeSession}
             value={draftOf(drafts, activeSessionId)}
             onChange={(text) => {
               setDrafts((current) => setDraft(current, activeSessionId, text))

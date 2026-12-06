@@ -11,10 +11,17 @@ import type { JSX } from 'react'
 import { useCallback, useState } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import { Btn, PageHead, Panel, Switch } from '../primitives'
+import { Btn, Chip, PageHead, Panel, Row, Seg, Switch } from '../primitives'
 import { TextArea } from '../fields'
 import { SourceLogo } from '../SourceLogo'
-import { fetchSecrets, saveSecret, testSecret } from '@/api/settings'
+import {
+  fetchImageConfig,
+  fetchImageModels,
+  fetchSecrets,
+  putImageConfig,
+  saveSecret,
+  testSecret,
+} from '@/api/settings'
 import type { SecretStatusItem } from '@/api/settings'
 import { configList, messageOf, useResource, useSystemConfig } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
@@ -46,18 +53,40 @@ const CAP_KEYS: Record<string, MessageKey> = {
   subscription: 'settings.v2.cap.subscription',
 }
 
+/** 生图不可用原因：后端给机器码，界面只翻自己认识的那几个。 */
+function imageReasonKey(reason: string): MessageKey {
+  if (reason === 'NO_TOKEN') {
+    return 'settings.v2.wiring.image.reason.noToken'
+  }
+  if (reason === 'PROVIDER_UNSUPPORTED') {
+    return 'settings.v2.wiring.image.reason.providerUnsupported'
+  }
+  if (reason === 'BACKEND_UNSUPPORTED') {
+    return 'settings.v2.wiring.image.reason.backendUnsupported'
+  }
+  return 'settings.v2.wiring.image.reason.unknown'
+}
+}
+
 export default function ToolsPage(): JSX.Element {
   const { t } = useI18n()
   const toast = useToast()
   const go = useSettingsGo()
   const sys = useSystemConfig()
   const secrets = useResource('settings-secrets', (signal) => fetchSecrets(signal))
+  const image = useResource('settings-image', (signal) => fetchImageConfig(signal))
+  const imageCatalog = useResource('settings-image-models', (signal) => fetchImageModels(signal))
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
 
   const disabled = configList(sys.values, 'tools.disabled') ?? []
   const enabledCount = TOOLS.filter((tool) => !disabled.includes(tool.name)).length
+  // 目录单独读 `GET /image/models`；该端点没回目录时才退回配置里那份。
+  const imageModels =
+    imageCatalog.data !== null && imageCatalog.data.models.length > 0
+      ? imageCatalog.data.models
+      : (image.data?.models ?? [])
   const statusOf = useCallback(
     (id: string): SecretStatusItem | null =>
       secrets.data?.find((item) => item.id === id) ?? null,
@@ -84,6 +113,21 @@ export default function ToolsPage(): JSX.Element {
       setDraft('')
       secrets.reload()
       toast.show(t('settings.v2.tools.key.saved'))
+    } catch (caught) {
+      toast.show(messageOf(caught))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** 生图来源：只有 Nous 订阅的 FAL 已接线；未登录时按钮禁用，原因写在行内。 */
+  const saveImage = async (patch: { provider?: string; model?: string }): Promise<void> => {
+    setBusy('image')
+    try {
+      await putImageConfig(patch)
+      image.reload()
+      imageCatalog.reload()
+      toast.show(t('settings.v2.common.saved'))
     } catch (caught) {
       toast.show(messageOf(caught))
     } finally {
@@ -141,6 +185,89 @@ export default function ToolsPage(): JSX.Element {
             </div>
           </div>
         ))}
+      </Panel>
+
+      <Panel title={t('settings.v2.wiring.image.title')} desc={t('settings.v2.wiring.image.desc')}>
+        <Row
+          rowKey="image.provider"
+          label={t('settings.v2.wiring.image.provider.label')}
+          hint={t('settings.v2.wiring.image.provider.hint')}
+          ctl={
+            <Seg
+              ariaLabel={t('settings.v2.wiring.image.provider.label')}
+              value={
+                image.data === null || image.data.provider_selected === ''
+                  ? null
+                  : image.data.provider
+              }
+              onChange={() => {
+                void saveImage({ provider: 'nous' })
+              }}
+              options={[
+                {
+                  value: 'nous',
+                  label: t('settings.v2.wiring.image.provider.nous'),
+                  wired: image.data?.token_present === true && busy !== 'image',
+                },
+              ]}
+            />
+          }
+        />
+        <Row
+          rowKey="image.model"
+          label={t('settings.v2.wiring.image.model.label')}
+          ctl={
+            <div className="row-ctl">
+              <select
+                className="field"
+                style={{ minWidth: 200 }}
+                value={image.data?.model ?? ''}
+                disabled={image.data?.token_present !== true || busy === 'image'}
+                aria-label={t('settings.v2.wiring.image.model.label')}
+                onChange={(event) => {
+                  void saveImage({ model: event.target.value })
+                }}
+              >
+                {imageModels.length === 0 ? (
+                  <option value="">{t('settings.v2.wiring.image.models.unknown')}</option>
+                ) : null}
+                {imageModels.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.label}
+                  </option>
+                ))}
+              </select>
+              {image.data !== null && !image.data.ready ? (
+                <span className="hint" data-testid="settings-image-reason">
+                  {t(imageReasonKey(image.data.reason))}
+                </span>
+              ) : null}
+            </div>
+          }
+        />
+        <Row
+          rowKey="image.state"
+          label={t('settings.v2.wiring.image.state.label')}
+          ctl={
+            <Chip state={image.data?.ready === true ? 'ok' : ''}>
+              {image.data === null
+                ? t('settings.v2.common.unknown')
+                : image.data.ready
+                  ? t('settings.v2.wiring.image.state.ready')
+                  : t('settings.v2.wiring.image.state.notReady')}
+            </Chip>
+          }
+        />
+        {image.error !== null ? (
+          <Row
+            label={<span>{image.error}</span>}
+            ctl={
+              <Btn variant="ghost" onClick={image.reload}>
+                {t('settings.v2.common.retry')}
+              </Btn>
+            }
+          />
+        ) : null}
       </Panel>
 
       <Panel

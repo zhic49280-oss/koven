@@ -20,6 +20,18 @@ export interface AttachmentRef {
 export interface TurnBody {
   content: string
   attachments: Array<Pick<AttachmentRef, 'id' | 'mime'>>
+  /**
+   * 本轮的模型覆盖（不落库）：`POST /turns` 的 `provider_id` / `model`。
+   * 只有选了具体来源时才带；缺省 = 后端按会话已存选择 / 来源默认模型。
+   */
+  provider_id?: string
+  model?: string
+}
+
+/** 输入区选中的模型（本轮发送时随 turn 带上）。 */
+export interface TurnModelOverride {
+  providerId: string
+  model: string
 }
 
 export type PostJson = <T>(path: string, body: unknown, signal?: AbortSignal) => Promise<T>
@@ -49,10 +61,42 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
  * 不再携带 `mode`：旧 ControllerLoop 的 collab/goal 入口由后端按会话的
  * `agent_mode` 决定，桌面端每条消息硬塞 mode 会把普通聊天误路由到旧循环。
  */
-export function buildTurnBody(content: string, attachments: AttachmentRef[]): TurnBody {
-  return {
+export function buildTurnBody(
+  content: string,
+  attachments: AttachmentRef[],
+  override: TurnModelOverride | null = null
+): TurnBody {
+  const providerId = (override?.providerId ?? '').trim()
+  const body: TurnBody = {
     content,
     attachments: attachments.map((item) => ({ id: item.id, mime: item.mime })),
+  }
+  if (providerId.length > 0) {
+    body.provider_id = providerId
+    body.model = (override?.model ?? '').trim()
+  }
+  return body
+}
+
+/**
+ * `PATCH /sessions/{id}` 写会话级模型（`swarm_sessions.provider_id / model`，
+ * 迁移 v14）。后端校验来源存在、模型属于该来源；非法值 400，调用方回退显示。
+ */
+export async function patchSessionModel(
+  sessionId: string,
+  providerId: string,
+  model: string,
+  request: RequestFn = defaultRequest
+): Promise<TurnModelOverride> {
+  const raw = await request({
+    method: 'PATCH',
+    path: `/sessions/${encodeURIComponent(sessionId)}`,
+    body: { provider_id: providerId, model },
+  })
+  const record = isRecord(raw) ? raw : {}
+  return {
+    providerId: typeof record.provider_id === 'string' ? record.provider_id : providerId,
+    model: typeof record.model === 'string' ? record.model : model,
   }
 }
 

@@ -314,6 +314,14 @@ export function postJson<T>(path: string, body: unknown, signal?: AbortSignal): 
   return apiRequest<T>({ method: 'POST', path, body, signal })
 }
 
+export function putJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return apiRequest<T>({ method: 'PUT', path, body, signal })
+}
+
+export function patchJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return apiRequest<T>({ method: 'PATCH', path, body, signal })
+}
+
 /* ---------------------------------------------------------------------------
    领域端点（只声明 P4-03 需要的读写；P4-04/05 在此之上扩展 queries）
    ------------------------------------------------------------------------- */

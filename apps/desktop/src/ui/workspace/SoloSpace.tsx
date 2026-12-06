@@ -21,7 +21,7 @@ import type { JSX } from 'react'
 import { useI18n } from '@/i18n'
 import { useModals } from '@/ui/states'
 import type { MessageKey } from '@/i18n/types'
-import { fetchSessionUsage, patchMemory } from '@/api/chat'
+import { fetchSessionUsage, patchMemory, patchSessionModel } from '@/api/chat'
 import type { SessionUsage } from '@/api/chat'
 import { draftOf, setDraft } from '@/lib/chat/drafts'
 import type { DraftMap } from '@/lib/chat/drafts'
@@ -29,6 +29,7 @@ import type { SlashLine } from '@/lib/chat/slash'
 import { buildQuickSessionInput, createSwarmSession, pickAndAddProject } from '@/api/sidebar'
 import { afterUserTurn, reloadSnapshot, steerActiveRun } from '@/lib/workspace/sessionActions'
 import { settingsStore } from '@/stores/settingsStore'
+import { composerModelStore } from '@/stores/composerModelStore'
 import {
   selectActiveProjectId,
   selectActiveSession,
@@ -177,6 +178,15 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
         workspaceStore.setSessions([created, ...current.sessions.filter((item) => item.id !== created.id)])
         workspaceStore.setActiveSession(created.id)
         setHistoryOpen(false)
+        // 新会话没有模型：把输入区里先选的模型写进刚建好的会话，再拉快照回显。
+        const pendingModel = composerModelStore.getSnapshot().choice
+        if (pendingModel !== null) {
+          try {
+            await patchSessionModel(created.id, pendingModel.providerId, pendingModel.model)
+          } catch (error) {
+            report(error)
+          }
+        }
         await reloadSnapshot(created.id)
       } catch (error) {
         report(error)
@@ -537,6 +547,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
         <Composer
           projectId={project?.id ?? null}
           sessionId={activeSessionId}
+          sessionModel={activeSession}
           value={draftOf(drafts, activeSessionId)}
           onChange={(text) => {
             setDrafts((current) => setDraft(current, activeSessionId, text))

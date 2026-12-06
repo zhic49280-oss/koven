@@ -5,7 +5,7 @@
  * 安全边界：Provider 只接收 `has_key`，任何响应里都不存在 Key 明文。
  */
 
-import { apiRequest, getBinary, getJson, postJson } from '@/api/client'
+import { apiRequest, getBinary, getJson, postJson, putJson } from '@/api/client'
 import type { RoleId } from '@/types/swarm'
 
 export interface ProviderRecord {
@@ -1638,4 +1638,303 @@ export async function clearMemory(target: MemoryTarget): Promise<MemoryClearResu
     target: toMemoryTarget(record.target),
     chars: typeof record.chars === 'number' ? record.chars : 0,
   }
+}
+
+/* ---------------------------------------------------------------------------
+   搜索通道 / 生图来源（`GET|PUT /search/backends`、`GET /search/managed`、
+   `GET|PUT /image/config`、`GET /image/models`）
+
+   三个选择各自独立，都读写真实配置：搜索通道写 `search.json`，生图来源写
+   `image_gen.json`。不可用的选项（无 Key / 未登录）后端会 400/501 且不落配置，
+   所以界面默认按钮禁用并显示 `reason`/`hint`，不做“乐观切换”。
+   ------------------------------------------------------------------------- */
+
+/** `PUT /search/backends` 的一个候选：真实凭据状态 + 本轮会走哪条通道。 */
+export interface SearchBackendOption {
+  id: string
+  label: string
+  configured: boolean
+  available: boolean
+  /** `direct` = 自带 Key；`managed` = 订阅通道；`unavailable` = 当前不可用。 */
+  channel: string
+  /** 不可用时的机器原因（`MISSING_KEY` / `NO_TOKEN` / …）；可用时为空串。 */
+  reason: string
+  hint: string
+  requires_key: boolean
+  /** 该来源自己的密钥位置（`tavily:api_key`）；密钥行只读它。 */
+  secret_ref: string
+}
+
+export interface SearchChannelRecord {
+  selected: string
+  options: SearchBackendOption[]
+  /** 真实回退顺序（`search` 才有；`extract` 为空数组）。 */
+  chain: string[]
+}
+
+/** `GET /search/managed`：只报本地可知事实（有无登录），权益由服务端请求时裁决。 */
+export interface ManagedChannelRecord {
+  vendor: string
+  gateway: string
+  ready: boolean
+  requires: string
+}
+
+export interface ManagedImageBackendRecord {
+  label: string
+  supported: boolean
+  gateway: string
+  ready: boolean
+  reason: string
+}
+
+export interface ManagedToolsStatus {
+  provider: string
+  /** 本地是否存在 Nous 登录凭据；`false` 时订阅通道一律不可选。 */
+  token_present: boolean
+  search: ManagedChannelRecord
+  extract: ManagedChannelRecord
+  image: {
+    token_present: boolean
+    ready: boolean
+    default_model: string
+    backends: Record<string, ManagedImageBackendRecord>
+  }
+  entitlement: { checked: boolean; verdict_source: string; note: string }
+  /** `NO_TOKEN` 或空串。 */
+  reason: string
+}
+
+export interface SearchBackendsState {
+  search: SearchChannelRecord
+  extract: SearchChannelRecord
+  managed: ManagedToolsStatus
+}
+
+const EMPTY_CHANNEL: SearchChannelRecord = { selected: '', options: [], chain: [] }
+
+const EMPTY_MANAGED: ManagedToolsStatus = {
+  provider: 'nous',
+  token_present: false,
+  search: { vendor: '', gateway: '', ready: false, requires: '' },
+  extract: { vendor: '', gateway: '', ready: false, requires: '' },
+  image: { token_present: false, ready: false, default_model: '', backends: {} },
+  entitlement: { checked: false, verdict_source: '', note: '' },
+  reason: 'NO_TOKEN',
+}
+
+function toSearchBackendOption(row: Record<string, unknown>): SearchBackendOption {
+  return {
+    id: asString(row.id),
+    label: asString(row.label, asString(row.id)),
+    configured: asBoolean(row.configured),
+    available: asBoolean(row.available),
+    channel: asString(row.channel, 'unavailable'),
+    reason: asString(row.reason),
+    hint: asString(row.hint),
+    requires_key: row.requires_key !== false,
+    secret_ref: asString(row.secret_ref),
+  }
+}
+
+function toSearchChannel(value: unknown): SearchChannelRecord {
+  if (!isRecord(value)) {
+    return EMPTY_CHANNEL
+  }
+  return {
+    selected: asString(value.selected),
+    options: Array.isArray(value.options)
+      ? value.options.filter(isRecord).map(toSearchBackendOption)
+      : [],
+    chain: asStringList(value.chain),
+  }
+}
+
+function toManagedChannel(value: unknown): ManagedChannelRecord {
+  if (!isRecord(value)) {
+    return { vendor: '', gateway: '', ready: false, requires: '' }
+  }
+  return {
+    vendor: asString(value.vendor),
+    gateway: asString(value.gateway),
+    ready: asBoolean(value.ready),
+    requires: asString(value.requires),
+  }
+}
+
+/** 窄化 `GET /search/managed`（也用于 `/search/backends` 里的 `managed` 字段）。 */
+export function toManagedToolsStatus(payload: unknown): ManagedToolsStatus {
+  if (!isRecord(payload)) {
+    return EMPTY_MANAGED
+  }
+  const image = isRecord(payload.image) ? payload.image : {}
+  const backends: Record<string, ManagedImageBackendRecord> = {}
+  if (isRecord(image.backends)) {
+    for (const [key, item] of Object.entries(image.backends)) {
+      if (!isRecord(item)) {
+        continue
+      }
+      backends[key] = {
+        label: asString(item.label, key),
+        supported: asBoolean(item.supported),
+        gateway: asString(item.gateway),
+        ready: asBoolean(item.ready),
+        reason: asString(item.reason),
+      }
+    }
+  }
+  const entitlement = isRecord(payload.entitlement) ? payload.entitlement : {}
+  return {
+    provider: asString(payload.provider, 'nous'),
+    token_present: asBoolean(payload.token_present),
+    search: toManagedChannel(payload.search),
+    extract: toManagedChannel(payload.extract),
+    image: {
+      token_present: asBoolean(image.token_present),
+      ready: asBoolean(image.ready),
+      default_model: asString(image.default_model),
+      backends,
+    },
+    entitlement: {
+      checked: asBoolean(entitlement.checked),
+      verdict_source: asString(entitlement.verdict_source),
+      note: asString(entitlement.note),
+    },
+    reason: asString(payload.reason),
+  }
+}
+
+/** `GET /search/backends`：搜索/提取的真实选择、候选与不可用原因。 */
+export function toSearchBackends(payload: unknown): SearchBackendsState {
+  if (!isRecord(payload)) {
+    return { search: EMPTY_CHANNEL, extract: EMPTY_CHANNEL, managed: EMPTY_MANAGED }
+  }
+  return {
+    search: toSearchChannel(payload.search),
+    extract: toSearchChannel(payload.extract),
+    managed: toManagedToolsStatus(payload.managed),
+  }
+}
+
+export async function fetchSearchBackends(signal?: AbortSignal): Promise<SearchBackendsState> {
+  return toSearchBackends(await getJson<unknown>('/search/backends', signal))
+}
+
+export interface SearchBackendsPatch {
+  search?: string
+  extract?: string
+}
+
+/** `PUT /search/backends`：只传改动的字段；未就绪的来源后端 400，配置不变。 */
+export async function putSearchBackends(patch: SearchBackendsPatch): Promise<SearchBackendsState> {
+  return toSearchBackends(await putJson<unknown>('/search/backends', patch))
+}
+
+export async function fetchSearchManaged(signal?: AbortSignal): Promise<ManagedToolsStatus> {
+  return toManagedToolsStatus(await getJson<unknown>('/search/managed', signal))
+}
+
+/* --------------------------------- 生图 --------------------------------- */
+
+/** `/image/models` 目录里的一项（内置 FAL id，不联网编造）。 */
+export interface ImageModelRecord {
+  id: string
+  label: string
+  backend: string
+}
+
+export interface ImageBackendRecord {
+  label: string
+  supported: boolean
+  gateway: string
+  ready: boolean
+  reason: string
+}
+
+export interface ImageConfigState {
+  provider: string
+  /** 配置里显式写的 provider；空串 = 未选择。 */
+  provider_selected: string
+  model: string
+  default_model: string
+  models: ImageModelRecord[]
+  ready: boolean
+  token_present: boolean
+  /** `NO_TOKEN` / `PROVIDER_UNSUPPORTED` / `BACKEND_UNSUPPORTED` / 空串。 */
+  reason: string
+  hint: string
+  backends: Record<string, ImageBackendRecord>
+}
+
+const EMPTY_IMAGE_CONFIG: ImageConfigState = {
+  provider: 'nous',
+  provider_selected: '',
+  model: '',
+  default_model: '',
+  models: [],
+  ready: false,
+  token_present: false,
+  reason: 'NO_TOKEN',
+  hint: '',
+  backends: {},
+}
+
+function toImageBackend(value: unknown, key: string): ImageBackendRecord {
+  const row = isRecord(value) ? value : {}
+  return {
+    label: asString(row.label, key),
+    supported: asBoolean(row.supported),
+    gateway: asString(row.gateway),
+    ready: asBoolean(row.ready),
+    reason: asString(row.reason),
+  }
+}
+
+export function toImageConfig(payload: unknown): ImageConfigState {
+  if (!isRecord(payload)) {
+    return EMPTY_IMAGE_CONFIG
+  }
+  const backends: Record<string, ImageBackendRecord> = {}
+  if (isRecord(payload.backends)) {
+    for (const [key, item] of Object.entries(payload.backends)) {
+      backends[key] = toImageBackend(item, key)
+    }
+  }
+  return {
+    provider: asString(payload.provider, 'nous'),
+    provider_selected: asString(payload.provider_selected),
+    model: asString(payload.model),
+    default_model: asString(payload.default_model),
+    models: Array.isArray(payload.models)
+      ? payload.models.filter(isRecord).map((row) => ({
+          id: asString(row.id),
+          label: asString(row.label, asString(row.id)),
+          backend: asString(row.backend),
+        }))
+      : [],
+    ready: asBoolean(payload.ready),
+    token_present: asBoolean(payload.token_present),
+    reason: asString(payload.reason),
+    hint: asString(payload.hint),
+    backends,
+  }
+}
+
+export async function fetchImageConfig(signal?: AbortSignal): Promise<ImageConfigState> {
+  return toImageConfig(await getJson<unknown>('/image/config', signal))
+}
+
+/** `GET /image/models`：目录与网关就绪状态同形；目录为空时下拉只写「未读到」。 */
+export async function fetchImageModels(signal?: AbortSignal): Promise<ImageConfigState> {
+  return toImageConfig(await getJson<unknown>('/image/models', signal))
+}
+
+export interface ImageConfigPatch {
+  provider?: string
+  model?: string
+}
+
+/** `PUT /image/config`：未接线的 provider/后端 501，调用方展示原因、不写本地。 */
+export async function putImageConfig(patch: ImageConfigPatch): Promise<ImageConfigState> {
+  return toImageConfig(await putJson<unknown>('/image/config', patch))
 }

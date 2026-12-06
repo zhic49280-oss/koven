@@ -13,10 +13,13 @@
  * - images are uploaded through `POST /projects/{id}/attachments`, other files
  *   keep a local reference — the message body never carries Base64;
  * - `.model-chip` opens the S11 picker (`ModelPicker.tsx`): sources and models come
- *   from `GET /providers`, windows from `GET /models/meta`. The choice is **local
- *   state only** — `POST /turns` and `swarm_sessions` carry no provider/model, so
- *   the chip and the panel footer say so (`data-wired="false"`); `/model` writes the
- *   same local state.
+ *   from `GET /providers`, windows from `GET /models/meta`. Selecting one is a real
+ *   write: `PATCH /sessions/{id}` stores `provider_id` / `model` on the session,
+ *   `POST /turns` carries the same pair for the round, and entering a session
+ *   echoes `snapshot.session.provider_id/model` back into the chip. Without a
+ *   session the choice stays local until the session exists (the space writes it
+ *   right after creation). A rejected PATCH rolls the chip back to the previous
+ *   choice and shows the backend message.
  * - the S12 usage readout (`UsageReadout.tsx`) sits next to it and reuses
  *   `lib/chat/sessionUsage.ts` for every number.
  *
@@ -37,6 +40,7 @@ import {
   fetchProviderModels,
   fetchProviders,
   fetchSessionUsage,
+  patchSessionModel,
   pruneSession,
   refreshModelCatalog,
   sendTurn,
@@ -75,6 +79,7 @@ import type { AttachDropBoundaryHandle, UploadAttachmentFn } from '@/ui/boundary
 import { DEFAULT_CONTEXT_RATIO } from '@/lib/chat/sessionUsage'
 import type { ModelOption } from '@/lib/chat/modelPicker'
 import { composerModelStore, useComposerModel } from '@/stores/composerModelStore'
+import { workspaceStore } from '@/stores/workspaceStore'
 import ModelPicker from './ModelPicker'
 import type { ModelCatalogStatus } from './ModelPicker'
 import UsageReadout from './UsageReadout'
@@ -89,6 +94,11 @@ interface Draft {
 export interface ComposerProps {
   projectId: string | null
   sessionId: string | null
+  /**
+   * 会话已存的模型选择（`snapshot.session` / 会话列表行）：进入会话时回显到 chip。
+   * 空 provider 表示后端还没存（新会话），此时保留本地的待写入选择。
+   */
+  sessionModel?: { provider_id?: string; model?: string } | null
   /** Draft body: owned by the space (`chat/drafts.ts`), so it survives a switch. */
   value: string
   onChange: (next: string) => void
@@ -109,6 +119,8 @@ export interface ComposerProps {
   onLocalLine?: (line: SlashLine) => void
   /** Test seams; production goes through the real HTTP calls. */
   send?: typeof sendTurn
+  /** `PATCH /sessions/{id}` 写会话级模型；失败时调用方回退显示并报错。 */
+  patchModel?: typeof patchSessionModel
   upload?: (file: File) => Promise<AttachmentRef>
   loadProviders?: typeof fetchProviders
   /** `GET /models/meta`；查不到返回 `context_window: null`（界面写「未知」）。 */
@@ -141,6 +153,7 @@ function describe(error: unknown): string {
 export default function Composer({
   projectId,
   sessionId,
+  sessionModel = null,
   value,
   onChange,
   placeholderKey,
@@ -155,6 +168,7 @@ export default function Composer({
   onManageModels,
   onLocalLine,
   send = sendTurn,
+  patchModel = patchSessionModel,
   upload,
   loadProviders = fetchProviders,
   loadModelMeta = fetchModelMeta,
@@ -188,6 +202,9 @@ export default function Composer({
   const anyFileInput = useRef<HTMLInputElement | null>(null)
   const boundary = useRef<AttachDropBoundaryHandle | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** 已经在 chip 上回显过的 (session, provider, model)；同值不重复覆盖用户选择。 */
+  const appliedSessionModel = useRef('')
+  const previousSessionId = useRef<string | null>(sessionId)
   const valueRef = useRef(value)
   valueRef.current = value
 
@@ -240,6 +257,56 @@ export default function Composer({
   useEffect(() => {
     void reloadProviders()
   }, [reloadProviders])
+
+  const sessionProviderId = (sessionModel?.provider_id ?? '').trim()
+  const sessionModelName = (sessionModel?.model ?? '').trim()
+
+  /**
+   * 进入会话时回显后端已存的模型（`snapshot.session.provider_id/model`）。
+   *
+   * - 同一组值只应用一次：来源目录 reload 不能让 chip 回到旧值、覆盖用户刚选的模型；
+   * - 新会话（provider 为空、上一刻还没有会话）保留本地待写入的选择，创建后由空间写入；
+   * - 切到一个没存模型的旧会话才清空回默认。
+   */
+  useEffect(() => {
+    const previous = previousSessionId.current
+    previousSessionId.current = sessionId
+    if (sessionId === null) {
+      appliedSessionModel.current = ''
+      return
+    }
+    const key = `${sessionId}\u0000${sessionProviderId}\u0000${sessionModelName}`
+    const provider = providers.find((item) => item.id === sessionProviderId)
+    const providerName = provider?.name ?? sessionProviderId
+    const targetModel =
+      sessionModelName.length > 0 ? sessionModelName : (provider?.default_model ?? '')
+    const current = composerModelStore.getSnapshot().choice
+    if (appliedSessionModel.current === key) {
+      // 同一组值已经应用过。唯一还要再写一次的情况：来源目录晚到，
+      // 名称先前只能先用 id 占位。用户自己改过的选择一律不覆盖。
+      const placeholderName =
+        providerName !== sessionProviderId &&
+        current !== null &&
+        current.providerId === sessionProviderId &&
+        current.model === targetModel &&
+        current.providerName === sessionProviderId
+      if (!placeholderName) {
+        return
+      }
+    }
+    appliedSessionModel.current = key
+    if (sessionProviderId === '') {
+      if (previous !== null) {
+        composerModelStore.hydrate(null)
+      }
+      return
+    }
+    composerModelStore.hydrate({
+      providerId: sessionProviderId,
+      providerName,
+      model: targetModel,
+    })
+  }, [sessionId, sessionProviderId, sessionModelName, providers])
 
   // S12 阈值：真读 `compression.max_context_ratio`；读不到才用 0.75 并在卡片上标「默认」。
   useEffect(() => {
@@ -296,17 +363,43 @@ export default function Composer({
     )
   }, [])
 
-  /** S11 选中：只写本地状态并同步两个区的 chip，**不发请求、不改后端模型**。 */
+  /**
+   * S11 选中：先乐观改显示，再 `PATCH /sessions/{id}` 写会话级 provider/model。
+   * 失败回退到上一个选择并把后端消息显示出来；没有会话时只留本地，
+   * 由空间在会话创建后写入（`settings.v2`/workspace 的创建流程）。
+   */
   const pickModel = useCallback(
-    (option: ModelOption): void => {
-      composerModelStore.choose({
+    (option: Pick<ModelOption, 'providerId' | 'providerName' | 'model'>): void => {
+      const next = {
         providerId: option.providerId,
         providerName: option.providerName,
         model: option.model,
-      })
-      showNotice(t('composer.model.picked'), true)
+      }
+      const previous = composerModelStore.getSnapshot().choice
+      composerModelStore.choose(next)
+      if (sessionId === null) {
+        showNotice(t('composer.model.pickedPending'), true)
+        return
+      }
+      void patchModel(sessionId, next.providerId, next.model)
+        .then((saved) => {
+          // 后端回写的真实值同步到本地缓存，切走再回来不会回显旧值。
+          workspaceStore.setSessionModel(sessionId, saved.providerId, saved.model)
+          showNotice(t('composer.model.picked'), true)
+        })
+        .catch((error: unknown) => {
+          const current = composerModelStore.getSnapshot().choice
+          if (
+            current !== null &&
+            current.providerId === next.providerId &&
+            current.model === next.model
+          ) {
+            composerModelStore.hydrate(previous)
+          }
+          showNotice(t('composer.model.saveFailed', { reason: describe(error) }), false)
+        })
     },
-    [showNotice, t]
+    [patchModel, sessionId, showNotice, t]
   )
 
   const canSend =
@@ -456,14 +549,13 @@ export default function Composer({
       t,
       runActive,
       modelOptions,
-      currentProvider: null,
+      currentProvider:
+        model.choice === null
+          ? null
+          : { id: model.choice.providerId, name: model.choice.providerName },
       selectModel: (option) => {
-        // `/model` 与面板写同一处本地状态；真正的模型切换仍等契约（handoff §8.2）。
-        composerModelStore.choose({
-          providerId: option.providerId,
-          providerName: option.providerName,
-          model: option.model,
-        })
+        // `/model` 与面板走同一条写入路径：立即 PATCH 会话级模型。
+        pickModel(option)
       },
       newChat: () => {
         if (onNewChat === undefined) {
@@ -551,7 +643,11 @@ export default function Composer({
       return
     }
     const payload = value.trim()
-    const body = buildTurnBody(payload, drafts.map((draft) => draft.ref))
+    const body = buildTurnBody(
+      payload,
+      drafts.map((draft) => draft.ref),
+      model.choice
+    )
     const pending = drafts
     setSending(true)
     onChange('')

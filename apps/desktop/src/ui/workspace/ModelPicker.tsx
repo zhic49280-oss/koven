@@ -10,9 +10,8 @@
  * - 搜索匹配模型名 **或** 来源名；
  * - ↑↓ 移动、⏎ 选中、Esc 关闭并把焦点交回 chip；点浮层外也关闭。
  *
- * **没有接通的部分**：`POST /turns` 与 `swarm_sessions` 都没有 provider/model，
- * 选中只写进本地状态。所以 chip / 面板都带 `data-wired="false"`，面板底部用
- * 真实文案说明「换模型还没接通」，而不是摆一个 disabled 的假按钮。
+ * **已接通**：选中后宿主立即 `PATCH /sessions/{id}` 写会话级 provider/model，
+ * 发送 turn 时也带上同一对值；chip 上不再标 `data-wired="false"`。
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -315,8 +314,7 @@ export default function ModelPicker({
                   className={`mp-r${position === activeIndex ? ' act' : ''}`}
                   aria-selected={isSelected}
                   data-pick={option.model}
-                  data-wired="false"
-                  // 选中的那一行才解释「为什么它只是显示」；悬停任何一行都弹一长句太吵。
+                  // 选中的那一行才解释「立刻生效」；悬停任何一行都弹一长句太吵。
                   title={isSelected ? t('composer.model.unwired') : undefined}
                   onMouseDown={(event) => {
                     // 保持搜索框焦点，面板不会因为失焦而抖。
@@ -358,7 +356,6 @@ export default function ModelPicker({
         type="button"
         className="model-chip"
         data-model-btn=""
-        data-wired="false"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={t('composer.model.chipAria', { name: chipText })}
