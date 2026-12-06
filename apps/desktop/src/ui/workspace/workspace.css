@@ -1,0 +1,161 @@
+/*
+ * Workspace shell styles.
+ *
+ * The visual contract lives in exactly one place: `ui/design/workspace.css`,
+ * which is the untouched `<style>` block of `docs/ui-redesign/koven-workspace.html`.
+ * This file only imports it and adds the few *dynamic states* the static mock
+ * could not show (markdown blocks, draft chips, popovers anchored to the rail).
+ *
+ * Rules for anything added below:
+ * - no new design tokens, and nothing from the retired design system;
+ * - colours come from the design variables (`--bg`, `--border`, `--muted`, ...);
+ * - no literal colours and no literal font sizes.
+ */
+
+@import '../design/workspace.css';
+
+/* Markdown emitted by `components/chat/markdown.ts` inside a message body:
+   the static mock only shows plain paragraphs, so lists/code need the shell's
+   rhythm instead of the browser defaults. */
+.msg-body ul,
+.msg-body ol {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.msg-body ul {
+  list-style: disc;
+}
+
+.msg-body ol {
+  list-style: decimal;
+}
+
+.msg-body li + li {
+  margin-top: 2px;
+}
+
+.msg-body pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  overflow-x: auto;
+}
+
+.msg-body code {
+  font-family: var(--font-mono);
+  background: var(--surface-3);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+
+.msg-body pre code {
+  background: none;
+  padding: 0;
+}
+
+.msg-body a {
+  color: var(--accent);
+}
+
+.msg-body table {
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+.msg-body th,
+.msg-body td {
+  border: 1px solid var(--border-soft);
+  padding: 4px 8px;
+}
+
+.msg-body blockquote {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+
+/* Draft attachments waiting to be sent (uploaded images keep their object URL). */
+.composer .drafts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px 0;
+}
+
+.composer .drafts .model-chip {
+  padding-right: 4px;
+}
+
+.composer .drafts .model-chip img {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.composer .drafts .model-chip button {
+  color: var(--muted);
+  padding: 0 2px;
+}
+
+.composer .drafts .model-chip button:hover {
+  color: var(--fg);
+}
+
+/* Popovers that hang off the 64px rail have to open to the right, not below. */
+.rail .tb-wrap .tb-pop {
+  top: 0;
+  right: auto;
+  left: calc(100% + 10px);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* The attach / slash menus sit above the composer box (the box is at the bottom). */
+.composer .tb-wrap .tb-pop {
+  top: auto;
+  right: auto;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: min(320px, 60vw);
+}
+
+/* The model chip is informational until the picker is wired; `/model` is the
+   real path, so the chip must not look like a dead button. */
+.composer .model-chip[data-wired='false'] {
+  cursor: default;
+}
+
+/* Memory rows carry pin / supersede actions inside the design's `.mem` block. */
+.solo-side .mem .acts {
+  display: flex;
+  gap: 10px;
+  margin-top: 3px;
+}
+
+.solo-side .mem .linkbtn {
+  color: var(--muted);
+}
+
+.solo-side .mem .linkbtn:hover {
+  color: var(--fg);
+}
+
+/* Composer textarea grows with its content; never taller than the viewport. */
+.composer textarea {
+  max-height: min(160px, 30vh);
+}
+
+/* `dialog` from the mock has no position rules; keep it centred and above all. */
+dialog.dlg {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  z-index: 120;
+  height: fit-content;
+}

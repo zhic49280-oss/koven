@@ -1779,4 +1779,26 @@ export const enUS: Record<MessageKey, string> = {
   'app.toast.stopRequested.desc': 'This round will wrap up shortly; the closure card shows the result.',
   // --- UI redesign: polish ---
   'studio.nav.defaultWorkspace': 'Default workspace',
+
+  // --- UI redesign: workspace-v2 ---
+  'ws.palette.aria': 'Command palette',
+  'ws.update.aria': 'New version downloaded',
+  'ws.update.badge': 'Update',
+  'ws.run.id': 'run {id}',
+  'ws.trace.expand': 'Open →',
+  'ws.commandLog': 'Command output',
+  'ws.composer.manageModels': 'Manage models',
+  'ws.composer.soloPlaceholder': 'Continue typing…',
+  'ws.composer.studioPlaceholder': 'Message the captain… (answering above writes back to the thread)',
+  'ws.side.summary': 'This round',
+  'ws.side.tasks': 'new tasks',
+  'ws.side.cost': 'Cost',
+  'ws.merge.review': 'Review changes',
+  'ws.merge.merge': 'Merge',
+  'ws.diff.aria': 'Changes',
+  'ws.diff.back': '← Back to merge queue',
+  'ws.diff.unavailable': 'This build has no change comparison yet, so nothing is shown here.',
+  'ws.rail.collapse': 'Collapse the live rail',
+  'ws.studio.loadFailed': 'Could not open this session: {message}',
+  'ws.toast.error': 'Something went wrong',
 }

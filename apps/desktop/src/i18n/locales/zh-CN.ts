@@ -1776,4 +1776,26 @@ export const zhCN = {
   'app.toast.stopRequested.desc': '这一轮会尽快收尾，结果出现在收口卡里。',
   // --- UI redesign: polish ---
   'studio.nav.defaultWorkspace': '默认工作区',
+
+  // --- UI redesign: workspace-v2 ---
+  'ws.palette.aria': '命令面板',
+  'ws.update.aria': '有新版本，已下载完成',
+  'ws.update.badge': '更新',
+  'ws.run.id': 'run {id}',
+  'ws.trace.expand': '展开 →',
+  'ws.commandLog': '命令输出',
+  'ws.composer.manageModels': '管理模型',
+  'ws.composer.soloPlaceholder': '继续输入…',
+  'ws.composer.studioPlaceholder': '发给队长…（回答上面的问题会直接写回线程）',
+  'ws.side.summary': '本轮摘要',
+  'ws.side.tasks': '条新任务',
+  'ws.side.cost': '花费',
+  'ws.merge.review': '查看改动',
+  'ws.merge.merge': '合并',
+  'ws.diff.aria': '改动审阅',
+  'ws.diff.back': '← 返回合并队列',
+  'ws.diff.unavailable': '这个版本还没接上改动对比，先留空。',
+  'ws.rail.collapse': '收起现场',
+  'ws.studio.loadFailed': '打开这个会话没成功：{message}',
+  'ws.toast.error': '出错了',
 } as const
