@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import Portrait from './Portrait'
 import type { JSX } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
@@ -334,9 +335,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
     >
       <nav className="project-nav" aria-label={t('studio.nav.aria')}>
         <div className="proj-head">
-          <span className="pt-frame s28" data-role="architect">
-            <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-          </span>
+          <Portrait role="architect" size="s28" />
           <button type="button" className="txt" style={{ textAlign: 'left' }}>
             <span className="name">{project?.name ?? t('app.noProject')}</span>
             <span className="path">
@@ -437,9 +436,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
           <div className="team-row">
             <div className="stack">
               {members.slice(0, 4).map((member) => (
-                <span className="pt-frame s24" data-role={member.role} key={member.role}>
-                  <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                </span>
+                <Portrait role={member.role} size="s24" />
               ))}
             </div>
             <div className="meta">
@@ -451,9 +448,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
 
         <div className="nav-foot">
           <button type="button" className="who">
-            <span className="pt-frame s28" data-role="architect">
-              <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-            </span>
+            <Portrait role="architect" size="s28" />
             <span className="txt">
               <span className="name">{t('studio.nav.captain')}</span>
               <span className="plan">
@@ -503,9 +498,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
                 </div>
                 <div className="who" aria-label={t('studio.head.members')}>
                   {members.slice(0, 5).map((member) => (
-                    <span className="pt-frame s28" data-role={member.role} key={member.role} title={t(roleKey(member.role))}>
-                      <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                    </span>
+                    <Portrait role={member.role} size="s28" />
                   ))}
                   {members.length > 5 ? <span className="mono dim">+{members.length - 5}</span> : null}
                 </div>
@@ -625,15 +618,11 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
                   {t('studio.rail.handoff')}
                 </div>
                 <div className="handoff-line">
-                  <span className="pt-frame" data-role={handoff.from ?? undefined}>
-                    <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                  </span>
+                  <Portrait role={handoff.from ?? 'neutral'} />
                   <span className="wire">
                     <i />
                   </span>
-                  <span className="pt-frame" data-role={handoff.to ?? undefined}>
-                    <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                  </span>
+                  <Portrait role={handoff.to ?? 'neutral'} />
                 </div>
                 <p>
                   <b>

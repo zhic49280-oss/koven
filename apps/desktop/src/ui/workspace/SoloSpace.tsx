@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Portrait from './Portrait'
 import type { JSX } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
@@ -429,9 +430,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
             settingsStore.open('account')
           }}
         >
-          <span className="pt-frame s32" data-role="architect">
-            <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-          </span>
+          <Portrait role="architect" size="s32" />
         </button>
       </nav>
 
@@ -461,9 +460,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
 
             {project === null ? (
               <article className="msg" data-wired="false" data-testid="workspace-solo-empty">
-                <div className="pt-frame s32" data-role="architect">
-                  <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                </div>
+                <Portrait role="architect" size="s32" />
                 <div>
                   <div className="msg-head">
                     <b>{t('solo.empty.noProject')}</b>
@@ -495,9 +492,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
               </article>
             ) : activeSessionId === null ? (
               <article className="msg" data-testid="workspace-solo-empty">
-                <div className="pt-frame s32" data-role="architect">
-                  <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                </div>
+                <Portrait role="architect" size="s32" />
                 <div>
                   <div className="msg-head">
                     <b>{t('solo.empty.noSession')}</b>
@@ -529,22 +524,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
                 calls={summary.calls}
                 files={summary.files}
               />
-            ) : (
-              <article className="msg" data-testid="workspace-solo-firstrun">
-                <div className="pt-frame s32" data-role="architect">
-                  <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                </div>
-                <div>
-                  <div className="msg-head">
-                    <b>{t('chat.mainline.identity.captain')}</b>
-                  </div>
-                  <div className="msg-body">
-                    <p>{t('solo.firstRun')}</p>
-                    <p>{t('chat.mainline.starterHint')}</p>
-                  </div>
-                </div>
-              </article>
-            )}
+            ) : null}
           </div>
         </div>
 

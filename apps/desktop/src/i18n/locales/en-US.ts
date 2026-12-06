@@ -1787,7 +1787,7 @@ export const enUS: Record<MessageKey, string> = {
 
   // --- UI redesign: workspace-v2 ---
   'ws.palette.aria': 'Command palette',
-  'ws.update.aria': 'New version downloaded',
+  'ws.update.aria': 'Updates (not connected)',
   'ws.update.badge': 'Update',
   'ws.run.id': 'run {id}',
   'ws.trace.expand': 'Open →',

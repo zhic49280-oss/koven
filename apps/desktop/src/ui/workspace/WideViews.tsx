@@ -12,6 +12,7 @@
  */
 
 import type { JSX } from 'react'
+import Portrait from './Portrait'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { roleKey } from '@/components/chat/roles'
@@ -105,9 +106,7 @@ export function BoardView({ cards, filter, onFilter, projectName }: BoardViewPro
                     </span>
                     <h3>{card.title}</h3>
                     <span className="foot">
-                      <span className="pt-frame" data-role={card.role}>
-                        <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                      </span>
+                      <Portrait role={card.role ?? 'neutral'} />
                       {t(roleKey(card.role))}
                       <span className="sep">{cardFootNote(card)}</span>
                     </span>
@@ -171,9 +170,7 @@ function GroupRows({ clock, rows }: { clock: string; rows: readonly LiveActivity
         <h3>{rows.length > 0 ? rows[0].tag : ''}</h3>
         {rows.map((activity) => (
           <div className="tl-row" key={activity.seq}>
-            <span className="pt-frame" data-role={activity.role ?? undefined}>
-              <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-            </span>
+            <Portrait role={activity.role ?? 'neutral'} />
             <span>
               <b>{activity.actor}</b> {activity.summary}
               <span className="meta">{formatToolMeta(activity)}</span>

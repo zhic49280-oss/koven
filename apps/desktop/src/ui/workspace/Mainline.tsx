@@ -15,6 +15,7 @@
  */
 
 import { useMemo, useState } from 'react'
+import Portrait from './Portrait'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
 import { renderMarkdown } from '@/components/chat/markdown'
@@ -100,9 +101,7 @@ function ThreadCard({
           return (
             <div className={`hop${isExtra ? ' extra' : ''}`} key={`${thread.id}-${hop.seq}`}>
               <div className="hop-rail">
-                <span className="pt-frame s28" data-role={role ?? undefined}>
-                  <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-                </span>
+                <Portrait role={role ?? 'neutral'} size="s28" />
                 <span className="hop-line" />
               </div>
               <div className="hop-body">
@@ -232,9 +231,7 @@ export default function Mainline({
                 {t('roles.you').slice(0, 1)}
               </div>
             ) : (
-              <div className="pt-frame s32" data-role="architect">
-                <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-              </div>
+              <Portrait role="architect" size="s32" />
             )}
             <div>
               <div className="msg-head">
@@ -272,9 +269,7 @@ export default function Mainline({
 
       {localLines.length > 0 ? (
         <article className="msg" data-testid="workspace-command-log">
-          <div className="pt-frame s32" data-role="verifier">
-            <svg className="pt" viewBox="0 0 96 96" aria-hidden="true" />
-          </div>
+          <Portrait role="verifier" size="s32" />
           <div>
             <div className="msg-head">
               <b>{t('ws.commandLog')}</b>

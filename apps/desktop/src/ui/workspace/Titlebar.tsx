@@ -14,6 +14,7 @@
 import { useState } from 'react'
 import type { JSX } from 'react'
 import { useT } from '@/i18n'
+import { WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
 import type { MessageKey } from '@/i18n/types'
 import { phaseKey, shortId } from './model'
 
@@ -90,7 +91,11 @@ export default function Titlebar({
         : t('app.sources.trigger', { count: sourceCount })
 
   return (
-    <header className="titlebar" data-testid="workspace-titlebar">
+    <header
+      className="titlebar"
+      data-testid="workspace-titlebar"
+      style={{ paddingRight: WINDOW_CONTROLS_RESERVED_PX }}
+    >
       <div className="brand">
         <span className="brand-mark" aria-hidden="true">
           <i />
@@ -194,20 +199,6 @@ export default function Titlebar({
             <path d="M8 1.8v1.6M8 12.6v1.6M2.4 8h1.6M12 8h1.6M3.9 3.9l1.2 1.2M10.9 10.9l1.2 1.2M12.1 3.9l-1.2 1.2M5.1 10.9l-1.2 1.2" />
           </svg>
         </button>
-
-        {/* No updater endpoint on this build: the badge is drawn, not wired. */}
-        <div className="tb-wrap" data-wired="false">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t('ws.update.aria')}
-            title={t('ws.update.aria')}
-            disabled
-          >
-            <span className="tb-dot" />
-            <span className="tb-upd-txt">{t('ws.update.badge')}</span>
-          </button>
-        </div>
 
         <div className="tb-wrap">
           <button

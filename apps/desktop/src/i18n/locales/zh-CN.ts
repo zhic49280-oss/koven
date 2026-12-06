@@ -1784,7 +1784,7 @@ export const zhCN = {
 
   // --- UI redesign: workspace-v2 ---
   'ws.palette.aria': '命令面板',
-  'ws.update.aria': '有新版本，已下载完成',
+  'ws.update.aria': '更新（未接入更新服务）',
   'ws.update.badge': '更新',
   'ws.run.id': 'run {id}',
   'ws.trace.expand': '展开 →',

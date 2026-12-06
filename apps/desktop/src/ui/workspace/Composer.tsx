@@ -131,7 +131,6 @@ export default function Composer({
   onSteer,
   onSnapshotStale,
   onNewChat,
-  onManageModels,
   onLocalLine,
   send = sendTurn,
   upload,
@@ -685,11 +684,6 @@ export default function Composer({
             {t('composer.slash.running')}
           </div>
         ) : null}
-        {onManageModels === undefined ? null : (
-          <button type="button" className="linkbtn" onClick={onManageModels}>
-            {t('ws.composer.manageModels')}
-          </button>
-        )}
       </div>
     </form>
   )

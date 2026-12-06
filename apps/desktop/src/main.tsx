@@ -4,16 +4,12 @@ import App from '@/ui/App'
 import { I18nProvider } from '@/i18n'
 import { installCrashLogging } from '@/crashLog'
 import { settingsStore } from '@/stores/settingsStore'
-import { initTheme } from '@/stores/themeStore'
 // The design's @font-face set (local woff2 subsets, no network); the retired
 // `index.css` used to be the only importer of it.
 import '@/theme/fonts.css'
 
 // B-B4: 渲染层未捕获异常写本机 logs/renderer-crash.log（不联网上报）。
 installCrashLogging()
-
-// Apply the saved appearance (system / light / dark) before the first paint.
-initTheme()
 
 const container = document.getElementById('root')
 if (!container) {
