@@ -66,7 +66,6 @@ function imageReasonKey(reason: string): MessageKey {
   }
   return 'settings.v2.wiring.image.reason.unknown'
 }
-}
 
 export default function ToolsPage(): JSX.Element {
   const { t } = useI18n()
