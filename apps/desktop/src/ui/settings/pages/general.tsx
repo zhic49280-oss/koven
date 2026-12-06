@@ -96,7 +96,14 @@ export default function GeneralPage(): JSX.Element {
                     className="theme-card"
                     aria-pressed={theme.preference === preference}
                     data-theme={preference}
-                    onClick={() => theme.setPreference(preference)}
+                    onClick={() => {
+                      theme.setPreference(preference)
+                      toast.show(
+                        t('settings.v2.general.theme.toast', {
+                          theme: t(THEME_KEYS[preference]),
+                        })
+                      )
+                    }}
                   >
                     <span className="swatch">
                       <span className="l" style={{ background: swatch.left }} />

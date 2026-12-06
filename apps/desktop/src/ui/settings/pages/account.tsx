@@ -215,7 +215,7 @@ export default function AccountPage(): JSX.Element {
     const on = provider?.has_key === true
     const secret = secretOf(entry.id)
     return (
-      <div className="conn" key={entry.id} data-conn={entry.id}>
+      <div className="conn" key={`${entry.id}:${entry.auth_kind}`} data-conn={entry.id}>
         <div className="conn-left">
           <span className="slogo">{entry.label.slice(0, 1)}</span>
           <div style={{ minWidth: 0 }}>
@@ -290,7 +290,7 @@ export default function AccountPage(): JSX.Element {
     const on = source?.detected === true
     const acknowledged = acked[entry.id] === true
     return (
-      <div className="conn" key={entry.id} data-conn={entry.id}>
+      <div className="conn" key={`${entry.id}:${entry.auth_kind}`} data-conn={entry.id}>
         <div className="conn-left">
           <span className="slogo">{entry.label.slice(0, 1)}</span>
           <div style={{ minWidth: 0 }}>
@@ -332,7 +332,7 @@ export default function AccountPage(): JSX.Element {
     const acknowledged = acked[entry.id] === true
     const deviceOpen = device !== null && device.provider === providerId
     return (
-      <div className="conn" key={entry.id} data-conn={entry.id}>
+      <div className="conn" key={`${entry.id}:${entry.auth_kind}`} data-conn={entry.id}>
         <div className="conn-left">
           <span className="slogo">{entry.label.slice(0, 1)}</span>
           <div style={{ minWidth: 0 }}>

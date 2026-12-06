@@ -296,7 +296,7 @@ export default function ModelsPage({ initialView = 'assign' }: { initialView?: M
             </thead>
             <tbody>
               {(providersRes.data ?? []).map((provider) => (
-                <tr key={provider.id}>
+                <tr key={`${provider.id}:${provider.type}`}>
                   <td>
                     <div className="name">
                       <ProviderLogo id={provider.id} name={provider.name} />

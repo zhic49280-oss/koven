@@ -2650,4 +2650,5 @@ export const zhCN = {
   // 工作区 composer：拖入文件由附件边界上传，没有会话/项目时不允许
   'composer.uploadUnavailable': "当前会话还不能上传附件",
   'studio.nav.bulk': "多选",
+  'settings.v2.general.theme.toast': '主题：{theme}',
 } as const
