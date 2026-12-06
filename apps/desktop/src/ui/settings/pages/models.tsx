@@ -17,7 +17,7 @@ import { fetchProviders, fetchRoles, testProvider, updateRole } from '@/api/sett
 import type { ProviderRecord, RoleProfileRecord } from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
-import { providerLogoSrc, providerMonogram } from '@/lib/settings/providerIcons'
+import { SourceLogo } from '../SourceLogo'
 
 type ModelView = 'assign' | 'providers'
 
@@ -29,23 +29,6 @@ const ASSIGN_ROWS: readonly { role: RoleId; labelKey: MessageKey; hintKey: Messa
 ]
 
 const EFFORTS: readonly RoleProfileRecord['reasoning_effort'][] = ['low', 'medium', 'high']
-
-/**
- * 来源表里的一枚品牌标识：有真图就用 `assets/providers/<logo_id>`，没有才落两字缩写。
- * 缩写不内联品牌色 —— 同一枚深色底在浅色主题里会变成深字压深底（~2:1）。
- */
-export function ProviderLogo({ id, name }: { id: string; name: string }): JSX.Element {
-  const src = providerLogoSrc(id)
-  if (src !== undefined) {
-    return <img className="logo" src={src} alt="" />
-  }
-  const mono = providerMonogram(id)
-  return (
-    <span className="logo" data-mono="true">
-      {mono?.text ?? name.slice(0, 1).toUpperCase()}
-    </span>
-  )
-}
 
 function sourceState(provider: ProviderRecord): '' | 'ok' | 'warn' | 'bad' {
   if (!provider.has_key) {
@@ -299,7 +282,7 @@ export default function ModelsPage({ initialView = 'assign' }: { initialView?: M
                 <tr key={`${provider.id}:${provider.type}`}>
                   <td>
                     <div className="name">
-                      <ProviderLogo id={provider.id} name={provider.name} />
+                      <SourceLogo id={provider.id} name={provider.name} size={20} />
                       {provider.name}
                     </div>
                   </td>
@@ -336,11 +319,10 @@ export default function ModelsPage({ initialView = 'assign' }: { initialView?: M
               ))}
             </tbody>
           </table>
-          <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-soft)', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="panel-foot">
             <button type="button" className="btn" onClick={() => go('account')}>
               {t('settings.v2.models.addSource')}
             </button>
-            <span className="hint">{t('settings.v2.models.addSource.hint')}</span>
           </div>
           {providersRes.error !== null ? (
             <Row

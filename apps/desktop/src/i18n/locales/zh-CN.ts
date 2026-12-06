@@ -2767,4 +2767,16 @@ export const zhCN = {
   'composer.usage.note': '按最近一次成功调用 · 缺数据不补 0',
   'composer.usage.refresh': '刷新',
   'composer.usage.refreshing': '刷新中',
+
+  // 设置 v2 · 能力标签与页脚（设计稿 src-logo / cap-tag / rnote / panel-foot）
+  'settings.v2.cap.models': '模型',
+  'settings.v2.cap.search': '搜索',
+  'settings.v2.cap.extract': '抓取',
+  'settings.v2.cap.image': '图像',
+  'settings.v2.cap.subscription': '订阅',
+  'settings.v2.tools.fact.read': '只读',
+  'settings.v2.tools.fact.write': '写',
+  'settings.v2.tools.fact.exec': '执行',
+  'settings.v2.tools.fact.search': '检索',
+  'settings.v2.tools.p2.foot': '模型凭据 → 连接与授权',
 } as const

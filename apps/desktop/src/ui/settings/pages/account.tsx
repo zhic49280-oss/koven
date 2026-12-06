@@ -7,8 +7,8 @@
  *
  * v2 layout: a connection overview (four `.meter` rows + `.sec-foot` risk fold),
  * three numbered `.grp` lists (subscription / official CLI / API key) whose rows are
- * `conn-id · conn-st · conn-acts`, then a measured-usage panel and the footnote.
- * Every count and meter value is real; nothing is padded with zeros.
+ * `src-logo · conn-id (+ cap-tag) · conn-st · conn-acts`, then a measured-usage panel
+ * and the footnote. Every count and meter value is real; nothing is padded with zeros.
  *
  * Wired actions: paste + verify an API key (`/providers/from-preset`), test a source,
  * remove a key, read a CLI token (risk ack required) and start a subscription login
@@ -43,6 +43,7 @@ import type {
 import { messageOf, useResource } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
 import Modal from '../Modal'
+import { SourceLogo } from '../SourceLogo'
 import { AuthDeviceCodeBoundary } from '@/ui/boundary'
 
 type Surface = 'subscription_login' | 'official_cli' | 'api_key'
@@ -220,8 +221,14 @@ export default function AccountPage(): JSX.Element {
     </label>
   )
 
-  const renderCap = (): JSX.Element => (
-    <span className="caps">{t('settings.v2.account.caps.models')}</span>
+  // `/providers/catalog` is the model-source catalog: every entry is an OAuth
+  // subscription, an official CLI login or an API-key preset, so `模型` is the
+  // capability it really has. The backend carries no per-provider image flag, so
+  // nothing beyond this is invented.
+  const renderCaps = (): JSX.Element => <span className="cap-tag">{t('settings.v2.cap.models')}</span>
+
+  const renderLogo = (entry: ProviderCatalogEntry): JSX.Element => (
+    <SourceLogo id={entry.logo_id || entry.id} name={entry.label} />
   )
 
   const renderKeyRow = (entry: ProviderCatalogEntry): JSX.Element => {
@@ -236,10 +243,11 @@ export default function AccountPage(): JSX.Element {
         data-conn={entry.id}
         data-state={state}
       >
+        {renderLogo(entry)}
         <div className="conn-id">
           <div className="conn-name">
             {entry.label}
-            {renderCap()}
+            {renderCaps()}
           </div>
           <div className="conn-sub">
             {on
@@ -320,10 +328,11 @@ export default function AccountPage(): JSX.Element {
         data-conn={entry.id}
         data-state={state}
       >
+        {renderLogo(entry)}
         <div className="conn-id">
           <div className="conn-name">
             {entry.label}
-            {renderCap()}
+            {renderCaps()}
           </div>
           <div className="conn-sub">{source?.how_to || entry.how_to || t('settings.v2.common.unknown')}</div>
         </div>
@@ -377,10 +386,11 @@ export default function AccountPage(): JSX.Element {
         data-conn={entry.id}
         data-state={visual}
       >
+        {renderLogo(entry)}
         <div className="conn-id">
           <div className="conn-name">
             {entry.label}
-            {renderCap()}
+            {renderCaps()}
           </div>
           <div className="conn-sub">{brief}</div>
         </div>
@@ -570,7 +580,7 @@ export default function AccountPage(): JSX.Element {
         <Row
           rowKey="account.quota.sub"
           label={t('settings.v2.account.r.quota.sub')}
-          hint={t('settings.v2.account.r.quota.sub.hint')}
+          note={t('settings.v2.account.r.quota.sub.hint')}
           ctl={
             <>
               <Chip>{t('settings.v2.models.usage.none')}</Chip>
@@ -583,13 +593,13 @@ export default function AccountPage(): JSX.Element {
         <Row
           rowKey="account.quota.search"
           label={t('settings.v2.account.r.quota.search')}
-          hint={t('settings.v2.account.r.quota.search.hint')}
+          note={t('settings.v2.account.r.quota.search.hint')}
           ctl={<Chip>{t('settings.v2.account.r.quota.byKey')}</Chip>}
         />
         <Row
           rowKey="account.usage"
           label={t('settings.v2.account.r.usage')}
-          hint={t('settings.v2.account.r.usage.hint')}
+          note={t('settings.v2.account.r.usage.hint')}
           ctl={
             <BtnLink onClick={() => go('models')}>
               {t('settings.v2.account.r.usage.action')}

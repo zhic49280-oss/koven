@@ -2758,4 +2758,16 @@ export const enUS: Record<MessageKey, string> = {
   'composer.usage.note': 'From the last successful call · missing data is never filled with 0',
   'composer.usage.refresh': 'Refresh',
   'composer.usage.refreshing': 'Refreshing',
+
+  // Settings v2 · capability tags and panel footers (design src-logo / cap-tag / rnote / panel-foot)
+  'settings.v2.cap.models': 'Models',
+  'settings.v2.cap.search': 'Search',
+  'settings.v2.cap.extract': 'Fetch',
+  'settings.v2.cap.image': 'Image',
+  'settings.v2.cap.subscription': 'Subscription',
+  'settings.v2.tools.fact.read': 'Read-only',
+  'settings.v2.tools.fact.write': 'Write',
+  'settings.v2.tools.fact.exec': 'Exec',
+  'settings.v2.tools.fact.search': 'Search',
+  'settings.v2.tools.p2.foot': 'Model credentials → Connections',
 }

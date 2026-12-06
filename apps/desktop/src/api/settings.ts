@@ -561,11 +561,13 @@ export interface SecretCatalogItem {
   provider_hint: string
 }
 
-/** 保险库状态：只有掩码与是否已配置，绝不返回明文。 */
+/** 保险库状态：只有掩码、是否已配置与静态能力，绝不返回明文。 */
 export interface SecretStatusItem {
   id: string
   configured: boolean
   masked: string
+  /** 目录里的静态能力（search / extract / image / subscription），界面直接展示。 */
+  capabilities: string[]
 }
 
 export interface CliSourceEntry {
@@ -718,6 +720,9 @@ export function toSecretStatuses(payload: unknown): SecretStatusItem[] {
     id: asString(row.id),
     configured: asBoolean(row.configured),
     masked: asString(row.masked),
+    // Older backends omit capabilities: an empty list means "not declared", never
+    // a guessed capability.
+    capabilities: asStringList(row.capabilities),
   }))
 }
 

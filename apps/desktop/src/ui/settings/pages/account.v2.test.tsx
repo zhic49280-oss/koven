@@ -89,14 +89,14 @@ const providers: ProviderRecord[] = [
 ]
 
 const secrets: SecretStatusItem[] = [
-  { id: 'tavily', configured: true, masked: 'tv-••1a' },
-  { id: 'brave', configured: false, masked: '' },
-  { id: 'exa', configured: false, masked: '' },
-  { id: 'firecrawl', configured: false, masked: '' },
-  { id: 'fal', configured: false, masked: '' },
-  { id: 'replicate', configured: false, masked: '' },
-  { id: 'stability', configured: false, masked: '' },
-  { id: 'siliconflow', configured: false, masked: '' },
+  { id: 'tavily', configured: true, masked: 'tv-••1a', capabilities: ['search', 'extract'] },
+  { id: 'brave', configured: false, masked: '', capabilities: [] },
+  { id: 'exa', configured: false, masked: '', capabilities: [] },
+  { id: 'firecrawl', configured: false, masked: '', capabilities: [] },
+  { id: 'fal', configured: false, masked: '', capabilities: [] },
+  { id: 'replicate', configured: false, masked: '', capabilities: [] },
+  { id: 'stability', configured: false, masked: '', capabilities: [] },
+  { id: 'siliconflow', configured: false, masked: '', capabilities: [] },
 ]
 
 const cliSource: CliSourceRecord = {
@@ -232,9 +232,17 @@ describe('settings · account v2 layout', () => {
     // Unsupported sources never reach the list.
     expect(row('gemini')).toBeNull()
 
-    // Rows expose the three-column shell: id / status / actions.
+    // Rows expose the four-column shell: logo / id / status / actions.
     expect(row('anthropic')?.querySelector('.conn-id')).not.toBeNull()
     expect(row('anthropic')?.querySelector('.conn-acts')).not.toBeNull()
+    expect(row('anthropic')?.firstElementChild?.classList.contains('src-logo')).toBe(true)
+
+    // 品牌图是真资产，不是字母方块；能力标签来自目录本身（模型来源）。
+    const logo = row('anthropic')?.querySelector('img.src-logo')
+    expect(logo).not.toBeNull()
+    expect(logo?.getAttribute('src')).toBeTruthy()
+    expect(row('anthropic')?.querySelector('.conn-name .cap-tag')?.textContent).toBe('模型')
+    expect(row('nous')?.querySelector('.conn-name .cap-tag')?.textContent).toBe('模型')
   })
 
   it('条款与风险默认折叠，btn-link 能展开 riskbox', async () => {

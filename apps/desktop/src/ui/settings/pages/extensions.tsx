@@ -92,7 +92,7 @@ export default function ExtensionsPage(): JSX.Element {
             </div>
           </div>
         ) : null}
-        <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border-soft)', display: 'flex', gap: 8 }}>
+        <div className="panel-foot">
           <Btn wired={false}>{t('settings.v2.extensions.install')}</Btn>
           <Btn variant="ghost" wired={false}>
             {t('settings.v2.extensions.openDir')}

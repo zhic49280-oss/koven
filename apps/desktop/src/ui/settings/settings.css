@@ -58,11 +58,16 @@ html[data-theme='light'] {
   display: none;
 }
 
-/* 品牌图：设计稿的 `.logo` 是字母块（`place-items:center` 的文字位）。真图是
-   `<img>`，需要 contain 撑满同一枚 22px 环，否则非方形 logo 会被拉变形。 */
-.kv-settings-root .table .name img.logo {
-  object-fit: contain;
-  padding: 1px;
+/* 品牌图：设计稿只画了真图（`img.src-logo`，object-fit 已在稿里）。仓库里确实
+   没有图的 provider 才落两字缩写；这枚兜底块稿里没有，沿用设计 `.logo` 的底板
+   规格（令牌取色），否则 22px 方块里的字会溢出。 */
+.kv-settings-root .src-logo[data-mono='true'] {
+  display: grid;
+  place-items: center;
+  font: 600 10px var(--font-display);
+  color: var(--fg-xhi);
+  background: var(--surface-3);
+  border: 1px solid var(--border-3);
 }
 
 /* States widgets hosted inside a settings panel (device code, reduced motion)

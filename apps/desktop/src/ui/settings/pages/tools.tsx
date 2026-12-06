@@ -11,35 +11,45 @@ import type { JSX } from 'react'
 import { useCallback, useState } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import { Btn, Chip, PageHead, Panel, Row, Switch } from '../primitives'
+import { Btn, PageHead, Panel, Switch } from '../primitives'
 import { TextArea } from '../fields'
+import { SourceLogo } from '../SourceLogo'
 import { fetchSecrets, saveSecret, testSecret } from '@/api/settings'
 import type { SecretStatusItem } from '@/api/settings'
 import { configList, messageOf, useResource, useSystemConfig } from '../useConfig'
-import { useToast } from '../context'
+import { useSettingsGo, useToast } from '../context'
 
-const TOOLS: readonly { name: string; key: MessageKey }[] = [
-  { name: 'read_file', key: 'settings.v2.tools.d.read_file' },
-  { name: 'write_file', key: 'settings.v2.tools.d.write_file' },
-  { name: 'edit_file', key: 'settings.v2.tools.d.edit_file' },
-  { name: 'run_command', key: 'settings.v2.tools.d.run_command' },
-  { name: 'search_code', key: 'settings.v2.tools.d.search_code' },
-  { name: 'web_search', key: 'settings.v2.tools.d.web_search' },
-  { name: 'web_extract', key: 'settings.v2.tools.d.web_extract' },
-  { name: 'git_inspect', key: 'settings.v2.tools.d.git_inspect' },
+const TOOLS: readonly { name: string; key: MessageKey; noteKey: MessageKey }[] = [
+  { name: 'read_file', key: 'settings.v2.tools.d.read_file', noteKey: 'settings.v2.tools.fact.read' },
+  { name: 'write_file', key: 'settings.v2.tools.d.write_file', noteKey: 'settings.v2.tools.fact.write' },
+  { name: 'edit_file', key: 'settings.v2.tools.d.edit_file', noteKey: 'settings.v2.tools.fact.write' },
+  { name: 'run_command', key: 'settings.v2.tools.d.run_command', noteKey: 'settings.v2.tools.fact.exec' },
+  { name: 'search_code', key: 'settings.v2.tools.d.search_code', noteKey: 'settings.v2.tools.fact.read' },
+  { name: 'web_search', key: 'settings.v2.tools.d.web_search', noteKey: 'settings.v2.tools.fact.search' },
+  { name: 'web_extract', key: 'settings.v2.tools.d.web_extract', noteKey: 'settings.v2.tools.fact.search' },
+  { name: 'git_inspect', key: 'settings.v2.tools.d.git_inspect', noteKey: 'settings.v2.tools.fact.read' },
 ]
 
 /** The four keys the design lists; ids are the secret catalog's own ids. */
-const KEYS: readonly { id: string; name: string; useKey: MessageKey }[] = [
-  { id: 'tavily', name: 'Tavily', useKey: 'settings.v2.tools.u.tavily' },
-  { id: 'firecrawl', name: 'Firecrawl', useKey: 'settings.v2.tools.u.firecrawl' },
-  { id: 'fal', name: 'fal.ai（FLUX）', useKey: 'settings.v2.tools.u.fal' },
-  { id: 'github', name: 'GitHub', useKey: 'settings.v2.tools.u.github' },
+const KEYS: readonly { id: string; name: string }[] = [
+  { id: 'tavily', name: 'Tavily' },
+  { id: 'firecrawl', name: 'Firecrawl' },
+  { id: 'fal', name: 'fal.ai（FLUX）' },
+  { id: 'github', name: 'GitHub' },
 ]
+
+/** Backend capability code → the short tag the catalog uses. Unknown codes are dropped. */
+const CAP_KEYS: Record<string, MessageKey> = {
+  search: 'settings.v2.cap.search',
+  extract: 'settings.v2.cap.extract',
+  image: 'settings.v2.cap.image',
+  subscription: 'settings.v2.cap.subscription',
+}
 
 export default function ToolsPage(): JSX.Element {
   const { t } = useI18n()
   const toast = useToast()
+  const go = useSettingsGo()
   const sys = useSystemConfig()
   const secrets = useResource('settings-secrets', (signal) => fetchSecrets(signal))
   const [editing, setEditing] = useState<string | null>(null)
@@ -115,12 +125,11 @@ export default function ToolsPage(): JSX.Element {
         tag={t('settings.v2.tools.p1.tag', { count: enabledCount })}
       >
         {TOOLS.map((tool) => (
-          <Row
-            key={tool.name}
-            rowKey={`tools.${tool.name}`}
-            label={<span style={{ fontFamily: 'var(--font-mono)', fontSize: '11.5px' }}>{tool.name}</span>}
-            hint={t(tool.key)}
-            ctl={
+          <div className="row" key={tool.name} data-settings-row={`tools.${tool.name}`}>
+            <div className="row-label">
+              <b className="mono-name">{tool.name}</b>
+            </div>
+            <div className="row-ctl">
               <Switch
                 checked={!disabled.includes(tool.name)}
                 label={tool.name}
@@ -128,8 +137,9 @@ export default function ToolsPage(): JSX.Element {
                   void toggleTool(tool.name, next)
                 }}
               />
-            }
-          />
+              <span className="rnote">{t(tool.noteKey)}</span>
+            </div>
+          </div>
         ))}
       </Panel>
 
@@ -141,79 +151,96 @@ export default function ToolsPage(): JSX.Element {
         {KEYS.map((key) => {
           const status = statusOf(key.id)
           const configured = status?.configured === true
+          const caps = (status?.capabilities ?? []).filter((cap) => cap in CAP_KEYS)
           return (
-            <Row
+            <div
+              className="conn"
               key={key.id}
-              rowKey={`tools.key.${key.id}`}
-              label={key.name}
-              hint={
-                <span className="mono" style={{ fontSize: '10.5px' }}>
-                  {configured ? `${status?.masked ?? ''} · ${t(key.useKey)}` : t(key.useKey)}
-                </span>
-              }
-              ctl={
-                <div className="row-ctl">
-                  <Chip state={configured ? 'ok' : ''}>
-                    {configured ? t('settings.v2.tools.key.configured') : t('settings.v2.tools.key.missing')}
-                  </Chip>
-                  {editing === key.id ? (
-                    <>
-                      <input
-                        className="field mono"
-                        style={{ width: 200 }}
-                        value={draft}
-                        autoFocus
-                        placeholder={t('settings.v2.tools.key.placeholder')}
-                        aria-label={key.name}
-                        onChange={(event) => setDraft(event.target.value)}
-                      />
-                      <Btn
-                        variant="primary"
-                        wired={busy !== key.id}
-                        onClick={() => {
-                          void submitKey(key.id)
-                        }}
-                      >
-                        {t('settings.v2.tools.key.save')}
-                      </Btn>
+              data-conn={key.id}
+              data-state={configured ? 'ok' : 'idle'}
+            >
+              <SourceLogo id={key.id} name={key.name} />
+              <div className="conn-id">
+                <div className="conn-name">
+                  {key.name}
+                  {caps.map((cap) => (
+                    <span className="cap-tag" key={cap}>
+                      {t(CAP_KEYS[cap] as MessageKey)}
+                    </span>
+                  ))}
+                </div>
+                {configured && status?.masked !== '' ? (
+                  <div className="conn-sub">{status.masked}</div>
+                ) : null}
+              </div>
+              <span className="conn-st">
+                {configured
+                  ? t('settings.v2.tools.key.configured')
+                  : t('settings.v2.tools.key.missing')}
+              </span>
+              <div className="conn-acts">
+                {editing === key.id ? (
+                  <>
+                    <input
+                      className="field mono"
+                      style={{ width: 200 }}
+                      value={draft}
+                      autoFocus
+                      placeholder={t('settings.v2.tools.key.placeholder')}
+                      aria-label={key.name}
+                      onChange={(event) => setDraft(event.target.value)}
+                    />
+                    <Btn
+                      variant="primary"
+                      wired={busy !== key.id}
+                      onClick={() => {
+                        void submitKey(key.id)
+                      }}
+                    >
+                      {t('settings.v2.tools.key.save')}
+                    </Btn>
+                    <Btn
+                      variant="ghost"
+                      onClick={() => {
+                        setEditing(null)
+                        setDraft('')
+                      }}
+                    >
+                      {t('settings.v2.common.cancel')}
+                    </Btn>
+                  </>
+                ) : (
+                  <>
+                    <Btn
+                      onClick={() => {
+                        setEditing(key.id)
+                        setDraft('')
+                      }}
+                    >
+                      {configured ? t('settings.v2.tools.key.replace') : t('settings.v2.tools.key.paste')}
+                    </Btn>
+                    {configured ? (
                       <Btn
                         variant="ghost"
+                        wired={busy !== key.id}
                         onClick={() => {
-                          setEditing(null)
-                          setDraft('')
+                          void runTest(key.id)
                         }}
                       >
-                        {t('settings.v2.common.cancel')}
+                        {t('settings.v2.common.test')}
                       </Btn>
-                    </>
-                  ) : (
-                    <>
-                      <Btn
-                        onClick={() => {
-                          setEditing(key.id)
-                          setDraft('')
-                        }}
-                      >
-                        {configured ? t('settings.v2.tools.key.replace') : t('settings.v2.tools.key.paste')}
-                      </Btn>
-                      {configured ? (
-                        <Btn
-                          variant="ghost"
-                          wired={busy !== key.id}
-                          onClick={() => {
-                            void runTest(key.id)
-                          }}
-                        >
-                          {t('settings.v2.common.test')}
-                        </Btn>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-              }
-            />
+                    ) : null}
+                  </>
+                )}
+              </div>
+            </div>
           )
         })}
+        <div className="panel-foot">
+          <Btn variant="ghost" onClick={() => go('account')}>
+            {t('settings.v2.tools.p2.foot')}
+          </Btn>
+        </div>
         {secrets.error !== null ? (
           <div className="row">
             <div className="row-label">

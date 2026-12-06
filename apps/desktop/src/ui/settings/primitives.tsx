@@ -35,13 +35,15 @@ export function Panel({ title, desc, tag, id, children, style }: PanelProps): JS
 export interface RowProps {
   label: ReactNode
   hint?: ReactNode
+  /** A data fact that sits next to the control (design `.rnote`), not a sentence. */
+  note?: ReactNode
   ctl: ReactNode
   tall?: boolean
   stack?: boolean
   rowKey?: string
 }
 
-export function Row({ label, hint, ctl, tall, stack, rowKey }: RowProps): JSX.Element {
+export function Row({ label, hint, note, ctl, tall, stack, rowKey }: RowProps): JSX.Element {
   const className = ['row', tall === true ? 'tall' : '', stack === true ? 'stack' : '']
     .filter(Boolean)
     .join(' ')
@@ -51,7 +53,10 @@ export function Row({ label, hint, ctl, tall, stack, rowKey }: RowProps): JSX.El
         <b>{label}</b>
         {hint !== undefined ? <span>{hint}</span> : null}
       </div>
-      <div className="row-ctl">{ctl}</div>
+      <div className="row-ctl">
+        {ctl}
+        {note !== undefined ? <span className="rnote">{note}</span> : null}
+      </div>
     </div>
   )
 }
