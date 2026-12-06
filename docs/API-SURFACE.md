@@ -15,13 +15,22 @@
 浏览器 UI 注意：后端已有 CORS（`null` / localhost 源）、所有 `/api/v1/*` 需要 `Authorization` 头（token）；
 文件选择/保存、打开资源管理器、原生主题这些 IPC 能力在浏览器里没有等价物，需要单独做 Web 版。
 
-## HTTP（116 个操作，22 组）
+## HTTP（141 个操作，28 组）
+
+### approvals
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/approvals` | List Approvals |
+| GET | `/api/v1/approvals/{approval_id}` | Get Approval |
+| POST | `/api/v1/approvals/{approval_id}/decide` | Decide Approval |
 
 ### attachments
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/attachments/{attachment_id}` | Download Attachment |
+| DELETE | `/api/v1/attachments/{attachment_id}` | Delete Attachment |
 | POST | `/api/v1/projects/{project_id}/attachments` | Upload Attachment |
 
 ### auth
@@ -35,6 +44,12 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/capabilities` | Get Capabilities |
+
+### cards
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| PATCH | `/api/v1/cards/{card_id}` | Patch Card |
 
 ### diagnostics
 
@@ -51,6 +66,15 @@
 | POST | `/api/v1/evolution/proposals/{proposal_id}/apply` | Apply Evolution Proposal |
 | POST | `/api/v1/evolution/proposals/{proposal_id}/dismiss` | Dismiss Evolution Proposal |
 | POST | `/api/v1/evolution/proposals/{proposal_id}/rollback` | Rollback Evolution Proposal |
+
+### image
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/image/config` | Get Image Config |
+| PUT | `/api/v1/image/config` | Put Image Config |
+| POST | `/api/v1/image/generate` | Generate Image |
+| GET | `/api/v1/image/models` | List Image Models |
 
 ### imports
 
@@ -95,6 +119,14 @@
 |---|---|---|
 | GET | `/api/v1/models/meta` | Get Model Meta |
 | POST | `/api/v1/models/refresh` | Refresh Models |
+
+### notifications
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/notifications` | List Notifications |
+| POST | `/api/v1/notifications/read-all` | Mark All Read |
+| POST | `/api/v1/notifications/{notification_id}/read` | Mark Notification Read |
 
 ### oauth
 
@@ -149,6 +181,8 @@
 | POST | `/api/v1/providers/cli/ask` | Ask With Cli |
 | POST | `/api/v1/providers/cli/{cli_id}` | Create Cli Provider |
 | POST | `/api/v1/providers/cli/{cli_id}/worker` | Create Cli Worker Provider |
+| GET | `/api/v1/providers/codex` | Codex Status |
+| POST | `/api/v1/providers/codex` | Create Codex Provider |
 | POST | `/api/v1/providers/from-preset` | Create Provider From Preset |
 | GET | `/api/v1/providers/presets` | List Provider Presets |
 | PUT | `/api/v1/providers/{provider_id}` | Update Provider |
@@ -174,7 +208,10 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/v1/search` | Run Search |
+| GET | `/api/v1/search/backends` | Get Search Backends |
+| PUT | `/api/v1/search/backends` | Put Search Backends |
 | POST | `/api/v1/search/fetch` | Fetch Page |
+| GET | `/api/v1/search/managed` | Get Search Managed |
 | PUT | `/api/v1/search/provider` | Select Search Provider |
 | GET | `/api/v1/search/providers` | List Search Providers |
 | GET | `/api/v1/search/sources` | List Sources |
@@ -198,6 +235,7 @@
 |---|---|---|
 | GET | `/api/v1/projects/{project_id}/sessions` | List Sessions |
 | POST | `/api/v1/projects/{project_id}/sessions` | Create Session |
+| POST | `/api/v1/sessions/batch` | Batch Sessions |
 | GET | `/api/v1/sessions/{session_id}` | Get Session |
 | PATCH | `/api/v1/sessions/{session_id}` | Patch Session |
 | DELETE | `/api/v1/sessions/{session_id}` | Delete Session |
@@ -234,6 +272,15 @@
 | GET | `/api/v1/system/paths` | System Paths |
 | GET | `/api/v1/system/ping` | System Ping |
 
+### team
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/team/members` | List Team Members |
+| POST | `/api/v1/team/members` | Create Team Member |
+| PATCH | `/api/v1/team/members/{member_id}` | Update Team Member |
+| DELETE | `/api/v1/team/members/{member_id}` | Archive Team Member |
+
 ### turns
 
 | 方法 | 路径 | 说明 |
@@ -242,6 +289,14 @@
 | POST | `/api/v1/sessions/{session_id}/runs/{run_id}/interrupt` | Interrupt Run |
 | POST | `/api/v1/sessions/{session_id}/steer` | Steer Session |
 | POST | `/api/v1/sessions/{session_id}/turns` | Create Turn |
+
+### updates
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/updates/check` | Check Updates |
+| POST | `/api/v1/updates/download` | Download Update |
+| POST | `/api/v1/updates/install` | Install Update |
 
 ## WebSocket
 
