@@ -18,6 +18,7 @@ import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '@/i18n'
+import { ModalsProvider } from '@/ui/states'
 import { mergeSession } from '@/api/client'
 import { WORK_MODE_STORAGE_KEY } from '@/lib/sidebar/workMode'
 import type { SessionSnapshot } from '@/api/client'
@@ -126,7 +127,9 @@ function mount(initialSpace?: 'solo' | 'studio'): void {
   act(() => {
     root?.render(
       <I18nProvider initialLocale="zh-CN">
-        <Workspace initialSpace={initialSpace} />
+        <ModalsProvider>
+          <Workspace initialSpace={initialSpace} />
+        </ModalsProvider>
       </I18nProvider>
     )
   })
@@ -242,7 +245,7 @@ describe('workspace shell', () => {
         branch: 'feat/session-unique',
         target_branch: 'main',
         status: 'queued',
-        conflict_files: ['src/db/session.ts'],
+        conflict_files: [],
         detail: '会话表唯一索引',
       },
     })
@@ -253,12 +256,12 @@ describe('workspace shell', () => {
     click('.nav-item[data-view-target="merge"]')
     click('[data-testid="workspace-merge-confirm-1"]')
 
-    const dialog = document.querySelector('[data-testid="workspace-merge-dialog"]')
+    const dialog = document.querySelector('[data-testid="kv-merge-gate"]')
     expect(dialog).not.toBeNull()
     expect(dialog?.textContent).toContain('feat/session-unique')
     expect(mergeSessionMock).not.toHaveBeenCalled()
 
-    click('[data-testid="workspace-merge-approve"]')
+    click('[data-testid="kv-merge-gate-confirm"]')
     await flush()
     expect(mergeSessionMock).toHaveBeenCalledWith('s1', 'r1')
   })

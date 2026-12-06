@@ -2474,4 +2474,6 @@ export const enUS: Record<MessageKey, string> = {
   'states.error.retryNow': 'Retry now',
   'states.error.retrying': 'Retrying (attempt {attempt}, in {seconds}s)',
   'states.error.retryStep': 'Retry this step',
+  'states.merge.subShort': 'Merge {branch} into the current mainline',
+  'studio.merge.conflictCheck': 'Conflicting files',
 }

@@ -29,6 +29,7 @@ import { fetchProjectGitStatus, listSessions } from '@/api/sidebar'
 import { readWorkMode, writeWorkMode } from '@/lib/sidebar/workMode'
 import type { WorkMode } from '@/lib/sidebar/workMode'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
+import { ModalsProvider } from '@/ui/states'
 import {
   selectActiveProjectId,
   selectActiveSessionId,
@@ -346,7 +347,7 @@ export default function App(): JSX.Element {
     boot === 'ready' && providers !== null && providers.length === 0 && !firstRunDone
 
   return (
-    <>
+    <ModalsProvider>
       <Workspace
         // The chosen default space comes from the real preference; re-mounting on a
         // change is what applies it (the shell owns the live switch after that).
@@ -369,6 +370,6 @@ export default function App(): JSX.Element {
         onOpenModels={openModels}
         onClose={closeFirstRun}
       />
-    </>
+    </ModalsProvider>
   )
 }

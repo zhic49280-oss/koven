@@ -2482,4 +2482,6 @@ export const zhCN = {
   'states.error.retryNow': '立即重试',
   'states.error.retrying': '正在重试（第 {attempt} 次，{seconds} 秒后）',
   'states.error.retryStep': '重试本步',
+  'states.merge.subShort': '合并 {branch} 到当前主线',
+  'studio.merge.conflictCheck': '冲突文件',
 } as const

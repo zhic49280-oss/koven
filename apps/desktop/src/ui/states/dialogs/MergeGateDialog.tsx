@@ -29,8 +29,9 @@ export interface MergeGatePayload {
   /** Branch the merge lands on, e.g. `main`. */
   target: string
   branch: string
-  commitCount: number
-  memberCount: number
+  /** Unknown → the subtitle omits it instead of printing a fake 0. */
+  commitCount?: number
+  memberCount?: number
   checks: MergeCheck[]
   /** Real conflicting paths; empty → the block is not rendered. */
   conflictFiles?: string[]
@@ -133,7 +134,11 @@ export default function MergeGateDialog({
         </svg>
       }
       title={t('states.merge.title', { target })}
-      subtitle={t('states.merge.sub', { branch, commits: commitCount, members: memberCount })}
+      subtitle={
+        commitCount === undefined || memberCount === undefined
+          ? t('states.merge.subShort', { branch })
+          : t('states.merge.sub', { branch, commits: commitCount, members: memberCount })
+      }
       wide
       busy={busy}
       requireText={

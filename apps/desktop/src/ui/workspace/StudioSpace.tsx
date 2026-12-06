@@ -20,12 +20,13 @@ import type { JSX } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { fetchSessionSnapshot, mergeSession } from '@/api/client'
+import { useModals } from '@/ui/states'
 import { draftOf, setDraft } from '@/lib/chat/drafts'
 import type { DraftMap } from '@/lib/chat/drafts'
 import type { SlashLine } from '@/lib/chat/slash'
 import { roleKey } from '@/lib/chat/roles'
 import { buildQuickSessionInput, createSwarmSession } from '@/api/sidebar'
-import { afterUserTurn, reloadSnapshot, steerActiveRun, stopRun } from '@/lib/workspace/sessionActions'
+import { afterUserTurn, reloadSnapshot, steerActiveRun } from '@/lib/workspace/sessionActions'
 import { settingsStore } from '@/stores/settingsStore'
 import {
   selectMergeQueue,
@@ -36,7 +37,7 @@ import {
   teamStore,
   useTeam,
 } from '@/stores/teamStore'
-import type { MergeQueueView, TeamMemberView } from '@/stores/teamStore'
+import type { TeamMemberView } from '@/stores/teamStore'
 import {
   selectActiveProjectId,
   selectActiveSession,
@@ -159,8 +160,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
   const [pendingText, setPendingText] = useState<string | null>(null)
   const [commandLines, setCommandLines] = useState<Record<string, SlashLine[]>>({})
   const [creating, setCreating] = useState(false)
-  const [pendingMerge, setPendingMerge] = useState<MergeQueueView | null>(null)
-  const [merging, setMerging] = useState(false)
+  const modals = useModals()
 
   const project = projects.find((item) => item.id === activeProjectId) ?? null
   const activeRun = activeRunOf(runs)
@@ -251,8 +251,15 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
     if (activeSessionId === null || activeRun === null) {
       return
     }
-    void stopRun(activeSessionId, activeRun.id).catch(report)
-  }, [activeRun, activeSessionId, report])
+    modals.openInterrupt({
+      sessionId: activeSessionId,
+      runId: activeRun.id,
+      runningCount: 1,
+      onStopped: () => {
+        void reloadSnapshot(activeSessionId).catch(report)
+      },
+    })
+  }, [activeRun, activeSessionId, modals, report])
 
   const handleSteer = useCallback(
     async (text: string): Promise<void> => {
@@ -293,23 +300,17 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
     [report, reportError, t]
   )
 
-  const confirmMerge = useCallback((): void => {
-    if (pendingMerge === null || activeSessionId === null || streamRun === null) {
-      return
-    }
-    setMerging(true)
-    void (async () => {
-      try {
-        await mergeSession(activeSessionId, streamRun.id)
-        setPendingMerge(null)
-        await reloadSnapshot(activeSessionId)
-      } catch (error) {
-        report(error)
-      } finally {
-        setMerging(false)
+  const runMerge = useCallback(
+    async (): Promise<void> => {
+      if (activeSessionId === null || streamRun === null) {
+        return
       }
-    })()
-  }, [activeSessionId, pendingMerge, report, streamRun])
+      await mergeSession(activeSessionId, streamRun.id)
+      await reloadSnapshot(activeSessionId)
+      setView('merge')
+    },
+    [activeSessionId, report, streamRun]
+  )
 
   const viewCount = (id: StudioView): number | null => {
     if (id === 'chat') {
@@ -754,7 +755,22 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
             setView('diff')
           }}
           onMerge={(merge) => {
-            setPendingMerge(merge)
+            modals.openMergeGate({
+              target: merge.targetBranch,
+              branch: merge.branch,
+              // Only the conflict check is real data; typecheck/tests are not exposed
+              // by the API, so they are not invented here.
+              checks: [
+                {
+                  id: 'conflicts',
+                  label: t('studio.merge.conflictCheck'),
+                  state: merge.conflictFiles.length > 0 ? 'fail' : 'pass',
+                  meta: String(merge.conflictFiles.length),
+                },
+              ],
+              conflictFiles: merge.conflictFiles,
+              onMerge: runMerge,
+            })
           }}
           mergeDisabled={!canMerge}
         />
@@ -766,40 +782,6 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
         />
       </div>
 
-      {pendingMerge === null ? null : (
-        <dialog className="dlg" open aria-labelledby="workspace-merge-title" data-testid="workspace-merge-dialog">
-          <div className="dlg-hd">
-            <b id="workspace-merge-title">{t('studio.merge.button')}</b>
-            <span>
-              {t('studio.merge.confirm', {
-                branch: pendingMerge.branch,
-                target: pendingMerge.targetBranch,
-              })}
-            </span>
-          </div>
-          <div className="dlg-ft">
-            <button
-              type="button"
-              className="ghost"
-              disabled={merging}
-              onClick={() => {
-                setPendingMerge(null)
-              }}
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className="pri"
-              disabled={merging}
-              data-testid="workspace-merge-approve"
-              onClick={confirmMerge}
-            >
-              {merging ? t('studio.merge.merging') : t('studio.merge.button')}
-            </button>
-          </div>
-        </dialog>
-      )}
     </section>
   )
 }

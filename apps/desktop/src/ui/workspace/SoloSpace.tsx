@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Portrait from './Portrait'
 import type { JSX } from 'react'
 import { useI18n } from '@/i18n'
+import { useModals } from '@/ui/states'
 import type { MessageKey } from '@/i18n/types'
 import { fetchSessionUsage, patchMemory } from '@/api/chat'
 import type { SessionUsage } from '@/api/chat'
@@ -26,7 +27,7 @@ import { draftOf, setDraft } from '@/lib/chat/drafts'
 import type { DraftMap } from '@/lib/chat/drafts'
 import type { SlashLine } from '@/lib/chat/slash'
 import { buildQuickSessionInput, createSwarmSession, pickAndAddProject } from '@/api/sidebar'
-import { afterUserTurn, reloadSnapshot, steerActiveRun, stopRun } from '@/lib/workspace/sessionActions'
+import { afterUserTurn, reloadSnapshot, steerActiveRun } from '@/lib/workspace/sessionActions'
 import { settingsStore } from '@/stores/settingsStore'
 import {
   selectActiveProjectId,
@@ -117,6 +118,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
   const [usage, setUsage] = useState<SessionUsage | null>(null)
   const memoryRef = useRef<HTMLElement | null>(null)
 
+  const modals = useModals()
   const project = projects.find((item) => item.id === activeProjectId) ?? null
   const activeRun = activeRunOf(runs)
   const latestRun = latestRunOf(runs)
@@ -222,8 +224,15 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
     if (activeSessionId === null || activeRun === null) {
       return
     }
-    void stopRun(activeSessionId, activeRun.id).catch(report)
-  }, [activeRun, activeSessionId, report])
+    modals.openInterrupt({
+      sessionId: activeSessionId,
+      runId: activeRun.id,
+      runningCount: 1,
+      onStopped: () => {
+        void reloadSnapshot(activeSessionId).catch(report)
+      },
+    })
+  }, [activeRun, activeSessionId, modals, report])
 
   const handleSteer = useCallback(
     async (text: string): Promise<void> => {
