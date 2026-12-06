@@ -2663,6 +2663,7 @@ def _build_runtime(db: SwarmDB, paths: AppPaths, provider_id: str, model: str) -
     """按已保存的 provider 配置构建真实运行时；缺配置时抛结构化错误。"""
 
     from koven.providers.gateway import LLMGateway
+    from koven.providers.native_search import native_search_backend
     from koven.providers.store import ProviderStore
     from koven.providers.vault import DpapiVault
     from koven.runtime.agent_runtime import LocalAgentRuntime
@@ -2671,20 +2672,22 @@ def _build_runtime(db: SwarmDB, paths: AppPaths, provider_id: str, model: str) -
     providers = [cfg for cfg in store.configs() if cfg.id]
     if not providers:
         raise RuntimeError("BATCH_PROVIDER_MISSING：尚未配置任何模型供应商（先用桌面端或 API 配置 provider）")
-    gateway = LLMGateway(
-        providers,
-        vault=DpapiVault(paths),
-        recorder=lambda **row: db.add_llm_request(**{k: v for k, v in row.items() if k in _LLM_ROW_FIELDS}),
-    )
-    if provider_id:
-        gateway.provider(provider_id)  # 未知 provider 立刻失败
     # 压缩阈值/保留轮数/context_window 与桌面端同源：读 config.yaml；读坏时回落默认。
+    # 先读配置再建网关：``web.search_backend=openai-native`` 要传进网关才能生效。
     try:
         from koven.storage.app_config import load_config  # noqa: PLC0415
 
         config: Any = load_config(paths)
     except Exception:  # noqa: BLE001 - 配置损坏不能阻断批量运行
         config = None
+    gateway = LLMGateway(
+        providers,
+        vault=DpapiVault(paths),
+        recorder=lambda **row: db.add_llm_request(**{k: v for k, v in row.items() if k in _LLM_ROW_FIELDS}),
+        web_search_backend=native_search_backend(config),
+    )
+    if provider_id:
+        gateway.provider(provider_id)  # 未知 provider 立刻失败
     return LocalAgentRuntime(gateway, db=db, config=config)
 
 

@@ -25,8 +25,10 @@ import httpx
 
 from .adapters.anthropic_adapter import AnthropicAdapter
 from .adapters.cli_adapter import CLI_AGENT_TYPES, CliAgentAdapter
+from .adapters.codex_responses import CodexResponsesAdapter
 from .adapters.gemini_adapter import GeminiAdapter
 from .adapters.openai_compat import OpenAICompatAdapter
+from .codex import CODEX_PROVIDER_TYPE, CodexAuthError, model_catalog as codex_model_catalog, read_auth
 from .errors import RETRYABLE_CODES, LLMError, LLMErrorCode, classify
 from .reasoning import normalize_reasoning_effort
 
@@ -77,6 +79,7 @@ class LLMGateway:
         on_context_overflow: ContextOverflowHook | None = None,
         max_context_compactions: int = 1,
         usage_sink: Callable[..., Any] | None = None,
+        web_search_backend: str = "",
     ) -> None:
         self._providers = [p for p in providers if p.id]
         self._vault = vault
@@ -95,6 +98,8 @@ class LLMGateway:
         self._on_context_overflow = on_context_overflow
         self._max_context_compactions = max(0, int(max_context_compactions))
         self._usage_sink = usage_sink
+        #: ``web.search_backend``：``openai-native`` 时 Codex Responses 用服务端搜索。
+        self._web_search_backend = str(web_search_backend or "").strip().lower()
     # ---- 配置与解析 -------------------------------------------------
     def providers(self) -> list[ProviderConfig]:
         return list(self._providers)
@@ -142,10 +147,27 @@ class LLMGateway:
         chosen = model or provider.default_model or (provider.models[0] if provider.models else "")
         if not chosen and provider.type not in CLI_AGENT_TYPES:
             raise LLMError(LLMErrorCode.MODEL_NOT_FOUND, f"供应商 {provider.id} 未配置模型")
+        api_key = self._api_key(provider)
+        codex_account_id = ""
+        if provider.type == CODEX_PROVIDER_TYPE:
+            # 保险库/环境变量里显式配了令牌就用它；否则只读本机 codex login 的
+            # auth.json（订阅令牌，不刷新、不写回）。
+            if not api_key:
+                try:
+                    auth = read_auth()
+                except CodexAuthError as exc:
+                    raise LLMError(
+                        LLMErrorCode.AUTH_FAILED,
+                        f"{exc.message}",
+                        provider=provider.id,
+                        model=chosen,
+                    ) from exc
+                api_key = auth.access_token
+                codex_account_id = auth.account_id
         return {
             "provider": provider.id,
             "type": provider.type,
-            "api_key": self._api_key(provider),
+            "api_key": api_key,
             "base_url": provider.base_url,
             "model": chosen,
             "cli_id": provider.cli_id,
@@ -158,6 +180,9 @@ class LLMGateway:
             # 原样交给适配器；非法/空值由 providers.reasoning 归一化成「不传」，
             # 绝不在这里补 medium 默认档位。
             "reasoning_effort": normalize_reasoning_effort(reasoning_effort),
+            # ``web.search_backend`` 原样透传给适配器：只有 Codex Responses 认这个开关。
+            "web_search_backend": self._web_search_backend,
+            "codex_account_id": codex_account_id,
         }
 
     def _http(self) -> httpx.AsyncClient:
@@ -189,6 +214,8 @@ class LLMGateway:
             return CliAgentAdapter(cfg)
         if kind in ("openai", "openai_compat", "openai_compatible", "deepseek", "azure_openai"):
             return OpenAICompatAdapter(self._http())
+        if kind == CODEX_PROVIDER_TYPE:
+            return CodexResponsesAdapter(self._http())
         if kind == "anthropic":
             return AnthropicAdapter(self._http())
         if kind == "gemini":
@@ -505,6 +532,10 @@ class LLMGateway:
         cfg = self._cfg(provider, "", None, None)
         key = cfg["api_key"]
         kind = str(cfg.get("type") or "openai").lower()
+        if kind == CODEX_PROVIDER_TYPE:
+            # 订阅端点没有公开的 /models：清单来自本机 config.toml + 显式 catalog，
+            # 不联网探测、也不编造模型。
+            return codex_model_catalog()
         client = self._http()
         headers = {"Accept": "application/json"}
         base = str(cfg.get("base_url") or "").rstrip("/")

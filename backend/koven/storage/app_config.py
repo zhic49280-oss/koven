@@ -140,6 +140,9 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
         "extract": {
             "char_limit": 15000,
         },
+        # 搜索执行后端："openai-native" = 由 Codex Responses 服务端 web_search 执行；
+        # 空串 = 走本地搜索降级链。
+        "search_backend": "",
     },
     "tools": {
         "computer_use": False,
@@ -560,6 +563,10 @@ class ExtractConfig(_Base):
 class WebConfig(_Base):
     search: SearchConfig = Field(default_factory=SearchConfig)
     extract: ExtractConfig = Field(default_factory=ExtractConfig)
+    #: 搜索执行后端。``openai-native`` 表示交给 Codex Responses 服务端搜索
+    #: （``tools: [{"type": "web_search"}]``）；其它值/空串走本地降级链。
+    #: 这里只存字符串、不做白名单校验：写错一个值不该让整份 config.yaml 打回默认。
+    search_backend: str = ""
 
 
 class ToolsConfig(_Base):

@@ -20,6 +20,14 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from koven.providers.cli_agent import CliAgent, find_spec, scan_clis
+from koven.providers.codex import (
+    CODEX_BASE_URL,
+    CODEX_PROVIDER_TYPE,
+    CodexAuthError,
+    auth_path as codex_auth_path,
+    model_catalog as codex_model_catalog,
+    read_auth as codex_read_auth,
+)
 from koven.providers.errors import LLMError
 from koven.providers.gateway import LLMGateway
 from koven.core.db import SwarmDB
@@ -403,6 +411,91 @@ async def create_cli_provider(cli_id: str) -> ProviderOut:
         "cli_id": spec.id,
         "enabled": True,
         "timeout_s": 180.0,
+    }
+    try:
+        record = await _with_store(lambda store: store.create(data, None))
+    except ProviderStoreError as exc:
+        raise _fail(exc) from exc
+    return ProviderOut(**record)
+
+
+class CodexStatusOut(BaseModel):
+    """本机 Codex 登录态（只读）：令牌本体永不出现在响应里。"""
+
+    model_config = ConfigDict(extra="forbid")
+    logged_in: bool
+    auth_mode: str = ""
+    account_id: str = ""
+    last_refresh: str = ""
+    auth_path: str = ""
+    models: list[str] = Field(default_factory=list)
+    default_model: str = ""
+    message: str = ""
+
+
+@router.get("/providers/codex", response_model=CodexStatusOut)
+async def codex_status() -> CodexStatusOut:
+    """``codex_responses`` 是否可用：读 ``$CODEX_HOME``/``~/.codex/auth.json``（只读）。"""
+
+    def work() -> CodexStatusOut:
+        path = str(codex_auth_path())
+        models = codex_model_catalog()
+        try:
+            auth = codex_read_auth()
+        except CodexAuthError as exc:
+            return CodexStatusOut(
+                logged_in=False,
+                auth_path=path,
+                models=models,
+                default_model=models[0] if models else "",
+                message=exc.message,
+            )
+        return CodexStatusOut(
+            logged_in=True,
+            auth_mode=auth.auth_mode,
+            account_id=auth.account_id,
+            last_refresh=auth.last_refresh,
+            auth_path=auth.path or path,
+            models=models,
+            default_model=models[0] if models else "",
+        )
+
+    return await asyncio.to_thread(work)
+
+
+@router.post("/providers/codex", response_model=ProviderOut, status_code=201)
+async def create_codex_provider() -> ProviderOut:
+    """把本机 Codex 登录态注册成供应商（``type=codex_responses``，不需要 API Key）。
+
+    没有 ``auth.json`` 时返回 400 ``CODEX_NOT_LOGGED_IN``：先运行 ``codex login``，
+    绝不伪造一个「已登录」的供应商。模型清单只来自本机 ``config.toml`` 与显式 catalog。
+    """
+
+    def prepare() -> list[str]:
+        codex_read_auth()  # 未登录在这里抛 CodexAuthError（带稳定 code）
+        return codex_model_catalog()
+
+    try:
+        models = await asyncio.to_thread(prepare)
+    except CodexAuthError as exc:
+        raise _error(exc.status_code, exc.code, exc.message) from exc
+    if not models:
+        raise _error(
+            400,
+            "CODEX_MODEL_UNKNOWN",
+            "Codex 登录态里没有可验证的模型；请在 config.toml 里设置 model 后重试",
+        )
+    data: dict[str, Any] = {
+        "id": "codex",
+        "name": "OpenAI Codex（ChatGPT 订阅）",
+        "type": CODEX_PROVIDER_TYPE,
+        "base_url": CODEX_BASE_URL,
+        "default_model": models[0],
+        "models": models,
+        "enabled": True,
+        # 凭据=复用官方 CLI 登录态（只读 auth.json），不是 API Key。
+        "credential_kind": "oauth_cli_import",
+        "timeout_s": 300.0,
     }
     try:
         record = await _with_store(lambda store: store.create(data, None))

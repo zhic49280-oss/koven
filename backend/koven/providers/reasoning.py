@@ -155,4 +155,11 @@ def plan_reasoning(
             note=ANTHROPIC_BUDGET_SOURCE,
         )
 
+    if kind == "codex_responses":
+        # Codex Responses 端点的推理档位是 ``reasoning.effort``（不是顶层
+        # ``reasoning_effort``）；该端点上的模型全部是推理模型，不需要再按模型族判断。
+        return ReasoningPlan(
+            effort=normalized, applied=True, field="reasoning.effort", value=normalized
+        )
+
     return _ignored(normalized, "protocol_does_not_support_reasoning_effort")

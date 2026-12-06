@@ -18,6 +18,7 @@ from ..storage.config_store import ConfigStore
 from ..storage.dotenv import parse_with_warnings
 from ..storage.paths import AppPaths
 from .cli_agent import CLI_IDS
+from .codex import CODEX_PROVIDER_TYPE, is_logged_in as codex_is_logged_in
 from .types import CREDENTIAL_KINDS, ProviderConfig, normalize_credential_kind
 from .vault import InvalidCredentialRef, SecretVault, create_default_vault, validate_ref
 
@@ -26,6 +27,8 @@ __all__ = ["ProviderStore", "ProviderStoreError", "PROVIDER_TYPES"]
 #: 支持的协议族；``openai_compatible`` 覆盖 DeepSeek / 小米 / Moonshot / vLLM / Ollama。
 #: ``cli_agent`` 是本机 CLI 单轮后端（B-D8a）：无 base_url、无 API Key、无工具。
 #: ``cli_worker`` 是本机 CLI 卡片执行器（B-D8b）：只能跑卡片，不能当对话模型。
+#: ``codex_responses`` 是 ChatGPT 订阅（Codex Responses 端点）：凭据来自本机
+#: ``codex login`` 的 ``auth.json``（只读），不是 API Key、也不是 CLI 单轮。
 PROVIDER_TYPES = (
     "openai",
     "anthropic",
@@ -33,6 +36,7 @@ PROVIDER_TYPES = (
     "openai_compatible",
     "cli_agent",
     "cli_worker",
+    CODEX_PROVIDER_TYPE,
 )
 #: 需要 ``cli_id`` 的本机 CLI 类型。
 _CLI_PROVIDER_TYPES = ("cli_agent", "cli_worker")
@@ -203,7 +207,10 @@ class ProviderStore:
                 )
         else:
             cli_id = ""
-        credential_kind = str(payload.get("credential_kind") or "api_key").strip().lower()
+        credential_kind = str(payload.get("credential_kind") or "").strip().lower()
+        if not credential_kind:
+            # Codex 订阅默认「复用官方 CLI 登录态」；其余类型仍是 API Key。
+            credential_kind = "oauth_cli_import" if kind == CODEX_PROVIDER_TYPE else "api_key"
         if credential_kind not in CREDENTIAL_KINDS:
             raise ProviderStoreError(
                 "INVALID_CREDENTIAL_KIND", f"credential_kind 必须是 {CREDENTIAL_KINDS}"
@@ -383,6 +390,11 @@ class ProviderStore:
         data = ProviderConfig.from_dict(record).as_public_dict()
         source = self.key_source(provider_id)
         data["has_key"] = bool(source)
+        if not source and str(data.get("type") or "") == CODEX_PROVIDER_TYPE:
+            # Codex 订阅的凭据来自本机 codex login 的 auth.json（只读）：有登录态
+            # 就算「有可用凭据」。``key_source`` 不新增取值（前端只认 vault/env），
+            # 所以这里只影响 has_key，绝不谎报来源。
+            data["has_key"] = codex_is_logged_in()
         # vault / env / '': tell the UI where the key comes from, never the value.
         data["key_source"] = source
         # .env has this key name but it is not allowlisted yet, so it is inert.

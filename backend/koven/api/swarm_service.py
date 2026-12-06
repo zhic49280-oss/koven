@@ -57,6 +57,7 @@ from koven.harness.loop import run_turn as run_harness_turn
 from koven.harness.types import RunPolicy, ToolCall, ToolOutcome, Turn
 from koven.providers.errors import LLMError, LLMErrorCode
 from koven.providers.gateway import LLMGateway
+from koven.providers.native_search import native_search_backend
 from koven.providers.store import ProviderStore
 from koven.providers.types import NormalizedChunk, merge_tool_calls
 from koven.providers.vault import DpapiVault
@@ -1299,6 +1300,8 @@ class SwarmService:
                 vault=DpapiVault(self.paths),
                 recorder=self._record_llm,
                 emit=self._emit,
+                # ``web.search_backend=openai-native`` 时由 Codex Responses 服务端搜索。
+                web_search_backend=native_search_backend(getattr(self, "config", None)),
             )
         return self._gateway
 

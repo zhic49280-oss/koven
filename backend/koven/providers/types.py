@@ -208,7 +208,7 @@ class ProviderConfig:
     """``providers.json`` 的一条供应商元数据（**不含明文 Key**）。"""
 
     id: str
-    type: str  # openai | anthropic | gemini | openai_compatible
+    type: str    # openai | anthropic | gemini | openai_compatible | codex_responses | cli_agent | cli_worker
     base_url: str = ""
     default_model: str = ""
     models: list[str] = field(default_factory=list)
