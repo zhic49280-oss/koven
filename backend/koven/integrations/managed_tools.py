@@ -9,10 +9,16 @@ access token**：
   （``search_type: "fast"``，对所有 Nous 身份开放，不额外校验付费权益）；
 * 提取：``POST https://firecrawl-gateway.nousresearch.com/v1/scrape``
   （与 Firecrawl 官方 ``/v1/scrape`` 同 body，网关替换 origin + 用 Nous token 鉴权）；
-* 生图：``POST https://fal-gateway.nousresearch.com/<model_id>``（FAL 队列协议：
-  提交 → 轮询 ``status_url`` → ``response_url``），Krea / Portal 两个后端本轮
-  **未接线**，状态里如实标 ``supported=false``，请求时返回
-  ``MANAGED_BACKEND_UNSUPPORTED``，绝不假装成功。
+* 生图：三个后端共用同一个 Nous access token，协议各自不同：
+  - ``fal``：``POST https://fal-gateway.nousresearch.com/<model_id>``（FAL 队列协议：
+    提交 → 轮询 ``status_url`` → 读 ``response_url``）；
+  - ``krea``：``POST https://krea-gateway.nousresearch.com/generate/image/krea/...``
+    （Krea 作业协议：提交拿 ``job_id`` → 轮询 ``GET /jobs/{job_id}`` → ``result.urls[]``）；
+  - ``portal``：``POST https://inference-api.nousresearch.com/v1/chat/completions``
+    （OpenAI 风格 ``modalities: ["image","text"]``，图片在
+    ``choices[].message.images[].image_url.url``）。
+
+  目录外的模型 id 一律 ``IMAGE_MODEL_UNSUPPORTED``（501），**绝不编造模型**。
 
 token 来源：:class:`providers.vault.SecretVault` 的 ``nous:access_token``
 （``providers/oauth/registry.py`` 里 ``nous`` spec 的 ``credential_ref``）。
@@ -32,6 +38,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal, Protocol, runtime_checkable
@@ -40,6 +47,8 @@ import httpx
 
 __all__ = [
     "DEFAULT_GATEWAY_DOMAIN",
+    "DEFAULT_IMAGE_MODEL",
+    "DEFAULT_IMAGE_MODELS",
     "FIRECRAWL_GATEWAY",
     "IMAGE_BACKENDS",
     "IMAGE_MODELS",
@@ -55,6 +64,8 @@ __all__ = [
     "TokenReader",
     "decide_route",
     "gateway_origin",
+    "image_default_model",
+    "image_models_for",
     "managed_ready",
 ]
 
@@ -70,21 +81,40 @@ PERPLEXITY_GATEWAY: Final[str] = "https://perplexity-gateway.nousresearch.com"
 FIRECRAWL_GATEWAY: Final[str] = "https://firecrawl-gateway.nousresearch.com"
 FAL_GATEWAY: Final[str] = "https://fal-gateway.nousresearch.com"
 KREA_GATEWAY: Final[str] = "https://krea-gateway.nousresearch.com"
-PORTAL_BASE: Final[str] = "https://portal.nousresearch.com"
+#: Nous Portal 的 **推理** 入口（chat-completions）；``portal.nousresearch.com`` 是计费网页，
+#: 不能用来生图。与 ``providers/oauth/registry.py`` 的 ``_NOUS_INFERENCE_BASE_URL`` 同值。
+PORTAL_BASE: Final[str] = "https://inference-api.nousresearch.com/v1"
 
 #: 已接线的托管 vendor：``perplexity``（搜索）与 ``firecrawl``（搜索 + 提取）。
 MANAGED_VENDORS: Final[tuple[str, ...]] = ("perplexity", "firecrawl")
 
-#: 生图后端。``krea`` / ``portal`` 本轮只有状态位，没有实现（请求时明确报未接线）。
+#: 生图后端：三条通道都只认 Nous access token，只是提交/轮询协议不同。
+#: ``supported`` 是「本仓真的实现了」的开关，不是权益判定（权益由网关 402/403 裁决）。
 IMAGE_BACKENDS: Final[dict[str, dict[str, Any]]] = {
-    "fal": {"label": "FAL (Nous 网关)", "supported": True, "gateway": FAL_GATEWAY},
-    "krea": {"label": "Krea (Nous 网关)", "supported": False, "gateway": KREA_GATEWAY},
-    "portal": {"label": "Nous Portal", "supported": False, "gateway": PORTAL_BASE},
+    "fal": {
+        "label": "FAL (Nous 网关)",
+        "supported": True,
+        "gateway": FAL_GATEWAY,
+        "protocol": "fal-queue",
+    },
+    "krea": {
+        "label": "Krea (Nous 网关)",
+        "supported": True,
+        "gateway": KREA_GATEWAY,
+        "protocol": "krea-jobs",
+    },
+    "portal": {
+        "label": "Nous Portal",
+        "supported": True,
+        "gateway": PORTAL_BASE,
+        "protocol": "chat-completions",
+    },
 }
 
-#: 生图模型目录：**只收录真实存在于 FAL 的 model id**（与 Hermes 的
-#: ``tools/image_generation_catalog.py`` 同名同 id），``backend`` 指明由哪个网关服务。
-#: 目录为空时不允许生图（``IMAGE_MODEL_REQUIRED``）；这里绝不编造 id。
+#: 生图模型目录：**只收录真实存在的 model id**（与 Hermes 的 ``tools/image_generation_catalog.py``、
+#: ``plugins/image_gen/krea``、``plugins/image_gen/openrouter`` 的 Portal catalog 同名同 id），
+#: ``backend`` 指明由哪条通道服务，``sizes`` 是语义画幅 → 该后端自己的尺寸枚举，
+#: ``submit_path`` 是 Krea 网关的提交路径。目录为空时不允许生图（``IMAGE_MODEL_REQUIRED``）。
 IMAGE_MODELS: Final[tuple[dict[str, Any], ...]] = (
     {
         "id": "fal-ai/flux-2/klein/9b",
@@ -104,14 +134,102 @@ IMAGE_MODELS: Final[tuple[dict[str, Any], ...]] = (
         "backend": "fal",
         "sizes": {"landscape": "landscape_16_9", "square": "square_hd", "portrait": "portrait_16_9"},
     },
+    # Krea：id / 提交路径来自 Hermes 的 ``plugins/image_gen/krea``（Krea 官方 model id）。
+    {
+        "id": "krea-2-medium",
+        "label": "Krea 2 Medium",
+        "backend": "krea",
+        "submit_path": "/generate/image/krea/krea-2/medium",
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
+    {
+        "id": "krea-2-large",
+        "label": "Krea 2 Large",
+        "backend": "krea",
+        "submit_path": "/generate/image/krea/krea-2/large",
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
+    {
+        "id": "krea-2-medium-turbo",
+        "label": "Krea 2 Medium Turbo",
+        "backend": "krea",
+        "submit_path": "/generate/image/krea/krea-2/medium-turbo",
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
+    {
+        "id": "krea-3",
+        "label": "Krea 3",
+        "backend": "krea",
+        "submit_path": "/generate/image/krea/krea-3",
+        # Krea 3 用 thinking_mode + resolution，不用 creativity/slider。
+        "krea3": True,
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
+    # Portal：chat-completions 图片模型（Hermes ``plugins/image_gen/openrouter`` 的 ``nous`` 行）。
+    # 这里只列 Hermes 快照里确定存在的 id；Portal 新增模型不猜，改目录才能用。
+    {
+        "id": "openai/gpt-5.4-image-2",
+        "label": "GPT-5.4 Image 2 (Portal)",
+        "backend": "portal",
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
+    {
+        "id": "google/gemini-3-pro-image",
+        "label": "Gemini 3 Pro Image (Portal)",
+        "backend": "portal",
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
+    {
+        "id": "google/gemini-3.1-flash-image",
+        "label": "Gemini 3.1 Flash Image (Portal)",
+        "backend": "portal",
+        "sizes": {"landscape": "16:9", "square": "1:1", "portrait": "9:16"},
+    },
 )
 
 #: 网关 origin 覆盖用的环境变量前缀：``PERPLEXITY_GATEWAY_URL`` 等。
 _GATEWAY_ENV_SUFFIX: Final[str] = "_GATEWAY_URL"
 
 _GATEWAY_TIMEOUT_S: Final[float] = 60.0
-#: 生图默认模型（目录首项）；目录为空时为空串。
-DEFAULT_IMAGE_MODEL: Final[str] = IMAGE_MODELS[0]["id"] if IMAGE_MODELS else ""
+#: 每个后端的默认模型（目录里该后端的第一项；没有则空串）。
+DEFAULT_IMAGE_MODELS: Final[dict[str, str]] = {
+    backend: next(
+        (str(item["id"]) for item in IMAGE_MODELS if item["backend"] == backend), ""
+    )
+    for backend in IMAGE_BACKENDS
+}
+#: 全局默认模型（``fal`` 首项）；目录为空时为空串。
+DEFAULT_IMAGE_MODEL: Final[str] = DEFAULT_IMAGE_MODELS.get("fal", "") or (
+    IMAGE_MODELS[0]["id"] if IMAGE_MODELS else ""
+)
+#: Krea 轮询时可重试的 HTTP 状态（其余 4xx 是永久失败，别烧完轮询次数）。
+_KREA_RETRYABLE_STATUSES: Final[frozenset[int]] = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
+#: Krea 终态；``completed_at`` 作为不认识的 status 枚举的兜底终态标记。
+_KREA_TERMINAL: Final[frozenset[str]] = frozenset({"completed", "failed", "cancelled"})
+
+
+def image_default_model(backend: str) -> str:
+    """某个后端的默认模型 id（未知后端回落到全局默认）。"""
+
+    key = str(backend or "").strip().lower()
+    return DEFAULT_IMAGE_MODELS.get(key, "") or DEFAULT_IMAGE_MODEL
+
+
+def image_models_for(backend: str) -> list[dict[str, Any]]:
+    """目录里属于该后端的模型（只读快照）。"""
+
+    key = str(backend or "").strip().lower()
+    return [dict(item) for item in IMAGE_MODELS if str(item["backend"]) == key]
+
+
+def _image_model_entry(model_id: str) -> dict[str, Any] | None:
+    """目录项；不在目录里返回 None（调用方必须报 ``IMAGE_MODEL_UNSUPPORTED``）。"""
+
+    candidate = str(model_id or "").strip()
+    for item in IMAGE_MODELS:
+        if item["id"] == candidate:
+            return item
+    return None
 
 Channel = Literal["direct", "managed", "unavailable"]
 
@@ -387,8 +505,10 @@ class NousManagedTools:
             name: {
                 "label": str(meta["label"]),
                 "supported": bool(meta["supported"]),
+                "protocol": str(meta.get("protocol") or ""),
                 "gateway": self.origin(name),
                 "ready": bool(meta["supported"]) and token_present,
+                "default_model": DEFAULT_IMAGE_MODELS.get(name, ""),
                 "reason": "" if meta["supported"] else "BACKEND_UNSUPPORTED",
             }
             for name, meta in IMAGE_BACKENDS.items()
@@ -397,6 +517,7 @@ class NousManagedTools:
             "token_present": token_present,
             "ready": token_present and any(item["supported"] for item in backends.values()),
             "default_model": DEFAULT_IMAGE_MODEL,
+            "default_models": dict(DEFAULT_IMAGE_MODELS),
             "backends": backends,
         }
 
@@ -458,6 +579,14 @@ class NousManagedTools:
                 http_status=status,
                 api_status=429,
             )
+        if status == 404:
+            return ManagedToolError(
+                "MANAGED_MODEL_UNAVAILABLE",
+                f"{vendor} 网关不认识该模型/路径（HTTP 404）：{excerpt or '无响应体'}",
+                hint="换一个 /api/v1/image/models 目录里、该后端真实支持的模型。",
+                http_status=status,
+                api_status=501,
+            )
         if status >= 500:
             return ManagedToolError(
                 "MANAGED_UPSTREAM_ERROR",
@@ -480,6 +609,7 @@ class NousManagedTools:
         method: str,
         url: str,
         payload: Mapping[str, Any] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """发一次网关请求；无 token / 401 刷新一次 / 统一错误映射。"""
 
@@ -499,6 +629,7 @@ class NousManagedTools:
             url=url,
             payload=payload,
             token=token,
+            extra_headers=extra_headers,
         )
 
     async def _send(
@@ -511,15 +642,23 @@ class NousManagedTools:
         url: str,
         payload: Mapping[str, Any] | None,
         token: str,
+        extra_headers: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         owned = client is None and self._client is None
         http = client or self._client or httpx.AsyncClient(timeout=self._timeout_s)
+
+        def headers_for(value: str) -> dict[str, str]:
+            merged = self._headers(value)
+            if extra_headers:
+                merged.update({str(k): str(v) for k, v in extra_headers.items()})
+            return merged
+
         try:
             try:
                 response = await http.request(
                     method,
                     url,
-                    headers=self._headers(token),
+                    headers=headers_for(token),
                     timeout=self._timeout_s,
                     **_request_kwargs(method, payload),
                 )
@@ -548,7 +687,7 @@ class NousManagedTools:
                     response = await http.request(
                         method,
                         url,
-                        headers=self._headers(refreshed),
+                        headers=headers_for(refreshed),
                         timeout=self._timeout_s,
                         **_request_kwargs(method, payload),
                     )
@@ -680,13 +819,10 @@ class NousManagedTools:
     # ---- 生图 --------------------------------------------------------
     @staticmethod
     def image_model_backend(model_id: str) -> str:
-        """模型 id → 后端名；目录外按 ``portal``（未接线）处理，交给调用方报错。"""
+        """模型 id → 后端名；目录外的 id 返回 ``""``（调用方必须报 501，不瞎猜后端）。"""
 
-        candidate = str(model_id or "").strip()
-        for item in IMAGE_MODELS:
-            if item["id"] == candidate:
-                return str(item["backend"])
-        return "portal"
+        entry = _image_model_entry(model_id)
+        return str(entry["backend"]) if entry else ""
 
     async def generate_image(
         self,
@@ -696,9 +832,13 @@ class NousManagedTools:
         aspect_ratio: str = "",
         client: httpx.AsyncClient | None = None,
     ) -> dict[str, Any]:
-        """用 FAL 托管网关生成一张图（提交 → 轮询 → 取结果）。
+        """按模型所属后端生成一张图（FAL 队列 / Krea 作业 / Portal chat-completions）。
 
-        绝不编图片：网关没给出任何图片 URL 时抛 ``MANAGED_IMAGE_EMPTY``。
+        三条通道共用同一个 Nous access token，返回结构一致：
+        ``{provider, backend, model, request_id, images, prompt, aspect_ratio}``。
+
+        绝不编图片：网关没给出任何图片 URL 时抛 ``MANAGED_IMAGE_EMPTY``；
+        目录外的模型 id 抛 ``IMAGE_MODEL_UNSUPPORTED``（501），不猜、不回落到别的后端。
         """
 
         text = str(prompt or "").strip()
@@ -709,31 +849,67 @@ class NousManagedTools:
             raise ManagedToolError(
                 "IMAGE_MODEL_REQUIRED",
                 "生图模型目录为空，必须显式指定 model",
-                hint="在设置里选择模型，或在请求里传 model（FAL model id）。",
+                hint="在设置里选择模型，或在请求里传 model（见 /api/v1/image/models）。",
             )
-        backend = self.image_model_backend(model_id)
+        entry = _image_model_entry(model_id)
+        if entry is None:
+            raise ManagedToolError(
+                "IMAGE_MODEL_UNSUPPORTED",
+                f"生图模型 {model_id} 不在真实目录里（不编造 model id）",
+                hint="从 GET /api/v1/image/models 的 models 里选一个（backend=fal/krea/portal）。",
+                api_status=501,
+            )
+        backend = str(entry["backend"])
         meta = IMAGE_BACKENDS.get(backend, {})
         if not meta.get("supported"):
             raise ManagedToolError(
                 "MANAGED_BACKEND_UNSUPPORTED",
                 f"生图后端 {backend} 未接线（模型 {model_id} 只能走该后端）",
-                hint="当前只接了 FAL 网关；换一个 backend=fal 的模型，或等待后续接入。",
+                hint="换一个 backend 已接线的模型（见 /api/v1/image/models）。",
                 api_status=501,
             )
-        payload: dict[str, Any] = {"prompt": text}
-        sizes = next(
-            (item.get("sizes") for item in IMAGE_MODELS if item["id"] == model_id), None
-        )
+
         ratio = str(aspect_ratio or "").strip().lower()
+        sizes = entry.get("sizes")
+        size_value = ""
         if ratio:
             if not isinstance(sizes, Mapping) or ratio not in sizes:
                 raise ManagedToolError(
                     "IMAGE_BAD_ASPECT_RATIO",
                     f"模型 {model_id} 不支持尺寸 {ratio!r}",
-                    hint="可用尺寸：" + ", ".join(sorted(sizes)) if isinstance(sizes, Mapping) else "",
+                    hint=(
+                        "可用尺寸：" + ", ".join(sorted(sizes))
+                        if isinstance(sizes, Mapping)
+                        else ""
+                    ),
                 )
-            payload["image_size"] = sizes[ratio]
+            size_value = str(sizes[ratio])
 
+        if backend == "fal":
+            return await self._generate_fal(
+                text, model_id=model_id, ratio=ratio, size=size_value, client=client
+            )
+        if backend == "krea":
+            return await self._generate_krea(
+                text, entry=entry, model_id=model_id, ratio=ratio, size=size_value, client=client
+            )
+        return await self._generate_portal(
+            text, model_id=model_id, ratio=ratio, size=size_value, client=client
+        )
+
+    # FAL 队列协议：提交 → 轮询 status_url → 读 response_url。
+    async def _generate_fal(
+        self,
+        text: str,
+        *,
+        model_id: str,
+        ratio: str,
+        size: str,
+        client: httpx.AsyncClient | None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"prompt": text}
+        if size:
+            payload["image_size"] = size
         submit = await self._call(
             "image",
             client=client,
@@ -772,9 +948,136 @@ class NousManagedTools:
             )
         return {
             "provider": "nous",
-            "backend": backend,
+            "backend": "fal",
             "model": model_id,
             "request_id": request_id,
+            "images": urls,
+            "prompt": text,
+            "aspect_ratio": ratio,
+        }
+
+    # Krea 作业协议：提交拿 job_id → 轮询 GET /jobs/{job_id} → result.urls[]。
+    async def _generate_krea(
+        self,
+        text: str,
+        *,
+        entry: Mapping[str, Any],
+        model_id: str,
+        ratio: str,
+        size: str,
+        client: httpx.AsyncClient | None,
+    ) -> dict[str, Any]:
+        submit_path = str(entry.get("submit_path") or "").strip()
+        if not submit_path:
+            raise ManagedToolError(
+                "IMAGE_MODEL_UNSUPPORTED",
+                f"模型 {model_id} 在目录里没有 Krea 提交路径（目录数据不完整）",
+                api_status=501,
+            )
+        payload: dict[str, Any] = {"prompt": text, "resolution": "1K"}
+        if entry.get("krea3"):
+            # Krea 3：thinking_mode + resolution；画幅只在纯文生图时下发。
+            payload["thinking_mode"] = "fast"
+            if size:
+                payload["aspect_ratio"] = size
+        else:
+            # Krea 2：creativity 默认 medium；画幅缺省 1:1。
+            payload["creativity"] = "medium"
+            payload["aspect_ratio"] = size or "1:1"
+
+        submit = await self._call(
+            "image",
+            client=client,
+            vendor="krea",
+            method="POST",
+            url=f"{self.origin('krea')}{submit_path}",
+            payload=payload,
+            # 网关按 idempotency key 计费：每个提交一个新 key = 一次可计费执行。
+            extra_headers={"x-idempotency-key": str(uuid.uuid4())},
+        )
+        job_id = str(submit.get("job_id") or "").strip()
+        if not job_id:
+            raise ManagedToolError(
+                "MANAGED_PARSE_ERROR",
+                "Krea 网关提交响应缺少 job_id",
+                http_status=200,
+            )
+        job = await self._poll_krea_job(job_id, client=client)
+        state = str(job.get("status") or "").strip().lower()
+        if state == "failed":
+            result = job.get("result")
+            detail = ""
+            if isinstance(result, Mapping):
+                detail = str(result.get("error") or "").strip()
+            raise ManagedToolError(
+                "MANAGED_IMAGE_FAILED",
+                f"Krea 生成失败（job {job_id}）：{detail or 'unknown error'}",
+                http_status=200,
+                api_status=502,
+            )
+        if state == "cancelled":
+            raise ManagedToolError(
+                "MANAGED_IMAGE_FAILED",
+                f"Krea 作业 {job_id} 已取消",
+                http_status=200,
+                api_status=502,
+            )
+        urls = _image_urls(job)
+        if not urls:
+            raise ManagedToolError(
+                "MANAGED_IMAGE_EMPTY",
+                f"Krea 作业 {job_id} 完成但没有图片 URL（不返回占位图）",
+                http_status=200,
+                api_status=502,
+            )
+        return {
+            "provider": "nous",
+            "backend": "krea",
+            "model": model_id,
+            "request_id": job_id,
+            "images": urls,
+            "prompt": text,
+            "aspect_ratio": ratio,
+        }
+
+    # Portal：OpenAI 风格 chat-completions（modalities image+text，图片在 message.images）。
+    async def _generate_portal(
+        self,
+        text: str,
+        *,
+        model_id: str,
+        ratio: str,
+        size: str,
+        client: httpx.AsyncClient | None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "modalities": ["image", "text"],
+            "messages": [{"role": "user", "content": [{"type": "text", "text": text}]}],
+        }
+        if size:
+            payload["image_config"] = {"aspect_ratio": size}
+        body = await self._call(
+            "image",
+            client=client,
+            vendor="portal",
+            method="POST",
+            url=f"{self.origin('portal')}/chat/completions",
+            payload=payload,
+        )
+        urls = _chat_image_urls(body)
+        if not urls:
+            raise ManagedToolError(
+                "MANAGED_IMAGE_EMPTY",
+                "Nous Portal 返回成功但没有图片（模型可能不支持图片输出，不返回占位图）",
+                http_status=200,
+                api_status=502,
+            )
+        return {
+            "provider": "nous",
+            "backend": "portal",
+            "model": model_id,
+            "request_id": str(body.get("id") or "").strip(),
             "images": urls,
             "prompt": text,
             "aspect_ratio": ratio,
@@ -838,6 +1141,73 @@ class NousManagedTools:
             api_status=504,
         )
 
+    async def _poll_krea_job(
+        self,
+        job_id: str,
+        *,
+        client: httpx.AsyncClient | None,
+    ) -> dict[str, Any]:
+        """轮询 ``GET {krea gateway}/jobs/{job_id}`` 直到终态（完成/失败/取消）。
+
+        可重试状态（429/5xx 等）继续轮询，其余 4xx 立即失败；次数用尽 →
+        ``MANAGED_IMAGE_TIMEOUT``（504），与 FAL 同一个口径。
+        """
+
+        sleep = self._sleep
+        if sleep is None:
+            import asyncio
+
+            sleep = asyncio.sleep
+        token = self.token() or ""
+        owned = client is None and self._client is None
+        http = client or self._client or httpx.AsyncClient(timeout=self._timeout_s)
+        url = f"{self.origin('krea')}/jobs/{job_id}"
+        try:
+            for _ in range(self._max_polls):
+                try:
+                    response = await http.request(
+                        "GET", url, headers=self._headers(token), timeout=self._timeout_s
+                    )
+                except (httpx.TimeoutException, TimeoutError) as exc:
+                    raise ManagedToolError(
+                        "MANAGED_TIMEOUT",
+                        f"Krea 作业状态查询超时：{type(exc).__name__}",
+                        api_status=504,
+                    ) from exc
+                except httpx.HTTPError as exc:
+                    raise ManagedToolError(
+                        "MANAGED_NETWORK_ERROR",
+                        f"Krea 作业状态查询失败：{type(exc).__name__}: {exc}",
+                        api_status=502,
+                    ) from exc
+                if response.status_code >= 400:
+                    if response.status_code in _KREA_RETRYABLE_STATUSES:
+                        await sleep(self._poll_interval_s)
+                        continue
+                    raise self._error_for(response, "krea")
+                try:
+                    body = response.json()
+                except (ValueError, httpx.DecodingError) as exc:
+                    raise ManagedToolError(
+                        "MANAGED_PARSE_ERROR", "Krea 作业状态响应不是合法 JSON"
+                    ) from exc
+                if not isinstance(body, Mapping):
+                    raise ManagedToolError(
+                        "MANAGED_PARSE_ERROR", "Krea 作业状态响应根节点不是对象"
+                    )
+                state = str(body.get("status") or "").strip().lower()
+                if state in _KREA_TERMINAL or body.get("completed_at"):
+                    return dict(body)
+                await sleep(self._poll_interval_s)
+        finally:
+            if owned:
+                await http.aclose()
+        raise ManagedToolError(
+            "MANAGED_IMAGE_TIMEOUT",
+            f"Krea 生成在 {self._max_polls} 次轮询内没有完成（job {job_id}）",
+            api_status=504,
+        )
+
 
 # ---------------------------------------------------------------------------
 # 归一化助手
@@ -886,21 +1256,57 @@ def _normalize_search_results(raw: Sequence[Any], limit: int) -> list[dict[str, 
 
 
 def _image_urls(payload: Mapping[str, Any]) -> list[str]:
-    """从 FAL 结果里抽图片 URL（``images[].url`` / ``image.url`` 两种形状）。"""
+    """从网关结果里抽图片 URL。
+
+    兼容三种形状：FAL ``images[].url`` / ``image.url``、Krea ``result.urls[]`` /
+    ``result.url``。只收 http(s) 或 data URI，空串一律丢弃（绝不编图片）。
+    """
 
     urls: list[str] = []
+
+    def add(candidate: Any) -> None:
+        url = str(candidate or "").strip()
+        if url.startswith(("http://", "https://", "data:image/")) and url not in urls:
+            urls.append(url)
+
     images = payload.get("images")
     if isinstance(images, list):
         for entry in images:
             if isinstance(entry, Mapping):
-                url = str(entry.get("url") or "").strip()
+                add(entry.get("url"))
             else:
-                url = str(entry or "").strip()
-            if url.startswith(("http://", "https://")):
-                urls.append(url)
+                add(entry)
     image = payload.get("image")
     if isinstance(image, Mapping):
-        url = str(image.get("url") or "").strip()
-        if url.startswith(("http://", "https://")) and url not in urls:
-            urls.append(url)
+        add(image.get("url"))
+    result = payload.get("result")
+    if isinstance(result, Mapping):
+        result_urls = result.get("urls")
+        if isinstance(result_urls, list):
+            for entry in result_urls:
+                add(entry.get("url") if isinstance(entry, Mapping) else entry)
+        add(result.get("url"))
+    return urls
+
+
+def _chat_image_urls(payload: Mapping[str, Any]) -> list[str]:
+    """Portal chat-completions 结果里的图片：``choices[].message.images[].image_url.url``。"""
+
+    urls: list[str] = []
+    choices = payload.get("choices")
+    for choice in choices if isinstance(choices, list) else []:
+        message = choice.get("message") if isinstance(choice, Mapping) else None
+        if not isinstance(message, Mapping):
+            continue
+        images = message.get("images")
+        for image in images if isinstance(images, list) else []:
+            if not isinstance(image, Mapping):
+                continue
+            holder = image.get("image_url")
+            if isinstance(holder, Mapping):
+                url = str(holder.get("url") or "").strip()
+            else:
+                url = str(holder or "").strip()
+            if url.startswith(("http://", "https://", "data:image/")) and url not in urls:
+                urls.append(url)
     return urls

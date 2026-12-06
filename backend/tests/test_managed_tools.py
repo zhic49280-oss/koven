@@ -179,7 +179,11 @@ def test_managed_status_reports_token_and_entitlement_source() -> None:
     assert ready["search"]["ready"] is True
     assert ready["extract"]["vendor"] == "firecrawl"
     assert ready["image"]["backends"]["fal"]["supported"] is True
-    assert ready["image"]["backends"]["krea"]["supported"] is False
+    assert ready["image"]["backends"]["krea"]["supported"] is True
+    assert ready["image"]["backends"]["portal"]["supported"] is True
+    # 三条通道各自声明协议，状态里如实报「接了哪条」。
+    assert ready["image"]["backends"]["krea"]["protocol"] == "krea-jobs"
+    assert ready["image"]["backends"]["portal"]["protocol"] == "chat-completions"
 
 
 # ---------------------------------------------------------------------------
@@ -375,11 +379,13 @@ async def test_generate_image_without_token_is_not_wired() -> None:
     assert excinfo.value.code == "MANAGED_NO_TOKEN"
 
 
-async def test_generate_image_unsupported_backend_is_explicit() -> None:
+async def test_generate_image_unknown_model_is_explicit_501() -> None:
     gateway = _managed(token_reader=lambda: NOUS_TOKEN)
     with pytest.raises(ManagedToolError) as excinfo:
-        await gateway.generate_image("a cat", model="krea-2-medium")
-    assert excinfo.value.code == "MANAGED_BACKEND_UNSUPPORTED"
+        await gateway.generate_image("a cat", model="dall-e-3")
+    assert excinfo.value.code == "IMAGE_MODEL_UNSUPPORTED"
+    assert excinfo.value.api_status == 501
+    assert excinfo.value.hint
 
 
 async def test_generate_image_without_urls_never_fabricates() -> None:
@@ -472,7 +478,7 @@ def test_image_generate_endpoint_without_login_is_not_wired(
     response = client.post("/api/v1/image/generate", json={"prompt": "a cat"}, headers=AUTH)
     assert response.status_code == 400
     detail = response.json()["detail"]
-    assert detail["code"] == "IMAGE_NOT_WIRED"
+    assert detail["code"] == "MANAGED_NO_TOKEN"
     assert detail["hint"]
 
 
@@ -486,16 +492,22 @@ def test_image_config_and_models_expose_real_catalog(
     )
     models = client.get("/api/v1/image/models", headers=AUTH).json()
     assert models["ready"] is True
-    assert models["catalog_source"] == "builtin-fal"
-    assert all(item["backend"] == "fal" for item in models["models"])
+    assert models["catalog_source"] == "builtin"
+    assert {item["backend"] for item in models["models"]} == {"fal", "krea", "portal"}
 
     response = client.put("/api/v1/image/config", json={"provider": "nous"}, headers=AUTH)
     assert response.status_code == 200
     assert response.json()["provider"] == "nous"
 
-    bad = client.put("/api/v1/image/config", json={"model": "krea-2-medium"}, headers=AUTH)
+    switched = client.put("/api/v1/image/config", json={"backend": "krea"}, headers=AUTH)
+    assert switched.status_code == 200, switched.text
+    assert switched.json()["backend"] == "krea"
+    assert switched.json()["model"] == "krea-2-medium"
+    assert switched.json()["ready"] is True
+
+    bad = client.put("/api/v1/image/config", json={"model": "dall-e-3"}, headers=AUTH)
     assert bad.status_code == 501
-    assert bad.json()["detail"]["code"] == "MANAGED_BACKEND_UNSUPPORTED"
+    assert bad.json()["detail"]["code"] == "IMAGE_MODEL_UNSUPPORTED"
 
 
 def test_image_generate_endpoint_returns_gateway_urls(
@@ -532,7 +544,7 @@ async def test_image_generate_tool_reports_not_wired() -> None:
     ctx = ToolContext(session_id="s", worktree_path=".", extras={"managed_tools": _managed(token_reader=lambda: None)})
     result = await image_tools.execute(ctx, "image_generate", {"prompt": "a cat"})
     assert result.ok is False
-    assert result.error_code == "IMAGE_NOT_WIRED"
+    assert result.error_code == "MANAGED_NO_TOKEN"
     assert result.activity_kind == "thinking"
 
 

@@ -1,4 +1,4 @@
-"""生图工具（``image_generate``）：走 Nous 订阅托管 FAL 网关。
+"""生图工具（``image_generate``）：走 Nous 订阅托管 FAL / Krea / Portal 三条通道。
 
 与 :mod:`koven.tools.web_tools` 同一模式：本模块只做「模型侧封装」，真正的
 HTTP 提交/轮询/取图在 :class:`koven.integrations.managed_tools.NousManagedTools`，
@@ -7,10 +7,10 @@ HTTP 提交/轮询/取图在 :class:`koven.integrations.managed_tools.NousManage
 硬约束：
 
 1. **不编图片**：网关没给出任何图片 URL → ``MANAGED_IMAGE_EMPTY``，不返回占位图；
-2. **未接线要说清楚**：没有 Nous 登录态 → ``IMAGE_NOT_WIRED``（提示登录 Portal），
-   选了 Krea/Portal 等尚未接入的后端 → ``MANAGED_BACKEND_UNSUPPORTED``；
-3. **参数来自真实目录**：``aspect_ratio`` 只在模型目录声明了尺寸映射时才映射成
-   ``image_size``，模型不支持的尺寸直接 ``IMAGE_BAD_ASPECT_RATIO``。
+2. **未接线要说清楚**：没有 Nous 登录态 → ``MANAGED_NO_TOKEN``（提示登录 Portal），
+   目录外/未接线的模型 → ``IMAGE_MODEL_UNSUPPORTED`` / ``MANAGED_BACKEND_UNSUPPORTED``（501）；
+3. **参数来自真实目录**：``aspect_ratio`` 只在模型目录声明了尺寸映射时才映射成该后端的
+   尺寸字段，模型不支持的尺寸直接 ``IMAGE_BAD_ASPECT_RATIO``。
 
 角色：``roles=("backend", "frontend")``——生图会产生费用，只读/审计角色拿不到。
 依赖注入：``ToolContext.extras["managed_tools"]``（别名 ``managed_gateway``）
@@ -22,8 +22,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Mapping
 
+from koven.integrations import managed_tools
 from koven.integrations.managed_tools import (
-    DEFAULT_IMAGE_MODEL,
     IMAGE_BACKENDS,
     ManagedToolError,
     NousManagedTools,
@@ -44,7 +44,7 @@ SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="image_generate",
         description=(
-            "用 Nous 订阅的 FAL 网关生成图片。需要已登录 Nous Portal；"
+            "用 Nous 订阅托管的 FAL / Krea / Portal 通道生成图片。需要已登录 Nous Portal；"
             "返回真实图片 URL 列表，网关没给图片时返回结构化错误（不会返回占位图）。"
         ),
         parameters={
@@ -53,7 +53,8 @@ SPECS: tuple[ToolSpec, ...] = (
                 "prompt": {"type": "string", "description": "图片描述（必填）"},
                 "model": {
                     "type": "string",
-                    "description": "FAL 模型 id；不传时取 config/image_gen.json 的 model 或目录默认值",
+                    "description": "目录里的模型 id（fal-ai/…、krea-…、portal 的 provider/model）；"
+                    "不传时取 config/image_gen.json 的 model 或当前后端的默认模型",
                 },
                 "aspect_ratio": {
                     "type": "string",
@@ -128,9 +129,13 @@ def _resolve_client(ctx: ToolContext) -> Any:
 
 
 def _model(requested: str, config: dict[str, Any]) -> str:
-    """生效模型：入参 > ``config/image_gen.json`` 的 model > 目录默认值。"""
+    """生效模型：入参 > ``config/image_gen.json`` 的 model > 当前后端默认模型。"""
 
-    return str(requested or "").strip() or str(config.get("model") or "").strip() or DEFAULT_IMAGE_MODEL
+    return (
+        str(requested or "").strip()
+        or str(config.get("model") or "").strip()
+        or managed_tools.image_default_model(str(config.get("backend") or ""))
+    )
 
 
 async def execute(ctx: ToolContext, name: str, args: Mapping[str, Any]) -> ToolExecutionResult:
@@ -156,18 +161,26 @@ async def execute(ctx: ToolContext, name: str, args: Mapping[str, Any]) -> ToolE
     if hasattr(client, "ready") and not client.ready():
         return _error(
             name,
-            "IMAGE_NOT_WIRED",
+            "MANAGED_NO_TOKEN",
             "生图通道未接线：未登录 Nous Portal（nous:access_token 不存在）",
             hint="先在设置里登录 Nous Portal，或改用已配置的模型服务。",
             meta={"model": model, "provider": "nous"},
         )
-    supported = bool(IMAGE_BACKENDS.get(backend, {}).get("supported"))
-    if backend and not supported:
+    if hasattr(client, "image_model_backend") and not backend:
+        # 目录外的模型 id 不瞎猜后端，直接报 501 口径的结构化错误。
+        return _error(
+            name,
+            "IMAGE_MODEL_UNSUPPORTED",
+            f"生图模型 {model} 不在真实目录里（不编造 model id）",
+            hint="从 GET /api/v1/image/models 的 models 里选一个（backend=fal/krea/portal）。",
+            meta={"model": model},
+        )
+    if backend and not bool(IMAGE_BACKENDS.get(backend, {}).get("supported")):
         return _error(
             name,
             "MANAGED_BACKEND_UNSUPPORTED",
-            f"模型 {model} 需要 {backend} 后端，本轮未接线",
-            hint="换成 backend=fal 的模型（见 /api/v1/image/models）。",
+            f"模型 {model} 需要 {backend} 后端，尚未接线",
+            hint="换成已接线后端的模型（见 /api/v1/image/models）。",
             meta={"model": model, "backend": backend},
         )
 
