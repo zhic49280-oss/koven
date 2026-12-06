@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any, Final
@@ -232,6 +233,9 @@ class _BrowserSession:
         self.headless = True
         #: 正在自动下载 Chromium（submit 的超时兜底据此放宽）。
         self.installing = False
+        #: 页面事件环形缓冲：控制台错误/警告、未捕获异常、失败网络请求。
+        self._console_events: deque[dict[str, Any]] = deque(maxlen=100)
+        self._network_errors: deque[dict[str, Any]] = deque(maxlen=100)
 
     # -- 线程/循环 ---------------------------------------------------------
     def _ensure_loop(self) -> asyncio.AbstractEventLoop:
@@ -313,7 +317,83 @@ class _BrowserSession:
             self._page = await self._context.new_page()
             self._page.set_default_timeout(self.timeout_ms)
             self._page.set_default_navigation_timeout(self.timeout_ms)
+            self._attach_page_listeners(self._page)
         return self._page
+
+    def _attach_page_listeners(self, page: Any) -> None:
+        """挂接控制台与网络异常监听（只收 error/warning 与 4xx/5xx 失败请求）。"""
+
+        def _on_console(msg: Any) -> None:
+            level = str(getattr(msg, "type", "") or "").lower()
+            if level not in {"error", "warning", "warn"}:
+                return
+            self._console_events.append(
+                {
+                    "level": "warning" if level == "warn" else level,
+                    "text": str(getattr(msg, "text", "") or "")[:500],
+                }
+            )
+
+        def _on_pageerror(err: Any) -> None:
+            self._console_events.append(
+                {"level": "pageerror", "text": str(err)[:500]}
+            )
+
+        def _on_requestfailed(req: Any) -> None:
+            failure = getattr(req, "failure", None)
+            if callable(failure):
+                try:
+                    failure = failure()
+                except Exception:  # noqa: BLE001
+                    failure = None
+            self._network_errors.append(
+                {
+                    "kind": "requestfailed",
+                    "method": str(getattr(req, "method", "") or ""),
+                    "url": str(getattr(req, "url", "") or "")[:400],
+                    "error": str(failure or "failed")[:200],
+                }
+            )
+
+        def _on_response(resp: Any) -> None:
+            status = int(getattr(resp, "status", 0) or 0)
+            if status < 400:
+                return
+            self._network_errors.append(
+                {
+                    "kind": "http_error",
+                    "status": status,
+                    "url": str(getattr(resp, "url", "") or "")[:400],
+                }
+            )
+
+        try:
+            page.on("console", _on_console)
+            page.on("pageerror", _on_pageerror)
+            page.on("requestfailed", _on_requestfailed)
+            page.on("response", _on_response)
+        except Exception:  # noqa: BLE001 - mock page 可能不实现 on()
+            return
+
+    def read_diagnostics(
+        self, *, include_warnings: bool = False, clear: bool = False
+    ) -> dict[str, Any]:
+        """读取已捕获的控制台错误与网络失败记录。"""
+        console = [
+            item
+            for item in self._console_events
+            if include_warnings or item.get("level") in {"error", "pageerror"}
+        ]
+        network = list(self._network_errors)
+        if clear:
+            self._console_events.clear()
+            self._network_errors.clear()
+        return {
+            "console_errors": console,
+            "network_errors": network,
+            "console_error_count": len(console),
+            "network_error_count": len(network),
+        }
 
     async def _launch(self, playwright: Any) -> tuple[Any, str]:
         """按 ``browser.engine`` 启动浏览器；候选与回落判定与 ``browser_runtime`` 共用一份实现。
@@ -681,6 +761,69 @@ def _eval(arguments: Mapping[str, Any]) -> tuple[str, bool]:
     return _invoke(op, timeout_ms)
 
 
+def _resize(args: Mapping[str, Any]) -> dict[str, Any]:
+    timeout_ms = _parse_timeout(args)
+    raw_w = args.get("width")
+    raw_h = args.get("height")
+    if isinstance(raw_w, bool) or isinstance(raw_h, bool) or not isinstance(raw_w, int) or not isinstance(raw_h, int):
+        raise BrowserToolError("BAD_ARGS", "width 与 height 必须为整数（例如 1440 x 900）")
+    if not (320 <= raw_w <= 3840 and 240 <= raw_h <= 2160):
+        raise BrowserToolError("BAD_ARGS", "视口尺寸超出范围（宽 320..3840，高 240..2160）")
+
+    async def op(session: _BrowserSession) -> dict[str, Any]:
+        page = await session._ensure_page()
+        await page.set_viewport_size({"width": raw_w, "height": raw_h})
+        return {
+            "width": raw_w,
+            "height": raw_h,
+            "url": page.url,
+            "meta": session._meta(),
+        }
+
+    return _invoke(op, timeout_ms)
+
+
+def _console(args: Mapping[str, Any]) -> dict[str, Any]:
+    timeout_ms = _parse_timeout(args)
+    include_warnings = bool(args.get("include_warnings", False))
+    clear = bool(args.get("clear", False))
+
+    async def op(session: _BrowserSession) -> dict[str, Any]:
+        page = await session._ensure_page()
+        diag = session.read_diagnostics(include_warnings=include_warnings, clear=clear)
+        return {
+            "url": page.url,
+            **diag,
+            "meta": session._meta(),
+        }
+
+    return _invoke(op, timeout_ms)
+
+
+def _wait_for(args: Mapping[str, Any]) -> dict[str, Any]:
+    timeout_ms = _parse_timeout(args)
+    selector = str(args.get("selector") or "").strip()
+    text = str(args.get("text") or "").strip()
+    state = str(args.get("state") or "visible").strip()
+    if not selector and not text:
+        raise BrowserToolError("BAD_ARGS", "selector 与 text 至少提供一个")
+    if state not in {"visible", "hidden", "attached", "detached"}:
+        raise BrowserToolError("BAD_ARGS", f"不支持的 state={state!r}")
+
+    async def op(session: _BrowserSession) -> dict[str, Any]:
+        page = await session._ensure_page()
+        target = page.locator(selector).first if selector else page.get_by_text(text).first
+        await target.wait_for(state=state, timeout=timeout_ms)
+        return {
+            "matched": selector or f"text={text}",
+            "state": state,
+            "url": page.url,
+            "meta": session._meta(),
+        }
+
+    return _invoke(op, timeout_ms)
+
+
 # ---------------------------------------------------------------------------
 # MCP 工具表
 # ---------------------------------------------------------------------------
@@ -812,6 +955,51 @@ def build_tools() -> list[ToolSpec]:
                 "required": ["script"],
             },
             _eval,
+        ),
+        ToolSpec(
+            "browser_resize",
+            "Resize the browser viewport (e.g. 1440x900 desktop or 1100x700 compact) for responsive checks",
+            {
+                "type": "object",
+                "properties": {
+                    "width": {"type": "integer", "minimum": 320, "maximum": 3840},
+                    "height": {"type": "integer", "minimum": 240, "maximum": 2160},
+                    "timeout_ms": timeout_schema,
+                },
+                "required": ["width", "height"],
+            },
+            _resize,
+        ),
+        ToolSpec(
+            "browser_console",
+            "Return captured browser console errors, uncaught pageerrors, and failed HTTP/network requests",
+            {
+                "type": "object",
+                "properties": {
+                    "include_warnings": {"type": "boolean", "default": False},
+                    "clear": {"type": "boolean", "default": False},
+                    "timeout_ms": timeout_schema,
+                },
+            },
+            _console,
+        ),
+        ToolSpec(
+            "browser_wait_for",
+            "Wait until a selector or visible text reaches the desired state (visible/hidden/attached/detached)",
+            {
+                "type": "object",
+                "properties": {
+                    "selector": {"type": "string", "description": "Playwright 选择器"},
+                    "text": {"type": "string", "description": "等待出现的文本"},
+                    "state": {
+                        "type": "string",
+                        "enum": ["visible", "hidden", "attached", "detached"],
+                        "default": "visible",
+                    },
+                    "timeout_ms": timeout_schema,
+                },
+            },
+            _wait_for,
         ),
     ]
 

@@ -51,6 +51,7 @@ from koven.core.session_manager import DEFAULT_SESSION_TITLE, derive_title_from_
 from koven.core.tool_guard import ToolGuard
 from koven.core.worktree import WorktreeManager
 from koven.harness import delegation as delegation_module
+from koven.harness import tools as harness_tools
 from koven.harness.executor import ToolExecutor
 from koven.harness.guardrails import Guardrails
 from koven.harness.loop import run_turn as run_harness_turn
@@ -86,6 +87,7 @@ from koven.storage.app_config import (
 from koven.storage.paths import AppPaths
 from koven.tools import builtin_tools, swarm_tools, web_tools
 from koven.tools.base import ComposedExecutor
+from koven.tools.mcp_tools import McpToolManager
 from koven.tools.prune_policy import canonical_tool_name
 
 __all__ = [
@@ -1049,6 +1051,11 @@ class SwarmService:
     def reset_instance(cls) -> None:
         """测试用：丢掉单例（下次 ``instance()`` 重新装配）。"""
 
+        if cls._instance is not None:
+            try:
+                cls._instance._mcp_manager.close_all()
+            except Exception:  # noqa: BLE001
+                pass
         cls._instance = None
         cls._pending_config = None
 
@@ -1081,6 +1088,8 @@ class SwarmService:
         self._brain: GatewayBrain | None = None
         #: v15 命令审批闸门（进程级单例；REST decide 与工具挂起必须共享它）。
         self._approval_gate: ApprovalGate | None = None
+        #: 已启用 MCP Server 的常驻连接池与动态工具快照（Worker + Chat 共享）。
+        self._mcp_manager = McpToolManager(paths=self.paths)
         self._locks: dict[str, asyncio.Lock] = {}
         self.max_controller_tokens = int(max_controller_tokens)
         self.defaults: dict[str, dict[str, Any]] = {}
@@ -1368,9 +1377,17 @@ class SwarmService:
         return WorkerTaskSpec(**kwargs)
 
     def _executor_factory(self, spec: WorkerTaskSpec) -> ToolSandbox:
-        #: 组合根要把**所有**工具模块都挂进来，再让 ToolSandbox 按角色能力组裁剪；
-        #: 少挂一个模块（例如曾经漏了 web_tools）时，白名单里配了也用不上。
-        executor: Any = ComposedExecutor(cast(Any, [builtin_tools, web_tools, swarm_tools]))
+        #: 组合根要把**所有**工具模块（含已启用 MCP 动态工具）都挂进来，再让 ToolSandbox
+        #: 按角色能力组裁剪；少挂一个模块（例如曾经漏了 web_tools）时，白名单里配了也用不上。
+        builtin_names = {
+            s.name
+            for mod in (builtin_tools, web_tools, swarm_tools)
+            for s in getattr(mod, "SPECS", ())
+        }
+        mcp_module = self._mcp_manager.as_tool_module(reserved_names=builtin_names)
+        executor: Any = ComposedExecutor(
+            cast(Any, [builtin_tools, web_tools, swarm_tools, mcp_module])
+        )
         if not bool(getattr(self.config.agent, "allow_writes", True)):
             # agent.allow_writes=false：worker 侧直接看不到写工具（只读沙箱）。
             executor = _ReadOnlyToolExecutor(executor)
@@ -1877,8 +1894,30 @@ class SwarmService:
             }
         return None
 
+    def _chat_tool_registry(self) -> Mapping[str, harness_tools.ToolBinding]:
+        """合并静态 harness 注册表与已启用 MCP 动态工具绑定。"""
+        mcp_module = self._mcp_manager.as_tool_module(
+            reserved_names=harness_tools.REGISTRY.keys()
+        )
+        if not mcp_module.SPECS:
+            return harness_tools.REGISTRY
+        merged = dict(harness_tools.REGISTRY)
+        for spec in mcp_module.SPECS:
+            merged[spec.name] = harness_tools.ToolBinding(
+                spec=spec,
+                module="mcp_tools",
+                handler=lambda ctx, args, _m=mcp_module, _n=spec.name: _m.execute(
+                    ctx, _n, dict(args or {})
+                ),
+                write=bool(spec.write),
+                roles=tuple(spec.roles or ()),
+                modes=tuple(spec.modes or ()),
+                activity=str(spec.activity_kind),
+            )
+        return merged
+
     def chat_executor(self, worktree: str, events: Any, session_id: str = "") -> ToolExecutor:
-        """chat 模式的工具执行器（用 harness 的注册表，不是 ToolSandbox）。
+        """chat 模式的工具执行器（用 harness 的注册表 + 动态 MCP 工具，不是 ToolSandbox）。
 
         ``context_extras`` 把组合根能力注入工具层：DB、编排器、委派 runtime 与
         spec 工厂。``koven_delegate`` 靠后两者启动 ``LocalAgentRuntime`` 子代理。
@@ -1886,6 +1925,7 @@ class SwarmService:
         """
 
         return _ChatToolExecutor(
+            registry=self._chat_tool_registry(),
             defaults_provider=self.session_defaults if session_id else None,
             events=events,
             worktree_path=str(worktree or ""),

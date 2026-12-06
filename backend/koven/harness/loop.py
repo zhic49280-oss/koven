@@ -388,8 +388,8 @@ def build_system_prompt(
 # ----------------------------------------------------------------------
 # 工具声明
 # ----------------------------------------------------------------------
-def _tool_schemas(policy: RunPolicy) -> list[dict[str, Any]]:
-    """按角色/模式/白名单选工具并转成 OpenAI ``tools`` 数组。"""
+def _tool_schemas(policy: RunPolicy, executor: Any = None) -> list[dict[str, Any]]:
+    """按角色/模式/白名单选工具并转成 OpenAI ``tools`` 数组（含动态 MCP 工具）。"""
 
     try:
         specs = tool_registry.select_tools(
@@ -400,11 +400,20 @@ def _tool_schemas(policy: RunPolicy) -> list[dict[str, Any]]:
     except ValueError:
         return []
     schemas: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for spec in specs:
         try:
             schemas.append(tool_registry.to_openai_schema(spec.name))
+            seen.add(spec.name)
         except KeyError:  # pragma: no cover - select_tools 的结果必然在注册表里
             continue
+    extra_fn = getattr(executor, "extra_tool_schemas", None)
+    if callable(extra_fn):
+        for item in extra_fn(policy) or ():
+            fname = str(((item.get("function") or {}).get("name")) or "")
+            if fname and fname not in seen:
+                schemas.append(item)
+                seen.add(fname)
     return schemas
 
 
@@ -901,7 +910,7 @@ async def run_turn(
     chunk_sink: EventSink = sink if streaming else NullEvents()
     guardrails.reset()
     system = build_system_prompt(policy, memory)
-    schemas = _tool_schemas(policy)
+    schemas = _tool_schemas(policy, executor)
     # 跨轮累计的非空文本：最终 AgentTurn.text_parts / joined_text 的唯一来源。
     parts: list[str] = []
     # 跨轮累计的有序片段：正文与工具调用按模型实际输出顺序交错。

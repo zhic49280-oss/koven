@@ -434,8 +434,8 @@ async def test_delete_endpoint_removes_server(api: httpx.AsyncClient) -> None:
 
 def test_catalog_entries_are_complete_and_unique() -> None:
     entries = mcp_catalog.CATALOG
-    # 上限只防误加重复项；新增内置条目（如 browser-builtin）时按需上调。
-    assert 5 <= len(entries) <= 10
+    # 上限只防误加重复项；新增内置/官方浏览器条目（如 browser-builtin / chrome-devtools）时按需上调。
+    assert 5 <= len(entries) <= 15
     ids = [entry.id for entry in entries]
     assert len(ids) == len(set(ids))
     required = {

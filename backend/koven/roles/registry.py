@@ -180,6 +180,9 @@ BROWSER_TOOLSET_TOOLS: tuple[str, ...] = (
     "browser_scroll",
     "browser_screenshot",
     "browser_eval",
+    "browser_resize",
+    "browser_console",
+    "browser_wait_for",
     # 兼容 Playwright MCP 的实际命名（与 browser_screenshot 等价）
     "browser_take_screenshot",
     # 旧单入口保留：仍归 browser 能力组，只读角色拿不到

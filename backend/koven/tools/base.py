@@ -116,14 +116,26 @@ class ToolSpec:
     #: 取值与 ``koven.harness.tools.MODES`` 同源，但工具层不反向依赖 harness，
     #: 因此这里只存字符串，由 ``select_tools`` 做匹配。
     modes: tuple[str, ...] = ()
+    #: ``True`` 表示运行期动态发现的工具（例如已启用的 MCP Server 工具），
+    #: 允许跳过静态 ``TOOL_ACTIVITY`` 强制登记校验，按名称前缀安全归类。
+    dynamic: bool = False
 
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("ToolSpec.name 不能为空")
-        activity_kind_for(self.name)  # 登记校验，导入期就暴露拼写错误
+        if not self.dynamic:
+            activity_kind_for(self.name)  # 登记校验，导入期就暴露拼写错误
 
     @property
     def activity_kind(self) -> str:
+        if self.dynamic:
+            mapped = TOOL_ACTIVITY.get(self.name)
+            if mapped:
+                return mapped
+            lowered = self.name.lower()
+            if lowered.startswith(("browser_", "web_")):
+                return "searching"
+            return "thinking"
         return activity_kind_for(self.name)
 
     def to_schema(self) -> dict[str, Any]:

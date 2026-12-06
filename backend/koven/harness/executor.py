@@ -195,6 +195,33 @@ class ToolExecutor:
         #: v15 命令审批闸门（chat/harness 路径）；``None`` = 不审批直执行。
         self._approval_gate = approval_gate
 
+    def extra_tool_schemas(self, policy: RunPolicy) -> list[dict[str, Any]]:
+        """返回挂在本执行器上、但不在静态 ``tool_registry.REGISTRY`` 中的动态工具 schema（如 MCP）。"""
+        if self._registry is tool_registry.REGISTRY:
+            return []
+        read_only = policy.mode in tool_registry.READ_ONLY_MODES
+        allowed = set(policy.tools) if policy.tools else None
+        schemas: list[dict[str, Any]] = []
+        for name, binding in self._registry.items():
+            if name in tool_registry.REGISTRY or name in self._disabled:
+                continue
+            if allowed is not None and name not in allowed:
+                continue
+            if read_only and binding.write:
+                continue
+            schema = binding.schema()
+            schemas.append(
+                {
+                    "type": "function",
+                    "function": {
+                        "name": schema["name"],
+                        "description": schema["description"],
+                        "parameters": schema["parameters"],
+                    },
+                }
+            )
+        return schemas
+
     # ------------------------------------------------------------------
     # 对外入口
     # ------------------------------------------------------------------
