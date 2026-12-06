@@ -498,6 +498,9 @@
   .kv-states-root .cx-menu .it.dg{color:var(--dg-text)}
   .kv-states-root .cx-menu .it.dg:hover{background:var(--dg-tint);color:var(--fg)}
   .kv-states-root .cx-menu .sp{height:1px;background:var(--border-soft);margin:4px 6px}
+  .kv-states-root .cx-menu.cx-sub{z-index:7;min-width:172px}
+  .kv-states-root .cx-menu .it.is-open{background:var(--border);color:var(--fg)}
+  .kv-states-root .cx-menu .it .k.chev{font-size:11px;line-height:1}
   .kv-states-root .cxtab{display:grid;gap:9px;margin-top:2px}
   .kv-states-root .cxtab .r{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;align-items:baseline;
     padding-top:9px;border-top:1px solid var(--border-soft);font-size:11.5px}

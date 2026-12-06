@@ -288,12 +288,23 @@
   .team-row .stack .pt-frame{margin-right:-7px;box-shadow:0 0 0 2px var(--shadow)}
   .team-row .meta{margin-left:auto;font-size:10.5px;color:var(--muted);text-align:right;line-height:1.3}
   .team-row .meta b{display:block;color:var(--fg-hi);font-weight:500;font-size:11px}
-  .nav-foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--border-soft);display:flex;align-items:center;gap:8px}
-  .nav-foot .who{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:8px;width:100%;text-align:left}
-  .nav-foot .who:hover{background:var(--surface-2)}
-  .nav-foot .who .name{font-size:12px;display:block;line-height:1.25}
-  .nav-foot .who .plan{font-size:10.5px;color:var(--muted)}
-  .nav-foot svg{margin-left:auto;color:var(--muted)}
+  .nav-foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--border-soft)}
+  .nav-foot .run-strip{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border-radius:8px;
+    border:1px solid transparent;text-align:left}
+  .nav-foot .run-strip:hover{background:var(--surface-2);border-color:var(--border-soft)}
+  .nav-foot .run-strip .pulse{position:relative;flex:none;width:8px;height:8px;border-radius:50%;
+    background:var(--ac-bright);box-shadow:0 0 0 3px color-mix(in oklab, var(--ac-wash) 26%, transparent)}
+  .nav-foot .run-strip .pulse::after{content:'';position:absolute;inset:0;border-radius:50%;
+    background:var(--ac-bright);animation:runPulse 2.4s ease-out infinite}
+  @keyframes runPulse{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(3.2);opacity:0}}
+  .nav-foot .run-strip .txt{min-width:0;flex:1}
+  .nav-foot .run-strip .name{font:500 11.5px var(--font-sans);display:block;line-height:1.3;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-foot .run-strip .plan{font:400 10px var(--font-mono);color:var(--muted);display:block;line-height:1.35;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-foot .run-strip svg{flex:none;color:var(--fg-4)}
+  .nav-foot .run-strip:hover svg{color:var(--fg-2)}
+  .nav-foot .run-strip:focus-visible{outline:2px solid var(--ac-line-2);outline-offset:1px}
 
   /* ---------- 头像 ---------- */
   .pt-frame{
@@ -790,6 +801,11 @@
   .ctx-i.danger:hover{background:var(--dg-tint);color:var(--fg)}
   .ctx-sep{height:1px;background:var(--border-soft);margin:4px 6px}
   .ctx-target{outline:1px solid var(--ac-line);outline-offset:2px}
+  /* 二级菜单：与主菜单并列浮出，父项保持高亮，不从主菜单里替换内容 */
+  .ctx.sub{z-index:151;min-width:176px}
+  .ctx.sub .ctx-hd{max-width:200px}
+  .ctx-i[aria-haspopup="menu"].is-open{background:var(--border);color:var(--fg)}
+  .ctx-i .k.chev{font-size:11px;line-height:1}
 
   /* ---------- 看板拖列 ---------- */
   .kcard[draggable="true"]{cursor:grab}
@@ -900,7 +916,7 @@
     #space-studio{grid-template-columns:64px minmax(0,1fr)}
     .project-nav{padding:10px 8px}
     .proj-head .txt,.nav-label span,.sess .t,.sess .sub,.nav-item span,.nav-item .count,
-    .new-sess span,.team-row,.nav-foot .who .txt{display:none}
+    .new-sess span,.team-row,.nav-foot .run-strip .txt{display:none}
     .sess{grid-template-columns:1fr;place-items:center;padding:8px 0}
     .sess .id{font-size:9px}
     .nav-item{justify-content:center;padding:9px 0}
@@ -944,14 +960,14 @@
   .tb-row:hover{background:var(--raise-3)}
   .tb-row svg{width:13px;height:13px;color:var(--muted);flex:0 0 auto}
   .tb-row .k{margin-left:auto;font:400 10px var(--font-mono);color:var(--fg-4)}
-  .tb-user{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px 0 3px;border-radius:99px;
+  .tb-conn{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px 0 3px;border-radius:99px;
     border:1px solid transparent;color:var(--fg);font-size:12px;transition:.12s}
-  .tb-user:hover{background:var(--surface-2);border-color:var(--border-soft)}
+  .tb-conn:hover{background:var(--surface-2);border-color:var(--border-soft)}
   .conn-ico{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
     background:var(--ac-tint);box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--ac-line) 60%, transparent);color:var(--accent)}
   .conn-ico svg{width:13px;height:13px}
   .conn-dot{width:5px;height:5px;border-radius:50%;background:var(--accent);margin-left:1px}
-  .tb-user .ava{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+  .tb-conn .ava{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
     font:600 10px var(--font-body);color:var(--fg-max);
     background:color-mix(in oklch,var(--role) 34%,var(--nav));
     box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 50%,transparent)}
@@ -988,7 +1004,7 @@
   }
   @media (max-width:1120px){
     .icon-btn kbd{display:none}
-    .tb-user .nm{display:none}
+    .tb-conn .nm{display:none}
     .tb-upd-txt{display:none}
     .titlebar{gap:10px}
   }
@@ -1044,7 +1060,7 @@
         </div>
       </div>
       <div class="tb-wrap">
-        <button class="tb-user" id="connBtn" aria-expanded="false" aria-label="已连接 6 个模型来源" data-od-id="connection-trigger">
+        <button class="tb-conn" id="connBtn" aria-expanded="false" aria-label="已连接 6 个模型来源" data-od-id="connection-trigger">
           <span class="conn-ico" aria-hidden="true">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 1 0-3.7-3.7l-1 1"/><path d="M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.6 8.7a2.6 2.6 0 1 0 3.7 3.7l1-1"/></svg>
           </span>
@@ -1071,7 +1087,7 @@
             <span class="ava" data-role="docs">D</span>
             <span class="tx"><b>DeepSeek</b><small>API Key · 探测 HTTP 200</small></span>
           </button>
-          <div class="tb-note">这里连的是<b>厂商账号</b>。Koven 没有自己的账号，也没有云端会话；凭据只存本机。</div>
+          <div class="tb-note">连的是<b>厂商账号</b>，不是 Koven 账号；凭据只存本机。</div>
           <button class="tb-act" id="connGo">管理连接</button>
         </div>      </div>
     </div>
@@ -1121,7 +1137,7 @@
           <article class="msg" data-od-id="solo-agent-msg">
             <div class="pt-frame s32" data-role="architect"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></div>
             <div>
-              <div class="msg-head"><b>Koven</b><span class="who-role" data-role="architect" style="color:var(--muted)">主力 · 队长</span><time>10:02</time></div>
+              <div class="msg-head"><b>Koven</b><span class="who-role" data-role="architect" style="color:var(--muted)">默认 agent</span><time>10:02</time></div>
               <div class="msg-body">
                 <p>拆成 5 条，其中 2 条必须先做：会话表唯一索引、写入路径收敛。其余三条可以并行。</p>
                 <p>并发写这条我移到了工作室空间，交给后端和验收，避免和文档任务抢同一个分支。</p>
@@ -1271,10 +1287,11 @@
       </div>
 
       <div class="nav-foot">
-        <button class="who">
-          <span class="pt-frame s28" data-role="architect"><svg class="pt" viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg></span>
-          <span class="txt"><span class="name">队长 · Koven</span><span class="plan">协作模式 · run 03</span></span>
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 4 4 4-4 4"/></svg>
+        <button class="run-strip" type="button" data-drawer="log"
+          aria-label="运行详情：run 03 运行中，4 位在场，2 位待命">
+          <span class="pulse" aria-hidden="true"></span>
+          <span class="txt"><span class="name">run 03 · 运行中</span><span class="plan">4 位在场 · 2 位待命 · 18m</span></span>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
         </button>
       </div>
     </nav>
@@ -1314,7 +1331,7 @@
             <article class="msg">
               <div class="pt-frame s32" data-role="architect"><svg class="pt" viewBox="0 0 96 96"><use href="#pt-architect"/></svg></div>
               <div>
-                <div class="msg-head"><b>队长</b><span class="who-role" data-role="architect">编排</span><time>10:04</time></div>
+                <div class="msg-head"><b>架构师</b><span class="who-role" data-role="architect">编排</span><time>10:04</time></div>
                 <div class="msg-body">
                   <p>范围收窄到 3 个文件。后端先补唯一索引，侦察确认迁移窗口是否可接受，验收在合并前跑并发写。</p>
                   <p>登录链路本轮不动，C-02 的分支保持冻结。</p>
@@ -1372,7 +1389,7 @@
               <div class="answers" id="decisionAnswers">
                 <button class="btn btn-primary" data-answer="clean">先清洗，再建索引</button>
                 <button class="btn" data-answer="skip">跳过旧 token，只处理新写入</button>
-                <button class="btn btn-ghost" data-answer="captain">交给队长决定</button>
+                <button class="btn btn-ghost" data-answer="captain">让架构师决定</button>
               </div>
               <input class="free" id="decisionFree" placeholder="或直接说明（会写回线程）" aria-label="自定义回答" />
             </section>
@@ -1387,7 +1404,7 @@
         <form class="composer" id="studioComposer">
           <div class="composer-inner">
             <div class="composer-box">
-              <textarea rows="1" placeholder="发给队长…（回答上面的问题会直接写回线程）" aria-label="消息"></textarea>
+              <textarea rows="1" placeholder="发给架构师…（回答上面的问题会直接写回线程）" aria-label="消息"></textarea>
               <div class="composer-bar">
                 <button class="model-chip" type="button" data-model-btn aria-haspopup="listbox"
                   aria-expanded="false" aria-label="选择模型，当前 Opus 4.5">
@@ -1674,6 +1691,7 @@
 </div>
 
 <div class="ctx" id="ctxMenu" role="menu" aria-label="上下文菜单"></div>
+<div class="ctx sub" id="ctxSub" role="menu" aria-label="子菜单"></div>
 <div class="drag-hint" id="dragHint" role="status" aria-live="polite"></div>
 <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
 
@@ -1743,7 +1761,7 @@
   const decision = $('#decisionCard');
   const answers = $('#decisionAnswers');
   let decisionDone = false;
-  const labels = {clean:'先清洗，再建索引', skip:'跳过旧 token，只处理新写入', captain:'交给队长决定'};
+  const labels = {clean:'先清洗，再建索引', skip:'跳过旧 token，只处理新写入', captain:'让架构师决定'};
   function answerDecision(value, viaInput){
     if (decisionDone) return;
     decisionDone = true;
@@ -1911,14 +1929,21 @@
       const ack = document.createElement('div');
       ack.className = 'mono dim';
       ack.style.cssText = 'padding:8px 0 14px 44px';
-      ack.textContent = agentName + ' 已收到，正在分派给' + agentRole + '…';
+      const solo = !agentRole;
+      ack.textContent = solo
+        ? agentName + ' 已收到，正在处理…'
+        : agentName + ' 已收到，正在分派给' + agentRole + '…';
       msg.after(ack);
       scroll.scrollTop = scroll.scrollHeight;
-      setTimeout(() => { ack.textContent = agentName + ' 已分派，过程写回线程与看板。'; }, 1800);
+      setTimeout(() => {
+        ack.textContent = solo
+          ? agentName + ' 已回复，过程记在本轮。'
+          : agentName + ' 已分派，过程写回线程与看板。';
+      }, 1800);
     });
   }
-  bindComposer('studioComposer','队长','后端');
-  bindComposer('soloComposer','Koven','工作室');
+  bindComposer('studioComposer','架构师','后端');
+  bindComposer('soloComposer','Koven','');
 
   /* 看板筛选 */
   const filters = $('#boardFilters');
@@ -2050,7 +2075,7 @@
     diff:'<rect x="2.4" y="3" width="11.2" height="10" rx="1.6"/><path d="M8 3v10"/>'
   };
   const cic = k => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (CI[k] || '') + '</svg>';
-  const MEMBERS = [['architect','架构师'],['frontend','前端'],['backend','后端'],['security','安全'],['verifier','验收'],['docs','文档']];
+  const MEMBERS = [['architect','架构师'],['researcher','侦察'],['frontend','前端'],['backend','后端'],['security','安全'],['verifier','验收'],['docs','文档']];
 
   function reassignMenu(cardId){
     return { head:'把 ' + cardId + ' 转交给…', items: MEMBERS.map(m => ({
@@ -2081,7 +2106,7 @@
         { ic:'diff', t:'查看这步的改动', run:() => { setSpace('studio'); setView('diff'); renderDiff(0); } },
         { ic:'copy', t:'复制任务 ID', run:() => toast('ok', '已复制', id) },
         { sep:true },
-        { ic:'flag', t:'标为阻塞', run:() => toast('warn', '已标为阻塞', '队长下一轮会先处理它') }
+        { ic:'flag', t:'标为阻塞', run:() => toast('warn', '已标为阻塞', '架构师下一轮会先处理它') }
       ]};
     }
     if (kind === 'member') {
@@ -2115,6 +2140,53 @@
   }
 
   let ctxTarget = null, ctxX = 0, ctxY = 0;
+  let subTimer = 0, subOwner = null;
+
+  function ctxSubClose(){
+    clearTimeout(subTimer);
+    ctxSub.classList.remove('on');
+    ctxSub.innerHTML = '';
+    if (subOwner) { subOwner.classList.remove('is-open'); subOwner.setAttribute('aria-expanded', 'false'); subOwner = null; }
+  }
+  function ctxSubScheduleClose(){
+    clearTimeout(subTimer);
+    subTimer = setTimeout(ctxSubClose, 170);
+  }
+  function ctxSubOpen(btn, sub){
+    clearTimeout(subTimer);
+    if (subOwner && subOwner !== btn) { subOwner.classList.remove('is-open'); subOwner.setAttribute('aria-expanded', 'false'); }
+    subOwner = btn;
+    btn.classList.add('is-open');
+    btn.setAttribute('aria-expanded', 'true');
+
+    ctxSub.innerHTML = sub.head ? '<div class="ctx-hd">' + sub.head + '</div>' : '';
+    sub.items.forEach(it => {
+      if (it.sep) {
+        const s = document.createElement('div');
+        s.className = 'ctx-sep';
+        ctxSub.appendChild(s);
+        return;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ctx-i' + (it.danger ? ' danger' : '');
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = cic(it.ic) + '<span>' + it.t + '</span><span class="k">' + (it.k || '') + '</span>';
+      b.addEventListener('click', () => { ctxClose(false); if (it.run) it.run(); });
+      b.addEventListener('mouseenter', () => clearTimeout(subTimer));
+      ctxSub.appendChild(b);
+    });
+
+    ctxSub.style.left = '0px'; ctxSub.style.top = '0px';
+    ctxSub.classList.add('on');
+    const mr = ctx.getBoundingClientRect(), br = btn.getBoundingClientRect(), sr = ctxSub.getBoundingClientRect();
+    let x = mr.right + 4;
+    let y = br.top - 6;
+    if (x + sr.width > window.innerWidth - 8) x = mr.left - sr.width - 4;
+    if (y + sr.height > window.innerHeight - 8) y = Math.max(8, window.innerHeight - sr.height - 8);
+    ctxSub.style.left = Math.max(8, x) + 'px';
+    ctxSub.style.top = Math.max(8, y) + 'px';
+  }
 
   function ctxPlace(x, y){
     ctxX = x; ctxY = y;
@@ -2139,17 +2211,25 @@
       b.type = 'button';
       b.className = 'ctx-i' + (it.danger ? ' danger' : '');
       b.setAttribute('role', 'menuitem');
-      b.innerHTML = cic(it.ic) + '<span>' + it.t + '</span><span class="k">' + (it.k || '') + '</span>';
-      b.addEventListener('click', () => {
-        if (it.sub) { ctxRender(it.sub); const f = ctx.querySelector('.ctx-i'); if (f) f.focus(); }
-        else { ctxClose(false); if (it.run) it.run(); }
-      });
+      b.innerHTML = cic(it.ic) + '<span>' + it.t + '</span><span class="k' + (it.sub ? ' chev' : '') + '">' + (it.k || '') + '</span>';
+      if (it.sub) {
+        b._sub = it.sub;
+        b.setAttribute('aria-haspopup', 'menu');
+        b.setAttribute('aria-expanded', 'false');
+        b.addEventListener('mouseenter', () => ctxSubOpen(b, it.sub));
+        b.addEventListener('mouseleave', ctxSubScheduleClose);
+        b.addEventListener('click', () => { ctxSubOpen(b, it.sub); const f = ctxSub.querySelector('.ctx-i'); if (f) f.focus(); });
+      } else {
+        b.addEventListener('mouseenter', ctxSubScheduleClose);
+        b.addEventListener('click', () => { ctxClose(false); if (it.run) it.run(); });
+      }
       ctx.appendChild(b);
     });
     if (ctx.classList.contains('on')) ctxPlace(ctxX, ctxY);
   }
 
   function ctxOpen(menu, el, x, y){
+    ctxSubClose();
     ctxTarget = el || null;
     $$('.ctx-target').forEach(n => n.classList.remove('ctx-target'));
     if (el) el.classList.add('ctx-target');
@@ -2163,6 +2243,7 @@
 
   function ctxClose(restore){
     const wasOpen = ctx.classList.contains('on');
+    ctxSubClose();
     ctx.classList.remove('on');
     if (ctxTarget) ctxTarget.classList.remove('ctx-target');
     if (restore && wasOpen && ctxTarget) { try { ctxTarget.focus({ preventScroll:true }); } catch(e){} }
@@ -2198,14 +2279,40 @@
     const items = $$('.ctx-i', ctx);
     if (!items.length) return;
     const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowRight' && document.activeElement && document.activeElement._sub) {
+      e.preventDefault();
+      ctxSubOpen(document.activeElement, document.activeElement._sub);
+      const f = ctxSub.querySelector('.ctx-i');
+      if (f) f.focus();
+      return;
+    }
     if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); ctxClose(true); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
     else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
     else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
   });
+
+  ctxSub.addEventListener('mouseenter', () => clearTimeout(subTimer));
+  ctxSub.addEventListener('mouseleave', ctxSubScheduleClose);
+
+  ctxSub.addEventListener('keydown', e => {
+    const items = $$('.ctx-i', ctxSub);
+    if (!items.length) return;
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape' || e.key === 'ArrowLeft' || e.key === 'Tab') {
+      e.preventDefault(); e.stopPropagation();
+      const back = subOwner;
+      ctxSubClose();
+      if (back) back.focus({ preventScroll:true });
+      return;
+    }
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+
   document.addEventListener('mousedown', e => {
-    if (ctx.classList.contains('on') && !e.target.closest('#ctxMenu')) ctxClose(false);
+    if (ctx.classList.contains('on') && !e.target.closest('#ctxMenu') && !e.target.closest('#ctxSub')) ctxClose(false);
   });
   window.addEventListener('blur', () => ctxClose(false));
 
@@ -2611,7 +2718,7 @@
       '</div>' +
       '<div class="mp-list" id="mpList-' + space + '" role="listbox" aria-label="模型列表"></div>' +
       '<div class="mp-ft"><span>' + (space === 'studio'
-        ? '只改队长 · 成员模型在「设置 › 角色」里各自设置'
+        ? '只改架构师 · 成员模型在「设置 › 角色」里各自设置'
         : '5 个来源 · 改动只作用于本会话') + '</span>' +
         '<button type="button" data-mp-manage>管理连接</button></div>';
 
@@ -2640,7 +2747,7 @@
       $$('[data-model-name]').forEach(el => { el.textContent = modelSel; });
       $$('[data-model-btn]').forEach(el => el.setAttribute('aria-label', '选择模型，当前 ' + modelSel));
       $$('.composer').forEach(f => { if (f.dataset.space) { renderUsage(f); renderUsagePop(f); } });
-      toast('ok', '已切换模型', modelSel + (space === 'studio' ? ' · 只改队长' : ' · 仅本会话'));
+      toast('ok', '已切换模型', modelSel + (space === 'studio' ? ' · 只改架构师' : ' · 仅本会话'));
     }
 
     btn.addEventListener('click', e => {

@@ -125,12 +125,23 @@
   .team-row .stack .pt-frame{margin-right:-7px;box-shadow:0 0 0 2px var(--shadow)}
   .team-row .meta{margin-left:auto;font-size:10.5px;color:var(--muted);text-align:right;line-height:1.3}
   .team-row .meta b{display:block;color:var(--fg-hi);font-weight:500;font-size:11px}
-  .nav-foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--border-soft);display:flex;align-items:center;gap:8px}
-  .nav-foot .who{display:flex;align-items:center;gap:8px;padding:6px 4px;border-radius:8px;width:100%;text-align:left}
-  .nav-foot .who:hover{background:var(--surface-2)}
-  .nav-foot .who .name{font-size:12px;display:block;line-height:1.25}
-  .nav-foot .who .plan{font-size:10.5px;color:var(--muted)}
-  .nav-foot svg{margin-left:auto;color:var(--muted)}
+  .nav-foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--border-soft)}
+  .nav-foot .run-strip{display:flex;align-items:center;gap:9px;width:100%;padding:7px 8px;border-radius:8px;
+    border:1px solid transparent;text-align:left}
+  .nav-foot .run-strip:hover{background:var(--surface-2);border-color:var(--border-soft)}
+  .nav-foot .run-strip .pulse{position:relative;flex:none;width:8px;height:8px;border-radius:50%;
+    background:var(--ac-bright);box-shadow:0 0 0 3px color-mix(in oklab, var(--ac-wash) 26%, transparent)}
+  .nav-foot .run-strip .pulse::after{content:'';position:absolute;inset:0;border-radius:50%;
+    background:var(--ac-bright);animation:runPulse 2.4s ease-out infinite}
+  @keyframes runPulse{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(3.2);opacity:0}}
+  .nav-foot .run-strip .txt{min-width:0;flex:1}
+  .nav-foot .run-strip .name{font:500 11.5px var(--font-sans);display:block;line-height:1.3;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-foot .run-strip .plan{font:400 10px var(--font-mono);color:var(--muted);display:block;line-height:1.35;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-foot .run-strip svg{flex:none;color:var(--fg-4)}
+  .nav-foot .run-strip:hover svg{color:var(--fg-2)}
+  .nav-foot .run-strip:focus-visible{outline:2px solid var(--ac-line-2);outline-offset:1px}
 
   /* ---------- 头像 ---------- */
   .pt-frame{
@@ -627,6 +638,11 @@
   .ctx-i.danger:hover{background:var(--dg-tint);color:var(--fg)}
   .ctx-sep{height:1px;background:var(--border-soft);margin:4px 6px}
   .ctx-target{outline:1px solid var(--ac-line);outline-offset:2px}
+  /* 二级菜单：与主菜单并列浮出，父项保持高亮，不从主菜单里替换内容 */
+  .ctx.sub{z-index:151;min-width:176px}
+  .ctx.sub .ctx-hd{max-width:200px}
+  .ctx-i[aria-haspopup="menu"].is-open{background:var(--border);color:var(--fg)}
+  .ctx-i .k.chev{font-size:11px;line-height:1}
 
   /* ---------- 看板拖列 ---------- */
   .kcard[draggable="true"]{cursor:grab}
@@ -737,7 +753,7 @@
     #space-studio{grid-template-columns:64px minmax(0,1fr)}
     .project-nav{padding:10px 8px}
     .proj-head .txt,.nav-label span,.sess .t,.sess .sub,.nav-item span,.nav-item .count,
-    .new-sess span,.team-row,.nav-foot .who .txt{display:none}
+    .new-sess span,.team-row,.nav-foot .run-strip .txt{display:none}
     .sess{grid-template-columns:1fr;place-items:center;padding:8px 0}
     .sess .id{font-size:9px}
     .nav-item{justify-content:center;padding:9px 0}
@@ -781,14 +797,14 @@
   .tb-row:hover{background:var(--raise-3)}
   .tb-row svg{width:13px;height:13px;color:var(--muted);flex:0 0 auto}
   .tb-row .k{margin-left:auto;font:400 10px var(--font-mono);color:var(--fg-4)}
-  .tb-user{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px 0 3px;border-radius:99px;
+  .tb-conn{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px 0 3px;border-radius:99px;
     border:1px solid transparent;color:var(--fg);font-size:12px;transition:.12s}
-  .tb-user:hover{background:var(--surface-2);border-color:var(--border-soft)}
+  .tb-conn:hover{background:var(--surface-2);border-color:var(--border-soft)}
   .conn-ico{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
     background:var(--ac-tint);box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--ac-line) 60%, transparent);color:var(--accent)}
   .conn-ico svg{width:13px;height:13px}
   .conn-dot{width:5px;height:5px;border-radius:50%;background:var(--accent);margin-left:1px}
-  .tb-user .ava{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
+  .tb-conn .ava{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;
     font:600 10px var(--font-body);color:var(--fg-max);
     background:color-mix(in oklch,var(--role) 34%,var(--nav));
     box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 50%,transparent)}
@@ -825,7 +841,7 @@
   }
   @media (max-width:1120px){
     .icon-btn kbd{display:none}
-    .tb-user .nm{display:none}
+    .tb-conn .nm{display:none}
     .tb-upd-txt{display:none}
     .titlebar{gap:10px}
   }

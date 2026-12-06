@@ -37,8 +37,6 @@
   .kv-settings-root .tb-search kbd{font:500 10px var(--font-mono);border:1px solid var(--border);border-radius:4px;padding:1px 4px}
   .kv-settings-root .save-state{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
   .kv-settings-root .save-state .dot{width:5px;height:5px;border-radius:50%;background:var(--ok)}
-  .kv-settings-root .avatar-btn{width:30px;height:30px;border-radius:50%;overflow:hidden;border:1px solid var(--border);background:var(--surface-2)}
-  .kv-settings-root .avatar-btn svg{width:100%;height:100%;display:block}
 
   .kv-settings-root .body{flex:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:0}
 
@@ -314,33 +312,54 @@
   }
 
 
-  /* ---------- 连接与授权（没有 Koven 账号） ---------- */
-  .kv-settings-root .srcline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--border-soft);
-    border-top:1px solid var(--border-soft)}
-  .kv-settings-root .srcc{background:var(--panel);padding:11px 16px;display:grid;gap:2px}
-  .kv-settings-root .srcc .k{font:400 9.5px var(--font-mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
-  .kv-settings-root .srcc b{font:600 18px/1.25 var(--font-display);letter-spacing:-.01em}
-  .kv-settings-root .srcc .s{font-size:11px;color:var(--muted);line-height:1.5}
-  .kv-settings-root .riskbar{display:flex;gap:9px;align-items:flex-start;padding:11px 16px;border-top:1px solid var(--border-soft);
-    background:color-mix(in oklab, var(--am-tint) 26%, transparent);color:var(--am-hi);font-size:11.5px;line-height:1.6}
-  .kv-settings-root .riskbar svg{width:14px;height:14px;flex:none;margin-top:2px;color:var(--amber)}
-  .kv-settings-root .riskbar b{color:var(--am-hi);font-weight:600}
+  /* ---------- 连接与授权：一个结论 + 三组清单 ---------- */
+  .kv-settings-root .acct-hero{padding:0}
+  .kv-settings-root .hero-row{display:flex;align-items:center;gap:30px;padding:20px 20px 16px;flex-wrap:wrap}
+  .kv-settings-root .hero-num{display:flex;align-items:baseline;gap:12px;flex:none}
+  .kv-settings-root .hero-num b{font:600 38px/1 var(--font-display);letter-spacing:-.03em;color:var(--fg-max);
+    font-variant-numeric:tabular-nums}
+  .kv-settings-root .hero-num b i{font-style:normal}
+  .kv-settings-root .hero-num b span{font:500 16px/1 var(--font-display);color:var(--fg-4);letter-spacing:0}
+  .kv-settings-root .hero-lbl{font-size:11.5px;color:var(--muted);line-height:1.45}
+  .kv-settings-root .hero-lbl em{display:block;font-style:normal;color:var(--ac-text-hi);font-size:10.5px;
+    font-family:var(--font-mono);margin-top:2px}
+  .kv-settings-root .kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;flex:1;min-width:210px}
+  .kv-settings-root .kb{display:grid;gap:5px}
+  .kv-settings-root .kb .kt{font-size:11px;color:var(--muted)}
+  .kv-settings-root .kb .kv{font:500 12px var(--font-mono);color:var(--fg-2);font-variant-numeric:tabular-nums}
+  .kv-settings-root .kb .bar{height:3px;border-radius:2px;background:var(--border);overflow:hidden}
+  .kv-settings-root .kb .bar i{display:block;height:100%;background:var(--ac-line-2);border-radius:2px}
+  .kv-settings-root .hero-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:9px 20px;border-top:1px solid var(--border-soft);font-size:11px;color:var(--muted)}
+  .kv-settings-root .riskbox{padding:0 20px 14px;display:grid;gap:3px}
+  .kv-settings-root .riskbox[hidden]{display:none}
+  .kv-settings-root .riskbox p{margin:0;font-size:11px;color:var(--fg-3);line-height:1.65}
+  .kv-settings-root .riskbox b{color:var(--am-hi);font-weight:500}
 
-  .kv-settings-root .conn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;
-    padding:12px 16px;border-top:1px solid var(--line-soft)}
-  .kv-settings-root .conn:first-of-type{border-top:0}
-  .kv-settings-root .conn-left{display:flex;gap:10px;align-items:flex-start;min-width:0}
-  .kv-settings-root .slogo{width:27px;height:27px;flex:none;border-radius:8px;display:grid;place-items:center;
+  .kv-settings-root .grp{padding:0}
+  .kv-settings-root .grp-h{display:flex;align-items:baseline;gap:9px;padding:10px 16px;
+    border-bottom:1px solid var(--border-soft);
+    background:color-mix(in oklab, var(--surface-2) 62%, transparent)}
+  .kv-settings-root .grp-h h3{margin:0;font:500 12px/1.3 var(--font-body);color:var(--fg-hi)}
+  .kv-settings-root .grp-n{font:400 10px var(--font-mono);color:var(--fg-4)}
+  .kv-settings-root .grp-hint{font-size:10.5px;color:var(--muted);margin-left:auto;min-width:0;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .kv-settings-root .conn{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:11px;align-items:center;
+    padding:10px 16px;border-top:1px solid var(--line-soft)}
+  .kv-settings-root .grp-h + .conn,.kv-settings-root .conn:first-child{border-top:0}
+  .kv-settings-root .slogo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
     font:600 11.5px var(--font-body);color:var(--fg-2);
     background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border)}
-  .kv-settings-root .conn-name{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-weight:500;font-size:13px}
-  .kv-settings-root .conn-name .flow{font:400 9.5px var(--font-mono);color:var(--muted);border:1px solid var(--border);
-    border-radius:4px;padding:0 5px;line-height:1.5}
-  .kv-settings-root .conn-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.55;max-width:56ch}
-  .kv-settings-root .caps{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
-  .kv-settings-root .cap{font-size:9.5px;letter-spacing:.02em;border:1px solid var(--border);border-radius:4px;
-    padding:0 5px;line-height:1.7;color:var(--muted);background:var(--raise)}
-  .kv-settings-root .cap.on{color:var(--accent);border-color:color-mix(in oklab, var(--ac-line) 60%, transparent);background:color-mix(in oklab, var(--ac-tint) 32%, transparent)}
+  .kv-settings-root .conn-name{display:flex;align-items:center;gap:6px;min-width:0;font-weight:500;font-size:12.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kv-settings-root .cap-tag{font:400 9.5px/1.6 var(--font-body);color:var(--muted);border:1px solid var(--border);
+    border-radius:4px;padding:0 5px;flex:none;letter-spacing:.01em}
+  .kv-settings-root .cap-tag.on{color:var(--accent);border-color:color-mix(in oklab, var(--ac-line) 55%, transparent)}
+  .kv-settings-root .conn-sub{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.5;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kv-settings-root .conn[data-state="warn"] .conn-sub{color:var(--am-hi)}
+  .kv-settings-root .conn[data-state="bad"] .conn-sub{color:var(--dg-text)}
   .kv-settings-root .conn-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .kv-settings-root .ack{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);
     border:1px solid var(--border);border-radius:6px;padding:3px 8px;cursor:pointer;user-select:none;
@@ -372,18 +391,30 @@
   .kv-settings-root .poll i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:connPulse 1.4s infinite}
   @keyframes connPulse{0%,100%{opacity:.3}50%{opacity:1}}
 
-  .kv-settings-root .cap-table{display:grid;grid-template-columns:minmax(0,1fr) 150px 96px;gap:12px;align-items:center;
-    padding:11px 16px;border-top:1px solid var(--line-soft);font-size:12.5px}
+  .kv-settings-root .cap-table{display:grid;grid-template-columns:minmax(0,1fr) 132px 90px;gap:12px;align-items:center;
+    padding:10px 16px;border-top:1px solid var(--line-soft);font-size:12px}
   .kv-settings-root .cap-table:first-of-type{border-top:0}
   .kv-settings-root .cap-table .what b{font-weight:500;display:block}
-  .kv-settings-root .cap-table .what span{display:block;font-size:11px;color:var(--muted);margin-top:1px;line-height:1.5}
+  .kv-settings-root .cap-table .what span{display:block;font-size:10.5px;color:var(--muted);margin-top:1px;line-height:1.5}
   .kv-settings-root .cap-table .where{font:400 10.5px var(--font-mono);color:var(--accent);text-align:right}
+  .kv-settings-root .riskline{padding:9px 12px;border-radius:8px;margin-top:2px;
+    background:color-mix(in oklab, var(--am-tint) 24%, transparent);
+    color:var(--am-hi);font-size:11px;line-height:1.6}
   .kv-settings-root .dlg-p{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 8px}
   .kv-settings-root .dlg-p .mono{color:var(--accent);font-size:11px}
+  /* 标题栏连接指示（不是账号） */
+  .kv-settings-root .conn-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
+    border:1px solid var(--border);border-radius:14px;font:400 11px var(--font-mono);color:var(--fg-2);
+    background:var(--surface-2);transition:.12s}
+  .kv-settings-root .conn-btn:hover{color:var(--fg);border-color:var(--border-3);background:var(--raise)}
+  .kv-settings-root .conn-btn .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+  .kv-settings-root .conn-btn:focus-visible{outline:2px solid var(--ac-line-2);outline-offset:1px}
   @media (max-width:900px){
-    .kv-settings-root .srcline{grid-template-columns:1fr}
-    .kv-settings-root .conn{grid-template-columns:1fr;gap:10px}
-    .kv-settings-root .conn-right{justify-content:flex-start}
+    .kv-settings-root .hero-row{gap:16px}
+    .kv-settings-root .kinds{grid-template-columns:1fr;gap:10px;min-width:0}
+    .kv-settings-root .conn{grid-template-columns:28px minmax(0,1fr);row-gap:8px}
+    .kv-settings-root .conn-right{grid-column:1/-1;justify-content:flex-start}
+    .kv-settings-root .grp-hint{display:none}
     .kv-settings-root .cap-table{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
     .kv-settings-root .cap-table .what{grid-column:1/-1}
   }
@@ -396,3 +427,257 @@
   .kv-settings-root.reduce-motion *,.kv-settings-root.reduce-motion *::before,.kv-settings-root.reduce-motion *::after{
     animation-duration:1ms!important;animation-iteration-count:1!important;
     transition-duration:1ms!important;scroll-behavior:auto!important}
+
+  
+  
+
+  /* ============================================================
+     排版 v2 —— 手册式分区（覆盖上面的卡片式排布）
+     1  卡片全部拆掉，分区之间只剩一条发丝线
+     2  序号挂在左侧栏沟里，标题/标签/行/表统一从同一条竖线起排
+     3  字号只留四级 26 / 15 / 12.8 / 10.5，其余尺寸一律归零
+     4  强调色只出现在：当前导航、进度条、主按钮
+     ============================================================ */
+
+  /* 左导航：去底色、去图标、加序号 */
+  .kv-settings-root .body{grid-template-columns:208px minmax(0,1fr)}
+  .kv-settings-root .nav{background:transparent;border-right:1px solid var(--rule);padding:18px 12px 12px}
+  .kv-settings-root .nav-group{padding:0}
+  .kv-settings-root .nav-group + .nav-group{margin-top:13px;border-top:0;padding-top:0}
+  .kv-settings-root .nav-group h2{font:500 9.5px var(--font-mono);letter-spacing:.12em;color:var(--fg-3);
+    padding:0 9px 5px;text-transform:uppercase}
+  .kv-settings-root .nav-item{position:relative;height:29px;padding:0 9px;border-radius:6px;gap:0;
+    font-size:12.8px;color:var(--fg-2);transition:background .1s,color .1s}
+  .kv-settings-root .nav-item > svg{display:none}
+  .kv-settings-root .nav-item::before{content:attr(data-n);flex:0 0 24px;width:24px;
+    font:400 9.5px var(--font-mono);color:var(--fg-3);letter-spacing:.04em;
+    font-variant-numeric:tabular-nums}
+  .kv-settings-root .nav-item:hover{background:var(--surface);color:var(--fg)}
+  .kv-settings-root .nav-item[aria-current="page"]{background:var(--surface-2);color:var(--fg);font-weight:500;box-shadow:none}
+  .kv-settings-root .nav-item[aria-current="page"]::before{color:var(--accent)}
+  .kv-settings-root .nav-item[aria-current="page"]::after{content:"";position:absolute;left:-12px;top:7px;bottom:7px;
+    width:2px;background:var(--accent);border-radius:0 2px 2px 0}
+  .kv-settings-root .nav-item .badge{margin-left:auto;font:400 9.5px var(--font-mono);color:var(--fg-3)}
+  .kv-settings-root .nav-item[aria-current="page"] .badge{color:var(--muted)}
+  .kv-settings-root .nav-foot{border-top:1px solid var(--rule);margin-top:10px;padding-top:9px}
+
+  /* 内容：栏沟留给序号 */
+  .kv-settings-root .content{padding:26px 40px 96px}
+  .kv-settings-root .content-inner{max-width:1040px;margin:0 auto;padding-left:34px;counter-reset:sec}
+  .kv-settings-root .page-head{padding:0 0 20px;margin:0;border:0;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+  .kv-settings-root .page-head > div:first-child{min-width:0}
+  .kv-settings-root .page-head .eyebrow{display:none}
+  .kv-settings-root .page-head h1{font:600 26px/1.12 var(--font-display);letter-spacing:-.03em;margin:0;color:var(--fg-max)}
+  .kv-settings-root .page-head p{font-size:12.8px;color:var(--muted);max-width:420px;margin-top:8px;line-height:1.5}
+  .kv-settings-root .page-actions{margin-left:auto;display:flex;gap:6px;flex:0 0 auto;align-items:center}
+
+  /* 分区 */
+  .kv-settings-root .panel{border:0;border-radius:0;background:none;margin:0;padding:24px 0 2px;
+    border-top:1px solid var(--rule);overflow:visible}
+  .kv-settings-root .panel-head{position:relative;display:flex;align-items:baseline;gap:0 10px;flex-wrap:wrap;
+    padding:0 0 8px;border:0}
+  .kv-settings-root .panel-head::before{counter-increment:sec;content:counter(sec,decimal-leading-zero);
+    position:absolute;left:-34px;top:1px;width:26px;
+    font:400 9.5px/1.6 var(--font-mono);color:var(--fg-3);letter-spacing:.04em;
+    font-variant-numeric:tabular-nums}
+  .kv-settings-root .panel-head h2{font:600 15px/1.35 var(--font-display);letter-spacing:-.005em;color:var(--fg)}
+  .kv-settings-root .panel-head p{flex:1 0 100%;margin:3px 0 0;font-size:10.5px;color:var(--muted);
+    line-height:1.5;max-width:380px}
+  .kv-settings-root .panel-head .tag{margin-left:auto;border:0;border-radius:0;padding:0;background:none;
+    font:400 10px var(--font-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* 行：标签列固定，控件走同一条竖线 */
+  .kv-settings-root .row{grid-template-columns:172px minmax(0,1fr);gap:14px;align-items:center;
+    padding:9px 0;border:0}
+  .kv-settings-root .row + .row{border-top:1px solid var(--rule)}
+  .kv-settings-root .row.tall{align-items:start}
+  .kv-settings-root .row.stack{grid-template-columns:1fr;gap:7px}
+  .kv-settings-root .row-label b{display:block;font-size:12.8px;font-weight:400;color:var(--fg-2);line-height:1.45}
+  .kv-settings-root .row-label span{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;
+    line-height:1.45;max-width:290px}
+  .kv-settings-root .row-ctl{display:flex;align-items:center;gap:8px;justify-content:flex-start;flex-wrap:wrap}
+
+  /* 表格 */
+  .kv-settings-root .table{width:100%;border-collapse:collapse}
+  .kv-settings-root .table th{text-align:left;font:400 9.5px var(--font-mono);letter-spacing:.08em;
+    color:var(--fg-3);padding:0 10px 7px 0;border:0;text-transform:uppercase}
+  .kv-settings-root .table td{padding:10px 10px 10px 0;border:0;border-top:1px solid var(--rule);
+    font-size:12.8px;vertical-align:middle}
+  .kv-settings-root .table tbody tr:first-child td{border-top:0}
+  .kv-settings-root .table tr:hover td{background:transparent}
+  .kv-settings-root .table .num{font:400 10.5px var(--font-mono);color:var(--fg-3);font-variant-numeric:tabular-nums}
+  .kv-settings-root .table .name{display:flex;align-items:center;gap:8px;font-weight:400;font-size:12.8px;color:var(--fg-2)}
+  .kv-settings-root .logo{display:none}
+  .kv-settings-root .row-actions{display:flex;gap:2px;justify-content:flex-end;align-items:center}
+
+  /* 控件 */
+  .kv-settings-root .seg{padding:2px;gap:1px;border-radius:7px;background:transparent;border:1px solid var(--rule)}
+  .kv-settings-root .seg button{height:24px;padding:0 9px;border-radius:5px;font-size:12.8px;color:var(--fg-3)}
+  .kv-settings-root .seg button:hover{color:var(--fg);background:var(--surface-2)}
+  .kv-settings-root .seg button[aria-pressed="true"]{background:var(--surface-3);color:var(--fg);box-shadow:none}
+  .kv-settings-root .switch{width:34px;height:19px;border-radius:99px;background:var(--border-2);flex:0 0 auto}
+  .kv-settings-root .switch i{width:15px;height:15px;top:2px;left:2px;background:var(--fg-3)}
+  .kv-settings-root .switch[aria-checked="true"]{background:var(--ac-line-2)}
+  .kv-settings-root .switch[aria-checked="true"] i{left:17px;background:var(--accent-ink)}
+  .kv-settings-root .field{height:30px;border-radius:6px;background:var(--panel);border:1px solid var(--border);
+    font-size:12.8px;min-width:110px}
+  .kv-settings-root .field:focus{border-color:var(--ac-line);box-shadow:0 0 0 3px color-mix(in oklab, var(--accent) 9%, transparent)}
+  .kv-settings-root .btn{height:29px;padding:0 10px;border-radius:6px;border:1px solid var(--border);
+    background:transparent;font-size:12.8px;color:var(--fg-2)}
+  .kv-settings-root .btn:hover{background:var(--surface-2);border-color:var(--border-2);color:var(--fg)}
+  .kv-settings-root .btn-ghost{border-color:transparent;color:var(--fg-3);padding:0 7px}
+  .kv-settings-root .btn-ghost:hover{background:var(--surface-2);border-color:transparent;color:var(--fg)}
+  .kv-settings-root .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+  .kv-settings-root .btn-primary:hover{background:var(--ac-bright);border-color:var(--ac-bright);color:var(--accent-ink)}
+  .kv-settings-root .btn-danger{background:transparent;border-color:color-mix(in oklab, var(--dg-line) 50%, transparent);
+    color:var(--dg-text)}
+  .kv-settings-root .btn-danger:hover{background:color-mix(in oklab, var(--dg-tint) 40%, transparent);color:var(--dg-hi)}
+  .kv-settings-root .btn-link{display:inline-flex;align-items:center;height:auto;padding:0;border:0;border-radius:0;
+    background:none;font-size:12.8px;color:var(--fg-3);
+    border-bottom:1px solid transparent;transition:color .1s,border-color .1s}
+  .kv-settings-root .btn-link:hover{background:none;color:var(--fg);border-bottom-color:var(--border-2)}
+
+  /* 状态一律文字化，不再用带底色的胶囊 */
+  .kv-settings-root .chip{height:auto;padding:0;border:0;border-radius:0;background:none;
+    font:400 10.5px var(--font-body);color:var(--fg-3);gap:6px}
+  .kv-settings-root .chip .dot{width:5px;height:5px;border-radius:0;background:var(--fg-3)}
+  .kv-settings-root .chip.ok{border:0;background:none;color:var(--fg-2)}
+  .kv-settings-root .chip.ok .dot{background:var(--ok)}
+  .kv-settings-root .chip.warn{border:0;background:none;color:var(--am-text)}
+  .kv-settings-root .chip.warn .dot{background:var(--amber)}
+  .kv-settings-root .chip.bad{border:0;background:none;color:var(--dg-text)}
+  .kv-settings-root .chip.bad .dot{background:var(--danger)}
+  .kv-settings-root .cap-tag{border:0;padding:0;border-radius:0;background:none;
+    font:400 9.5px var(--font-mono);color:var(--fg-3);letter-spacing:.02em}
+  .kv-settings-root .cap-tag.on{color:var(--muted);border:0}
+  .kv-settings-root .pathbox{background:var(--panel);border:1px solid var(--border);border-radius:6px}
+
+  /* 进度条：分段，而不是一根圆头光条 */
+  .kv-settings-root .meters{display:grid}
+  .kv-settings-root .meter{display:grid;grid-template-columns:172px minmax(0,1fr) 122px 44px;gap:14px;
+    align-items:center;padding:9px 0;border-top:1px solid var(--rule)}
+  .kv-settings-root .meter:first-child{border-top:0}
+  .kv-settings-root .m-lbl{font-size:12.8px;color:var(--fg-2)}
+  .kv-settings-root .m-bar{position:relative;height:5px;
+    background:repeating-linear-gradient(90deg,var(--border) 0 4px,transparent 4px 7px)}
+  .kv-settings-root .m-bar i{position:absolute;left:0;top:0;bottom:0;
+    background:repeating-linear-gradient(90deg,var(--ac-line-2) 0 4px,transparent 4px 7px)}
+  .kv-settings-root .m-val{font:400 10.5px var(--font-mono);color:var(--fg-3);text-align:right;
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  .kv-settings-root .sec-foot{display:flex;align-items:center;gap:12px;padding:11px 0 0;margin-top:4px;
+    border-top:1px solid var(--rule);font-size:10.5px;color:var(--muted)}
+  .kv-settings-root .sec-foot .btn-link{margin-left:auto;flex:none}
+  .kv-settings-root .riskbox{padding:9px 0 2px;display:grid;gap:4px}
+  .kv-settings-root .riskbox[hidden]{display:none}
+  .kv-settings-root .riskbox p{margin:0;font-size:10.5px;color:var(--muted);line-height:1.65;max-width:560px}
+  .kv-settings-root .riskbox b{color:var(--am-text);font-weight:500}
+  .kv-settings-root .footnote{padding:20px 0 0;font-size:10.5px;color:var(--fg-3);line-height:1.6;max-width:560px}
+  .kv-settings-root .pane-switch{display:flex;padding:0 0 12px}
+
+  /* 标题栏：去渐变，压到 48 */
+  .kv-settings-root .titlebar{height:48px;flex-basis:48px;background:var(--bg);border-bottom:1px solid var(--rule);
+    padding:0 12px;gap:12px}
+  .kv-settings-root .tb-search{width:min(268px,30vw);height:28px;border-radius:6px;background:transparent;
+    border:1px solid var(--rule)}
+  .kv-settings-root .tb-title{font-size:12.8px}
+  .kv-settings-root .save-state{font-size:10.5px;color:var(--muted)}
+  .kv-settings-root .conn-btn{height:26px;border-radius:6px;border:1px solid var(--rule);background:transparent;
+    font:400 10.5px var(--font-mono);color:var(--fg-3)}
+  .kv-settings-root .conn-btn:hover{background:var(--surface);border-color:var(--border-2);color:var(--fg)}
+  .kv-settings-root .conn-btn .dot{width:5px;height:5px;border-radius:0;background:var(--ok)}
+
+  /* 来源分组 */
+  .kv-settings-root .grp{padding:24px 0 2px}
+  .kv-settings-root .grp-h{position:relative;display:flex;align-items:baseline;gap:10px;padding:0 0 6px;
+    border:0;background:none;flex-wrap:wrap}
+  .kv-settings-root .grp-h::before{counter-increment:sec;content:counter(sec,decimal-leading-zero);
+    position:absolute;left:-34px;top:0;width:26px;
+    font:400 9.5px/1.6 var(--font-mono);color:var(--fg-3);font-variant-numeric:tabular-nums}
+  .kv-settings-root .grp-h h3{margin:0;font:600 15px/1.35 var(--font-display);color:var(--fg)}
+  .kv-settings-root .grp-n{font:400 10px var(--font-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+  .kv-settings-root .grp-hint{margin-left:auto;font-size:10.5px;color:var(--muted)}
+  .kv-settings-root .slogo{display:none}
+
+  .kv-settings-root .conn{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:14px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--rule)}
+  .kv-settings-root .grp-h + .conn,.kv-settings-root .conn:first-child{border-top:0}
+  .kv-settings-root .conn-id{min-width:0}
+  .kv-settings-root .conn-name{display:flex;align-items:baseline;gap:8px;font-size:12.8px;font-weight:500;
+    color:var(--fg);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kv-settings-root .conn-name .caps{flex:none;font:400 9.5px var(--font-mono);color:var(--fg-3);
+    letter-spacing:.02em;font-weight:400}
+  .kv-settings-root .conn-sub{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.45;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kv-settings-root .conn[data-state="warn"] .conn-sub{color:var(--am-text)}
+  .kv-settings-root .conn[data-state="bad"] .conn-sub{color:var(--dg-text)}
+  .kv-settings-root .conn-st{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--fg-3);white-space:nowrap}
+  .kv-settings-root .conn-st i{width:6px;height:6px;flex:none;background:var(--fg-3)}
+  .kv-settings-root .conn[data-state="ok"] .conn-st{color:var(--fg-2)}
+  .kv-settings-root .conn[data-state="ok"] .conn-st i{background:var(--ok)}
+  .kv-settings-root .conn[data-state="warn"] .conn-st{color:var(--am-text)}
+  .kv-settings-root .conn[data-state="warn"] .conn-st i{background:var(--amber)}
+  .kv-settings-root .conn[data-state="bad"] .conn-st{color:var(--dg-text)}
+  .kv-settings-root .conn[data-state="bad"] .conn-st i{background:var(--danger)}
+  .kv-settings-root .conn-acts{display:flex;align-items:center;gap:3px;justify-content:flex-end;flex-wrap:wrap}
+  .kv-settings-root .conn-right{display:flex;align-items:center;gap:3px;flex-wrap:wrap;justify-content:flex-end}
+
+  .kv-settings-root .ack{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);
+    border:0;border-radius:0;padding:0 6px 0 0;cursor:pointer;user-select:none}
+  .kv-settings-root .ack:hover{color:var(--fg-2)}
+  .kv-settings-root .ack input{width:11px;height:11px;border-radius:2px;background:var(--bg);border:1px solid var(--border-2)}
+  .kv-settings-root .ack input:checked{background:var(--accent);border-color:var(--accent)}
+  .kv-settings-root .ack:has(input:checked){color:var(--fg-2);border:0;background:none}
+
+  .kv-settings-root .devbox{grid-column:1/-1;margin:2px 0 8px;border:1px solid var(--rule);
+    border-radius:8px;background:var(--panel);padding:11px 12px;display:grid;gap:8px}
+  .kv-settings-root .devcode b{border-radius:6px;padding:7px 10px;font:600 15px/1 var(--font-mono);
+    background:color-mix(in oklab, var(--ac-tint) 55%, transparent);
+    border:1px solid color-mix(in oklab, var(--ac-line) 50%, transparent);color:var(--fg-max)}
+
+  /* 记忆 / 扩展：也按行排 */
+  .kv-settings-root .mem-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--rule)}
+  .kv-settings-root .panel-head + .mem-item{border-top:0}
+  .kv-settings-root .mem-item p{font-size:12.8px;line-height:1.55;color:var(--fg-2)}
+  .kv-settings-root .mem-item time{display:block;font:400 9.5px var(--font-mono);color:var(--fg-3);margin-top:2px}
+  .kv-settings-root .ext{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--rule)}
+  .kv-settings-root .panel-head + .ext{border-top:0}
+  .kv-settings-root .ext .ic{display:none}
+  .kv-settings-root .ext b{font-size:12.8px;font-weight:400;color:var(--fg-2);display:block}
+  .kv-settings-root .ext span{font-size:10.5px;color:var(--muted)}
+
+  /* 角色页：两栏是编辑器，保留细边但不做卡片 */
+  .kv-settings-root .member-list,.kv-settings-root .editor{border:1px solid var(--rule);border-radius:9px;background:var(--panel)}
+  .kv-settings-root .roles-layout{grid-template-columns:248px minmax(0,1fr);gap:16px}
+  .kv-settings-root .member-list .ml-head{padding:10px 12px}
+  .kv-settings-root .member{padding:7px 10px}
+
+  /* 窄窗重排（必须放在最后覆盖上面的规则） */
+  @media (max-width:1080px){
+    .kv-settings-root .body{grid-template-columns:190px minmax(0,1fr)}
+    .kv-settings-root .row,.kv-settings-root .meter{grid-template-columns:150px minmax(0,1fr)}
+    .kv-settings-root .meter{grid-template-columns:150px minmax(0,1fr) 108px 44px}
+    .kv-settings-root .roles-layout{grid-template-columns:1fr}
+    .kv-settings-root .member-list{display:grid;grid-template-columns:repeat(2,1fr)}
+    .kv-settings-root .member-list .ml-head,.kv-settings-root .member-add{grid-column:1/-1}
+  }
+  @media (max-width:760px){
+    .kv-settings-root .body{grid-template-columns:58px minmax(0,1fr)}
+    .kv-settings-root .nav{padding:14px 6px}
+    .kv-settings-root .nav-group h2,.kv-settings-root .nav-item .badge,.kv-settings-root .nav-foot,.kv-settings-root .nav-item>span{display:none}
+    .kv-settings-root .nav-item{justify-content:center;padding:0}
+    .kv-settings-root .nav-item::before{width:auto;flex:none}
+    .kv-settings-root .nav-item[aria-current="page"]::after{left:-6px}
+    .kv-settings-root .content{padding:18px 16px 60px}
+    .kv-settings-root .content-inner{padding-left:0}
+    .kv-settings-root .panel-head::before,.kv-settings-root .grp-h::before{position:static;display:block;flex:1 0 100%;height:10px}
+    .kv-settings-root .row,.kv-settings-root .row.stack{grid-template-columns:1fr;gap:6px}
+    .kv-settings-root .row-label span{max-width:none}
+    .kv-settings-root .meter{grid-template-columns:1fr auto;gap:6px 10px}
+    .kv-settings-root .m-bar{grid-column:1/-1}
+    .kv-settings-root .conn{grid-template-columns:minmax(0,1fr);gap:6px}
+    .kv-settings-root .conn-acts{justify-content:flex-start}
+    .kv-settings-root .page-head h1{font-size:22px}
+  }

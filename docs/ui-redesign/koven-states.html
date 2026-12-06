@@ -660,6 +660,9 @@
   .cx-menu .it.dg{color:var(--dg-text)}
   .cx-menu .it.dg:hover{background:var(--dg-tint);color:var(--fg)}
   .cx-menu .sp{height:1px;background:var(--border-soft);margin:4px 6px}
+  .cx-menu.cx-sub{z-index:7;min-width:172px}
+  .cx-menu .it.is-open{background:var(--border);color:var(--fg)}
+  .cx-menu .it .k.chev{font-size:11px;line-height:1}
   .cxtab{display:grid;gap:9px;margin-top:2px}
   .cxtab .r{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;align-items:baseline;
     padding-top:9px;border-top:1px solid var(--border-soft);font-size:11.5px}
@@ -1756,7 +1759,7 @@
         </div>
         <div class="demo">
           <h3>任务卡 <span class="pill">带一层钻入</span></h3>
-          <p>「转交给…」是唯一允许的二级菜单：标题换成「把 K-409 转交给…」，Esc 退回上一层，再 Esc 才关闭。</p>
+          <p>「转交给…」是唯一允许的二级菜单：<b>悬停就展开</b>，不用先点一下；标题换成「把 K-409 转交给…」，子菜单贴在主菜单右侧浮出、父项保持高亮。→ 进子菜单，← 或 Esc 退回上一层，再 Esc 才关闭。</p>
           <div class="cx-stage" id="cxStage2">
             <button class="mb-card" data-cx="card" style="margin:0 0 6px"><span class="id">K-409 · 后端</span>唯一索引迁移与旧数据清洗</button>
             <button class="mb-card" data-cx="card"><span class="id">K-410 · 侦察</span>确认 PKCE 是否需要额外依赖</button>
@@ -1995,7 +1998,7 @@
             </div>
             <div class="mp-panel" id="mpPanel"></div>
           </div>
-          <div class="note">「未知」不是 0：目录里没有窗口就照实写未知，不拿 200k 顶替。底部一行说清<b>这次切换的作用范围</b>——日常改会话，工作室只改队长。</div>
+          <div class="note">「未知」不是 0：目录里没有窗口就照实写未知，不拿 200k 顶替。底部一行说清<b>这次切换的作用范围</b>——日常改会话，工作室只改架构师。</div>
         </div>
         <div class="demo">
           <h3>四种「没内容」</h3>
@@ -3006,7 +3009,7 @@
     diff:'<rect x="2.4" y="3" width="11.2" height="10" rx="1.6"/><path d="M8 3v10"/>'
   };
   const cxIco = k => '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (CXI[k] || '') + '</svg>';
-  const CX_MEMBERS = ['架构师', '前端', '后端', '安全', '验收', '文档'];
+  const CX_MEMBERS = ['架构师', '侦察', '前端', '后端', '安全', '验收', '文档'];
   const CX_SESSION = [
     { ico:'open', t:'在主线打开', k:'⏎', msg:'主线滚到最后一轮，不重新加载' },
     { ico:'edit', t:'重命名会话', k:'F2' },
@@ -3024,7 +3027,7 @@
       { ico:'diff', t:'查看这步的改动' },
       { ico:'copy', t:'复制任务 ID' },
       { sep:true },
-      { ico:'flag', t:'标为阻塞', type:'warn', msg:'队长下一轮会先处理它' }
+      { ico:'flag', t:'标为阻塞', type:'warn', msg:'架构师下一轮会先处理它' }
     ];
   }
 
@@ -3032,15 +3035,83 @@
   const cxState = { stack: [], x: 0, y: 0 };
 
   function cxFocus(){
-    const m = cxActive && cxActive.querySelector('.cx-menu');
+    const m = cxActive && cxActive.querySelector('.cx-menu:not(.cx-sub)');
     const first = m && m.querySelector('.it');
     if (first) first.focus({ preventScroll:true });
+  }
+
+  let cxSubTimer = 0, cxSubOwner = null;
+
+  function cxSubEl(){
+    if (!cxActive) return null;
+    let s = cxActive.querySelector('.cx-menu.cx-sub');
+    if (!s) {
+      s = document.createElement('div');
+      s.className = 'cx-menu cx-sub';
+      s.setAttribute('role', 'menu');
+      s.addEventListener('mouseenter', () => clearTimeout(cxSubTimer));
+      s.addEventListener('mouseleave', () => cxSubScheduleClose());
+      cxActive.appendChild(s);
+    }
+    return s;
+  }
+  function cxSubClose(){
+    clearTimeout(cxSubTimer);
+    const s = cxActive && cxActive.querySelector('.cx-menu.cx-sub');
+    if (s) { s.classList.remove('on'); s.innerHTML = ''; }
+    if (cxSubOwner) { cxSubOwner.classList.remove('is-open'); cxSubOwner = null; }
+  }
+  function cxSubScheduleClose(){
+    clearTimeout(cxSubTimer);
+    cxSubTimer = setTimeout(cxSubClose, 170);
+  }
+  function cxSubOpen(btn, sub){
+    const s = cxSubEl();
+    if (!s) return;
+    clearTimeout(cxSubTimer);
+    if (cxSubOwner && cxSubOwner !== btn) cxSubOwner.classList.remove('is-open');
+    cxSubOwner = btn;
+    btn.classList.add('is-open');
+
+    s.innerHTML = sub.head ? '<div class="hd">' + sub.head + '</div>' : '';
+    sub.items.forEach(it => {
+      if (it.sep) {
+        const sp = document.createElement('div');
+        sp.className = 'sp';
+        s.appendChild(sp);
+        return;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'it' + (it.dg ? ' dg' : '');
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = cxIco(it.ico) + '<span>' + it.t + '</span><span class="k">' + (it.k || '') + '</span>';
+      b.addEventListener('click', () => {
+        const label = it.t.replace('…', ''), msg = it.msg || '菜单项已执行', type = it.type || 'ok';
+        closeCx();
+        toast(type, label, msg);
+      });
+      b.addEventListener('mouseenter', () => clearTimeout(cxSubTimer));
+      s.appendChild(b);
+    });
+
+    const main = cxActive.querySelector('.cx-menu:not(.cx-sub)');
+    const sr = cxActive.getBoundingClientRect(), mr = main.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    s.style.left = '0px'; s.style.top = '0px';
+    s.classList.add('on');
+    const sw = cxActive.clientWidth, sh = cxActive.clientHeight, w2 = s.offsetWidth, h2 = s.offsetHeight;
+    let x = mr.right - sr.left + 4;
+    let y = br.top - sr.top - 6;
+    if (x + w2 > sw - 4) x = mr.left - sr.left - w2 - 4;
+    if (y + h2 > sh - 4) y = Math.max(4, sh - h2 - 4);
+    s.style.left = Math.max(4, x) + 'px';
+    s.style.top = Math.max(4, y) + 'px';
   }
 
   function cxPaint(){
     const stage = cxActive;
     if (!stage) return;
-    const m = stage.querySelector('.cx-menu');
+    const m = stage.querySelector('.cx-menu:not(.cx-sub)');
     const top = cxState.stack[cxState.stack.length - 1];
     m.innerHTML = '<div class="hd">' + top.head + '</div>';
     top.items.forEach(it => {
@@ -3054,17 +3125,19 @@
       b.type = 'button';
       b.className = 'it' + (it.dg ? ' dg' : '');
       b.setAttribute('role', 'menuitem');
-      b.innerHTML = cxIco(it.ico) + '<span>' + it.t + '</span><span class="k">' + (it.k || '') + '</span>';
-      b.addEventListener('click', () => {
-        if (it.sub) {
-          cxState.stack.push({ head: it.sub.head, items: it.sub.items });
-          cxPaint();
-          cxFocus();
-          return;
-        }
-        closeCx();
-        toast(it.type || 'ok', it.t.replace('…', ''), it.msg || '菜单项已执行');
-      });
+      b.innerHTML = cxIco(it.ico) + '<span>' + it.t + '</span><span class="k' + (it.sub ? ' chev' : '') + '">' + (it.k || '') + '</span>';
+      if (it.sub) {
+        b.setAttribute('aria-haspopup', 'menu');
+        b.addEventListener('mouseenter', () => cxSubOpen(b, it.sub));
+        b.addEventListener('mouseleave', cxSubScheduleClose);
+        b.addEventListener('click', () => { cxSubOpen(b, it.sub); const f = cxSubEl().querySelector('.it'); if (f) f.focus(); });
+      } else {
+        b.addEventListener('mouseenter', cxSubScheduleClose);
+        b.addEventListener('click', () => {
+          closeCx();
+          toast(it.type || 'ok', it.t.replace('…', ''), it.msg || '菜单项已执行');
+        });
+      }
       m.appendChild(b);
     });
     m.classList.add('on');
@@ -3093,6 +3166,7 @@
 
   function cxBack(){
     if (!cxActive) return;
+    if (cxActive.querySelector('.cx-menu.cx-sub.on')) { cxSubClose(); return; }
     if (cxState.stack.length > 1) {
       cxState.stack.pop();
       cxPaint();
@@ -3104,7 +3178,8 @@
 
   function closeCx(){
     if (!cxActive) return;
-    const m = cxActive.querySelector('.cx-menu');
+    cxSubClose();
+    const m = cxActive.querySelector('.cx-menu:not(.cx-sub)');
     if (m) m.classList.remove('on');
     cxActive = null;
     cxState.stack = [];

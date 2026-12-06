@@ -198,8 +198,6 @@
   .tb-search kbd{font:500 10px var(--font-mono);border:1px solid var(--border);border-radius:4px;padding:1px 4px}
   .save-state{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
   .save-state .dot{width:5px;height:5px;border-radius:50%;background:var(--ok)}
-  .avatar-btn{width:30px;height:30px;border-radius:50%;overflow:hidden;border:1px solid var(--border);background:var(--surface-2)}
-  .avatar-btn svg{width:100%;height:100%;display:block}
 
   .body{flex:1;display:grid;grid-template-columns:264px minmax(0,1fr);min-height:0}
 
@@ -475,33 +473,54 @@
   }
 
 
-  /* ---------- 连接与授权（没有 Koven 账号） ---------- */
-  .srcline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--border-soft);
-    border-top:1px solid var(--border-soft)}
-  .srcc{background:var(--panel);padding:11px 16px;display:grid;gap:2px}
-  .srcc .k{font:400 9.5px var(--font-mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
-  .srcc b{font:600 18px/1.25 var(--font-display);letter-spacing:-.01em}
-  .srcc .s{font-size:11px;color:var(--muted);line-height:1.5}
-  .riskbar{display:flex;gap:9px;align-items:flex-start;padding:11px 16px;border-top:1px solid var(--border-soft);
-    background:color-mix(in oklab, var(--am-tint) 26%, transparent);color:var(--am-hi);font-size:11.5px;line-height:1.6}
-  .riskbar svg{width:14px;height:14px;flex:none;margin-top:2px;color:var(--amber)}
-  .riskbar b{color:var(--am-hi);font-weight:600}
+  /* ---------- 连接与授权：一个结论 + 三组清单 ---------- */
+  .acct-hero{padding:0}
+  .hero-row{display:flex;align-items:center;gap:30px;padding:20px 20px 16px;flex-wrap:wrap}
+  .hero-num{display:flex;align-items:baseline;gap:12px;flex:none}
+  .hero-num b{font:600 38px/1 var(--font-display);letter-spacing:-.03em;color:var(--fg-max);
+    font-variant-numeric:tabular-nums}
+  .hero-num b i{font-style:normal}
+  .hero-num b span{font:500 16px/1 var(--font-display);color:var(--fg-4);letter-spacing:0}
+  .hero-lbl{font-size:11.5px;color:var(--muted);line-height:1.45}
+  .hero-lbl em{display:block;font-style:normal;color:var(--ac-text-hi);font-size:10.5px;
+    font-family:var(--font-mono);margin-top:2px}
+  .kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;flex:1;min-width:210px}
+  .kb{display:grid;gap:5px}
+  .kb .kt{font-size:11px;color:var(--muted)}
+  .kb .kv{font:500 12px var(--font-mono);color:var(--fg-2);font-variant-numeric:tabular-nums}
+  .kb .bar{height:3px;border-radius:2px;background:var(--border);overflow:hidden}
+  .kb .bar i{display:block;height:100%;background:var(--ac-line-2);border-radius:2px}
+  .hero-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:9px 20px;border-top:1px solid var(--border-soft);font-size:11px;color:var(--muted)}
+  .riskbox{padding:0 20px 14px;display:grid;gap:3px}
+  .riskbox[hidden]{display:none}
+  .riskbox p{margin:0;font-size:11px;color:var(--fg-3);line-height:1.65}
+  .riskbox b{color:var(--am-hi);font-weight:500}
 
-  .conn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;
-    padding:12px 16px;border-top:1px solid var(--line-soft)}
-  .conn:first-of-type{border-top:0}
-  .conn-left{display:flex;gap:10px;align-items:flex-start;min-width:0}
-  .slogo{width:27px;height:27px;flex:none;border-radius:8px;display:grid;place-items:center;
+  .grp{padding:0}
+  .grp-h{display:flex;align-items:baseline;gap:9px;padding:10px 16px;
+    border-bottom:1px solid var(--border-soft);
+    background:color-mix(in oklab, var(--surface-2) 62%, transparent)}
+  .grp-h h3{margin:0;font:500 12px/1.3 var(--font-body);color:var(--fg-hi)}
+  .grp-n{font:400 10px var(--font-mono);color:var(--fg-4)}
+  .grp-hint{font-size:10.5px;color:var(--muted);margin-left:auto;min-width:0;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .conn{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:11px;align-items:center;
+    padding:10px 16px;border-top:1px solid var(--line-soft)}
+  .grp-h + .conn,.conn:first-child{border-top:0}
+  .slogo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
     font:600 11.5px var(--font-body);color:var(--fg-2);
     background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--border)}
-  .conn-name{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-weight:500;font-size:13px}
-  .conn-name .flow{font:400 9.5px var(--font-mono);color:var(--muted);border:1px solid var(--border);
-    border-radius:4px;padding:0 5px;line-height:1.5}
-  .conn-sub{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.55;max-width:56ch}
-  .caps{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
-  .cap{font-size:9.5px;letter-spacing:.02em;border:1px solid var(--border);border-radius:4px;
-    padding:0 5px;line-height:1.7;color:var(--muted);background:var(--raise)}
-  .cap.on{color:var(--accent);border-color:color-mix(in oklab, var(--ac-line) 60%, transparent);background:color-mix(in oklab, var(--ac-tint) 32%, transparent)}
+  .conn-name{display:flex;align-items:center;gap:6px;min-width:0;font-weight:500;font-size:12.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cap-tag{font:400 9.5px/1.6 var(--font-body);color:var(--muted);border:1px solid var(--border);
+    border-radius:4px;padding:0 5px;flex:none;letter-spacing:.01em}
+  .cap-tag.on{color:var(--accent);border-color:color-mix(in oklab, var(--ac-line) 55%, transparent)}
+  .conn-sub{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.5;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conn[data-state="warn"] .conn-sub{color:var(--am-hi)}
+  .conn[data-state="bad"] .conn-sub{color:var(--dg-text)}
   .conn-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
   .ack{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);
     border:1px solid var(--border);border-radius:6px;padding:3px 8px;cursor:pointer;user-select:none;
@@ -533,18 +552,30 @@
   .poll i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:connPulse 1.4s infinite}
   @keyframes connPulse{0%,100%{opacity:.3}50%{opacity:1}}
 
-  .cap-table{display:grid;grid-template-columns:minmax(0,1fr) 150px 96px;gap:12px;align-items:center;
-    padding:11px 16px;border-top:1px solid var(--line-soft);font-size:12.5px}
+  .cap-table{display:grid;grid-template-columns:minmax(0,1fr) 132px 90px;gap:12px;align-items:center;
+    padding:10px 16px;border-top:1px solid var(--line-soft);font-size:12px}
   .cap-table:first-of-type{border-top:0}
   .cap-table .what b{font-weight:500;display:block}
-  .cap-table .what span{display:block;font-size:11px;color:var(--muted);margin-top:1px;line-height:1.5}
+  .cap-table .what span{display:block;font-size:10.5px;color:var(--muted);margin-top:1px;line-height:1.5}
   .cap-table .where{font:400 10.5px var(--font-mono);color:var(--accent);text-align:right}
+  .riskline{padding:9px 12px;border-radius:8px;margin-top:2px;
+    background:color-mix(in oklab, var(--am-tint) 24%, transparent);
+    color:var(--am-hi);font-size:11px;line-height:1.6}
   .dlg-p{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 8px}
   .dlg-p .mono{color:var(--accent);font-size:11px}
+  /* 标题栏连接指示（不是账号） */
+  .conn-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
+    border:1px solid var(--border);border-radius:14px;font:400 11px var(--font-mono);color:var(--fg-2);
+    background:var(--surface-2);transition:.12s}
+  .conn-btn:hover{color:var(--fg);border-color:var(--border-3);background:var(--raise)}
+  .conn-btn .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+  .conn-btn:focus-visible{outline:2px solid var(--ac-line-2);outline-offset:1px}
   @media (max-width:900px){
-    .srcline{grid-template-columns:1fr}
-    .conn{grid-template-columns:1fr;gap:10px}
-    .conn-right{justify-content:flex-start}
+    .hero-row{gap:16px}
+    .kinds{grid-template-columns:1fr;gap:10px;min-width:0}
+    .conn{grid-template-columns:28px minmax(0,1fr);row-gap:8px}
+    .conn-right{grid-column:1/-1;justify-content:flex-start}
+    .grp-hint{display:none}
     .cap-table{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
     .cap-table .what{grid-column:1/-1}
   }
@@ -557,6 +588,260 @@
   html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{
     animation-duration:1ms!important;animation-iteration-count:1!important;
     transition-duration:1ms!important;scroll-behavior:auto!important}
+
+  :root{--rule:oklch(29.5% .03 261)}
+  html[data-theme="light"]{--rule:oklch(86% .008 261)}
+
+  /* ============================================================
+     排版 v2 —— 手册式分区（覆盖上面的卡片式排布）
+     1  卡片全部拆掉，分区之间只剩一条发丝线
+     2  序号挂在左侧栏沟里，标题/标签/行/表统一从同一条竖线起排
+     3  字号只留四级 26 / 15 / 12.8 / 10.5，其余尺寸一律归零
+     4  强调色只出现在：当前导航、进度条、主按钮
+     ============================================================ */
+
+  /* 左导航：去底色、去图标、加序号 */
+  .body{grid-template-columns:208px minmax(0,1fr)}
+  .nav{background:transparent;border-right:1px solid var(--rule);padding:18px 12px 12px}
+  .nav-group{padding:0}
+  .nav-group + .nav-group{margin-top:13px;border-top:0;padding-top:0}
+  .nav-group h2{font:500 9.5px var(--font-mono);letter-spacing:.12em;color:var(--fg-3);
+    padding:0 9px 5px;text-transform:uppercase}
+  .nav-item{position:relative;height:29px;padding:0 9px;border-radius:6px;gap:0;
+    font-size:12.8px;color:var(--fg-2);transition:background .1s,color .1s}
+  .nav-item > svg{display:none}
+  .nav-item::before{content:attr(data-n);flex:0 0 24px;width:24px;
+    font:400 9.5px var(--font-mono);color:var(--fg-3);letter-spacing:.04em;
+    font-variant-numeric:tabular-nums}
+  .nav-item:hover{background:var(--surface);color:var(--fg)}
+  .nav-item[aria-current="page"]{background:var(--surface-2);color:var(--fg);font-weight:500;box-shadow:none}
+  .nav-item[aria-current="page"]::before{color:var(--accent)}
+  .nav-item[aria-current="page"]::after{content:"";position:absolute;left:-12px;top:7px;bottom:7px;
+    width:2px;background:var(--accent);border-radius:0 2px 2px 0}
+  .nav-item .badge{margin-left:auto;font:400 9.5px var(--font-mono);color:var(--fg-3)}
+  .nav-item[aria-current="page"] .badge{color:var(--muted)}
+  .nav-foot{border-top:1px solid var(--rule);margin-top:10px;padding-top:9px}
+
+  /* 内容：栏沟留给序号 */
+  .content{padding:26px 40px 96px}
+  .content-inner{max-width:1040px;margin:0 auto;padding-left:34px;counter-reset:sec}
+  .page-head{padding:0 0 20px;margin:0;border:0;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+  .page-head > div:first-child{min-width:0}
+  .page-head .eyebrow{display:none}
+  .page-head h1{font:600 26px/1.12 var(--font-display);letter-spacing:-.03em;margin:0;color:var(--fg-max)}
+  .page-head p{font-size:12.8px;color:var(--muted);max-width:420px;margin-top:8px;line-height:1.5}
+  .page-actions{margin-left:auto;display:flex;gap:6px;flex:0 0 auto;align-items:center}
+
+  /* 分区 */
+  .panel{border:0;border-radius:0;background:none;margin:0;padding:24px 0 2px;
+    border-top:1px solid var(--rule);overflow:visible}
+  .panel-head{position:relative;display:flex;align-items:baseline;gap:0 10px;flex-wrap:wrap;
+    padding:0 0 8px;border:0}
+  .panel-head::before{counter-increment:sec;content:counter(sec,decimal-leading-zero);
+    position:absolute;left:-34px;top:1px;width:26px;
+    font:400 9.5px/1.6 var(--font-mono);color:var(--fg-3);letter-spacing:.04em;
+    font-variant-numeric:tabular-nums}
+  .panel-head h2{font:600 15px/1.35 var(--font-display);letter-spacing:-.005em;color:var(--fg)}
+  .panel-head p{flex:1 0 100%;margin:3px 0 0;font-size:10.5px;color:var(--muted);
+    line-height:1.5;max-width:380px}
+  .panel-head .tag{margin-left:auto;border:0;border-radius:0;padding:0;background:none;
+    font:400 10px var(--font-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* 行：标签列固定，控件走同一条竖线 */
+  .row{grid-template-columns:172px minmax(0,1fr);gap:14px;align-items:center;
+    padding:9px 0;border:0}
+  .row + .row{border-top:1px solid var(--rule)}
+  .row.tall{align-items:start}
+  .row.stack{grid-template-columns:1fr;gap:7px}
+  .row-label b{display:block;font-size:12.8px;font-weight:400;color:var(--fg-2);line-height:1.45}
+  .row-label span{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;
+    line-height:1.45;max-width:290px}
+  .row-ctl{display:flex;align-items:center;gap:8px;justify-content:flex-start;flex-wrap:wrap}
+
+  /* 表格 */
+  .table{width:100%;border-collapse:collapse}
+  .table th{text-align:left;font:400 9.5px var(--font-mono);letter-spacing:.08em;
+    color:var(--fg-3);padding:0 10px 7px 0;border:0;text-transform:uppercase}
+  .table td{padding:10px 10px 10px 0;border:0;border-top:1px solid var(--rule);
+    font-size:12.8px;vertical-align:middle}
+  .table tbody tr:first-child td{border-top:0}
+  .table tr:hover td{background:transparent}
+  .table .num{font:400 10.5px var(--font-mono);color:var(--fg-3);font-variant-numeric:tabular-nums}
+  .table .name{display:flex;align-items:center;gap:8px;font-weight:400;font-size:12.8px;color:var(--fg-2)}
+  .logo{display:none}
+  .row-actions{display:flex;gap:2px;justify-content:flex-end;align-items:center}
+
+  /* 控件 */
+  .seg{padding:2px;gap:1px;border-radius:7px;background:transparent;border:1px solid var(--rule)}
+  .seg button{height:24px;padding:0 9px;border-radius:5px;font-size:12.8px;color:var(--fg-3)}
+  .seg button:hover{color:var(--fg);background:var(--surface-2)}
+  .seg button[aria-pressed="true"]{background:var(--surface-3);color:var(--fg);box-shadow:none}
+  .switch{width:34px;height:19px;border-radius:99px;background:var(--border-2);flex:0 0 auto}
+  .switch i{width:15px;height:15px;top:2px;left:2px;background:var(--fg-3)}
+  .switch[aria-checked="true"]{background:var(--ac-line-2)}
+  .switch[aria-checked="true"] i{left:17px;background:var(--accent-ink)}
+  .field{height:30px;border-radius:6px;background:var(--panel);border:1px solid var(--border);
+    font-size:12.8px;min-width:110px}
+  .field:focus{border-color:var(--ac-line);box-shadow:0 0 0 3px color-mix(in oklab, var(--accent) 9%, transparent)}
+  .btn{height:29px;padding:0 10px;border-radius:6px;border:1px solid var(--border);
+    background:transparent;font-size:12.8px;color:var(--fg-2)}
+  .btn:hover{background:var(--surface-2);border-color:var(--border-2);color:var(--fg)}
+  .btn-ghost{border-color:transparent;color:var(--fg-3);padding:0 7px}
+  .btn-ghost:hover{background:var(--surface-2);border-color:transparent;color:var(--fg)}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+  .btn-primary:hover{background:var(--ac-bright);border-color:var(--ac-bright);color:var(--accent-ink)}
+  .btn-danger{background:transparent;border-color:color-mix(in oklab, var(--dg-line) 50%, transparent);
+    color:var(--dg-text)}
+  .btn-danger:hover{background:color-mix(in oklab, var(--dg-tint) 40%, transparent);color:var(--dg-hi)}
+  .btn-link{display:inline-flex;align-items:center;height:auto;padding:0;border:0;border-radius:0;
+    background:none;font-size:12.8px;color:var(--fg-3);
+    border-bottom:1px solid transparent;transition:color .1s,border-color .1s}
+  .btn-link:hover{background:none;color:var(--fg);border-bottom-color:var(--border-2)}
+
+  /* 状态一律文字化，不再用带底色的胶囊 */
+  .chip{height:auto;padding:0;border:0;border-radius:0;background:none;
+    font:400 10.5px var(--font-body);color:var(--fg-3);gap:6px}
+  .chip .dot{width:5px;height:5px;border-radius:0;background:var(--fg-3)}
+  .chip.ok{border:0;background:none;color:var(--fg-2)}
+  .chip.ok .dot{background:var(--ok)}
+  .chip.warn{border:0;background:none;color:var(--am-text)}
+  .chip.warn .dot{background:var(--amber)}
+  .chip.bad{border:0;background:none;color:var(--dg-text)}
+  .chip.bad .dot{background:var(--danger)}
+  .cap-tag{border:0;padding:0;border-radius:0;background:none;
+    font:400 9.5px var(--font-mono);color:var(--fg-3);letter-spacing:.02em}
+  .cap-tag.on{color:var(--muted);border:0}
+  .pathbox{background:var(--panel);border:1px solid var(--border);border-radius:6px}
+
+  /* 进度条：分段，而不是一根圆头光条 */
+  .meters{display:grid}
+  .meter{display:grid;grid-template-columns:172px minmax(0,1fr) 122px 44px;gap:14px;
+    align-items:center;padding:9px 0;border-top:1px solid var(--rule)}
+  .meter:first-child{border-top:0}
+  .m-lbl{font-size:12.8px;color:var(--fg-2)}
+  .m-bar{position:relative;height:5px;
+    background:repeating-linear-gradient(90deg,var(--border) 0 4px,transparent 4px 7px)}
+  .m-bar i{position:absolute;left:0;top:0;bottom:0;
+    background:repeating-linear-gradient(90deg,var(--ac-line-2) 0 4px,transparent 4px 7px)}
+  .m-val{font:400 10.5px var(--font-mono);color:var(--fg-3);text-align:right;
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  .sec-foot{display:flex;align-items:center;gap:12px;padding:11px 0 0;margin-top:4px;
+    border-top:1px solid var(--rule);font-size:10.5px;color:var(--muted)}
+  .sec-foot .btn-link{margin-left:auto;flex:none}
+  .riskbox{padding:9px 0 2px;display:grid;gap:4px}
+  .riskbox[hidden]{display:none}
+  .riskbox p{margin:0;font-size:10.5px;color:var(--muted);line-height:1.65;max-width:560px}
+  .riskbox b{color:var(--am-text);font-weight:500}
+  .footnote{padding:20px 0 0;font-size:10.5px;color:var(--fg-3);line-height:1.6;max-width:560px}
+  .pane-switch{display:flex;padding:0 0 12px}
+
+  /* 标题栏：去渐变，压到 48 */
+  .titlebar{height:48px;flex-basis:48px;background:var(--bg);border-bottom:1px solid var(--rule);
+    padding:0 12px;gap:12px}
+  .tb-search{width:min(268px,30vw);height:28px;border-radius:6px;background:transparent;
+    border:1px solid var(--rule)}
+  .tb-title{font-size:12.8px}
+  .save-state{font-size:10.5px;color:var(--muted)}
+  .conn-btn{height:26px;border-radius:6px;border:1px solid var(--rule);background:transparent;
+    font:400 10.5px var(--font-mono);color:var(--fg-3)}
+  .conn-btn:hover{background:var(--surface);border-color:var(--border-2);color:var(--fg)}
+  .conn-btn .dot{width:5px;height:5px;border-radius:0;background:var(--ok)}
+
+  /* 来源分组 */
+  .grp{padding:24px 0 2px}
+  .grp-h{position:relative;display:flex;align-items:baseline;gap:10px;padding:0 0 6px;
+    border:0;background:none;flex-wrap:wrap}
+  .grp-h::before{counter-increment:sec;content:counter(sec,decimal-leading-zero);
+    position:absolute;left:-34px;top:0;width:26px;
+    font:400 9.5px/1.6 var(--font-mono);color:var(--fg-3);font-variant-numeric:tabular-nums}
+  .grp-h h3{margin:0;font:600 15px/1.35 var(--font-display);color:var(--fg)}
+  .grp-n{font:400 10px var(--font-mono);color:var(--muted);font-variant-numeric:tabular-nums}
+  .grp-hint{margin-left:auto;font-size:10.5px;color:var(--muted)}
+  .slogo{display:none}
+
+  .conn{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:14px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--rule)}
+  .grp-h + .conn,.conn:first-child{border-top:0}
+  .conn-id{min-width:0}
+  .conn-name{display:flex;align-items:baseline;gap:8px;font-size:12.8px;font-weight:500;
+    color:var(--fg);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conn-name .caps{flex:none;font:400 9.5px var(--font-mono);color:var(--fg-3);
+    letter-spacing:.02em;font-weight:400}
+  .conn-sub{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.45;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conn[data-state="warn"] .conn-sub{color:var(--am-text)}
+  .conn[data-state="bad"] .conn-sub{color:var(--dg-text)}
+  .conn-st{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--fg-3);white-space:nowrap}
+  .conn-st i{width:6px;height:6px;flex:none;background:var(--fg-3)}
+  .conn[data-state="ok"] .conn-st{color:var(--fg-2)}
+  .conn[data-state="ok"] .conn-st i{background:var(--ok)}
+  .conn[data-state="warn"] .conn-st{color:var(--am-text)}
+  .conn[data-state="warn"] .conn-st i{background:var(--amber)}
+  .conn[data-state="bad"] .conn-st{color:var(--dg-text)}
+  .conn[data-state="bad"] .conn-st i{background:var(--danger)}
+  .conn-acts{display:flex;align-items:center;gap:3px;justify-content:flex-end;flex-wrap:wrap}
+  .conn-right{display:flex;align-items:center;gap:3px;flex-wrap:wrap;justify-content:flex-end}
+
+  .ack{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);
+    border:0;border-radius:0;padding:0 6px 0 0;cursor:pointer;user-select:none}
+  .ack:hover{color:var(--fg-2)}
+  .ack input{width:11px;height:11px;border-radius:2px;background:var(--bg);border:1px solid var(--border-2)}
+  .ack input:checked{background:var(--accent);border-color:var(--accent)}
+  .ack:has(input:checked){color:var(--fg-2);border:0;background:none}
+
+  .devbox{grid-column:1/-1;margin:2px 0 8px;border:1px solid var(--rule);
+    border-radius:8px;background:var(--panel);padding:11px 12px;display:grid;gap:8px}
+  .devcode b{border-radius:6px;padding:7px 10px;font:600 15px/1 var(--font-mono);
+    background:color-mix(in oklab, var(--ac-tint) 55%, transparent);
+    border:1px solid color-mix(in oklab, var(--ac-line) 50%, transparent);color:var(--fg-max)}
+
+  /* 记忆 / 扩展：也按行排 */
+  .mem-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--rule)}
+  .panel-head + .mem-item{border-top:0}
+  .mem-item p{font-size:12.8px;line-height:1.55;color:var(--fg-2)}
+  .mem-item time{display:block;font:400 9.5px var(--font-mono);color:var(--fg-3);margin-top:2px}
+  .ext{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--rule)}
+  .panel-head + .ext{border-top:0}
+  .ext .ic{display:none}
+  .ext b{font-size:12.8px;font-weight:400;color:var(--fg-2);display:block}
+  .ext span{font-size:10.5px;color:var(--muted)}
+
+  /* 角色页：两栏是编辑器，保留细边但不做卡片 */
+  .member-list,.editor{border:1px solid var(--rule);border-radius:9px;background:var(--panel)}
+  .roles-layout{grid-template-columns:248px minmax(0,1fr);gap:16px}
+  .member-list .ml-head{padding:10px 12px}
+  .member{padding:7px 10px}
+
+  /* 窄窗重排（必须放在最后覆盖上面的规则） */
+  @media (max-width:1080px){
+    .body{grid-template-columns:190px minmax(0,1fr)}
+    .row,.meter{grid-template-columns:150px minmax(0,1fr)}
+    .meter{grid-template-columns:150px minmax(0,1fr) 108px 44px}
+    .roles-layout{grid-template-columns:1fr}
+    .member-list{display:grid;grid-template-columns:repeat(2,1fr)}
+    .member-list .ml-head,.member-add{grid-column:1/-1}
+  }
+  @media (max-width:760px){
+    .body{grid-template-columns:58px minmax(0,1fr)}
+    .nav{padding:14px 6px}
+    .nav-group h2,.nav-item .badge,.nav-foot,.nav-item>span{display:none}
+    .nav-item{justify-content:center;padding:0}
+    .nav-item::before{width:auto;flex:none}
+    .nav-item[aria-current="page"]::after{left:-6px}
+    .content{padding:18px 16px 60px}
+    .content-inner{padding-left:0}
+    .panel-head::before,.grp-h::before{position:static;display:block;flex:1 0 100%;height:10px}
+    .row,.row.stack{grid-template-columns:1fr;gap:6px}
+    .row-label span{max-width:none}
+    .meter{grid-template-columns:1fr auto;gap:6px 10px}
+    .m-bar{grid-column:1/-1}
+    .conn{grid-template-columns:minmax(0,1fr);gap:6px}
+    .conn-acts{justify-content:flex-start}
+    .page-head h1{font-size:22px}
+  }
 </style>
 <script src="assets/theme.js"></script>
 </head>
@@ -574,8 +859,8 @@
       <kbd>⌘F</kbd>
     </label>
     <div class="save-state"><i class="dot"></i>所有更改已保存</div>
-    <button class="avatar-btn" aria-label="账户">
-      <svg viewBox="0 0 96 96" aria-hidden="true"><use href="#pt-architect"/></svg>
+    <button class="conn-btn" id="tbConn" data-goto="account" aria-label="已连接 6 个来源，去连接与授权">
+      <i class="dot"></i><span>6 源</span>
     </button>
   </header>
 
@@ -756,37 +1041,43 @@
   /* ---------- 控件片段 ---------- */
   const row = (label, desc, ctl, extra='') => '<div class="row ' + extra + '"><div class="row-label"><b>' + label + '</b>' + (desc ? '<span>' + desc + '</span>' : '') + '</div><div class="row-ctl">' + ctl + '</div></div>';
   const sw = on => '<button class="switch" role="switch" aria-checked="' + on + '" aria-label="开关"><i></i></button>';
+  const meter = (label, ratio, val, goto, act) => `<div class="meter">
+    <span class="m-lbl">${label}</span>
+    <span class="m-bar" data-mbar="${label}"><i style="width:${Math.round(ratio * 100)}%"></i></span>
+    <span class="m-val" data-mval="${label}">${val}</span>
+    ${act ? `<button class="btn-link" data-goto="${goto}">${act}</button>` : '<span></span>'}
+  </div>`;
 
   /* ---------- 连接与授权（无账号体系，只有厂商授权） ---------- */
   const CONN = {
     nous:{id:'nous',kind:'sub',name:'Nous Portal',logo:'N',flow:'设备码',uri:'portal.nousresearch.com/device',
-      status:'ok',note:'已授权 · 2 小时前 · 访问令牌 12 天后到期',caps:['模型','生图'],models:24,
+      status:'ok',note:'已授权 · 2 小时前 · 访问令牌 12 天后到期',brief:'剩 12 天 · 2 小时前授权',caps:['模型','生图'],models:24,
       risk:'复用 Hermes 已公开的 OAuth 客户端（client_id=hermes-cli）向 Nous Portal 申请设备码；可能违反其条款，费用计入你的订阅账号。'},
     xai:{id:'xai',kind:'sub',name:'xAI Grok',logo:'x',flow:'设备码 · OIDC',
-      status:'idle',note:'未连接',caps:['模型'],models:18,
+      status:'idle',note:'未连接',brief:'设备码授权 · 约 30 秒',caps:['模型'],models:18,
       risk:'用你自己的 xAI 订阅授权；access token 只有约 6 小时，后端会提前 1 小时续期。'},
     minimax:{id:'minimax',kind:'sub',name:'MiniMax',logo:'M',flow:'验证码 · PKCE',
-      status:'expiring',note:'续期剩 3 天 · 上次续期失败过一次',caps:['模型'],models:9,
+      status:'expiring',note:'续期剩 3 天 · 上次续期失败过一次',brief:'3 天后过期 · 上次续期失败过',caps:['模型'],models:9,
       risk:'国内站与国际站是两个账号：Key 只能发对应域名，别混用。'},
     codex:{id:'codex',kind:'cli',name:'Codex CLI',logo:'C',flow:'官方 CLI',
-      status:'ok',note:'已读取 · 令牌 41 天后轮换',caps:['模型','生图'],models:12,
+      status:'ok',note:'已读取 · 令牌 41 天后轮换',brief:'令牌 41 天后轮换',caps:['模型','生图'],models:12,
       how:'codex login',path:'~/.codex/auth.json',
       risk:'读取 Codex 自己保存的凭据；令牌轮换后 Codex 会重写该文件，需要重新读取。'},
     qwen:{id:'qwen',kind:'cli',name:'Qwen Code',logo:'Q',flow:'官方 CLI',
-      status:'missing',note:'未检测到 ~/.qwen/oauth_creds.json',caps:['模型'],models:6,
+      status:'missing',note:'未检测到 ~/.qwen/oauth_creds.json',brief:'未找到 ~/.qwen 凭据',caps:['模型'],models:6,
       how:'qwen login',path:'~/.qwen/oauth_creds.json',
       risk:'access_token 有效期短，过期后要重新读取；源文件只读。'},
     anthropic:{id:'anthropic',kind:'cli',name:'Claude Code',logo:'A',flow:'官方 CLI',
-      status:'ok',note:'可读取 · 来自环境变量',caps:['模型'],models:6,
+      status:'ok',note:'可读取 · 来自环境变量',brief:'来自环境变量',caps:['模型'],models:6,
       how:'claude setup-token',path:'CLAUDE_CODE_OAUTH_TOKEN',
       risk:'推荐用 claude setup-token 生成官方令牌写入环境变量；这是 CLI 令牌，不是抓浏览器登录态。'},
     openrouter:{id:'openrouter',kind:'key',name:'OpenRouter',logo:'O',flow:'官方授权换回 Key',
-      status:'ok',note:'已配置 · sk-or-••4f21 · 探测 200',caps:['模型'],models:48,
+      status:'ok',note:'已配置 · sk-or-••4f21 · 探测 200',brief:'sk-or-••4f21 · 探测 200',caps:['模型'],models:48,
       risk:'官方授权换回的仍是普通 API Key，没有 refresh_token。'},
     deepseek:{id:'deepseek',kind:'key',name:'DeepSeek',logo:'D',flow:'API Key',
-      status:'ok',note:'已配置 · sk-••9c07 · 探测 200',caps:['模型'],models:2},
+      status:'ok',note:'已配置 · sk-••9c07 · 探测 200',brief:'sk-••9c07 · 探测 200',caps:['模型'],models:2},
     dashscope:{id:'dashscope',kind:'key',name:'通义千问（DashScope）',logo:'通',flow:'API Key',
-      status:'idle',note:'未配置',caps:['模型'],models:5}
+      status:'idle',note:'未配置',brief:'官网生成 Key 后粘贴',caps:['模型'],models:5}
   };
 
   const CONN_KINDS = {
@@ -848,20 +1139,22 @@
         ? `<button class="btn btn-ghost" data-act="refresh">续期</button>`
         : c.status === 'pending'
           ? `<button class="btn" disabled>等待授权…</button>`
-          : `<button class="btn" data-act="${c.kind === 'cli' ? 'read' : 'login'}"${(needAck && !c.ack) ? ' disabled title="请先勾选风险确认"' : ''}>${label}</button>`;
-      acts = main + (on ? `<button class="btn btn-ghost" data-act="disconnect">断开</button>` : '');
+          : `<button class="btn" data-act="${c.kind === 'cli' ? 'read' : 'login'}"${(needAck && !c.ack) ? ' disabled title="请先勾选确认风险"' : ''}>${label}</button>`;
+      const ack = needAck
+        ? `<label class="ack"><input type="checkbox" data-ack="${id}"${c.ack ? ' checked' : ''}><span>确认风险</span></label>`
+        : '';
+      acts = ack + main + (on ? `<button class="btn btn-ghost" data-act="disconnect">断开</button>` : '');
     }
-    const ack = needAck ? `<label class="ack"><input type="checkbox" data-ack="${id}"${c.ack ? ' checked' : ''}><span>确认风险</span></label>` : '';
-    return `<div class="conn" data-conn="${id}">
-      <div class="conn-left">
-        <span class="slogo">${c.logo}</span>
-        <div style="min-width:0">
-          <div class="conn-name">${c.name}<span class="flow">${c.flow}</span></div>
-          <div class="conn-sub">${c.note}</div>
-          <div class="caps">${(c.caps || []).map(x => `<span class="cap${on ? ' on' : ''}">${x}</span>`).join('')}</div>
-        </div>
+    const state = c.status === 'ok' ? 'ok'
+      : (c.status === 'expiring' || c.status === 'pending') ? 'warn'
+      : (c.status === 'missing' || c.status === 'expired' || c.status === 'error') ? 'bad' : 'idle';
+    return `<div class="conn" data-conn="${id}" data-state="${state}">
+      <div class="conn-id">
+        <div class="conn-name">${c.name}${(c.caps || []).map(x => `<span class="caps">${x}</span>`).join('')}</div>
+        <div class="conn-sub">${c.brief || c.note}</div>
       </div>
-      <div class="conn-right">${ack}<span class="chip ${ST_CLS[c.status] || ''}"><i class="dot"></i>${stText(c)}</span>${acts}</div>
+      <span class="conn-st" title="${c.flow}"><i></i>${stText(c)}</span>
+      <div class="conn-acts">${acts}</div>
       ${c.open ? connPanel(id) : ''}
     </div>`;
   }
@@ -874,10 +1167,14 @@
 
   function refreshConnSummary(){
     const set = (sel, val) => { const el = document.querySelector(sel); if (el) el.textContent = val; };
-    set('[data-sum="sub"]', connCount('sub') + ' / 3');
-    set('[data-sum="cli"]', connCount('cli') + ' / 3');
-    set('[data-sum="key"]', connCount('key') + ' / 3');
-    set('[data-cap="models"]', connSources() + ' 源 · ' + connModels() + ' 个模型');
+    ['sub','cli','key'].forEach(k => {
+      const el = document.querySelector('[data-sum="' + k + '"]');
+      if (el) el.textContent = connCount(k) + '/3';
+    });
+    set('[data-tag="sources"]', connSources() + ' / ' + Object.keys(CONN).length + ' 来源 · ' + connModels() + ' 模型');
+    set('[data-mval="模型推理"]', connSources() + ' 源 · ' + connModels() + ' 个');
+    const bar = document.querySelector('[data-mbar="模型推理"] i');
+    if (bar) bar.style.width = Math.round(connSources() / Object.keys(CONN).length * 100) + '%';
   }
 
   let connPending = null;
@@ -893,7 +1190,7 @@
   /* ---------- SCREENS ---------- */
 const SCREENS = {
     general: {
-      group:'工作台', title:'通用与外观', desc:'工作台的底色、语言与启动方式。改完立即生效，不需要重启守护进程。',
+      group:'工作台', title:'通用与外观', desc:'底色、语言与启动方式，改完立即生效。',
       body: () => `
         <section class="panel">
           <div class="panel-head"><h2>外观</h2><p>深色工坊是默认；浅色为日间阅读准备。</p></div>
@@ -916,13 +1213,13 @@ const SCREENS = {
           ${row('数据目录','会话、日志与本地缓存的存放位置。','<div class="row-ctl"><div class="pathbox"><span>~/.koven/data</span></div><button class="btn">打开</button></div>')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>诊断</h2><p>遇到异常时导出，包含日志与机器信息，不包含密钥。</p></div>
+          <div class="panel-head"><h2>诊断</h2><p>含日志与机器信息，不含密钥。</p></div>
           ${row('导出诊断包','','<button class="btn">导出 zip</button>')}
         </section>`
     },
 
     gateway: {
-      group:'工作台', title:'网关与连接', desc:'本地守护进程对外提供 HTTP / WebSocket，桌面端与外部 agent 都通过它连接。',
+      group:'工作台', title:'网关与连接', desc:'端口、访问控制与连接日志。',
       body: () => `
         <section class="panel">
           <div class="panel-head"><h2>本地网关</h2><p>桌面端默认自动拉起，端口被占用时会向上寻找。</p><span class="tag">127.0.0.1:8787</span></div>
@@ -941,26 +1238,26 @@ const SCREENS = {
 
     models: {
       group:'能力来源', title:'模型与路由',
-      desc:'模型只在已连接的来源下出现；分配决定谁干什么活，用量只报实测值，金额不在本地估算。',
+      desc:'按已连接的来源分配模型，用量只报实测值。',
       body: () => `
-        <div class="row" style="padding:0 0 14px;border:0">
-          <div class="seg" id="modelsSwitch" role="tablist" style="margin-left:auto">
+        <div class="pane-switch">
+          <div class="seg" id="modelsSwitch" role="tablist">
             <button aria-pressed="true" data-pane="assign">模型分配</button>
             <button aria-pressed="false" data-pane="providers">来源与模型</button>
           </div>
         </div>
         <div id="paneAssign">
           <section class="panel" data-od-id="settings-models-assign">
-            <div class="panel-head"><h2>谁用哪个模型</h2><p>只列已连接来源下的模型；单个角色可在「角色与预设」里覆盖。</p>
+            <div class="panel-head"><h2>谁用哪个模型</h2><p>只列已连接来源下的模型。</p>
               <span class="tag">${connSources()} 源 · ${connModels()} 模型</span></div>
-            ${row('队长 / 编排','跨轮规划、拆卡、决定何时交给人。','<div class="row-ctl">'+sel(['Nous · hermes-4-70b','xAI · grok-4','Codex · gpt-5.2-codex'],'Nous · hermes-4-70b')+sel(['high','medium','low'],'high')+'</div>')}
+            ${row('架构师 / 编排','跨轮规划、拆卡、决定何时交给人。','<div class="row-ctl">'+sel(['Nous · hermes-4-70b','xAI · grok-4','Codex · gpt-5.2-codex'],'Nous · hermes-4-70b')+sel(['high','medium','low'],'high')+'</div>')}
             ${row('主力实现','写代码与改配置的默认模型。','<div class="row-ctl">'+sel(['Codex · gpt-5.2-codex','MiniMax · abab7','Claude · sonnet-4.5'],'Codex · gpt-5.2-codex')+sel(['medium','high','low'],'medium')+'</div>')}
             ${row('快速任务','检索摘要、命名、格式转换。','<div class="row-ctl">'+sel(['Qwen · qwen3-coder-flash','DeepSeek · deepseek-chat'],'DeepSeek · deepseek-chat')+sel(['low','medium'],'low')+'</div>')}
             ${row('审查与验收','只读复核，不允许改文件。','<div class="row-ctl">'+sel(['Claude · sonnet-4.5','xAI · grok-4'],'Claude · sonnet-4.5')+sel(['high','medium'],'high')+'</div>')}
             ${row('回退模型','主模型限流或超时后自动切换，只在不新增授权的前提下推荐。','<select class="field"><option>同来源下一档</option><option>Claude · haiku-4.5</option><option>不使用回退</option></select>','tall')}
           </section>
           <section class="panel" data-od-id="settings-models-usage">
-            <div class="panel-head"><h2>本轮实测</h2><p>token、缓存与速度都来自真实请求；没有数据时显示「未知」，不补 0。</p>
+            <div class="panel-head"><h2>本轮实测</h2><p>没有数据时显示「未知」，不补 0。</p>
               <span class="tag">GET /sessions/{id}/usage</span></div>
             ${row('上下文占用','已用 41.2k / 窗口 200k，基线取自 provider 回报的 prompt_tokens。','<div class="row-ctl"><div class="usage" style="width:180px"><i style="width:21%"></i></div><span class="mono dim">21%</span></div>')}
             ${row('缓存命中','最近一次调用的 prompt / cached。','<span class="mono">41.2k / 12.4k · 30%</span>')}
@@ -969,8 +1266,8 @@ const SCREENS = {
           </section>
         </div>
         <div id="paneProviders" style="display:none">
-          <section class="panel" style="overflow:hidden" data-od-id="settings-models-sources">
-            <div class="panel-head"><h2>来源与模型</h2><p>一行一个来源。状态决定模型能不能被选；测试会真发 max_tokens=1。</p>
+          <section class="panel" data-od-id="settings-models-sources">
+            <div class="panel-head"><h2>来源与模型</h2><p>状态决定模型能不能被选。</p>
               <span class="tag">${connSources()} / 9</span></div>
             <table class="table">
               <thead><tr><th>来源</th><th>方式</th><th>状态</th><th>模型</th><th></th></tr></thead>
@@ -1000,79 +1297,57 @@ const SCREENS = {
 
     account: {
       group:'能力来源', title:'连接与授权',
-      desc:'Koven 没有自己的账号。这里连的是厂商账号：授权一次，换来模型；有的订阅还带搜索或生图额度。凭据只写入本机保险库。',
+      desc:'授权厂商账号，换来模型与额度。',
       body: () => `
         <section class="panel" data-od-id="settings-account-summary">
-          <div class="panel-head">
-            <h2>三种入口，按你手上有的东西选</h2>
-            <p>有订阅就订阅登录，跑过 CLI 就读取令牌，只有 Key 就粘贴 Key。三条路最终落到同一份 <span class="mono">providers.json</span>，同一个来源不会在三个页面出现三种状态。</p>
-            <span class="tag">GET /providers/catalog</span>
+          <div class="panel-head"><h2>连接概况</h2>
+            <span class="tag" data-tag="sources">${connSources()} / ${Object.keys(CONN).length} 来源 · ${connModels()} 模型</span></div>
+          <div class="meters">
+            ${meter('模型推理', connSources() / Object.keys(CONN).length, connSources() + ' 源 · ' + connModels() + ' 个', 'models', '查看')}
+            ${meter('联网搜索', 1 / 4, '1 / 4 已配置', 'tools', '配置')}
+            ${meter('图像生成', 0, '0 / 4 已配置', 'tools', '配置')}
+            ${meter('代码执行', 1, '常开 · 本机 shell', '', '')}
           </div>
-          <div class="srcline">
-            <div class="srcc"><span class="k">订阅登录</span><b data-sum="sub">${connCount('sub')} / 3</b><span class="s">设备码或本地回环，在厂商页面授权</span></div>
-            <div class="srcc"><span class="k">官方 CLI</span><b data-sum="cli">${connCount('cli')} / 3</b><span class="s">只读本机令牌，源文件不动</span></div>
-            <div class="srcc"><span class="k">API Key</span><b data-sum="key">${connCount('key')} / 3</b><span class="s">厂商官网生成，粘贴即用</span></div>
+          <div class="sec-foot">
+            <span>凭据写进本机保险库，不随会话上传。</span>
+            <button class="btn-link" id="riskToggle" aria-expanded="false" aria-controls="riskBox">条款与风险</button>
           </div>
-          <div class="riskbar">
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 2.5 14 13H2z"/><path d="M8 6.4v3M8 11.2v.4"/></svg>
-            <span><b>复用账号凭据有条款风险。</b>订阅登录与官方 CLI 登录拿的是厂商发给你自己的凭据，第三方客户端使用可能违反其服务条款，也可能触发风控；每项都要勾选确认后才能启用，推理费用（含超额）计入该账号。API Key 与 OpenRouter 官方授权不受影响。</span>
+          <div class="riskbox" id="riskBox" hidden>
+            <p><b>订阅登录与官方 CLI</b>用的是厂商发给你的凭据，第三方客户端使用可能违反其条款，也可能触发风控。</p>
+            <p>启用前每项都要勾确认；推理费用（含超额）计入该账号。</p>
+            <p>API Key 与 OpenRouter 官方授权不受影响。</p>
           </div>
         </section>
 
-        <section class="panel" data-od-id="settings-account-sub">
-          <div class="panel-head"><h2>订阅登录</h2><p>${CONN_KINDS.sub.desc}</p><span class="tag">${CONN_KINDS.sub.tag}</span></div>
+        <div class="panel grp" data-od-id="settings-account-sub">
+          <div class="grp-h"><h3>订阅登录</h3><span class="grp-n" data-sum="sub">${connCount('sub')}/3</span><span class="grp-hint">设备码授权，令牌留在后端</span></div>
           ${['nous','xai','minimax'].map(connRow).join('')}
-        </section>
+        </div>
 
-        <section class="panel" data-od-id="settings-account-cli">
-          <div class="panel-head"><h2>官方 CLI 登录</h2><p>${CONN_KINDS.cli.desc}</p><span class="tag">${CONN_KINDS.cli.tag}</span></div>
+        <div class="panel grp" data-od-id="settings-account-cli">
+          <div class="grp-h"><h3>官方 CLI</h3><span class="grp-n" data-sum="cli">${connCount('cli')}/3</span><span class="grp-hint">只读本机令牌，不改源文件</span></div>
           ${['codex','qwen','anthropic'].map(connRow).join('')}
-        </section>
+        </div>
 
-        <section class="panel" data-od-id="settings-account-key">
-          <div class="panel-head"><h2>API Key</h2><p>${CONN_KINDS.key.desc}</p><span class="tag">${CONN_KINDS.key.tag}</span></div>
+        <div class="panel grp" data-od-id="settings-account-key">
+          <div class="grp-h"><h3>API Key</h3><span class="grp-n" data-sum="key">${connCount('key')}/3</span><span class="grp-hint">厂商官网生成，粘贴即用</span></div>
           ${['openrouter','deepseek','dashscope'].map(connRow).join('')}
-        </section>
-
-        <section class="panel" data-od-id="settings-account-caps">
-          <div class="panel-head"><h2>连接换来了什么</h2><p>能力不是「账号等级」给的，是凭据给的；订阅里带的额度也归到同一张表，不另开会员中心。</p></div>
-          <div class="cap-table">
-            <div class="what"><b>模型推理</b><span>只有已连接来源下的模型会出现在输入区与角色分配里</span></div>
-            <span class="where" data-cap="models">${connSources()} 源 · ${connModels()} 个模型</span>
-            <button class="btn btn-ghost" data-goto="models">看模型 →</button>
-          </div>
-          <div class="cap-table">
-            <div class="what"><b>联网搜索</b><span>Tavily / Brave / Exa / Firecrawl，Key 在「工具与密钥 › 搜索」</span></div>
-            <span class="where">1 / 4 已配置</span>
-            <button class="btn btn-ghost" data-goto="tools">去配置 →</button>
-          </div>
-          <div class="cap-table">
-            <div class="what"><b>图像生成</b><span>FLUX / gpt-image / Nano Banana；订阅自带的生图额度也归这一类</span></div>
-            <span class="where">0 / 4 已配置</span>
-            <button class="btn btn-ghost" data-goto="tools">去配置 →</button>
-          </div>
-          <div class="cap-table">
-            <div class="what"><b>代码执行</b><span>本机 shell 与工作区，不需要任何授权</span></div>
-            <span class="where">常开</span>
-            <span class="chip ok"><i class="dot"></i>可用</span>
-          </div>
-        </section>
+        </div>
 
         <section class="panel" data-od-id="settings-account-quota">
-          <div class="panel-head"><h2>额度与账单不在这儿</h2><p>Koven 不代理计费也不猜金额：额度在厂商侧计量，这里只如实显示凭据状态。</p></div>
-          ${row('订阅额度（模型调用）','按账号计量，超额部分由厂商计费。','<span class="chip">未接入读数</span><button class="btn btn-ghost">厂商控制台 ↗</button>')}
-          ${row('搜索额度','Tavily / Brave / Exa 的免费额度在各自控制台；用尽后搜索自动降级到下一源。','<span class="chip">按 Key 计量</span>')}
-          ${row('图像额度','Codex / Google / Hermes 订阅自带的生图额度随账号走，用尽要换 Key 或等刷新。','<span class="chip">按账号计量</span>')}
-          ${row('本地实测用量','token、缓存命中与速度来自真实请求，在会话状态栏与「模型与路由」里看。','<button class="btn btn-ghost" data-goto="models">看实测 →</button>')}
+          <div class="panel-head"><h2>额度</h2><span class="tag">由厂商计量</span></div>
+          ${row('订阅额度','超额部分由厂商计费。','<span class="chip">未接入读数</span><button class="btn-link">厂商控制台 ↗</button>')}
+          ${row('搜索 / 图像额度','各自控制台计量，用尽后降级到下一源。','<span class="chip">按 Key 计量</span>')}
+          ${row('本地实测用量','token、缓存与速度来自真实请求。','<button class="btn-link" data-goto="models">看实测 →</button>')}
         </section>
-        <p class="note" style="padding:0 2px 8px">官方不提供可复用凭据的来源（Gemini CLI、GitHub Copilot）不会出现在上面：列表里只留能操作的入口。</p>`
+        <p class="footnote">只列能操作的入口：官方不提供可复用凭据的来源（如 Gemini CLI、GitHub Copilot）不在清单里。</p>`
     },
 
     chat: {
-      group:'智能体', title:'对话与上下文', desc:'控制主线对话如何组织上下文、何时压缩，以及流式输出的节奏。',
+      group:'智能体', title:'对话与上下文', desc:'上下文、压缩与输出节奏。',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>系统提示</h2><p>会拼接到每个空间的主 agent，角色附加提示在角色编辑里单独维护。</p></div>
+          <div class="panel-head"><h2>系统提示</h2><p>拼接到每个空间的主 agent。</p></div>
           <div class="row stack"><textarea class="field w-full" style="min-height:110px" spellcheck="false">你是 Koven，一个长期工作的工程搭档。先给结论，再给证据。改代码前先定位根因；不确定时直接说不确定。</textarea></div>
         </section>
         <section class="panel">
@@ -1091,10 +1366,10 @@ const SCREENS = {
     },
 
     permissions: {
-      group:'智能体', title:'权限与工作区', desc:'四个能力开关决定 agent 能做什么，工作区模式决定它在哪儿做。',
+      group:'智能体', title:'权限与工作区', desc:'能力开关与工作区模式。',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>能力</h2><p>「询问」会在动到文件前弹一次确认；单角色的覆盖在角色编辑里设置。</p></div>
+          <div class="panel-head"><h2>能力</h2><p>「询问」会在动到文件前弹一次确认。</p></div>
           ${['读文件|读取工作区与依赖目录|reading','写文件|新建、修改、删除文件|writing','执行命令|跑测试、构建与脚本|running','联网检索|搜索与抓取网页|searching'].map((c,i)=>{
             const [t,d]=c.split('|');
             return `<div class="row"><div class="row-label"><b>${t}</b><span>${d}</span></div><div class="row-ctl"><div class="seg" role="group">
@@ -1115,7 +1390,7 @@ const SCREENS = {
     },
 
     memory: {
-      group:'智能体', title:'记忆', desc:'记忆是跨会话的事实，不是聊天记录；这里可以逐条检查与删除。',
+      group:'智能体', title:'记忆', desc:'跨会话的事实，可逐条检查删除。',
       body: () => `
         <section class="panel">
           <div class="panel-head"><h2>写入</h2><p>只有你明确说「记住」或反复出现的事实会被写入。</p></div>
@@ -1166,7 +1441,7 @@ const SCREENS = {
         </section>
         <section class="panel">
           <div class="panel-head"><h2>边界</h2><p>子代理不能改这些之外的路径，也不能再派子代理。</p></div>
-          ${row('允许委派','关闭后所有任务由队长自己完成。',sw(true))}
+          ${row('允许委派','关闭后所有任务由架构师自己完成。',sw(true))}
           ${row('允许子代理再派发','默认关闭，避免层级失控。',sw(false))}
           ${row('共享工作区','关闭后每个子代理独立 worktree。',sw(true))}
           ${row('失败自动重试','同一失败原因只重试一次。',sw(true))}
@@ -1204,7 +1479,7 @@ const SCREENS = {
             </div>`).join('')}
         </section>
         <section class="panel" data-od-id="settings-tools-keys">
-          <div class="panel-head"><h2>工具密钥</h2><p>只写不读，界面只显示末四位。这里的 Key 只服务工具；模型类凭据不在这——统一在「连接与授权」。</p><span class="tag">4 项</span></div>
+          <div class="panel-head"><h2>工具密钥</h2><p>只写不读，界面只显示末四位。</p><span class="tag">4 项</span></div>
           ${[['Tavily','tvly-••••9b2c','已配置','搜索 · 抓取'],['Firecrawl','—','未配置','搜索 · 抓取'],['fal.ai（FLUX）','—','未配置','图像'],['GitHub','ghp-••••42da','90 天后过期','代码托管']].map(k=>`
             <div class="row"><div class="row-label"><b>${k[0]}</b><span class="mono" style="font-size:10.5px">${k[1]==='—'?k[3]:k[1]+' · '+k[3]}</span></div>
             <div class="row-ctl"><span class="chip ${k[2]==='已配置'?'ok':k[2]==='未配置'?'':'warn'}"><i class="dot"></i>${k[2]}</span>${k[2]==='未配置'?'<button class="btn">粘贴 Key</button>':'<button class="btn">替换</button><button class="btn btn-ghost">测试</button>'}</div></div>`).join('')}
@@ -1222,7 +1497,7 @@ git diff</textarea></div>
     },
 
     extensions: {
-      group:'工具与扩展', title:'扩展', desc:'扩展给 agent 增加新工具；权限在安装时锁定，升级后如需扩权会重新询问。',
+      group:'工具与扩展', title:'扩展', desc:'给 agent 增加新工具，权限在安装时锁定。',
       body: () => `
         <section class="panel">
           <div class="panel-head"><h2>已安装</h2><p>共 3 个，全部为本机来源。</p></div>
@@ -1246,7 +1521,7 @@ git diff</textarea></div>
       group:'关于', title:'关于与更新', desc:'版本、更新通道与开源许可。',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>Koven 0.9.4</h2><p>构建于 2026-12-01 · Electron 34 · 守护进程 0.9.4</p></div>
+          <div class="panel-head"><h2>Koven 0.9.4</h2><p>构建 2026-12-01 · Electron 34</p></div>
           ${row('更新通道','','<select class="field"><option>稳定版</option><option>预览版</option></select>','tall')}
           ${row('检查更新','上次检查：今天 09:12','<button class="btn">检查</button>')}
         </section>
@@ -1267,12 +1542,13 @@ git diff</textarea></div>
 
   /* ---------- 导航 ---------- */
   function renderNav(){
+    let n = 0;
     $('#navScroll').innerHTML = NAV.map(g => `
       <div class="nav-group">
         <h2>${g.group}</h2>
-        ${g.items.map(i => `<button class="nav-item" data-tab="${i.id}" aria-current="${i.id===active}">
-          ${icon(i.icon)}<span>${i.label}</span>${i.badge?`<span class="badge">${i.badge}</span>`:''}
-        </button>`).join('')}
+        ${g.items.map(i => { n++; return `<button class="nav-item" data-n="${String(n).padStart(2,'0')}" data-tab="${i.id}" aria-current="${i.id===active}">
+          <span>${i.label}</span>${i.badge?`<span class="badge">${i.badge}</span>`:''}
+        </button>`; }).join('')}
       </div>`).join('');
   }
 
@@ -1354,7 +1630,7 @@ git diff</textarea></div>
       <div style="margin-top:14px"><span class="lbl-sm">单任务预算上限</span>
         <div style="display:flex;align-items:center;gap:8px"><input class="field mono" value="2.00" style="width:90px" /><span class="mono dim">USD</span></div>
       </div>
-      <div class="model-when"><b>调用时机</b><br/>文档角色只在交付前与合并前被队长唤起，单轮通常 1–2 次，预算压力小。</div>`;
+      <div class="model-when"><b>调用时机</b><br/>文档角色只在交付前与合并前被架构师唤起，单轮通常 1–2 次，预算压力小。</div>`;
   }
 
   function renderRoles(){
@@ -1363,7 +1639,7 @@ git diff</textarea></div>
     $('#contentInner').innerHTML = `
       <div class="page-head">
         <div><div class="eyebrow">团队 · 仅工作室</div><h1>角色与预设</h1>
-        <p>每个成员是「人」：形象、职责、模型分三步。能力与工具清单收在第二层，不需要每次改名字都跨过权限表。</p></div>
+        <p>形象、职责、模型，三步一个人。</p></div>
         <div class="page-actions"><button class="btn btn-ghost" id="rolesReset">重置</button><button class="btn btn-primary" id="rolesSave">保存</button></div>
       </div>
       <div class="roles-layout">
@@ -1391,10 +1667,10 @@ git diff</textarea></div>
       </div>
 
       <section class="panel" style="margin-top:14px">
-        <div class="panel-head"><h2>团队预设</h2><p>一次替换成员与分工；角色色与形象会按预设重排，当前编辑中的改动会丢失。</p><span class="tag">3 套</span></div>
+        <div class="panel-head"><h2>团队预设</h2><p>替换成员与分工；正在编辑的改动会丢失。</p><span class="tag">3 套</span></div>
         <div class="tpresets">
           ${[
-            ['精益三人组','队长 + 后端 + 验收，适合小改动与热修','3 人','已应用'],
+            ['精益三人组','架构师 + 后端 + 验收，适合小改动与热修','3 人','已应用'],
             ['完整七人','架构、侦察、前端、后端、安全、文档、验收','7 人',''],
             ['审计模式','只读复核，不允许写文件，适合合并前终检','4 人','']
           ].map((p,i)=>`
@@ -1504,6 +1780,15 @@ git diff</textarea></div>
         showToast('已更新设置');
       });
     });
+    const riskBtn = $('#riskToggle'), riskBox = $('#riskBox');
+    if (riskBtn && riskBox) {
+      riskBtn.addEventListener('click', () => {
+        const willOpen = riskBox.hidden;
+        riskBox.hidden = !willOpen;
+        riskBtn.setAttribute('aria-expanded', String(willOpen));
+        riskBtn.textContent = willOpen ? '收起条款' : '条款与风险';
+      });
+    }
     const mSw = $('#motionSw');
     if (mSw) {
       syncMotionUI();
@@ -1596,6 +1881,7 @@ git diff</textarea></div>
     const c = CONN[id];
     if (c.timer) { clearInterval(c.timer); c.timer = null; }
     c.status = status; c.note = note; c.open = false; c.left = 0; c.code = '';
+    c.brief = note && note.length <= 26 ? note : '';
     paintConn(id); refreshConnSummary();
   }
 
@@ -1651,14 +1937,13 @@ git diff</textarea></div>
       return;
     }
     if (act === 'refresh') {
-      c.status = 'ok'; c.note = '已续期 · 访问令牌 12 天后到期';
-      paintConn(id); showToast('已续期'); return;
+      c.status = 'ok'; c.note = '已续期 · 令牌 12 天后到期'; c.brief = '剩 12 天 · 刚刚续期';
+      paintConn(id); refreshConnSummary(); showToast('已续期'); return;
     }
     if (act === 'read') {
       openConnDialog('读取 ' + c.name + ' 的登录令牌',
-        '<p class="dlg-p">终端里 <span class="mono">' + c.how + '</span> 生成的令牌会被复制进本机保险库。</p>' +
-        '<p class="dlg-p">源文件 <span class="mono">' + c.path + '</span> 只读：不改名、不备份、不上传。</p>' +
-        '<div class="riskbar" style="border-top:0;border-radius:8px;margin-top:6px"><span>' + c.risk + '</span></div>',
+        '<p class="dlg-p">终端里 <span class="mono">' + c.how + '</span> 生成令牌，读进本机保险库；源文件 <span class="mono">' + c.path + '</span> 只读，不改名、不上传。</p>' +
+        '<div class="riskline">' + c.risk + '</div>',
         '读取', function(){
           connFinish(id, 'ok', '已读取 · 刚刚 · 来源 ' + c.path);
           showToast('已读取并写入本机保险库');
@@ -1673,6 +1958,7 @@ git diff</textarea></div>
         c.kind === 'key' ? '移除' : '断开', function(){
           c.status = 'idle'; c.ack = false; c.open = false;
           c.note = c.kind === 'cli' ? '未检测到登录文件' : '未连接';
+          c.brief = c.kind === 'cli' ? '未找到本机凭据' : (c.kind === 'key' ? '官网生成 Key 后粘贴' : '设备码授权 · 约 30 秒');
           paintConn(id); refreshConnSummary(); showToast('已断开 ' + c.name);
         });
       return;
