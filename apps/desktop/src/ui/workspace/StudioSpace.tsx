@@ -21,6 +21,8 @@ import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import { fetchSessionSnapshot, mergeSession } from '@/api/client'
 import { useModals } from '@/ui/states'
+import { ContextMenu, buildContextMenu } from '@/ui/desktop'
+import type { MenuItem } from '@/ui/desktop'
 import { draftOf, setDraft } from '@/lib/chat/drafts'
 import type { DraftMap } from '@/lib/chat/drafts'
 import type { SlashLine } from '@/lib/chat/slash'
@@ -161,6 +163,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
   const [commandLines, setCommandLines] = useState<Record<string, SlashLine[]>>({})
   const [creating, setCreating] = useState(false)
   const modals = useModals()
+  const [sessionMenu, setSessionMenu] = useState<{ x: number; y: number; id: string; name: string } | null>(null)
 
   const project = projects.find((item) => item.id === activeProjectId) ?? null
   const activeRun = activeRunOf(runs)
@@ -377,6 +380,15 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
               onClick={() => {
                 handleSelectSession(session.id)
               }}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                setSessionMenu({
+                  x: event.clientX,
+                  y: event.clientY,
+                  id: session.id,
+                  name: session.title.length > 0 ? session.title : t('chat.untitled'),
+                })
+              }}
             >
               <span className="t">{session.title.length > 0 ? session.title : t('chat.untitled')}</span>
               <span className="id">{shortId(session.id)}</span>
@@ -387,6 +399,38 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
             </button>
           ))}
         </div>
+        <ContextMenu
+          open={sessionMenu !== null}
+          x={sessionMenu?.x ?? 0}
+          y={sessionMenu?.y ?? 0}
+          menu={sessionMenu === null ? null : buildContextMenu('session', sessionMenu.name)}
+          onClose={() => {
+            setSessionMenu(null)
+          }}
+          onSelect={(item: MenuItem) => {
+            const target = sessionMenu
+            setSessionMenu(null)
+            if (target === null || item.kind !== 'item') {
+              return
+            }
+            if (item.id === 'session.copyId') {
+              void navigator.clipboard?.writeText(target.id)
+            }
+            if (item.id === 'session.delete') {
+              modals.openDeleteSession({
+                sessionId: target.id,
+                name: target.name,
+                onDeleted: (deletedId) => {
+                  const next = sessions.filter((session) => session.id !== deletedId)
+                  workspaceStore.setSessions(next)
+                  if (activeSessionId === deletedId) {
+                    workspaceStore.setActiveSession(next[0]?.id ?? null)
+                  }
+                },
+              })
+            }
+          }}
+        />
         <button type="button" className="new-sess" disabled={creating} onClick={handleNewSession}>
           <span>＋</span>
           <span>{t('studio.nav.newSession')}</span>

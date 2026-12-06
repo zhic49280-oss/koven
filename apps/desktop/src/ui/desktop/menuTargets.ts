@@ -80,7 +80,7 @@ export function buildContextMenu(target: ContextTarget, name: string): MenuDefin
         labelKey: 'desktop.ctx.session.delete',
         icon: 'trash',
         danger: true,
-        wired: false
+        wired: true
       }
     ]
   }

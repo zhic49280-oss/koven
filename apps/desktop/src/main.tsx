@@ -4,6 +4,7 @@ import App from '@/ui/App'
 import { I18nProvider } from '@/i18n'
 import { installCrashLogging } from '@/crashLog'
 import { initUiTheme } from '@/ui/theme'
+import { CrashBoundary } from '@/ui/desktop'
 import '@/ui/design/tokens.css'
 import { settingsStore } from '@/stores/settingsStore'
 // The design's @font-face set (local woff2 subsets, no network); the retired
@@ -34,7 +35,9 @@ if (new URLSearchParams(window.location.search).has('settings')) {
 createRoot(container).render(
   <StrictMode>
     <I18nProvider>
-      <App />
+      <CrashBoundary>
+        <App />
+      </CrashBoundary>
     </I18nProvider>
   </StrictMode>
 )
