@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import App from '@/ui/App'
 import { I18nProvider } from '@/i18n'
 import { installCrashLogging } from '@/crashLog'
+import { initUiTheme } from '@/ui/theme'
+import '@/ui/design/tokens.css'
 import { settingsStore } from '@/stores/settingsStore'
 // The design's @font-face set (local woff2 subsets, no network); the retired
 // `index.css` used to be the only importer of it.
@@ -10,6 +12,7 @@ import '@/theme/fonts.css'
 
 // B-B4: 渲染层未捕获异常写本机 logs/renderer-crash.log（不联网上报）。
 installCrashLogging()
+initUiTheme()
 
 const container = document.getElementById('root')
 if (!container) {

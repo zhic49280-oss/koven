@@ -4,6 +4,32 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Koven</title>
+    <!-- Theme bootstrap: runs in <head>, before the stylesheet paints, so a light-theme
+         user never sees the dark default (`:root` in ui/design/tokens.css). Mirrors
+         src/ui/theme.ts: same key `koven-theme`, same dark|light|system resolve rule. -->
+    <script>
+      ;(function () {
+        var KEY = 'koven-theme'
+        var root = document.documentElement
+        var pref = 'dark'
+        try {
+          var saved = window.localStorage.getItem(KEY)
+          if (saved === 'light' || saved === 'dark' || saved === 'system') pref = saved
+        } catch (e) {}
+        var theme = pref
+        if (pref === 'system') {
+          theme = 'dark'
+          try {
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+              theme = 'light'
+            }
+          } catch (e) {}
+        }
+        root.setAttribute('data-theme-pref', pref)
+        root.setAttribute('data-theme', theme)
+        root.style.colorScheme = theme
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -20,7 +20,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { themeStore } from '@/stores/themeStore'
 import type { JSX } from 'react'
 import { ApiError, fetchSessionSnapshot, listProjects } from '@/api/client'
 import { WsClient } from '@/api/wsClient'
@@ -73,10 +72,6 @@ function connectivityOf(boot: BootState): EngineConnectivity {
 }
 
 export default function App(): JSX.Element {
-  // 设计稿只有深色工坊；旧主题偏好（浅色/跟随系统）不再生效，避免出现浅色残缺界面。
-  useEffect(() => {
-    themeStore.setPreference('dark')
-  }, [])
 
   const t = useT()
   const settings = useSettings()

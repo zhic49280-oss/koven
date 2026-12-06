@@ -236,7 +236,7 @@ function webPreferences(): Electron.WebPreferences {
 }
 
 function overlayOptions(): Electron.TitleBarOverlay {
-  const palette = themePalette(true)
+  const palette = themePalette(nativeTheme.shouldUseDarkColors)
   return { color: palette.titlebar, symbolColor: palette.symbol, height: TITLEBAR_HEIGHT }
 }
 
@@ -293,7 +293,7 @@ async function createWindow(
   resolved: ResolvedWindowState,
   overrides: WindowOverrides = {}
 ): Promise<BrowserWindow> {
-  const palette = themePalette(true)
+  const palette = themePalette(nativeTheme.shouldUseDarkColors)
   const bounds: Rect = resolved.state.bounds
   const options: BrowserWindowConstructorOptions = {
     x: bounds.x,
@@ -843,8 +843,6 @@ async function failSmoke(win: BrowserWindow | null, error: unknown): Promise<voi
 // ---------------------------------------------------------------------------
 
 void app.whenReady().then(async () => {
-  // 设计稿是深色工坊；旧主题偏好不再驱动原生窗口，避免标题栏出现白条。
-  nativeTheme.themeSource = 'dark'
   registeredChannels = registerIpc()
 
   // 本地引擎解析/自动安装都要知道这两个路径：安装目录里的 resources 与用户数据根。
@@ -934,7 +932,7 @@ nativeTheme.on('updated', () => {
   }
   try {
     win.setTitleBarOverlay(overlayOptions())
-    win.setBackgroundColor(themePalette(true).canvas)
+    win.setBackgroundColor(themePalette(nativeTheme.shouldUseDarkColors).canvas)
   } catch (error) {
     console.error(
       `[theme] failed to update title bar overlay: ${error instanceof Error ? error.message : String(error)}`

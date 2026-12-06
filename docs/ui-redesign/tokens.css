@@ -1,0 +1,214 @@
+/* ==========================================================================
+   Koven 主题令牌 · 一套语义名，两套取值
+   用法：只引用语义名，不要在组件里写 oklch() 字面量，也不要新造色相。
+   - 深色工坊：默认值，挂在 :root
+   - 浅色工作室：挂 html[data-theme="light"]，同名的变量整体反向
+   - 跟随系统由 JS 解析（koven-theme = dark|light|system），CSS 只需两套
+   层级约定：深色下 L 越高越靠前；浅色下越接近 #fff 越靠前（画布略灰、面板纯白）。
+   对比度：浅色下 --fg 19.4:1 / --fg-2 15.1 / --muted 8.5 / --fg-4 5.5（on #fff）；
+   角色色与强调色均 ≥ 5:1；--fg-5 / --fg-6 只用于 hint、时间戳、占位，不承载正文。
+   ========================================================================== */
+
+:root {
+  /* 画布与层级 · 深色越亮越靠前，浅色越白越靠前 */
+  --bg: oklch(16.8% .016 261.5);
+  --nav: oklch(18.2% .021 261);
+  --panel: oklch(19.4% .023 261);
+  --surface: oklch(20.4% .024 262);
+  --field: oklch(21.2% .025 261);
+  --raise: oklch(22.2% .022 261);
+  --surface-2: oklch(23.2% .026 261);
+  --raise-3: oklch(24.5% .028 262);
+  --surface-3: oklch(26.5% .03 262);
+
+  /* 边框与轨道 */
+  --line-soft: oklch(25.2% .026 261);
+  --border-soft: oklch(25.2% .026 261);
+  --border: oklch(29.5% .03 261);
+  --border-2: oklch(34% .03 262);
+  --border-3: oklch(38% .03 261);
+  --knob: oklch(43% .03 261);
+
+  /* 文字（由弱到强） */
+  --fg-6: oklch(45.5% .02 258);
+  --fg-5: oklch(50% .02 258);
+  --fg-4: oklch(54% .02 258);
+  --fg-3: oklch(60% .02 258);
+  --muted: oklch(67.3% .033 258.9);
+  --fg-2b: oklch(72% .02 258);
+  --fg-2: oklch(80% .018 258);
+  --fg-hi: oklch(86% .015 258);
+  --fg-xhi: oklch(90% .012 258);
+  --fg: oklch(94.4% .015 257.2);
+  --fg-max: oklch(96% .012 258);
+
+  /* 阴影与遮罩 */
+  --shadow: oklch(18% .022 261);
+  --shadow-ink: oklch(0% 0 0);
+  --scrim: oklch(6% .015 261/.72);
+
+  /* 品牌强调 · teal */
+  --accent: oklch(78.5% .133 181.9);
+  --accent-ink: oklch(21% .04 195);
+  --accent-soft: oklch(30% .05 190);
+  --ac-bright: oklch(83% .13 181.9);
+  --ac-hi: oklch(88% .06 185);
+  --ac-text-hi: oklch(72% .05 190);
+  --ac-text: oklch(62% .04 190);
+  --ac-text-dim: oklch(52% .09 185);
+  --ac-line: oklch(44% .07 190);
+  --ac-line-2: oklch(55% .09 185);
+  --ac-tint-deep: oklch(19% .038 195);
+  --ac-tint: oklch(24% .032 195);
+  --ac-tint-2: oklch(29% .045 195);
+  --ac-wash: oklch(45% .08 190);
+
+  /* 危险 / 警告 / 成功 */
+  --danger: oklch(70% .161 24.3);
+  --dg-hi: oklch(90% .045 26);
+  --dg-text: oklch(84% .09 24);
+  --dg-line: oklch(46% .12 25);
+  --dg-tint: oklch(26% .05 25);
+  --dg-tint-2: oklch(32% .075 25);
+  --amber: oklch(81.3% .145 78);
+  --am-hi: oklch(92% .05 84);
+  --am-text: oklch(86% .06 80);
+  --am-dim: oklch(66% .1 80);
+  --am-line: oklch(46% .09 78);
+  --am-tint: oklch(24% .04 80);
+  --am-tint-2: oklch(30% .065 80);
+  --ok: oklch(80% .182 151.7);
+  --ok-hi: oklch(89% .04 152);
+  --ok-text: oklch(78% .14 152);
+  --ok-dim: oklch(62% .08 152);
+  --ok-line: oklch(50% .08 152);
+  --ok-tint: oklch(26% .055 152);
+  --ok-tint-2: oklch(40% .06 152);
+
+  /* 副色 · 蓝 */
+  --bl-tint: oklch(25% .04 242);
+  --bl-line: oklch(45% .08 242);
+
+  /* 角色（只用于头像环 / 细边 / 看板标签） */
+  --role-architect: oklch(66.6% .157 58.3);
+  --role-researcher: oklch(70% .14 242);
+  --role-frontend: oklch(70% .19 .6);
+  --role-backend: oklch(70.9% .159 293.5);
+  --role-security: oklch(77.3% .153 163.2);
+  --role-docs: oklch(71.4% .143 254.6);
+  --role-verifier: oklch(71.1% .166 22.2);
+
+  color-scheme: dark;
+
+  /* 字体 · 三档，不要混用 */
+  --font-display: "Space Grotesk", "Microsoft YaHei", sans-serif;
+  --font-body: "IBM Plex Sans", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", "Microsoft YaHei", monospace;
+
+  /* 圆角 */
+  --r-panel: 14px;
+  --r-card: 12px;
+  --r-ctl: 8px;
+}
+
+html[data-theme="light"] {
+  /* 画布与层级 · 深色越亮越靠前，浅色越白越靠前 */
+  --bg: oklch(96.8% .004 261);
+  --nav: oklch(98.2% .003 261);
+  --panel: oklch(100% 0 0);
+  --surface: oklch(98.6% .003 261);
+  --field: oklch(99.4% .002 261);
+  --raise: oklch(95.4% .005 261);
+  --surface-2: oklch(93.2% .006 261);
+  --raise-3: oklch(90.8% .008 261);
+  --surface-3: oklch(88% .009 261);
+
+  /* 边框与轨道 */
+  --line-soft: oklch(91.4% .005 261);
+  --border-soft: oklch(91.4% .005 261);
+  --border: oklch(86% .008 261);
+  --border-2: oklch(80% .011 261);
+  --border-3: oklch(73% .013 261);
+  --knob: oklch(66% .014 261);
+
+  /* 文字（由弱到强） */
+  --fg-6: oklch(62% .012 261);
+  --fg-5: oklch(58% .013 261);
+  --fg-4: oklch(52% .014 261);
+  --fg-3: oklch(46% .015 261);
+  --muted: oklch(42% .016 261);
+  --fg-2b: oklch(33% .018 261);
+  --fg-2: oklch(27% .02 261);
+  --fg-hi: oklch(22% .022 261);
+  --fg-xhi: oklch(19% .023 261);
+  --fg: oklch(16% .024 261);
+  --fg-max: oklch(12% .026 261);
+
+  /* 阴影与遮罩 */
+  --shadow: oklch(82% .01 261);
+  --shadow-ink: oklch(62% .015 261);
+  --scrim: oklch(20% .02 261/.42);
+
+  /* 品牌强调 · teal */
+  --accent: oklch(50% .1 190);
+  --accent-ink: oklch(99% .005 195);
+  --accent-soft: oklch(93% .035 190);
+  --ac-bright: oklch(44% .11 190);
+  --ac-hi: oklch(40% .1 192);
+  --ac-text-hi: oklch(44% .1 192);
+  --ac-text: oklch(48% .1 192);
+  --ac-text-dim: oklch(54% .09 190);
+  --ac-line: oklch(78% .07 190);
+  --ac-line-2: oklch(68% .09 190);
+  --ac-tint-deep: oklch(92.5% .045 190);
+  --ac-tint: oklch(96% .025 190);
+  --ac-tint-2: oklch(89% .06 190);
+  --ac-wash: oklch(93% .05 190);
+
+  /* 危险 / 警告 / 成功 */
+  --danger: oklch(50% .17 25);
+  --dg-hi: oklch(42% .15 25);
+  --dg-text: oklch(46% .16 25);
+  --dg-line: oklch(80% .1 25);
+  --dg-tint: oklch(96.5% .022 25);
+  --dg-tint-2: oklch(92.5% .045 25);
+  --amber: oklch(50% .13 70);
+  --am-hi: oklch(44% .12 70);
+  --am-text: oklch(46% .12 68);
+  --am-dim: oklch(50% .1 78);
+  --am-line: oklch(80% .1 80);
+  --am-tint: oklch(96.5% .032 85);
+  --am-tint-2: oklch(93% .06 82);
+  --ok: oklch(46% .14 152);
+  --ok-hi: oklch(42% .13 152);
+  --ok-text: oklch(44% .13 152);
+  --ok-dim: oklch(50% .1 152);
+  --ok-line: oklch(82% .08 152);
+  --ok-tint: oklch(95.5% .03 152);
+  --ok-tint-2: oklch(91% .05 152);
+
+  /* 副色 · 蓝 */
+  --bl-tint: oklch(93% .045 245);
+  --bl-line: oklch(78% .08 245);
+
+  /* 角色（只用于头像环 / 细边 / 看板标签） */
+  --role-architect: oklch(50% .15 55);
+  --role-researcher: oklch(47% .15 245);
+  --role-frontend: oklch(50% .19 12);
+  --role-backend: oklch(48% .19 297);
+  --role-security: oklch(44% .13 165);
+  --role-docs: oklch(46% .15 268);
+  --role-verifier: oklch(48% .17 22);
+
+  color-scheme: light;
+}
+
+/* 减少动效：与设置项同一开关，写在同一份样式里，不要每页各写一遍 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

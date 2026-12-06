@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -7,83 +7,220 @@
 <link rel="stylesheet" href="assets/fonts/fonts.css" />
 <style>
   :root{
-    --bg:oklch(16.8% .016 261.5);
-    --surface:oklch(20.4% .024 262.3);
-    --surface-2:oklch(23% .027 262.5);
-    --fg:oklch(94.4% .015 257.2);
-    --muted:oklch(67.3% .033 258.9);
-    --border:oklch(29.2% .03 260.5);
-    --border-soft:oklch(25.2% .026 261);
-    --accent:oklch(78.5% .133 181.9);
-    --accent-ink:oklch(21% .04 195);
-    --role-architect:oklch(66.6% .157 58.3);
-    --role-researcher:oklch(70% .14 242);
-    --role-frontend:oklch(70% .19 .6);
-    --role-backend:oklch(70.9% .159 293.5);
-    --role-security:oklch(77.3% .153 163.2);
-    --role-docs:oklch(71.4% .143 254.6);
-    --role-verifier:oklch(71.1% .166 22.2);
-    --font-display:"Space Grotesk","Microsoft YaHei",sans-serif;
-    --font-body:"IBM Plex Sans","Microsoft YaHei","PingFang SC",sans-serif;
-    --font-mono:"JetBrains Mono","Microsoft YaHei",monospace;
-  }
+  --bg:oklch(16.8% .016 261.5);
+  --nav:oklch(18.2% .021 261);
+  --panel:oklch(19.4% .023 261);
+  --surface:oklch(20.4% .024 262);
+  --field:oklch(21.2% .025 261);
+  --raise:oklch(22.2% .022 261);
+  --surface-2:oklch(23.2% .026 261);
+  --raise-3:oklch(24.5% .028 262);
+  --surface-3:oklch(26.5% .03 262);
+  --line-soft:oklch(25.2% .026 261);
+  --border:oklch(29.5% .03 261);
+  --border-2:oklch(34% .03 262);
+  --border-3:oklch(38% .03 261);
+  --knob:oklch(43% .03 261);
+  --fg-6:oklch(45.5% .02 258);
+  --fg-5:oklch(50% .02 258);
+  --fg-4:oklch(54% .02 258);
+  --fg-3:oklch(60% .02 258);
+  --muted:oklch(67.3% .033 258.9);
+  --fg-2b:oklch(72% .02 258);
+  --fg-2:oklch(80% .018 258);
+  --fg-hi:oklch(86% .015 258);
+  --fg-xhi:oklch(90% .012 258);
+  --fg:oklch(94.4% .015 257.2);
+  --fg-max:oklch(96% .012 258);
+  --shadow:oklch(18% .022 261);
+  --shadow-ink:oklch(0% 0 0);
+  --scrim:oklch(6% .015 261/.72);
+  --border-soft:oklch(25.2% .026 261);
+  --accent:oklch(78.5% .133 181.9);
+  --accent-ink:oklch(21% .04 195);
+  --accent-soft:oklch(30% .05 190);
+  --ac-bright:oklch(83% .13 181.9);
+  --ac-hi:oklch(88% .06 185);
+  --ac-text-hi:oklch(72% .05 190);
+  --ac-tint:oklch(24% .032 195);
+  --ac-tint-deep:oklch(19% .038 195);
+  --ac-tint-2:oklch(29% .045 195);
+  --ac-wash:oklch(45% .08 190);
+  --ac-line:oklch(44% .07 190);
+  --ac-line-2:oklch(55% .09 185);
+  --ac-text:oklch(62% .04 190);
+  --ac-text-dim:oklch(52% .09 185);
+  --dg-tint:oklch(26% .05 25);
+  --dg-tint-2:oklch(32% .075 25);
+  --dg-line:oklch(46% .12 25);
+  --danger:oklch(70% .161 24.3);
+  --dg-text:oklch(84% .09 24);
+  --dg-hi:oklch(90% .045 26);
+  --am-tint:oklch(24% .04 80);
+  --am-tint-2:oklch(30% .065 80);
+  --am-line:oklch(46% .09 78);
+  --amber:oklch(81.3% .145 78);
+  --am-text:oklch(86% .06 80);
+  --am-dim:oklch(66% .1 80);
+  --am-hi:oklch(92% .05 84);
+  --ok-tint:oklch(26% .055 152);
+  --ok-tint-2:oklch(40% .06 152);
+  --ok-line:oklch(50% .08 152);
+  --ok:oklch(80% .182 151.7);
+  --ok-text:oklch(78% .14 152);
+  --ok-dim:oklch(62% .08 152);
+  --ok-hi:oklch(89% .04 152);
+  --bl-tint:oklch(25% .04 242);
+  --bl-line:oklch(45% .08 242);
+  --role-architect:oklch(66.6% .157 58.3);
+  --role-researcher:oklch(70% .14 242);
+  --role-frontend:oklch(70% .19 .6);
+  --role-backend:oklch(70.9% .159 293.5);
+  --role-security:oklch(77.3% .153 163.2);
+  --role-docs:oklch(71.4% .143 254.6);
+  --role-verifier:oklch(71.1% .166 22.2);
+  --font-display:"Space Grotesk","Microsoft YaHei",sans-serif;
+  --font-body:"IBM Plex Sans","Microsoft YaHei","PingFang SC",sans-serif;
+  --font-mono:"JetBrains Mono","Microsoft YaHei",monospace;
+  color-scheme:dark;
+}
+
+  /* 浅色工作室：同一套语义令牌，反向层级；角色色压深以保住 4.5:1 */
+  html[data-theme="light"]{
+  --bg:oklch(96.8% .004 261);
+  --nav:oklch(98.2% .003 261);
+  --panel:oklch(100% 0 0);
+  --surface:oklch(98.6% .003 261);
+  --field:oklch(99.4% .002 261);
+  --raise:oklch(95.4% .005 261);
+  --surface-2:oklch(93.2% .006 261);
+  --raise-3:oklch(90.8% .008 261);
+  --surface-3:oklch(88% .009 261);
+  --line-soft:oklch(91.4% .005 261);
+  --border:oklch(86% .008 261);
+  --border-2:oklch(80% .011 261);
+  --border-3:oklch(73% .013 261);
+  --knob:oklch(66% .014 261);
+  --fg-6:oklch(62% .012 261);
+  --fg-5:oklch(58% .013 261);
+  --fg-4:oklch(52% .014 261);
+  --fg-3:oklch(46% .015 261);
+  --muted:oklch(42% .016 261);
+  --fg-2b:oklch(33% .018 261);
+  --fg-2:oklch(27% .02 261);
+  --fg-hi:oklch(22% .022 261);
+  --fg-xhi:oklch(19% .023 261);
+  --fg:oklch(16% .024 261);
+  --fg-max:oklch(12% .026 261);
+  --shadow:oklch(82% .01 261);
+  --shadow-ink:oklch(62% .015 261);
+  --scrim:oklch(20% .02 261/.42);
+  --border-soft:oklch(91.4% .005 261);
+  --accent:oklch(50% .1 190);
+  --accent-ink:oklch(99% .005 195);
+  --accent-soft:oklch(93% .035 190);
+  --ac-bright:oklch(44% .11 190);
+  --ac-hi:oklch(40% .1 192);
+  --ac-text-hi:oklch(44% .1 192);
+  --ac-tint:oklch(96% .025 190);
+  --ac-tint-deep:oklch(92.5% .045 190);
+  --ac-tint-2:oklch(89% .06 190);
+  --ac-wash:oklch(93% .05 190);
+  --ac-line:oklch(78% .07 190);
+  --ac-line-2:oklch(68% .09 190);
+  --ac-text:oklch(48% .1 192);
+  --ac-text-dim:oklch(54% .09 190);
+  --dg-tint:oklch(96.5% .022 25);
+  --dg-tint-2:oklch(92.5% .045 25);
+  --dg-line:oklch(80% .1 25);
+  --danger:oklch(50% .17 25);
+  --dg-text:oklch(46% .16 25);
+  --dg-hi:oklch(42% .15 25);
+  --am-tint:oklch(96.5% .032 85);
+  --am-tint-2:oklch(93% .06 82);
+  --am-line:oklch(80% .1 80);
+  --amber:oklch(50% .13 70);
+  --am-text:oklch(46% .12 68);
+  --am-dim:oklch(50% .1 78);
+  --am-hi:oklch(44% .12 70);
+  --ok-tint:oklch(95.5% .03 152);
+  --ok-tint-2:oklch(91% .05 152);
+  --ok-line:oklch(82% .08 152);
+  --ok:oklch(46% .14 152);
+  --ok-text:oklch(44% .13 152);
+  --ok-dim:oklch(50% .1 152);
+  --ok-hi:oklch(42% .13 152);
+  --bl-tint:oklch(93% .045 245);
+  --bl-line:oklch(78% .08 245);
+  --role-architect:oklch(50% .15 55);
+  --role-researcher:oklch(47% .15 245);
+  --role-frontend:oklch(50% .19 12);
+  --role-backend:oklch(48% .19 297);
+  --role-security:oklch(44% .13 165);
+  --role-docs:oklch(46% .15 268);
+  --role-verifier:oklch(48% .17 22);
+  color-scheme:light;
+}
   *{box-sizing:border-box}
-  body{margin:0;min-height:100dvh;background:
-      radial-gradient(1100px 520px at 78% -8%,oklch(30% .05 190/.28),transparent 62%),
-      radial-gradient(900px 420px at 6% 104%,oklch(24% .03 262/.5),transparent 60%),
+  body{margin:0;min-height:100dvh;background:radial-gradient(1100px 520px at 78% -8%,color-mix(in oklab, var(--ac-tint-2) 28%, transparent),transparent 62%),
+      radial-gradient(900px 420px at 6% 104%,color-mix(in oklab, var(--surface-2) 50%, transparent),transparent 60%),
       var(--bg);
     color:var(--fg);font:400 13px/1.6 var(--font-body);-webkit-font-smoothing:antialiased}
   a{color:inherit;text-decoration:none}
   .wrap{max-width:1120px;margin:0 auto;padding:36px clamp(20px,4vw,56px) 40px;min-height:100dvh;display:flex;flex-direction:column;gap:34px}
-  .top{display:flex;align-items:center;gap:10px;font:600 11px/1 var(--font-display);letter-spacing:.16em;color:oklch(80% .02 258)}
+  .top{display:flex;align-items:center;gap:10px;font:600 11px/1 var(--font-display);letter-spacing:.16em;color:var(--fg-2)}
+  .top-theme{margin-left:auto;display:flex;gap:2px;padding:2px;border:1px solid var(--border-soft);border-radius:99px;background:var(--panel)}
+  .top-theme button{height:22px;padding:0 9px;border-radius:99px;font:500 11px var(--font-body);letter-spacing:0;color:var(--muted);transition:.12s}
+  .top-theme button:hover{color:var(--fg);background:var(--raise)}
+  .top-theme button[aria-pressed="true"]{background:var(--ac-tint);color:var(--fg);box-shadow:inset 0 0 0 1px var(--ac-line)}
   .mark{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
-    background:linear-gradient(150deg,oklch(30% .04 200),oklch(21% .03 260));border:1px solid oklch(38% .05 195)}
+    background:linear-gradient(150deg,var(--ac-tint-2),var(--field));border:1px solid var(--ac-line)}
   .mark i{display:block;width:10px;height:10px;border:1.6px solid var(--accent);border-right-color:transparent;
     border-bottom-color:transparent;border-radius:2px;transform:rotate(45deg) translate(-1px,1px)}
-  .top .tag{margin-left:auto;font:400 10.5px var(--font-mono);letter-spacing:0;color:var(--muted);border:1px solid var(--border-soft);
+  .top .tag{font:400 10.5px var(--font-mono);letter-spacing:0;color:var(--muted);border:1px solid var(--border-soft);
     border-radius:99px;padding:4px 9px}
   .hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(24px,4vw,56px);align-items:center}
-  .eyebrow{font:500 10px var(--font-mono);letter-spacing:.12em;color:oklch(62% .04 190);text-transform:uppercase}
+  .eyebrow{font:500 10px var(--font-mono);letter-spacing:.12em;color:var(--ac-text);text-transform:uppercase}
   h1{font:600 clamp(28px,3.7vw,44px)/1.16 var(--font-display);letter-spacing:-.02em;margin:10px 0 16px;padding-top:2px}
-  h1 em{font-style:normal;color:oklch(88% .06 185)}
-  .lede{font-size:14px;line-height:1.8;color:oklch(78% .02 258);max-width:520px}
+  h1 em{font-style:normal;color:var(--ac-hi)}
+  .lede{font-size:14px;line-height:1.8;color:var(--fg-2);max-width:520px}
   .lede b{color:var(--fg);font-weight:500}
   .links{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
   .enter{display:inline-flex;align-items:center;gap:9px;height:40px;padding:0 16px;border-radius:10px;
     background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:13px;transition:.12s}
-  .enter:hover{background:oklch(83% .13 181.9)}
+  .enter:hover{background:var(--ac-bright)}
   .enter svg{width:15px;height:15px}
   .enter.sec{background:transparent;color:var(--fg);border:1px solid var(--border);font-weight:500}
-  .enter.sec:hover{background:var(--surface-2);border-color:oklch(38% .03 262);color:#fff}
-  .crew{border:1px solid var(--border-soft);border-radius:16px;background:oklch(19% .022 261/.85);
-    padding:16px;box-shadow:0 24px 60px rgb(0 0 0/.35)}
+  .enter.sec:hover{background:var(--surface-2);border-color:var(--border-3);color:var(--fg)}
+  .crew{border:1px solid var(--border-soft);border-radius:16px;background:color-mix(in oklab, var(--panel) 85%, transparent);
+    padding:16px;box-shadow:0 24px 60px color-mix(in oklab, var(--shadow-ink) 35%, transparent)}
   .crew-head{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin-bottom:12px}
   .crew-head b{color:var(--fg);font-weight:500}
-  .crew-head .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px oklch(78.5% .133 181.9/.14)}
-  .crew-head .mono{margin-left:auto;font:400 10px var(--font-mono);color:oklch(58% .02 258)}
+  .crew-head .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in oklab, var(--accent) 14%, transparent)}
+  .crew-head .mono{margin-left:auto;font:400 10px var(--font-mono);color:var(--fg-3)}
   .faces{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
   .face{display:flex;flex-direction:column;align-items:center;gap:5px}
   .face .pt-frame{width:52px;height:52px}
-  .face span{font-size:10px;color:oklch(66% .02 258)}
+  .face span{font-size:10px;color:var(--muted)}
   .face:last-child{opacity:.55}
-  .faces-note{margin-top:12px;padding-top:11px;border-top:1px solid var(--border-soft);font-size:10.5px;color:oklch(60% .02 258);line-height:1.55}
+  .faces-note{margin-top:12px;padding-top:11px;border-top:1px solid var(--border-soft);font-size:10.5px;color:var(--fg-3);line-height:1.55}
   .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   .cards.two{grid-template-columns:repeat(2,1fr)}
   .card{display:flex;flex-direction:column;gap:7px;border:1px solid var(--border-soft);border-radius:14px;
-    background:oklch(19.6% .023 261);padding:16px;transition:.14s;position:relative;overflow:hidden}
-  .card:hover{background:oklch(22.5% .026 262);border-color:oklch(36% .03 261);transform:translateY(-1px)}
-  .card .k{font:500 9.5px var(--font-mono);letter-spacing:.08em;color:oklch(58% .03 190);text-transform:uppercase}
+    background:var(--panel);padding:16px;transition:.14s;position:relative;overflow:hidden}
+  .card:hover{background:var(--raise);border-color:var(--border-3);transform:translateY(-1px)}
+  .card .k{font:500 9.5px var(--font-mono);letter-spacing:.08em;color:var(--ac-text);text-transform:uppercase}
   .card h2{font:600 15px/1.35 var(--font-display);display:flex;align-items:center;gap:8px}
-  .card h2 svg{width:15px;height:15px;color:oklch(70% .03 250)}
+  .card h2 svg{width:15px;height:15px;color:var(--fg-2b)}
   .card p{font-size:11.8px;color:var(--muted);line-height:1.6}
-  .card .go{margin-top:6px;font-size:11px;color:oklch(80% .03 250);display:flex;align-items:center;gap:5px}
+  .card .go{margin-top:6px;font-size:11px;color:var(--fg-2);display:flex;align-items:center;gap:5px}
   .card:hover .go{color:var(--accent)}
   .foot{margin-top:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-    border-top:1px solid var(--border-soft);padding-top:16px;font-size:10.5px;color:oklch(56% .02 258);font-family:var(--font-mono)}
+    border-top:1px solid var(--border-soft);padding-top:16px;font-size:10.5px;color:var(--fg-4);font-family:var(--font-mono)}
   .foot .chips{display:flex;gap:6px;flex-wrap:wrap}
-  .foot .chips span{border:1px solid var(--border-soft);border-radius:99px;padding:2px 8px;color:oklch(70% .02 258)}
+  .foot .chips span{border:1px solid var(--border-soft);border-radius:99px;padding:2px 8px;color:var(--fg-2b)}
   .foot .right{margin-left:auto}
-  .pt-frame{position:relative;border-radius:50%;background:radial-gradient(circle at 50% 18%,color-mix(in oklch,var(--role) 42%,transparent),oklch(18% .02 261) 74%);
+  .pt-frame{position:relative;border-radius:50%;background:radial-gradient(circle at 50% 18%,color-mix(in oklch,var(--role) 42%,transparent),var(--nav) 74%);
     box-shadow:inset 0 0 0 1px color-mix(in oklch,var(--role) 46%,transparent);display:grid;place-items:center;overflow:hidden}
   .pt-frame svg{width:100%;height:100%;display:block}
   [data-role="architect"]{--role:var(--role-architect);--pt-accent:var(--role-architect)}
@@ -100,6 +237,7 @@
     .foot .right{display:none}
   }
 </style>
+<script src="assets/theme.js"></script>
 </head>
 <body>
 <main class="wrap">
@@ -107,6 +245,11 @@
     <span class="mark" aria-hidden="true"><i></i></span>
     KOVEN
     <span class="tag">UI 重构 · 0.9.4 原型</span>
+    <div class="top-theme" id="themePick" role="group" aria-label="外观主题">
+      <button data-theme-pick="dark" aria-pressed="true">深色</button>
+      <button data-theme-pick="light" aria-pressed="false">浅色</button>
+      <button data-theme-pick="system" aria-pressed="false">系统</button>
+    </div>
   </div>
 
   <section class="hero" data-od-id="hero">
@@ -132,7 +275,7 @@
         <div class="face"><span class="pt-frame" data-role="frontend"><svg viewBox="0 0 96 96"><use href="#pt-frontend"/></svg></span><span>前端</span></div>
         <div class="face"><span class="pt-frame" data-role="security"><svg viewBox="0 0 96 96"><use href="#pt-security"/></svg></span><span>安全</span></div>
         <div class="face"><span class="pt-frame" data-role="docs"><svg viewBox="0 0 96 96"><use href="#pt-docs"/></svg></span><span>文档</span></div>
-        <div class="face"><span class="pt-frame" data-role="backend" style="--role:oklch(55% .02 258)"><svg viewBox="0 0 96 96" style="opacity:.35"><use href="#pt-neutral"/></svg></span><span>待定义</span></div>
+        <div class="face"><span class="pt-frame" data-role="backend" style="--role:var(--fg-4)"><svg viewBox="0 0 96 96" style="opacity:.35"><use href="#pt-neutral"/></svg></span><span>待定义</span></div>
       </div>
       <p class="faces-note">拟人半身像：8 种形态，颜色跟角色走。24px 仍在列表里认得出人，64px 用于编辑预览与成员详情。</p>
     </aside>
@@ -180,5 +323,23 @@
   </footer>
 </main>
 <script src="assets/koven-portraits.js"></script>
+<script>
+(function(){
+  var g=document.getElementById('themePick');
+  if(!g) return;
+  function sync(){
+    var pref = window.kovenTheme ? kovenTheme.pref() : 'dark';
+    Array.prototype.forEach.call(g.querySelectorAll('[data-theme-pick]'), function(b){
+      b.setAttribute('aria-pressed', String(b.dataset.themePick===pref));
+    });
+  }
+  g.addEventListener('click', function(e){
+    var b=e.target.closest('[data-theme-pick]'); if(!b) return;
+    if(window.kovenTheme) kovenTheme.set(b.dataset.themePick);
+    sync();
+  });
+  document.addEventListener('koven:theme', sync); sync();
+})();
+</script>
 </body>
 </html>

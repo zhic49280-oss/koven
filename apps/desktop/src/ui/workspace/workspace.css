@@ -14,6 +14,18 @@
 
 @import '../design/workspace.css';
 
+/*
+ * 设计稿 `:root` 里的两个**结构**值（不是颜色）在抽样式时漏了：
+ * `padding:24px var(--sat) 8px` 这类声明里的自定义属性未定义时，整条声明在计算值
+ * 阶段失效 → 正文流、composer、wide-view 的内边距会塌成 0；`.chip` 的圆角同理。
+ * 补在页面层（`docs/ui-redesign/tokens.css` 只收敛颜色/字体/圆角档位，不重复定义），
+ * 让 `#space-studio{--sat:22px}` 的窄栏覆盖继续生效。
+ */
+:root {
+  --sat: clamp(20px, 2.4vw, 40px);
+  --r-chip: 6px;
+}
+
 /* Markdown emitted by `components/chat/markdown.ts` inside a message body:
    the static mock only shows plain paragraphs, so lists/code need the shell's
    rhythm instead of the browser defaults. */

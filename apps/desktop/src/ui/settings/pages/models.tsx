@@ -17,6 +17,7 @@ import { fetchProviders, fetchRoles, testProvider, updateRole } from '@/ui/setti
 import type { ProviderRecord, RoleProfileRecord } from '@/ui/settingsApi'
 import { messageOf, useResource } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
+import { providerLogoSrc, providerMonogram } from '@/components/settings/providerIcons'
 
 type ModelView = 'assign' | 'providers'
 
@@ -28,6 +29,23 @@ const ASSIGN_ROWS: readonly { role: RoleId; labelKey: MessageKey; hintKey: Messa
 ]
 
 const EFFORTS: readonly RoleProfileRecord['reasoning_effort'][] = ['low', 'medium', 'high']
+
+/**
+ * 来源表里的一枚品牌标识：有真图就用 `assets/providers/<logo_id>`，没有才落两字缩写。
+ * 缩写不内联品牌色 —— 同一枚深色底在浅色主题里会变成深字压深底（~2:1）。
+ */
+export function ProviderLogo({ id, name }: { id: string; name: string }): JSX.Element {
+  const src = providerLogoSrc(id)
+  if (src !== undefined) {
+    return <img className="logo" src={src} alt="" />
+  }
+  const mono = providerMonogram(id)
+  return (
+    <span className="logo" data-mono="true">
+      {mono?.text ?? name.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
 
 function sourceState(provider: ProviderRecord): '' | 'ok' | 'warn' | 'bad' {
   if (!provider.has_key) {
@@ -281,7 +299,7 @@ export default function ModelsPage({ initialView = 'assign' }: { initialView?: M
                 <tr key={provider.id}>
                   <td>
                     <div className="name">
-                      <span className="logo">{provider.name.slice(0, 1).toUpperCase()}</span>
+                      <ProviderLogo id={provider.id} name={provider.name} />
                       {provider.name}
                     </div>
                   </td>

@@ -35,6 +35,13 @@ function filesUnder(root: string, extension: string): string[] {
  */
 const LEGACY_TOKEN = 'd' + 's-'
 const LEGACY_DIR = ['components', 'settings'].join('/')
+/**
+ * One file under `components/settings/` is *not* legacy UI: `providerIcons.ts` is the
+ * generated brand-logo table (written by `scripts/fetch_provider_logos.py`, read by
+ * `scripts/check_assets.py`). Those scripts pin its path, so the new tree has to
+ * import it from there; every other `components/settings/*` import stays banned.
+ */
+const GENERATED_ICON_MAP = ['components', 'settings', 'providerIcons'].join('/')
 const LEGACY_RE = new RegExp('--' + LEGACY_TOKEN + '|\b' + LEGACY_TOKEN + '[a-z]')
 
 /** Every non-test source file of the new tree (tests may name the patterns). */
@@ -86,7 +93,8 @@ describe('new settings tree', () => {
   it('imports no legacy settings component', () => {
     const offenders: string[] = []
     for (const file of sources()) {
-      if (readFileSync(file, 'utf8').includes(LEGACY_DIR)) {
+      const text = readFileSync(file, 'utf8').split(GENERATED_ICON_MAP).join('')
+      if (text.includes(LEGACY_DIR)) {
         offenders.push(file.replace(settingsRoot, 'ui/settings'))
       }
     }

@@ -11,8 +11,8 @@ import type { JSX } from 'react'
 import { useCallback, useState } from 'react'
 import { LOCALE_LABELS, SUPPORTED_LOCALES, useI18n } from '@/i18n'
 import type { Locale, MessageKey } from '@/i18n/types'
-import { useTheme } from '@/stores/themeStore'
-import type { ThemePreference } from '@/theme/themeMode'
+import { useUiTheme } from '@/ui/theme'
+import type { UiThemePref } from '@/ui/theme'
 import {
   fetchDiagnosticsArchive,
   fetchSystemPaths,
@@ -23,23 +23,23 @@ import { useToast } from '../context'
 import { messageOf, useResource } from '../useConfig'
 import { motionSourceKey, useMotionPreference } from '../motion'
 
-const THEME_ORDER: readonly ThemePreference[] = ['dark', 'light', 'system']
-const THEME_KEYS: Record<ThemePreference, MessageKey> = {
+const THEME_ORDER: readonly UiThemePref[] = ['dark', 'light', 'system']
+const THEME_KEYS: Record<UiThemePref, MessageKey> = {
   dark: 'settings.v2.general.theme.dark',
   light: 'settings.v2.general.theme.light',
   system: 'settings.v2.general.theme.system',
 }
 
 /** Swatch colours are the design's own previews of the *other* themes. */
-const THEME_SWATCH: Record<ThemePreference, { left: string; right: string }> = {
+const THEME_SWATCH: Record<UiThemePref, { left: string; right: string }> = {
   dark: { left: '#0b0f16', right: '#111722' },
-  light: { left: '#eef2f7', right: '#fff' },
+  light: { left: '#f4f7fa', right: '#fff' },
   system: { left: '#0b0f16', right: 'linear-gradient(180deg,#111722 50%,#fff 50%)' },
 }
 
 export default function GeneralPage(): JSX.Element {
   const { t, locale, setLocale } = useI18n()
-  const theme = useTheme()
+  const theme = useUiTheme()
   const motion = useMotionPreference()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -97,13 +97,7 @@ export default function GeneralPage(): JSX.Element {
                     className="theme-card"
                     aria-pressed={theme.preference === preference}
                     data-theme={preference}
-                    data-wired={preference === 'dark' ? undefined : 'false'}
-                    disabled={preference !== 'dark'}
-                    onClick={() => {
-                      if (preference === 'dark') {
-                        theme.setPreference('dark')
-                      }
-                    }}
+                    onClick={() => theme.setPreference(preference)}
                   >
                     <span className="swatch">
                       <span className="l" style={{ background: swatch.left }} />
