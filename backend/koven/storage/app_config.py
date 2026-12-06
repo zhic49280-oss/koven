@@ -29,6 +29,7 @@ import shutil
 import tempfile
 from pathlib import Path
 from typing import Any, Final, Literal, Mapping
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -46,12 +47,14 @@ __all__ = [
     "ConfigError",
     "ConfigPathError",
     "ConfigValidationError",
+    "UpdatesConfig",
     "apply_env_overrides",
     "config_path",
     "deep_merge",
     "destructive_command_policy",
     "dump_config_text",
     "get_path",
+    "is_https_url",
     "load_config",
     "load_raw_config",
     "parse_config_text",
@@ -156,6 +159,9 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
         "port": 8765,
     },
     "plugins": {"enabled": []},
+    #: 更新通道：只有非空的 HTTPS 清单地址才会真的联网检查（见 ``api/updates.py``）。
+    #: 默认留空 = 未配置，接口回 ``configured=false``，绝不猜发布源。
+    "updates": {"manifest_url": ""},
 }
 
 
@@ -587,6 +593,44 @@ class PluginsConfig(_Base):
     enabled: list[str] = Field(default_factory=list)
 
 
+class UpdatesConfig(_Base):
+    """更新通道配置。
+
+    ``manifest_url`` 空串 = 未配置。这里**不做 URL 校验**：手改坏的地址不能让
+    整份 ``config.yaml`` 校验失败（那会把所有设置一起打回默认），合法性在
+    ``api/updates.py`` 的请求路径与 ``/system/config`` 的写入白名单里把关。
+    """
+
+    manifest_url: str = ""
+
+
+#: HTTPS 绝对地址（主机必须是第一段，禁止空白；账号密码在下面单独拒绝）。
+_HTTPS_URL_RE: Final = re.compile(r"^https://[^\s/?#]+(?:[/?#]\S*)?$")
+
+
+def is_https_url(value: Any) -> bool:
+    """是否是可联网请求的 HTTPS 绝对地址。
+
+    拒绝：非字符串、首尾空白、``http://``、相对路径、内嵌账号密码
+    （``https://user:pass@host`` 会把凭据写进配置/日志）。
+    """
+
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or text != value:
+        return False
+    if not _HTTPS_URL_RE.match(text):
+        return False
+    parts = urlsplit(text)
+    return (
+        parts.scheme == "https"
+        and bool(parts.hostname)
+        and parts.username is None
+        and parts.password is None
+    )
+
+
 class AppConfig(_Base):
     config_version: int = Field(1, alias="_config_version", ge=1)
     model: ModelConfig = Field(default_factory=ModelConfig)
@@ -603,6 +647,7 @@ class AppConfig(_Base):
     sessions: SessionsConfig = Field(default_factory=SessionsConfig)
     gateway: GatewayConfig = Field(default_factory=GatewayConfig)
     plugins: PluginsConfig = Field(default_factory=PluginsConfig)
+    updates: UpdatesConfig = Field(default_factory=UpdatesConfig)
 
 
 # ---------------------------------------------------------------------------

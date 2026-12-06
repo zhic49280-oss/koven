@@ -159,6 +159,16 @@ class AppPaths:
         return self.resolve_inside(self._root / "logs")
 
     @property
+    def updates_dir(self) -> Path:
+        """``<home>/updates``：更新产物落点（``koven update`` 与 ``/updates/download`` 共用）。
+
+        不在 :data:`MANAGED_DIRS` 里：没走更新通道的机器不该凭空多一个空目录，
+        由下载路径按需 ``mkdir``。
+        """
+
+        return self.resolve_inside(self._root / "updates")
+
+    @property
     def db_path(self) -> Path:
         return self.resolve_inside(self.db_dir / DB_FILENAME)
 

@@ -58,6 +58,7 @@ from koven.api.skills import router as skills_router
 from koven.api.turns import router as turns_router
 from koven.api.system import router as system_router
 from koven.api.system_config import router as system_config_router
+from koven.api.updates import router as updates_router
 from koven.api.ws import router as ws_router
 
 #: Sidecar 版本串：与 ``koven --version`` 同源（``koven.__version__``）。
@@ -155,6 +156,7 @@ def create_app() -> FastAPI:
     app.include_router(imports_router)
     app.include_router(system_router)
     app.include_router(system_config_router)
+    app.include_router(updates_router)
 
     @app.exception_handler(Exception)
     async def _unhandled_error(request: Request, exc: Exception) -> JSONResponse:

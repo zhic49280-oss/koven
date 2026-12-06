@@ -40,6 +40,7 @@ from koven.storage.app_config import (
     ConfigValidationError,
     config_path,
     get_path,
+    is_https_url,
     read_file_config,
     save_config_value,
     validate_config,
@@ -53,7 +54,7 @@ router = APIRouter(prefix="/api/v1/system", tags=["system"])
 #: 允许界面写入的配置键（白名单）。键必须与 :class:`AppConfig` 的点路径一一对应；
 #: 增删键时同步补测试，不要从请求里透传任意路径。
 #: ``float`` 与 ``int`` 严格分开：bool 不算数字，字符串数字也不做隐式转换。
-Kind = Literal["int", "float", "bool", "str", "enum", "list"]
+Kind = Literal["int", "float", "bool", "str", "enum", "list", "url"]
 
 
 @dataclass(frozen=True)
@@ -61,12 +62,14 @@ class FieldSpec:
     """单个白名单键的本地类型约束；pydantic 仍会做最终权威校验。
 
     ``minimum``/``maximum`` 允许小数（``float`` 键），``int`` 键传整数即可。
+    ``allow_empty`` 只给「留空 = 关闭」的键用（如 ``updates.manifest_url``）。
     """
 
     kind: Kind
     enum: tuple[str, ...] = ()
     minimum: float | None = None
     maximum: float | None = None
+    allow_empty: bool = False
 
 
 WHITELIST: Final[dict[str, FieldSpec]] = {
@@ -107,6 +110,9 @@ WHITELIST: Final[dict[str, FieldSpec]] = {
     "web.extract.char_limit": FieldSpec("int", minimum=2000, maximum=500000),
     "tools.disabled": FieldSpec("list"),
     "plugins.enabled": FieldSpec("list"),
+    # --- 更新通道 ---
+    # 唯一消费点是 ``api/updates.py`` 发清单请求；空串 = 未配置（界面显示「未设置」）。
+    "updates.manifest_url": FieldSpec("url", allow_empty=True),
 }
 
 #: 密钥类键的识别词（大小写/分隔符不敏感：``api_key``、``api-key``、``apiKey`` 都命中）。
@@ -241,6 +247,20 @@ def _validate_value(key: str, spec: FieldSpec, value: Any) -> list[dict[str, str
             errors.append({"field": key, "message": "不能为空字符串"})
         elif "\n" in value or "\r" in value:
             errors.append({"field": key, "message": "不能包含换行符"})
+    elif spec.kind == "url":
+        # 空串 = 关闭该功能（只有 allow_empty 的键允许），其余必须是可请求的 HTTPS 地址。
+        if not isinstance(value, str):
+            errors.append({"field": key, "message": "必须是 https:// 开头的地址（字符串）"})
+        elif not value.strip():
+            if not spec.allow_empty:
+                errors.append({"field": key, "message": "不能为空字符串"})
+        elif not is_https_url(value):
+            errors.append(
+                {
+                    "field": key,
+                    "message": "必须是不含账号密码的 https:// 绝对地址（或留空表示未配置）",
+                }
+            )
     elif spec.kind == "enum":
         if not isinstance(value, str) or value not in spec.enum:
             errors.append(

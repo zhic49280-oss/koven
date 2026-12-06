@@ -234,6 +234,9 @@ gateway:
 
 plugins:
   enabled: []
+
+updates:
+  manifest_url: ""
 """
 
 #: 相对路径 → 模板内容；只在这些文件不存在时写入。
