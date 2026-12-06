@@ -18,30 +18,30 @@
       "this.options.onError?.(new Error('WS 收到未知帧结构'))",
       "this.options.onError?.(new Error('WS 收到非文本帧（协议只发送 JSON 文本）'))"
     ],
-    "apps/desktop/src/components/chat/chatApi.ts": [
+    "apps/desktop/src/api/chat.ts": [
       "throw new Error('附件上传响应缺少 id/mime，已拒绝写入会话')",
       "throw new Error(`附件上传失败（HTTP ${String(response.status)}）`)"
     ],
-    "apps/desktop/src/components/chat/contextHealth.ts": [
+    "apps/desktop/src/lib/chat/contextHealth.ts": [
       "fresh: '文件都是最新的',",
       "missing: '还没读过文件',",
       "stale: '有文件需要重读',"
     ],
-    "apps/desktop/src/components/chat/toolSummary.ts": [
+    "apps/desktop/src/lib/chat/toolSummary.ts": [
       "web_extract: '提取网页',",
       "web_search: '搜索网络',"
     ],
-    "apps/desktop/src/components/settings/providerIcons.ts": [
+    "apps/desktop/src/lib/settings/providerIcons.ts": [
       "\"custom\": { text: \"自定\", color: \"#475569\" },"
     ],
-    "apps/desktop/src/components/settings/settingsApi.ts": [
+    "apps/desktop/src/api/settings.ts": [
       "message: asString(error.message, '技能配置无法读取'),",
       "message: asString(error.message, '插件清单无法读取'),",
       "throw new Error('from-preset 响应缺少 provider 字段')",
       "throw new Error('from-preset 响应里的 provider 无法解析')",
       "throw new Error('system/config 响应不是对象')"
     ],
-    "apps/desktop/src/components/sidebar/sidebarApi.ts": [
+    "apps/desktop/src/api/sidebar.ts": [
       "return Promise.reject(new Error('原生目录选择不可用（preload 桥未注入）'))"
     ],
     "apps/desktop/src/components/sprites/spriteData.ts": [

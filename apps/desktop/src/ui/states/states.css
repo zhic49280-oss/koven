@@ -1,0 +1,101 @@
+/*
+ * State layer styles.
+ *
+ * The visual contract is `docs/ui-redesign/koven-states.html`, whose own `<style>`
+ * is `ui/design/states.scoped.css` (scoped to `.kv-states-root`). This file only
+ * imports it and adds the two blocks the states page itself never showed:
+ *
+ * - `.seg`, the design's segmented control from `docs/ui-redesign/koven-settings.html`
+ *   (rule bodies copied verbatim, untouched);
+ * - `.stg`, the status-glyph box: layout only, every colour comes from the design
+ *   variables (`--ok`, `--amber`, `--danger`, `--accent`, `--muted`).
+ *
+ * Nothing here may introduce a retired token or a retired design-system class,
+ * and no new font size.
+ */
+
+@import '../design/states.scoped.css';
+
+/* Segmented control — design source: docs/ui-redesign/koven-settings.html. */
+.kv-states-root .seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background: oklch(17% 0.02 261);
+  border: 1px solid var(--border-soft);
+}
+
+.kv-states-root .seg button {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  transition: 0.12s;
+  white-space: nowrap;
+}
+
+.kv-states-root .seg button:hover {
+  color: var(--fg);
+  background: oklch(24% 0.026 261);
+}
+
+.kv-states-root .seg button[aria-pressed='true'] {
+  background: oklch(29% 0.03 262);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px oklch(36% 0.03 262);
+}
+
+.kv-states-root .seg.danger button[aria-pressed='true'] {
+  background: oklch(30% 0.06 24 / 0.6);
+  color: oklch(92% 0.03 24);
+  box-shadow: inset 0 0 0 1px oklch(45% 0.1 24 / 0.6);
+}
+
+/* Status glyph: shape + colour only, no text. */
+.kv-states-root .stg {
+  width: 14px;
+  height: 14px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.kv-states-root .stg svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.kv-states-root .stg.lg {
+  width: 18px;
+  height: 18px;
+}
+
+.kv-states-root .stg.lg svg {
+  width: 18px;
+  height: 18px;
+}
+/* Portrait sizes the states page uses inline; `ui/workspace/Portrait.tsx` only
+ * emits `.pt-frame`, and the design's sizes for these two previews are 38 / 64. */
+.kv-states-root .pt-frame.md {
+  width: 38px;
+  height: 38px;
+}
+
+.kv-states-root .pt-frame.xl {
+  width: 64px;
+  height: 64px;
+}
+
+/* A control that exists only as UI must not look clickable-but-broken. */
+.kv-states-root [data-wired='false'] {
+  cursor: not-allowed;
+}
+
+/* The native dialog is centred by `showModal()`; the fallback `open` attribute
+ * (jsdom / very old runtimes) still needs the design's margins. */
+.kv-states-root dialog[open] {
+  margin: auto;
+}
