@@ -2670,4 +2670,22 @@ export const zhCN = {
   'ws.palette.navHint': '↑↓ 选择',
   'ws.palette.enterHint': '⏎ 执行',
   'ws.palette.closeHint': '⌘K 关闭',
+
+  // 设置 · 角色页新建成员弹窗 / 形象尺寸预览（设计稿 addDialog + preset-strip）
+  'settings.v2.roles.add.title': '新建团队成员',
+  'settings.v2.roles.add.hue': '主色',
+  'settings.v2.roles.add.name.placeholder': '例如：性能工程师',
+  'settings.v2.roles.add.duty.placeholder': '例如：盯住每一处耗时回归',
+  'settings.v2.roles.add.draft': '先存草稿',
+  'settings.v2.roles.add.submit': '加入团队',
+  'settings.v2.roles.add.unwired': '这一版还不能保存新成员；填好的内容只留在本次窗口里，不会被提交。',
+  'settings.v2.roles.look.strip.note': '列表 24 / 卡片 40 / 编辑预览 64。小尺寸用同一形态，不缩放大图。',
+
+  // 设置 · 连接与授权页断开确认弹窗（设计稿 connDialog）
+  'settings.v2.account.disconnect.title': '断开 {name}',
+  'settings.v2.account.disconnect.confirm': '断开',
+  'settings.v2.account.disconnect.body1': '保险库里的凭据会被删除。正在用这个来源的会话，下一轮会失败。',
+  'settings.v2.account.disconnect.body2': '本地会话、文件与团队配置都不受影响；重新连接后可以继续用。',
+  'settings.v2.account.disconnect.body3': '重新登录要在浏览器再授权一次。',
+  'settings.v2.account.disconnect.unwired': '这一版还不能断开连接；确认按钮保持禁用，凭据不会被改动。',
 } as const

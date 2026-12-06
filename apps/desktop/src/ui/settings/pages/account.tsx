@@ -37,6 +37,7 @@ import type {
 } from '@/api/settings'
 import { messageOf, useResource } from '../useConfig'
 import { useSettingsGo, useToast } from '../context'
+import Modal from '../Modal'
 import { AuthDeviceCodeBoundary } from '@/ui/boundary'
 
 type Surface = 'subscription_login' | 'official_cli' | 'api_key'
@@ -92,6 +93,10 @@ export default function AccountPage(): JSX.Element {
   const [acked, setAcked] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [device, setDevice] = useState<DeviceTarget | null>(null)
+  // Disconnecting a CLI / OAuth credential has no endpoint in this build: the
+  // confirmation opens (so the copy and the risk are visible) but its confirm
+  // button stays `data-wired="false"` instead of pretending to succeed.
+  const [disconnect, setDisconnect] = useState<{ name: string } | null>(null)
 
   const data = res.data
   const providers = data?.providers ?? []
@@ -317,7 +322,7 @@ export default function AccountPage(): JSX.Element {
           >
             {on ? t('settings.v2.account.cli.refresh') : t('settings.v2.account.cli.readAction')}
           </Btn>
-          <Btn variant="ghost" wired={false}>
+          <Btn variant="ghost" onClick={() => setDisconnect({ name: entry.label })}>
             {t('settings.v2.account.disconnect')}
           </Btn>
         </div>
@@ -365,7 +370,7 @@ export default function AccountPage(): JSX.Element {
               ? t('settings.v2.account.state.waiting')
               : t('settings.v2.account.login')}
           </Btn>
-          <Btn variant="ghost" wired={false}>
+          <Btn variant="ghost" onClick={() => setDisconnect({ name: entry.label })}>
             {t('settings.v2.account.disconnect')}
           </Btn>
         </div>
@@ -536,6 +541,27 @@ export default function AccountPage(): JSX.Element {
           />
         </Panel>
       ) : null}
+
+      <Modal
+        open={disconnect !== null}
+        id="connDialog"
+        title={t('settings.v2.account.disconnect.title', { name: disconnect?.name ?? '' })}
+        onClose={() => setDisconnect(null)}
+        footer={
+          <>
+            <Btn variant="ghost" onClick={() => setDisconnect(null)}>
+              {t('settings.v2.common.cancel')}
+            </Btn>
+            <Btn wired={false} title={t('settings.v2.account.disconnect.unwired')}>
+              {t('settings.v2.account.disconnect.confirm')}
+            </Btn>
+          </>
+        }
+      >
+        <p className="dlg-p">{t('settings.v2.account.disconnect.body1')}</p>
+        <p className="dlg-p">{t('settings.v2.account.disconnect.body2')}</p>
+        <p className="dlg-p">{t('settings.v2.account.disconnect.body3')}</p>
+      </Modal>
     </>
   )
 }

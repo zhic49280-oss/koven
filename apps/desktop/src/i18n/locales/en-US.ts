@@ -2661,4 +2661,22 @@ export const enUS: Record<MessageKey, string> = {
   'ws.palette.navHint': '↑↓ move',
   'ws.palette.enterHint': '⏎ run',
   'ws.palette.closeHint': '⌘K close',
+
+  // Settings · roles add-member dialog / look size strip (design addDialog + preset-strip)
+  'settings.v2.roles.add.title': 'New team member',
+  'settings.v2.roles.add.hue': 'Accent colour',
+  'settings.v2.roles.add.name.placeholder': 'e.g. Performance engineer',
+  'settings.v2.roles.add.duty.placeholder': 'e.g. Guard against every timing regression',
+  'settings.v2.roles.add.draft': 'Save as draft',
+  'settings.v2.roles.add.submit': 'Add to team',
+  'settings.v2.roles.add.unwired': 'Creating a member is not available in this build; what you filled in stays in this window and is never submitted.',
+  'settings.v2.roles.look.strip.note': 'List 24 / card 40 / editor preview 64. Small sizes reuse the same form; the large portrait is never downscaled.',
+
+  // Settings · account disconnect confirmation (design connDialog)
+  'settings.v2.account.disconnect.title': 'Disconnect {name}',
+  'settings.v2.account.disconnect.confirm': 'Disconnect',
+  'settings.v2.account.disconnect.body1': 'The credential in the vault will be deleted. Sessions using this source fail on their next turn.',
+  'settings.v2.account.disconnect.body2': 'Local sessions, files and team settings are untouched; you can reconnect and keep working.',
+  'settings.v2.account.disconnect.body3': 'Signing in again needs one more authorisation in the browser.',
+  'settings.v2.account.disconnect.unwired': 'Disconnecting is not available in this build; the confirm button stays disabled and the credential is untouched.',
 }

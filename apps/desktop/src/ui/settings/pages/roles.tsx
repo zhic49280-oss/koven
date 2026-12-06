@@ -15,6 +15,7 @@ import type { MessageKey } from '@/i18n/types'
 import type { RoleId } from '@/types/swarm'
 import Portrait from '@/ui/workspace/Portrait'
 import { Btn, Chip, PageHead, Panel, Row, Seg } from '../primitives'
+import Modal from '../Modal'
 import {
   applyTeamPreset,
   fetchProviders,
@@ -45,6 +46,18 @@ const CAPS: readonly { tool: string; labelKey: MessageKey; hintKey: MessageKey }
 
 const EFFORTS: readonly RoleProfileRecord['reasoning_effort'][] = ['low', 'medium', 'high']
 
+/** The design's 8 forms: the 7 built-in members plus the neutral one. */
+const FORMS = [...ROLE_IDS, 'neutral'] as const
+/** Preset-strip previews: list 24 / card 40 / editor 64, never upscaled. */
+const STRIP_SIZES = [24, 40, 64] as const
+/** Colour options in the add dialog; the backend patch has no colour field. */
+const HUES = ROLE_IDS.slice(0, 5)
+
+type Form = (typeof FORMS)[number]
+
+/** The strip previews the selected form; picking one is not wired, so neutral. */
+const LOOK_FORM: Form = 'neutral'
+
 type Step = 'look' | 'duty' | 'model'
 
 interface Draft {
@@ -74,6 +87,19 @@ export default function RolesPage(): JSX.Element {
   const [step, setStep] = useState<Step>('look')
   const [draft, setDraft] = useState<Draft>(draftOf(undefined))
   const [busy, setBusy] = useState(false)
+  // Add-member dialog: filling it is real local state, but there is no endpoint
+  // to create a member, so the two commit buttons stay `data-wired="false"`.
+  const [addOpen, setAddOpen] = useState(false)
+  const [addForm, setAddForm] = useState<Form>('neutral')
+  const [addName, setAddName] = useState('')
+  const [addDuty, setAddDuty] = useState('')
+  const [addHue, setAddHue] = useState<RoleId>('backend')
+  const [addCaps, setAddCaps] = useState<Record<string, boolean>>({
+    read_file: true,
+    write_file: true,
+    run_command: false,
+    web_extract: true,
+  })
 
   const roles = rolesRes.data ?? []
   const profile = roles.find((item) => item.role === selected)
@@ -177,7 +203,7 @@ export default function RolesPage(): JSX.Element {
             )
           })}
           <div className="member-add">
-            <button type="button" disabled data-wired="false">
+            <button type="button" onClick={() => setAddOpen(true)}>
               {t('settings.v2.roles.add')}
             </button>
           </div>
@@ -250,6 +276,18 @@ export default function RolesPage(): JSX.Element {
                 <p className="hint" style={{ marginTop: 8 }}>
                   {t('settings.v2.roles.look.note')}
                 </p>
+                <div className="preset-strip">
+                  {STRIP_SIZES.map((size) => (
+                    <div className="sz" key={size}>
+                      <Portrait
+                        role={LOOK_FORM}
+                        style={{ width: size, height: size, overflow: 'hidden' }}
+                      />
+                      {size}
+                    </div>
+                  ))}
+                  <p className="note">{t('settings.v2.roles.look.strip.note')}</p>
+                </div>
                 <div className="swatches" style={{ marginTop: 14 }}>
                   {ROLE_IDS.map((role) => (
                     <button
@@ -458,6 +496,105 @@ export default function RolesPage(): JSX.Element {
           </div>
         )}
       </Panel>
+
+      <Modal
+        open={addOpen}
+        id="addDialog"
+        title={t('settings.v2.roles.add.title')}
+        onClose={() => setAddOpen(false)}
+        footer={
+          <>
+            <Btn variant="ghost" onClick={() => setAddOpen(false)}>
+              {t('settings.v2.common.cancel')}
+            </Btn>
+            <Btn wired={false} title={t('settings.v2.roles.add.unwired')}>
+              {t('settings.v2.roles.add.draft')}
+            </Btn>
+            <Btn type="submit" variant="primary" wired={false} title={t('settings.v2.roles.add.unwired')}>
+              {t('settings.v2.roles.add.submit')}
+            </Btn>
+          </>
+        }
+      >
+        <div>
+          <span className="lbl-sm">{t('settings.v2.roles.look.shape')}</span>
+          <div className="preset-grid" id="addPresets">
+            {FORMS.map((form, index) => (
+              <button
+                key={form}
+                type="button"
+                className="preset"
+                aria-pressed={addForm === form}
+                aria-label={`${t('settings.v2.roles.look.shape')} ${index + 1}`}
+                data-addpreset={form}
+                onClick={() => setAddForm(form)}
+              >
+                <Portrait role={form} style={{ width: '100%', height: '100%' }} />
+                <span className="tick">✓</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grid2">
+          <div>
+            <span className="lbl-sm">{t('settings.v2.roles.duty.name')}</span>
+            <input
+              className="field w-full"
+              id="addName"
+              value={addName}
+              placeholder={t('settings.v2.roles.add.name.placeholder')}
+              aria-label={t('settings.v2.roles.duty.name')}
+              onChange={(event) => setAddName(event.target.value)}
+            />
+          </div>
+          <div>
+            <span className="lbl-sm">{t('settings.v2.roles.add.hue')}</span>
+            <div className="swatches" id="addSwatches">
+              {HUES.map((hue) => (
+                <button
+                  key={hue}
+                  type="button"
+                  className="swatch-btn"
+                  aria-pressed={addHue === hue}
+                  aria-label={t(`roles.${hue}` as MessageKey)}
+                  data-addcolor={hue}
+                  style={{ background: `var(--role-${hue})` }}
+                  onClick={() => setAddHue(hue)}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div>
+          <span className="lbl-sm">{t('settings.v2.roles.duty.oneLine')}</span>
+          <input
+            className="field w-full"
+            id="addDuty"
+            value={addDuty}
+            placeholder={t('settings.v2.roles.add.duty.placeholder')}
+            aria-label={t('settings.v2.roles.duty.oneLine')}
+            onChange={(event) => setAddDuty(event.target.value)}
+          />
+        </div>
+        <div>
+          <span className="lbl-sm">{t('settings.v2.roles.caps')}</span>
+          <div className="seg" role="group" aria-label={t('settings.v2.roles.caps')} id="addCaps">
+            {CAPS.map((cap) => {
+              const on = addCaps[cap.tool] === true
+              return (
+                <button
+                  key={cap.tool}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setAddCaps((prev) => ({ ...prev, [cap.tool]: !on }))}
+                >
+                  {t(cap.labelKey)}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </Modal>
     </>
   )
 }
