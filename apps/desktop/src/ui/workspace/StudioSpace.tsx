@@ -437,7 +437,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
           <div className="team-row">
             <div className="stack">
               {members.slice(0, 4).map((member) => (
-                <Portrait role={member.role} size="s24" />
+                <Portrait key={member.role} role={member.role} size="s24" />
               ))}
             </div>
             <div className="meta">
@@ -499,7 +499,7 @@ export default function StudioSpace({ active, reportError }: StudioSpaceProps): 
                 </div>
                 <div className="who" aria-label={t('studio.head.members')}>
                   {members.slice(0, 5).map((member) => (
-                    <Portrait role={member.role} size="s28" />
+                    <Portrait key={member.role} role={member.role} size="s28" />
                   ))}
                   {members.length > 5 ? <span className="mono dim">+{members.length - 5}</span> : null}
                 </div>
