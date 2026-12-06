@@ -40,7 +40,7 @@ GENERATED_FILES = (
 
 
 def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def build() -> dict[str, dict[str, str]]:
