@@ -38,6 +38,7 @@ __all__ = [
     "SCHEMA_V12",
     "SCHEMA_V14",
     "SCHEMA_V15",
+    "SCHEMA_V16",
     "SCHEMA_V7",
     "SCHEMA_V8",
     "SCHEMA_V9",
@@ -806,6 +807,39 @@ CREATE INDEX IF NOT EXISTS idx_approvals_session
     ON tool_approvals(session_id, tool_name, status);
 """
 
+# ---------------------------------------------------------------------------
+# v16：团队成员（7 个内建角色 + 自定义成员）
+# ---------------------------------------------------------------------------
+#: **只新增一张表**，不改任何已发布列。表里只存**自定义成员**：7 个内建角色
+#: 的事实源仍是 :mod:`koven.roles.registry` / ``role_profiles``，不在这里复制
+#: 一份，否则角色改名/换色后两处会漂移。
+#:
+#: - ``skills`` 是 JSON 数组文本（与 ``*_json`` 列同语义）；自定义成员当前不参与
+#:   派活，这里只保存用户声明的技能标签，读取端解析失败按 ``[]`` 处理；
+#: - ``base_role`` 必须落在 :class:`koven.schemas.RoleId` 内，但**不建外键**：
+#:   ``RoleId`` 是 Python 枚举不是表，且归档成员要能在角色枚举演进后仍被读出；
+#: - ``archived`` 是软删除：``DELETE`` 只置 1，历史卡片/会话里的 role 字符串
+#:   不受影响（它们本来就存 ``RoleId``，不引用本表）；
+#: - 同名校验由**部分唯一索引** ``lower(name) WHERE archived = 0`` 兜底：归档
+#:   成员不占用名字，重新添加同名成员时服务层会复用该行并解除归档。
+SCHEMA_V16: Final = """
+CREATE TABLE IF NOT EXISTS team_members (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    base_role TEXT NOT NULL,
+    portrait TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '',
+    skills TEXT NOT NULL DEFAULT '[]',
+    created_at REAL NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_team_members_name_active
+    ON team_members(lower(name)) WHERE archived = 0;
+CREATE INDEX IF NOT EXISTS idx_team_members_archived
+    ON team_members(archived, created_at);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -823,6 +857,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (13, SCHEMA_V13, "v13: tool_prune_runs audit log for POST /sessions/{id}/prune"),
     (14, SCHEMA_V14, "v14: swarm_sessions provider_id/model for session-level model selection"),
     (15, SCHEMA_V15, "v15: notifications inbox + tool_approvals command approval queue"),
+    (16, SCHEMA_V16, "v16: team_members custom members with archived soft delete"),
 ]
 
 

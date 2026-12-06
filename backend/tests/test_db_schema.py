@@ -59,6 +59,7 @@ EXPECTED_TABLES = {
     "tool_prune_runs",
     "notifications",
     "tool_approvals",
+    "team_members",
 }
 
 REQUIRED_INDEXES = {
@@ -101,6 +102,8 @@ REQUIRED_INDEXES = {
     "idx_notifications_dedupe",
     "idx_approvals_status",
     "idx_approvals_session",
+    "idx_team_members_name_active",
+    "idx_team_members_archived",
 }
 
 

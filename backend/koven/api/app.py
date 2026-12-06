@@ -60,6 +60,7 @@ from koven.api.skills import router as skills_router
 from koven.api.turns import router as turns_router
 from koven.api.system import router as system_router
 from koven.api.system_config import router as system_config_router
+from koven.api.team import router as team_router
 from koven.api.updates import router as updates_router
 from koven.api.ws import router as ws_router
 
@@ -136,6 +137,7 @@ def create_app() -> FastAPI:
     app.include_router(plugins_router)
     app.include_router(projects_router)
     app.include_router(roles_router)
+    app.include_router(team_router)
     app.include_router(search_router)
     app.include_router(images_router)
     app.include_router(sessions_router)

@@ -26,6 +26,7 @@ from .registry import (
     role_toolsets,
 )
 from .team_presets import BUILT_IN_TEAM_PRESETS, TeamPreset, apply as apply_team_preset
+from .team import RUNTIME_NOTE, TeamMemberStore
 
 __all__ = [
     "AUXILIARY_TASK_SPECS",
@@ -33,6 +34,8 @@ __all__ = [
     "BUILT_IN_TEAM_PRESETS",
     "CONFIG_FILENAME",
     "ROLE_ORDER",
+    "RUNTIME_NOTE",
+    "TeamMemberStore",
     "WRITE_FORBIDDEN_ROLES",
     "WRITE_FORBIDDEN_ROLE_IDS",
     "RolePolicyError",
