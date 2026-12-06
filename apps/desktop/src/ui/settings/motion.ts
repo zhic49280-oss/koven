@@ -7,6 +7,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import type { MessageKey } from '@/i18n/types'
 
 export type MotionPreference = 'system' | 'reduce' | 'full'
 
@@ -88,7 +89,7 @@ export function useMotionPreference(): {
 }
 
 /** One-line description under the switch, matching the design's own wording. */
-export function motionSourceKey(preference: MotionPreference): string {
+export function motionSourceKey(preference: MotionPreference): MessageKey {
   if (preference === 'reduce') {
     return 'settings.v2.general.motion.manualOn'
   }

@@ -2651,4 +2651,6 @@ export const zhCN = {
   'composer.uploadUnavailable': "当前会话还不能上传附件",
   'studio.nav.bulk': "多选",
   'settings.v2.general.theme.toast': '主题：{theme}',
+  'settings.v2.general.motion.nowReduced': '已减少动效 · 交接线与脉冲停止',
+  'settings.v2.general.motion.nowFull': '已恢复动效',
 } as const

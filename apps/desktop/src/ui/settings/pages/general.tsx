@@ -21,7 +21,7 @@ import {
 import { Btn, PageHead, Panel, PathBox, Row, Seg, Switch } from '../primitives'
 import { useToast } from '../context'
 import { messageOf, useResource } from '../useConfig'
-import { MotionPreferences } from '@/ui/desktop'
+import { motionSourceKey, useMotionPreference } from '../motion'
 
 const THEME_ORDER: readonly UiThemePref[] = ['dark', 'light', 'system']
 const THEME_KEYS: Record<UiThemePref, MessageKey> = {
@@ -40,6 +40,7 @@ const THEME_SWATCH: Record<UiThemePref, { left: string; right: string }> = {
 export default function GeneralPage(): JSX.Element {
   const { t, locale, setLocale } = useI18n()
   const theme = useUiTheme()
+  const motion = useMotionPreference()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
 
@@ -165,10 +166,36 @@ export default function GeneralPage(): JSX.Element {
         />
         <Row
           rowKey="appearance.motion"
-          tall
           label={t('settings.v2.general.r.motion.label')}
           hint={t('settings.v2.general.r.motion.hint')}
-          ctl={<MotionPreferences />}
+          ctl={
+            <div className="row-ctl" data-testid="motion-root" data-reduce={motion.reduce ? 'true' : 'false'} style={{ gap: 9 }}>
+              <span className="chip" style={{ fontSize: 9.5 }}>
+                {t(motionSourceKey(motion.preference))}
+              </span>
+              <button
+                type="button"
+                className="switch"
+                role="switch"
+                aria-checked={motion.reduce}
+                aria-label={t('settings.v2.general.r.motion.label')}
+                data-testid="motion-switch"
+                onClick={() => {
+                  const next = motion.reduce ? 'full' : 'reduce'
+                  motion.setPreference(next)
+                  toast.show(
+                    t(
+                      next === 'reduce'
+                        ? 'settings.v2.general.motion.nowReduced'
+                        : 'settings.v2.general.motion.nowFull'
+                    )
+                  )
+                }}
+              >
+                <i />
+              </button>
+            </div>
+          }
         />
       </Panel>
 

@@ -2642,4 +2642,6 @@ export const enUS: Record<MessageKey, string> = {
   'composer.uploadUnavailable': "This session cannot upload attachments yet",
   'studio.nav.bulk': "Select",
   'settings.v2.general.theme.toast': 'Theme: {theme}',
+  'settings.v2.general.motion.nowReduced': 'Reduced motion · handoff lines and pulses stopped',
+  'settings.v2.general.motion.nowFull': 'Motion restored',
 }
