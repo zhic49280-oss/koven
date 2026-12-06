@@ -97,7 +97,13 @@ export default function GeneralPage(): JSX.Element {
                     className="theme-card"
                     aria-pressed={theme.preference === preference}
                     data-theme={preference}
-                    onClick={() => theme.setPreference(preference)}
+                    data-wired={preference === 'dark' ? undefined : 'false'}
+                    disabled={preference !== 'dark'}
+                    onClick={() => {
+                      if (preference === 'dark') {
+                        theme.setPreference('dark')
+                      }
+                    }}
                   >
                     <span className="swatch">
                       <span className="l" style={{ background: swatch.left }} />

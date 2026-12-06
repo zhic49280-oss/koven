@@ -123,8 +123,8 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 - 组件**不得**直接 `fetch` 或 `new WebSocket`；一律通过 `apps/desktop/src/api/client.ts` 与 `apps/desktop/src/api/wsClient.ts`。
 - 组件**不得**跨 feature 直接 import 内部子组件（`components/team/*` 不能被 `components/sidebar/*` 引用）；共享件提升到上一层或复用已有组件，不复制一份。
 - 服务端状态归 TanStack Query，UI 状态归 Zustand；**同一份数据不得两处缓存**。
-- 颜色只允许 `var(--ds-*)` / `var(--role-*)`；`src/**` 内出现 `#rrggbb` 视为违规（`tokens.css` 除外）。
-- 所有精灵通过 `apps/desktop/src/components/sprites/RoleAvatar.tsx` 渲染，禁止在视图里手绘 SVG。
+- 颜色/字号/间距只允许设计稿导出的变量（`apps/desktop/src/ui/design/*.css`）；新 UI 不得引用退役的 `--ds-*`。
+- 所有角色肖像通过 `apps/desktop/src/ui/workspace/Portrait.tsx` 渲染（符号来自设计稿 assets），禁止在视图里手绘 SVG。
 - 提供方图标**不得**在前端手写 id → 图片映射：`providerIcons.ts` 由 `providers/catalog.py` 的 `logo_id` 生成，
   门禁见 §4.3。
 
@@ -331,7 +331,6 @@ apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
 | `scripts/check_mode_policy.py` | `RunMode` ↔ `MODE_POLICY` 一一对应，禁硬编码模式分支 | 改运行模式 |
 | `scripts/check_role_palette.py` | `RoleProfile.accent` ↔ 冻结色表 | 改角色 |
 | `scripts/check_sprite_contrast.py` | 精灵色相/对比度/compact 几何 | 改精灵或 tokens |
-| `scripts/check_ui_density.py` | 禁裸 `font-size: px` / 硬编码 hex；密度红线 | 改组件 CSS |
 | `scripts/check_od_views.py` | 设计稿硬约束 + 交互契约 | 改设计稿 |
 | `scripts/sync_od_project.py` | 仓库 → OpenDesign 项目资产同步/漂移检测 | 出稿前 |
 | `scripts/check_cli_bundle.py` | CLI wheel 与桌面 zip 的发布链路自检 | 改发布脚本 |

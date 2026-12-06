@@ -19,7 +19,7 @@ import type { MessageKey } from '@/i18n/types'
 import { settingsStore, useSettings } from '@/stores/settingsStore'
 import type { SettingsTab } from '@/stores/settingsStore'
 import { WINDOW_CONTROLS_RESERVED_PX } from '../../../shared/titlebar'
-import RoleAvatar from '@/components/sprites/RoleAvatar'
+import Portrait from '@/ui/workspace/Portrait'
 import { fetchSystemConfig, fetchSystemPaths } from '@/ui/settingsApi'
 import { useResource } from './useConfig'
 import { filterNav, pageIdOf } from './navModel'
@@ -211,7 +211,7 @@ export default function SettingsScreen(): JSX.Element | null {
                 aria-label={t('settings.v2.titlebar.account')}
                 onClick={() => go('account')}
               >
-                <RoleAvatar role="all" size={24} />
+                <Portrait role="neutral" size="s24" />
               </button>
             </header>
 

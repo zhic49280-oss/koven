@@ -13,7 +13,7 @@ import type { CSSProperties } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
 import type { RoleId } from '@/types/swarm'
-import RoleAvatar from '@/components/sprites/RoleAvatar'
+import Portrait from '@/ui/workspace/Portrait'
 import { Btn, Chip, PageHead, Panel, Row, Seg } from '../primitives'
 import {
   applyTeamPreset,
@@ -162,7 +162,7 @@ export default function RolesPage(): JSX.Element {
                 }}
               >
                 <span className="pt-frame">
-                  <RoleAvatar role={role} size={48} />
+                  <Portrait role={role} size="s48" />
                 </span>
                 <span>
                   <span className="nm">
@@ -186,7 +186,7 @@ export default function RolesPage(): JSX.Element {
         <section className="editor">
           <div className="editor-head">
             <span className="pt-frame" style={{ width: 54, height: 54, overflow: 'hidden' }}>
-              <RoleAvatar role={selected} size={48} />
+              <Portrait role={selected} size="s48" />
             </span>
             <div>
               <h2>{t(`roles.${selected}` as MessageKey)}</h2>
