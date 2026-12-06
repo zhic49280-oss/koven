@@ -63,6 +63,8 @@ from ..storage.runtime_settings import (
     extract_char_limit,
     load_runtime_config,
 )
+from .managed_tools import ManagedToolError
+from .search_registry import NOUS_TOKEN_REF
 
 try:  # 可选依赖：``pip install -e ".[search]"`` 才安装，绝不能变成必装。
     import trafilatura as _trafilatura
@@ -80,6 +82,9 @@ __all__ = [
     "EXTRACT_ENGINE_ORDER",
     "ExtractItem",
     "FetchResult",
+    "MANAGED_EXTRACT_ENGINES",
+    "MANAGED_SOURCE_ID",
+    "MANAGED_SOURCE",
     "MAX_EXTRACT_URLS",
     "MAX_FETCH_BYTES",
     "MIN_EXTRACT_CHARS",
@@ -120,6 +125,8 @@ SEARCH_TIMEOUTS: Final[dict[str, float]] = {
     "brave": 10.0,
     "exa": 10.0,
     "firecrawl": 10.0,
+    # 托管网关多一跳（Nous → vendor），给足 20s，仍受全局 timeout 夹紧。
+    "nous": 20.0,
     "builtin": 8.0,
     "browser": 15.0,
 }
@@ -170,14 +177,24 @@ _OMIT_MARKER_TEMPLATE: Final[str] = "\n\n（中间省略 {omitted} 字符）\n\n
 #: SPA 判定阈值：正文少于这么多字符且 HTML 里 ``<script>`` 占比高时降级到浏览器。
 _SPA_MIN_CHARS: Final[int] = 200
 
+#: 托管订阅源 id（搜索走 Perplexity 网关，提取走 Firecrawl 网关）。
+MANAGED_SOURCE_ID: Final[str] = "nous"
+#: 显式选择 ``extract.engine=nous`` 时也走托管 Firecrawl 网关。
+MANAGED_EXTRACT_ENGINES: Final[tuple[str, ...]] = ("nous",)
+
 BUILTIN_SOURCE_ID: Final[str] = "builtin"
 SEARCH_SOURCE_IDS: Final[tuple[str, ...]] = (
     "tavily",
     "brave",
     "exa",
     "firecrawl",
+    MANAGED_SOURCE_ID,
     "builtin",
 )
+
+#: 订阅源元数据：``requires_key=False``（没有 Key 概念），但必须已登录才进链。
+#: priority 45 位于所有自带 Key 的源之后、builtin 之前——用户自己的 Key 优先。
+#: （实例化放在 :class:`SearchSource` 定义之后，见下方 ``MANAGED_SOURCE``。）
 
 _USER_AGENT: Final[str] = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -216,6 +233,19 @@ class SearchSource:
             "homepage": self.homepage,
             "note": self.note,
         }
+
+
+#: 订阅托管源（真正实例化）：只在路由器拿到 ``managed`` 客户端时加入源表，
+#: ``default_sources()`` 仍保持「五家固定 + builtin 兜底」的历史契约。
+MANAGED_SOURCE: Final[SearchSource] = SearchSource(
+    MANAGED_SOURCE_ID,
+    "Nous 订阅网关",
+    "managed",
+    priority=45,
+    requires_key=False,
+    homepage="https://portal.nousresearch.com",
+    note="用 Nous 订阅登录态调用托管网关（Perplexity 搜索 / Firecrawl 提取）。",
+)
 
 
 @dataclass(frozen=True)
@@ -861,6 +891,30 @@ def _json_body(response: httpx.Response) -> dict[str, Any]:
     return payload
 
 
+#: 托管网关错误码 → 搜索降级链用的 SourceError code（保留可判定的语义）。
+_MANAGED_SOURCE_CODES: Final[dict[str, str]] = {
+    "MANAGED_NO_TOKEN": "NO_TOKEN",
+    "MANAGED_AUTH_FAILED": "AUTH_FAILED",
+    "MANAGED_NOT_ENTITLED": "NOT_ENTITLED",
+    "MANAGED_RATE_LIMITED": "RATE_LIMITED",
+    "MANAGED_TIMEOUT": "TIMEOUT",
+    "MANAGED_NETWORK_ERROR": "NETWORK_ERROR",
+    "MANAGED_PARSE_ERROR": "PARSE_ERROR",
+    "MANAGED_BACKEND_UNSUPPORTED": "NOT_ENTITLED",
+    "MANAGED_EXTRACT_EMPTY": "EXTRACT_EMPTY",
+}
+
+
+def _source_error_from_managed(exc: ManagedToolError) -> SourceError:
+    """把托管通道错误翻译成降级链的 ``SourceError``（保留上游状态码）。"""
+
+    return SourceError(
+        _MANAGED_SOURCE_CODES.get(exc.code, exc.code),
+        exc.message,
+        status_code=exc.http_status,
+    )
+
+
 def _result_from_mapping(source: str, item: Mapping[str, Any]) -> SearchResult | None:
     url = _clean_url(item.get("url") or item.get("link") or item.get("href"))
     title = _strip_tags(str(item.get("title") or item.get("name") or ""))
@@ -1240,10 +1294,16 @@ class WebSearchRouter:
         browser_search: BrowserSearch | None = None,
         browser_fetch: BrowserFetch | None = None,
         cache_dir: str | os.PathLike[str] | None = None,
+        managed: Any | None = None,
     ) -> None:
         self._vault = vault
         self._client = client
         self._sources: dict[str, SearchSource] = {s.id: s for s in (sources or default_sources())}
+        # 托管通道：拿到客户端才把 ``nous`` 加进源表（未接线时源表保持原样，
+        # source_status / 优先级链也不会凭空多出一条永远失败的源）。
+        self._managed = managed
+        if managed is not None:
+            self._sources.setdefault(MANAGED_SOURCE.id, MANAGED_SOURCE)
         self._priority = tuple(priority) if priority else ()
         self._enabled = dict(enabled or {})
         self._permission = permission
@@ -1338,19 +1398,50 @@ class WebSearchRouter:
     def _has_key(self, source: SearchSource) -> bool:
         if self._vault is None:
             return False
+        ref = NOUS_TOKEN_REF if source.id == MANAGED_SOURCE_ID else _cred_ref(source.id)
         try:
-            return bool(self._vault.has(_cred_ref(source.id)))
+            return bool(self._vault.has(ref))
         except Exception:  # 保险库不可用（DPAPI 解密失败等）按“未配置”处理
             return False
 
     def _api_key(self, source: SearchSource) -> str | None:
         if self._vault is None:
             return None
+        ref = NOUS_TOKEN_REF if source.id == MANAGED_SOURCE_ID else _cred_ref(source.id)
         try:
-            value = self._vault.get(_cred_ref(source.id))
+            value = self._vault.get(ref)
         except Exception:
             return None
         return value or None
+
+    def _managed_ready(self) -> bool:
+        """托管通道是否可路由（只检查 token，不联网、不猜权益）。"""
+
+        if self._managed is None:
+            return False
+        try:
+            return bool(self._managed.ready())
+        except Exception:  # 托管客户端坏掉时按「不可用」处理
+            self._log.warning("托管网关 ready() 失败，按不可用处理", exc_info=True)
+            return False
+
+    def route_for(self, source: SearchSource) -> tuple[str, str]:
+        """``(channel, reason)``：``direct`` / ``managed`` / ``unavailable``。
+
+        规则与 :func:`koven.integrations.managed_tools.decide_route` 同源：
+        用户自己的 Key 优先；没有 Key 的 Firecrawl 回落到订阅网关。
+        """
+
+        if source.id == MANAGED_SOURCE_ID:
+            return ("managed", "subscription") if self._managed_ready() else ("unavailable", "NO_TOKEN")
+        has_key = self._has_key(source)
+        if source.id == BUILTIN_SOURCE_ID:
+            return "direct", "no_key_required"
+        if has_key:
+            return "direct", "user_key"
+        if source.id == "firecrawl" and self._managed_ready():
+            return "managed", "user_key_missing"
+        return "unavailable", "MISSING_KEY"
 
     def source_status(self) -> list[dict[str, Any]]:
         """``GET /search/sources`` 的数据源：配置状态 + 是否参与优先级链。"""
@@ -1361,10 +1452,10 @@ class WebSearchRouter:
             enabled = self._enabled.get(source.id, True)
             if not enabled:
                 available, reason = False, "DISABLED"
-            elif source.requires_key and not has_key:
-                available, reason = False, "MISSING_KEY"
             else:
-                available, reason = True, ""
+                channel, route_reason = self.route_for(source)
+                available = channel != "unavailable"
+                reason = "" if available else route_reason
             item = source.to_dict()
             item.update(
                 {
@@ -1372,6 +1463,8 @@ class WebSearchRouter:
                     "has_key": has_key,
                     "available": available,
                     "reason": reason,
+                    # 观测用：这个源本轮会走官方接口还是订阅网关。
+                    "channel": self.route_for(source)[0],
                 }
             )
             out.append(item)
@@ -1464,17 +1557,23 @@ class WebSearchRouter:
                 if not self._enabled.get(source.id, True):
                     skipped.append({"source": source.id, "reason": "DISABLED"})
                     continue
+                channel, route_reason = self.route_for(source)
+                if channel == "unavailable":
+                    skipped.append({"source": source.id, "reason": route_reason})
+                    continue
                 api_key: str | None = None
-                if source.requires_key:
+                if channel == "direct" and source.requires_key:
                     api_key = self._api_key(source)
-                    if not api_key:
+                    if not api_key:  # 理论不可达（route_for 已判过）；保守再挡一次
                         skipped.append({"source": source.id, "reason": "MISSING_KEY"})
                         continue
 
                 attempted.append(source.id)
                 started = time.perf_counter()
                 try:
-                    results = await self._run_source(client, source, text, limit, api_key)
+                    results = await self._run_source(
+                        client, source, text, limit, api_key, managed=channel == "managed"
+                    )
                 except SourceError as exc:
                     elapsed = int((time.perf_counter() - started) * 1000)
                     failures.append(
@@ -1732,8 +1831,12 @@ class WebSearchRouter:
         query: str,
         max_results: int,
         api_key: str | None,
+        *,
+        managed: bool = False,
     ) -> list[SearchResult]:
         timeout = self._source_timeout(source.id)
+        if managed:
+            return await self._run_managed_search(client, source, query, max_results, timeout)
         if source.id == "tavily":
             return await _search_tavily(client, api_key or "", query, max_results, timeout)
         if source.id == "brave":
@@ -1745,6 +1848,43 @@ class WebSearchRouter:
         if source.id == BUILTIN_SOURCE_ID:
             return await _search_builtin(client, query, max_results, timeout)
         raise SourceError("UNKNOWN_SOURCE", f"未知搜索源 {source.id}")
+
+    async def _run_managed_search(
+        self,
+        client: httpx.AsyncClient,
+        source: SearchSource,
+        query: str,
+        max_results: int,
+        timeout: float,
+    ) -> list[SearchResult]:
+        """走订阅网关：``nous`` 用 Perplexity，``firecrawl`` 用 Firecrawl 代理。"""
+
+        if self._managed is None:  # 构造后客户端被换掉/清空
+            raise SourceError("NO_TOKEN", "托管网关未接线（没有 token）")
+        try:
+            if source.id == MANAGED_SOURCE_ID:
+                raw = await asyncio.wait_for(
+                    self._managed.search(query, max_results, client=client), timeout=timeout
+                )
+            elif source.id == "firecrawl":
+                raw = await asyncio.wait_for(
+                    self._managed.search_vendor("firecrawl", query, max_results, client=client),
+                    timeout=timeout,
+                )
+            else:  # pragma: no cover - route_for 只会给出上面两种
+                raise SourceError("MANAGED_BACKEND_UNSUPPORTED", f"托管网关不代理 {source.id}")
+        except asyncio.TimeoutError as exc:
+            raise SourceError("TIMEOUT", "托管网关搜索超时") from exc
+        except ManagedToolError as exc:
+            raise _source_error_from_managed(exc) from exc
+        results: list[SearchResult] = []
+        for item in raw or []:
+            parsed = _result_from_mapping(source.id, item)
+            if parsed is not None:
+                results.append(parsed)
+            if len(results) >= max_results:
+                break
+        return results
 
     # ---- 探测 ---------------------------------------------------------
     async def probe(self, source_id: str, query: str = "dev swarm desktop") -> ProbeResult:
@@ -1768,7 +1908,21 @@ class WebSearchRouter:
                 message="该搜索源已在设置中停用",
             )
         api_key: str | None = None
-        if source.requires_key:
+        channel, route_reason = self.route_for(source)
+        if channel == "unavailable":
+            return ProbeResult(
+                source_id=source.id,
+                ok=False,
+                latency_ms=0,
+                error_code=route_reason,
+                message=(
+                    "未登录 Nous Portal（nous:access_token）"
+                    if route_reason == "NO_TOKEN"
+                    else "未配置 API Key（cred:search:%s）" % source.id
+                ),
+                had_key=False,
+            )
+        if channel == "direct" and source.requires_key:
             api_key = self._api_key(source)
             if not api_key:
                 return ProbeResult(
@@ -1782,7 +1936,9 @@ class WebSearchRouter:
         started = time.perf_counter()
         async with self._http() as client:
             try:
-                results = await self._run_source(client, source, query, 3, api_key)
+                results = await self._run_source(
+                    client, source, query, 3, api_key, managed=channel == "managed"
+                )
             except SourceError as exc:
                 return ProbeResult(
                     source_id=source.id,
@@ -2005,16 +2161,20 @@ class WebSearchRouter:
         return self._api_key(source)
 
     def _pick_extract_engine(self) -> str:
-        """09 §3.3 的选择规则：显式指定 > 第一个有 Key 的官方源 > local。"""
+        """09 §3.3 的选择规则：显式指定 > 第一个有 Key 的官方源 > 订阅网关 > local。"""
 
         if self._extract_engine in EXTRACT_ENGINE_ORDER:
-            # 显式指定但没 Key 时下面会在 extract_urls 里降级到 local。
+            # 显式指定但没 Key 时下面会在 extract_urls 里降级到 local/托管。
             return self._extract_engine
+        if self._extract_engine in MANAGED_EXTRACT_ENGINES:
+            return MANAGED_SOURCE_ID
         if self._extract_engine == "local":
             return "local"
         for engine_id in EXTRACT_ENGINE_ORDER:
             if self._api_key_for(engine_id):
                 return engine_id
+        if self._managed_ready():
+            return MANAGED_SOURCE_ID
         return "local"
 
     async def extract_urls(
@@ -2052,9 +2212,20 @@ class WebSearchRouter:
         targets = targets[:MAX_EXTRACT_URLS]
 
         engine = self._pick_extract_engine()
-        api_key = self._api_key_for(engine) if engine in EXTRACT_ENGINE_ORDER else None
-        if engine in EXTRACT_ENGINE_ORDER and not api_key:
-            self._log.info("提取引擎 %s 未配置 Key，降级到 local", engine)
+        api_key: str | None = None
+        managed = engine in MANAGED_EXTRACT_ENGINES
+        if engine in EXTRACT_ENGINE_ORDER:
+            api_key = self._api_key_for(engine)
+            if not api_key:
+                # 用户自己的 Firecrawl Key 优先；没有 Key 才回落到订阅网关。
+                if engine == "firecrawl" and self._managed_ready():
+                    managed, engine = True, MANAGED_SOURCE_ID
+                    self._log.info("提取引擎 firecrawl 未配置 Key，改用 Nous 托管网关")
+                else:
+                    self._log.info("提取引擎 %s 未配置 Key，降级到 local", engine)
+                    engine = "local"
+        elif managed and not self._managed_ready():
+            self._log.info("提取引擎 nous 未登录，降级到 local")
             engine = "local"
 
         items: list[ExtractItem] = []
@@ -2062,7 +2233,9 @@ class WebSearchRouter:
             for target in targets:
                 try:
                     items.append(
-                        await self._extract_one(client, target, engine, api_key, limit, format)
+                        await self._extract_one(
+                            client, target, engine, api_key, limit, format, managed=managed
+                        )
                     )
                 except Exception as exc:  # 单 URL 的意外异常也不能中断整批
                     self._log.warning("提取 %s 时未预期异常：%s", target, exc, exc_info=True)
@@ -2086,8 +2259,10 @@ class WebSearchRouter:
         api_key: str | None,
         limit: int,
         format: str,
+        *,
+        managed: bool = False,
     ) -> ExtractItem:
-        """单个 URL 的提取：官方接口 → local → browser，按 09 §3.3 判定是否降级。"""
+        """单个 URL 的提取：官方接口/订阅网关 → local → browser，按 09 §3.3 判定是否降级。"""
 
         parsed = urlparse(target)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -2100,11 +2275,14 @@ class WebSearchRouter:
                 format=format,
             )
 
-        if engine in EXTRACT_ENGINE_ORDER and api_key:
+        if managed or (engine in EXTRACT_ENGINE_ORDER and api_key):
             try:
-                content, title, final_url, status_code = await self._run_extract_api(
-                    client, engine, target, api_key
-                )
+                if managed:
+                    content, title, final_url, status_code = await self._extract_managed(client, target)
+                else:
+                    content, title, final_url, status_code = await self._run_extract_api(
+                        client, engine, target, api_key or ""
+                    )
                 return self._finish_extract(
                     target,
                     content,
@@ -2253,6 +2431,29 @@ class WebSearchRouter:
         if engine == "exa":
             return await _extract_exa(client, api_key, url, timeout)
         raise SourceError("UNKNOWN_ENGINE", f"未知提取引擎 {engine}")
+
+    async def _extract_managed(
+        self, client: httpx.AsyncClient, url: str
+    ) -> tuple[str, str, str, int]:
+        """订阅网关提取（Firecrawl 代理）：``(正文, 标题, final_url, HTTP 状态)``。"""
+
+        if self._managed is None:
+            raise SourceError("NO_TOKEN", "托管网关未接线（没有 token）")
+        try:
+            item = await asyncio.wait_for(
+                self._managed.extract(url, client=client),
+                timeout=self._source_timeout(MANAGED_SOURCE_ID),
+            )
+        except asyncio.TimeoutError as exc:
+            raise SourceError("TIMEOUT", "托管网关提取超时") from exc
+        except ManagedToolError as exc:
+            raise _source_error_from_managed(exc) from exc
+        return (
+            str(item.get("content") or ""),
+            str(item.get("title") or ""),
+            str(item.get("final_url") or url),
+            int(item.get("status") or 200),
+        )
 
     def _browser_page(
         self, url: str, rendered: Any, *, format: str

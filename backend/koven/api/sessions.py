@@ -60,6 +60,10 @@ class SessionOut(BaseModel):
     title: str
     status: str = "active"
     agent_mode: str = "chat"
+    #: 会话级模型选择（v14）：空 provider 表示未选，运行时按 config.yaml 默认路由。
+    provider_id: str = ""
+    #: 空 model 表示使用该供应商的 ``default_model``（不写死成某个猜测值）。
+    model: str = ""
     workspace_path: str = ""
     workspace_mode: str = "isolated_worktree"
     worktree_path: str = ""
@@ -89,6 +93,8 @@ class SessionOut(BaseModel):
             title=str(record["title"]),
             status=str(record.get("status") or "active"),
             agent_mode=str(record.get("agent_mode") or "chat"),
+            provider_id=str(record.get("provider_id") or ""),
+            model=str(record.get("model") or ""),
             workspace_path=str(record.get("workspace_path") or ""),
             workspace_mode=str(record.get("workspace_mode") or "isolated_worktree"),
             worktree_path=str(record.get("worktree_path") or ""),
@@ -158,6 +164,17 @@ class SessionPatch(BaseModel):
     agent_mode: Literal["chat", "collab"] | None = Field(
         default=None,
         description="切换代理模式；只允许 chat / collab，非法值返回 422",
+    )
+    #: 会话级模型选择（v14）。传空串 = 清空；传 null / 不传 = 保持原值。
+    provider_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description="供应商 ID；必须已存在于 providers.json，非法返回 400",
+    )
+    model: str | None = Field(
+        default=None,
+        max_length=200,
+        description="模型名；必须在该供应商的 models 里，留空 = 供应商默认模型",
     )
 
 
@@ -412,6 +429,8 @@ async def patch_session(session_id: str, payload: SessionPatch) -> SessionOut:
                 status=payload.status,
                 archived=payload.archived,
                 agent_mode=payload.agent_mode,
+                provider_id=payload.provider_id,
+                model=payload.model,
             )
         )
     except SessionError as exc:

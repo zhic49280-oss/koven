@@ -205,6 +205,9 @@ class SwarmSession(BaseModel):
     agent_mode: str = "chat"
     #: 会话工作区路径（迁移 v10）；空串表示还没算过，读取时按需补。
     workspace_path: str = ""
+    #: 会话级模型选择（迁移 v14）：空 provider = 未选；空 model = 供应商默认模型。
+    provider_id: str = ""
+    model: str = ""
     workspace_mode: WorkspaceMode = WorkspaceMode.isolated_worktree
     worktree_path: str = ""
     session_branch: str = ""

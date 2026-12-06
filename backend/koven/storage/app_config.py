@@ -66,12 +66,13 @@ __all__ = [
 #: 环境变量前缀（双下划线分段），例如 ``KOVEN__WEB__SEARCH__PRIMARY=tavily``。
 ENV_PREFIX: Final = "KOVEN__"
 
-#: 搜索源白名单（与 impl-spec §2.3 一致）。
+#: 搜索源白名单（与 impl-spec §2.3 一致；``nous`` = Nous 订阅托管网关）。
 SEARCH_SOURCES: Final[tuple[str, ...]] = (
     "firecrawl",
     "tavily",
     "brave",
     "exa",
+    "nous",
     "builtin",
     "browser",
 )

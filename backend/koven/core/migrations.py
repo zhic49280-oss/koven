@@ -36,6 +36,7 @@ __all__ = [
     "SCHEMA_V6",
     "SCHEMA_V11",
     "SCHEMA_V12",
+    "SCHEMA_V14",
     "SCHEMA_V7",
     "SCHEMA_V8",
     "SCHEMA_V9",
@@ -722,6 +723,18 @@ CREATE INDEX IF NOT EXISTS idx_tool_prune_session
     ON tool_prune_runs(session_id, id);
 """
 
+# ---------------------------------------------------------------------------
+# v14：会话级模型选择（UI 选的 provider/model 必须真正参与运行）
+# ---------------------------------------------------------------------------
+#: 只做增量列扩展。两列都存**用户选择本身**，不存补全后的默认值：
+#: ``provider_id`` 为空 = 未选（运行时按 config.yaml 的默认路由）；
+#: ``model`` 为空 = 该供应商的 ``default_model``（再退 ``models[0]``）。
+#: 空模型不能被写成 0 或某个猜测值——「没选默认」和「选了默认」是两件事。
+SCHEMA_V14: Final = """
+ALTER TABLE swarm_sessions ADD COLUMN provider_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE swarm_sessions ADD COLUMN model TEXT NOT NULL DEFAULT '';
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -737,6 +750,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (11, SCHEMA_V11, "v11: chat_turns.segments_json ordered text/tool segments"),
     (12, SCHEMA_V12, "v12: card_rejections append-only log for B-A4 rejection cards"),
     (13, SCHEMA_V13, "v13: tool_prune_runs audit log for POST /sessions/{id}/prune"),
+    (14, SCHEMA_V14, "v14: swarm_sessions provider_id/model for session-level model selection"),
 ]
 
 

@@ -104,6 +104,66 @@ _WORKSPACE_MODES = {"readonly_head", "isolated_worktree", "direct_workspace"}
 AGENT_MODES: tuple[str, ...] = ("chat", "collab")
 _AGENT_MODES = set(AGENT_MODES)
 
+
+def _validate_provider_model(
+    paths: AppPaths, provider_id: str, model: str
+) -> tuple[str, str]:
+    """校验会话级 provider/model 选择，返回规整后的 ``(provider_id, model)``。
+
+    规则（与 ``PATCH /sessions/{id}`` 契约一致，不静默改值）：
+
+    - ``provider_id`` 为空：``model`` 也必须为空（只有模型没有供应商 → 400）；
+    - ``provider_id`` 必须存在于 ``providers.json``（不存在 → 400 ``PROVIDER_NOT_FOUND``）；
+    - ``model`` 为空是合法的（运行时回退该供应商的 ``default_model``）；
+    - ``model`` 非空必须在该供应商的 ``models`` 列表里（否则 400 ``MODEL_NOT_FOUND``）。
+
+    只读校验，不创建/修改任何供应商记录；配置读坏给结构化 409，不把「读不到」
+    伪装成「选择非法」。
+    """
+
+    pid = str(provider_id or "").strip()
+    mdl = str(model or "").strip()
+    if not pid:
+        if mdl:
+            raise SessionError(
+                "SESSION_MODEL_REQUIRES_PROVIDER",
+                "选择了模型但没有选择供应商",
+                "请同时选择供应商；或清空模型退回默认路由。",
+                status_code=400,
+            )
+        return "", ""
+
+    try:
+        from koven.providers.store import ProviderStore  # noqa: PLC0415 - 仅 PATCH 时读配置
+
+        configs = {str(cfg.id): cfg for cfg in ProviderStore(paths).configs() if cfg.id}
+    except Exception as exc:  # noqa: BLE001 - 配置损坏不等于选择非法
+        raise SessionError(
+            "PROVIDER_STORE_UNAVAILABLE",
+            f"无法读取供应商配置，暂不能校验模型选择：{type(exc).__name__}",
+            "请先在设置里修复 providers.json 后重试。",
+            status_code=409,
+        ) from exc
+
+    provider = configs.get(pid)
+    if provider is None:
+        raise SessionError(
+            "PROVIDER_NOT_FOUND",
+            f"供应商 {pid} 不存在",
+            "请刷新供应商列表后重新选择；已删除的供应商不能再写入会话。",
+            status_code=400,
+        )
+    models = [str(item).strip() for item in (getattr(provider, "models", ()) or ())]
+    if mdl and mdl not in models:
+        raise SessionError(
+            "MODEL_NOT_FOUND",
+            f"模型 {mdl} 不在供应商 {pid} 的模型列表里",
+            "请从该供应商的模型列表中选择；留空表示使用供应商默认模型。",
+            status_code=400,
+        )
+    return pid, mdl
+
+
 #: 快照 / 跨会话摘要的最大字符数（05 P2-07：只给 ≤120 字摘要）。
 TURN_EXCERPT_CHARS = 120
 
@@ -272,6 +332,8 @@ class SessionManager:
         title: str = DEFAULT_SESSION_TITLE,
         workspace_mode: str = "",
         agent_mode: str = "chat",
+        provider_id: str = "",
+        model: str = "",
         workspace_path: str = "",
         base_branch: str = "",
         session_branch: str = "",
@@ -313,6 +375,7 @@ class SessionManager:
                 "请选择 isolated_worktree（推荐）/ readonly_head / direct_workspace。",
             )
         clean_agent_mode = self._normalize_agent_mode(agent_mode)
+        clean_provider, clean_model = _validate_provider_model(self._paths, provider_id, model)
         clean_title = str(title or "").strip() or DEFAULT_SESSION_TITLE
         if len(clean_title) > 200:
             raise SessionError(
@@ -349,6 +412,8 @@ class SessionManager:
             title=clean_title,
             workspace_mode=mode,
             agent_mode=clean_agent_mode,
+            provider_id=clean_provider,
+            model=clean_model,
             workspace_path=clean_workspace_path,
             worktree_path=root if mode in ("readonly_head", "direct_workspace") else "",
             session_branch="",
@@ -449,13 +514,30 @@ class SessionManager:
         status: Optional[str] = None,
         archived: Optional[bool] = None,
         agent_mode: Optional[str] = None,
+        provider_id: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> dict[str, Any]:
-        self.get_session(session_id)
+        current = self.get_session(session_id)
         fields: dict[str, Any] = {}
         if agent_mode is not None:
             # PATCH 只允许在 chat / collab 之间切换；非法值给结构化 400（API 层
             # 的 Literal 校验更早返回 422，这里兜住直接调用核心层的场景）。
             fields["agent_mode"] = self._normalize_agent_mode(agent_mode)
+        if provider_id is not None or model is not None:
+            # 未传的字段沿用会话现值；显式清空 provider 等于清空整套选择。
+            current_provider = str(current.get("provider_id") or "").strip()
+            current_model = str(current.get("model") or "").strip()
+            next_provider = (
+                str(provider_id).strip() if provider_id is not None else current_provider
+            )
+            next_model = str(model).strip() if model is not None else current_model
+            if provider_id is not None and not next_provider:
+                next_model = ""
+            next_provider, next_model = _validate_provider_model(
+                self._paths, next_provider, next_model
+            )
+            fields["provider_id"] = next_provider
+            fields["model"] = next_model
         if title is not None:
             clean = str(title).strip()
             if not clean:

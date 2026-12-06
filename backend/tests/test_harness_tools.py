@@ -44,6 +44,7 @@ def test_registry_merges_all_tool_modules() -> None:
         "git_inspect",
         "web_search",
         "web_extract",
+        "image_generate",
         "memory",
         "koven_pin_memory",
         "koven_submit_card_result",

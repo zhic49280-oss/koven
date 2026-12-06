@@ -49,6 +49,8 @@ TOOL_ACTIVITY: dict[str, str] = {
     # ``tools.web_tools.execute`` 的入参分派里作为历史别名接受，不登记进本表；
     # 历史会话的 tool_result 自带 activity_kind，不依赖这里回查。
     "web_extract": "searching",
+    # 生图（Nous 订阅托管 FAL 网关）：没有单独的活动语义，归入 thinking。
+    "image_generate": "thinking",
     "write_file": "writing",
     "edit_file": "writing",
     "delete_file": "writing",

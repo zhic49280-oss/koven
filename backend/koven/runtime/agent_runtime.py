@@ -176,6 +176,7 @@ class LocalAgentRuntime:
         if not self._reaped:
             # 首次真正跑 worker 前先做一次孤儿清理（不等 orchestration 主动调）。
             await self.startup()
+        spec = await self._apply_session_route(spec)
         provider_type = self._provider_type(spec.provider_id)
         if provider_type == "cli_worker":
             # B-D8b：卡片执行器不是 LLM 循环；建 worktree → 跑 CLI → 我们重跑 DoD。
@@ -302,6 +303,44 @@ class LocalAgentRuntime:
         ]
 
     # ---- 内部 ---------------------------------------------------------
+
+    async def _apply_session_route(self, spec: WorkerTaskSpec) -> WorkerTaskSpec:
+        """用会话级模型选择补齐 spec 的空缺（spec/run 覆盖优先）。
+
+        优先级：``spec.provider_id/model``（编排层按角色路由/全局默认传下来的，
+        即 run 级覆盖）> ``swarm_sessions.provider_id/model``（v14 会话选择）>
+        供应商的 ``default_model``。只有 spec 缺字段时才查库；``db`` 未注入
+        （纯内存测试）或会话不存在时原样返回，不伪造路由。
+        """
+
+        if self._db is None:
+            return spec
+        if spec.provider_id and spec.model:
+            return spec
+        try:
+            session = await asyncio.to_thread(self._db.get_session, spec.session_id)
+        except Exception:  # noqa: BLE001 - 读会话失败只意味着「没有会话选择」
+            return spec
+        if not isinstance(session, Mapping):
+            return spec
+        provider_id = str(spec.provider_id or session.get("provider_id") or "").strip()
+        model = str(spec.model or session.get("model") or "").strip()
+        if not provider_id:
+            return spec
+        if not model:
+            provider = self._provider(provider_id)
+            if provider is not None:
+                model = str(getattr(provider, "default_model", "") or "").strip()
+                if not model:
+                    models = [
+                        str(item).strip()
+                        for item in (getattr(provider, "models", ()) or ())
+                        if str(item).strip()
+                    ]
+                    model = models[0] if models else ""
+        if provider_id == spec.provider_id and model == spec.model:
+            return spec
+        return replace(spec, provider_id=provider_id, model=model)
 
     def _provider(self, provider_id: str) -> Any:
         """取供应商配置；网关未实现 ``provider()`` 时返回 ``None``（不阻断旧测试）。"""

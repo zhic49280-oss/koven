@@ -297,6 +297,8 @@ _SESSION_WRITABLE = {
     "title",
     "status",
     "agent_mode",
+    "provider_id",
+    "model",
     "workspace_path",
     "workspace_mode",
     "worktree_path",
@@ -544,6 +546,8 @@ class SwarmDB:
         title: str,
         workspace_mode: str = "isolated_worktree",
         agent_mode: str = "chat",
+        provider_id: str = "",
+        model: str = "",
         workspace_path: str = "",
         worktree_path: str = "",
         session_branch: str = "",
@@ -561,11 +565,12 @@ class SwarmDB:
             conn.execute(
                 """
                 INSERT INTO swarm_sessions (
-                    id, project_id, title, workspace_mode, agent_mode, workspace_path,
+                    id, project_id, title, workspace_mode, agent_mode, provider_id, model,
+                    workspace_path,
                     worktree_path, session_branch, base_branch, base_commit_sha,
                     head_commit_sha, parent_session_id, forked_from_turn_id,
                     forked_from_wave, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     sid,
@@ -573,6 +578,8 @@ class SwarmDB:
                     title,
                     workspace_mode,
                     agent_mode,
+                    provider_id,
+                    model,
                     workspace_path,
                     worktree_path,
                     session_branch,

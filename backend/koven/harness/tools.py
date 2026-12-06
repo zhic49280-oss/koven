@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from koven.roles.registry import WRITE_FORBIDDEN_ROLE_IDS
-from koven.tools import builtin_tools, memory_tools, swarm_tools, web_tools
+from koven.tools import builtin_tools, image_tools, memory_tools, swarm_tools, web_tools
 from koven.tools.base import ToolContext, ToolSpec
 from koven.tools.disabled import effective_disabled
 
@@ -43,7 +43,7 @@ __all__ = [
 ]
 
 #: 参与合并的工具模块；顺序即注册顺序，重复名会直接抛错而不是后者覆盖前者。
-MODULES: tuple[Any, ...] = (builtin_tools, web_tools, swarm_tools, memory_tools)
+MODULES: tuple[Any, ...] = (builtin_tools, web_tools, image_tools, swarm_tools, memory_tools)
 
 #: 规格 §4.1 的 RunPolicy.mode 全集。
 MODES: frozenset[str] = frozenset({"chat", "audit", "collab", "goal", "batch"})

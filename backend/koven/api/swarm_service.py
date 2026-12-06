@@ -283,31 +283,56 @@ class _ReadOnlyToolExecutor:
 def apply_search_priority(config: Any, paths: Any = None) -> list[str]:
     """把 ``web.search.primary`` 落成进程级搜索路由优先级（组合根职责）。
 
-    ``config.yaml`` 写的是 ``web.search.primary`` + ``web.search.order``，路由器只认
-    ``priority`` 列表：这里把 primary 提到第一位、其余按 order 去重跟随，再通过
-    ``tools.web_tools.set_default_router`` 换掉进程级默认路由器。返回 warning 列表；
-    任何失败都只降级（搜索是增强能力，不能阻断启动）。
+    两个配置源的优先级（单一事实源，避免互相覆盖）：
+
+    1. ``config/search.json`` 的 ``provider``（设置页 ``PUT /search/provider`` 写的）；
+    2. ``config.yaml`` 的 ``web.search.primary`` + ``web.search.order``（手改文件）。
+
+    第 1 项存在时它就是权威值，第 2 项只在 ``search.json`` 未选主源时生效。
+    这里顺带注入 Nous 托管客户端（token 没有时该源会被如实标 NO_TOKEN）。
+    返回 warning 列表；任何失败都只降级（搜索是增强能力，不能阻断启动）。
     """
 
     messages: list[str] = []
     search = getattr(getattr(config, "web", None), "search", None)
     primary = str(getattr(search, "primary", "") or "").strip()
     order = [str(item) for item in (getattr(search, "order", None) or []) if str(item).strip()]
-    if not primary:
-        return messages
-    priority = [primary] + [item for item in order if item != primary]
     try:
+        from koven.integrations.managed_tools import NousManagedTools  # noqa: PLC0415
         from koven.integrations.web_search import WebSearchRouter  # noqa: PLC0415
         from koven.storage.config_store import ConfigStore  # noqa: PLC0415
         from koven.tools import web_tools  # noqa: PLC0415
 
-        enabled: Mapping[str, Any] = {}
+        async def _refresh_nous_token() -> Any:
+            from koven.providers.oauth import service  # noqa: PLC0415
+
+            return await service.refresh_credentials("nous")
+
         try:
             stored = ConfigStore(paths).read("search.json") or {}
-            if isinstance(stored.get("enabled"), Mapping):
-                enabled = stored["enabled"]
-        except Exception:  # noqa: BLE001 - search.json 坏了仍按 primary 排序
+        except Exception:  # noqa: BLE001 - search.json 坏了仍按 config.yaml 排序
             _LOGGER.debug("读取 search.json 失败，仅应用 config.yaml 的搜索优先级", exc_info=True)
+            stored = {}
+        if not isinstance(stored, dict):
+            stored = {}
+
+        stored_provider = str(stored.get("provider") or "").strip()
+        merged = dict(stored)
+        if stored_provider:
+            # 设置页的显式选择优先；config.yaml 只提供其余顺序做参考。
+            merged["priority"] = [stored_provider] + [
+                item
+                for item in ([primary] + order if primary else order)
+                if item and item != stored_provider
+            ]
+        elif primary:
+            merged["priority"] = [primary] + [item for item in order if item != primary]
+        if not stored_provider and not primary:
+            return messages
+
+        enabled: Mapping[str, Any] = {}
+        if isinstance(stored.get("enabled"), Mapping):
+            enabled = stored["enabled"]
 
         vault = None
         try:
@@ -318,10 +343,17 @@ def apply_search_priority(config: Any, paths: Any = None) -> list[str]:
             _LOGGER.debug("创建搜索凭据库失败，按无 Key 处理", exc_info=True)
 
         web_tools.set_default_router(
-            WebSearchRouter.from_config({"priority": priority, "enabled": dict(enabled)}, vault=vault)
+            WebSearchRouter.from_config(
+                {**merged, "enabled": dict(enabled)},
+                vault=vault,
+                managed=NousManagedTools(vault=vault, refresher=_refresh_nous_token),
+            )
         )
     except Exception as exc:  # noqa: BLE001 - 搜索优先级只是增强，绝不能阻断启动
-        messages.append(f"应用 web.search.primary={primary} 失败（沿用默认搜索顺序）：{type(exc).__name__}: {exc}")
+        messages.append(
+            f"应用 web.search.primary={primary or '(search.json)'} 失败"
+            f"（沿用默认搜索顺序）：{type(exc).__name__}: {exc}"
+        )
     return messages
 
 
@@ -1159,6 +1191,100 @@ class SwarmService:
         )
         return str(chosen.id), model
 
+    def _provider_configs(self) -> dict[str, Any]:
+        """``providers.json`` 的 ``{id: ProviderConfig}``；读坏按空表处理（不阻断默认路由）。"""
+
+        try:
+            return {
+                str(cfg.id): cfg
+                for cfg in self.provider_store().configs()
+                if str(getattr(cfg, "id", "") or "")
+            }
+        except Exception:  # noqa: BLE001 - 配置损坏时仍允许默认路由
+            return {}
+
+    def _route_for_session(
+        self,
+        session: Mapping[str, Any],
+        *,
+        provider_id: Optional[str] = None,
+        model: Optional[str] = None,
+    ) -> tuple[str, str]:
+        """解析一轮真实调用的 ``(provider, model)``，优先级：
+
+        1. 本次 turn 显式覆盖（``TurnIn.provider_id/model``，**不落库**）；
+        2. 会话存储值（``swarm_sessions.provider_id/model``，v14）；
+        3. ``config.yaml`` 默认路由（:meth:`_default_route`）。
+
+        ``model`` 为空时回退该供应商的 ``default_model``（再退 ``models[0]``）。
+        显式覆盖非法（供应商/模型不存在）→ ``ServiceError`` 400；会话里存的供应商
+        已被删除时记 warning 并回退默认路由（历史选择不能把会话永久卡死）。
+        """
+
+        configs = self._provider_configs()
+        override_provider = str(provider_id or "").strip() if provider_id is not None else ""
+        override_model = str(model or "").strip() if model is not None else ""
+        session_provider = str(session.get("provider_id") or "").strip()
+        session_model = str(session.get("model") or "").strip()
+
+        if not override_provider and not override_model and not session_provider:
+            return self._default_route()
+        if not override_provider and override_model and not session_provider:
+            raise ServiceError(
+                "MODEL_REQUIRES_PROVIDER",
+                "选择了模型但没有选择供应商",
+                400,
+            )
+
+        chosen_id = override_provider or session_provider
+        provider = configs.get(chosen_id)
+        if provider is None:
+            if override_provider:
+                raise ServiceError(
+                    "PROVIDER_NOT_FOUND",
+                    f"供应商 {chosen_id} 不存在，请刷新供应商列表后重选",
+                    400,
+                )
+            _LOGGER.warning(
+                "会话 %s 保存的供应商 %s 已不存在，本轮回退默认路由",
+                session.get("id") or "",
+                chosen_id,
+            )
+            return self._default_route()
+
+        models = [str(item).strip() for item in (getattr(provider, "models", ()) or ())]
+        if override_model:
+            if override_model not in models:
+                raise ServiceError(
+                    "MODEL_NOT_FOUND",
+                    f"模型 {override_model} 不在供应商 {chosen_id} 的模型列表里",
+                    400,
+                )
+            chosen_model = override_model
+        else:
+            # 换了供应商时不能沿用另一家的模型名。
+            same_provider = chosen_id == session_provider
+            chosen_model = session_model if same_provider else ""
+            if chosen_model and chosen_model not in models:
+                if override_provider:
+                    raise ServiceError(
+                        "MODEL_NOT_FOUND",
+                        f"模型 {chosen_model} 不在供应商 {chosen_id} 的模型列表里",
+                        400,
+                    )
+                _LOGGER.warning(
+                    "会话 %s 保存的模型 %s 已不在供应商 %s 的模型列表里，本轮用默认模型",
+                    session.get("id") or "",
+                    chosen_model,
+                    chosen_id,
+                )
+                chosen_model = ""
+        if not chosen_model:
+            chosen_model = str(getattr(provider, "default_model", "") or "").strip()
+        if not chosen_model and models:
+            chosen_model = models[0]
+        return chosen_id, chosen_model
+
     def gateway(self) -> Any:
         if self._gateway is None:
             configs = [cfg for cfg in self.provider_store().configs() if cfg.id]
@@ -1316,6 +1442,21 @@ class SwarmService:
             )
         return self._brain
 
+    def controller_brain(self, provider_id: str, model: str) -> GatewayBrain:
+        """为某个会话的模型选择临时构造总控 brain（不污染单例 ``self._brain``）。
+
+        只有会话/turn 选择与 ``config.yaml`` 默认路由不同时才会被调用；失败路径
+        与默认 brain 完全一致（同一网关、同一 ``max_tokens`` / 推理档位）。
+        """
+
+        return GatewayBrain(
+            self.gateway(),
+            provider_id=provider_id,
+            model=model,
+            max_tokens=self.max_controller_tokens,
+            reasoning_effort=self._configured_reasoning_effort(),
+        )
+
     def controller(self) -> ControllerLoop:
         if self._loop is None:
             provider_id, model = self._default_route()
@@ -1337,6 +1478,7 @@ class SwarmService:
                 max_rounds=max_rounds,
                 event_sink=self._emit,
                 defaults_provider=self.session_defaults,
+                brain_factory=self.controller_brain,
                 config=self.config,
             )
         return self._loop
@@ -1802,7 +1944,7 @@ class SwarmService:
             return ()  # 没有真实可写工作区 = 不许写
         return self._WORKSPACE_WRITE_SCOPE
 
-    def _chat_policy(self, session: Mapping[str, Any]) -> RunPolicy:
+    def _chat_policy(self, session: Mapping[str, Any], *, model: str = "") -> RunPolicy:
         """chat 的 RunPolicy：角色 ``main``（全量内置工具）、写权限限于会话工作区。
 
         ``ownership`` 来自会话/锁的真实声明；只有能解析出非空写范围、且全局
@@ -1814,7 +1956,8 @@ class SwarmService:
         :func:`build_chat_system_prompt`。
         """
 
-        _provider, model = self._default_route()
+        _default_provider, default_model = self._default_route()
+        route_model = str(model or default_model or "")
         ownership = self._chat_ownership(session)
         agent_cfg = getattr(self.config, "agent", None)
         config_allows_writes = bool(getattr(agent_cfg, "allow_writes", True))
@@ -1825,7 +1968,7 @@ class SwarmService:
             max_cost_usd=CHAT_MAX_COST_USD,
             allow_writes=bool(ownership) and config_allows_writes,
             ownership=ownership,
-            model=model,
+            model=route_model,
             system_prompt=build_chat_system_prompt(
                 home_root=self.paths.root,
                 workspace_path=str(session.get("workspace_path") or "").strip() or None,
@@ -1837,11 +1980,20 @@ class SwarmService:
         session_id: str,
         session: Mapping[str, Any],
         turn_user: Mapping[str, Any],
+        *,
+        provider_id: str = "",
+        model: str = "",
     ) -> dict[str, Any]:
-        """普通聊天一轮：harness.loop.run_turn 驱动，不建 Run。"""
+        """普通聊天一轮：harness.loop.run_turn 驱动，不建 Run。
+
+        ``provider_id`` / ``model`` 是本轮已解析好的真实路由（turn 覆盖 > 会话选择 >
+        默认路由）；空串表示沿用 :meth:`_default_route`（不伪造供应商）。
+        """
 
         worktree = self._chat_worktree(session)
-        provider_id, model = self._default_route()
+        if not provider_id:
+            # 会话未选模型时的历史路径：默认路由（model 可能是空串 → 网关自己取默认）。
+            provider_id, model = self._default_route()
         events = _HarnessEvents(
             self._emit, session_id, str(session.get("project_id") or "")
         )
@@ -1854,7 +2006,7 @@ class SwarmService:
             reasoning_effort=self._configured_reasoning_effort(),
         )
         executor = self.chat_executor(worktree, events, session_id)
-        policy = self._chat_policy(session)
+        policy = self._chat_policy(session, model=model)
         guardrails = self._chat_guardrails(policy)
 
         started = time.perf_counter()
@@ -1947,6 +2099,8 @@ class SwarmService:
         *,
         mode: str = "",
         attachments: Sequence[Mapping[str, Any]] | None = None,
+        provider_id: Optional[str] = None,
+        model: Optional[str] = None,
     ) -> dict[str, Any]:
         """落 user turn 并驱动一轮模型；返回本轮真实结果（不伪造 success）。
 
@@ -1957,6 +2111,9 @@ class SwarmService:
         - 未给 mode：会话 ``agent_mode='collab'`` 或存在活跃 Run → 旧路径，
           否则走 chat。这样「chat 里用 koven_init_run 建了 Run」之后，
           后续消息自动回到协作总控，旧 collab 行为保持不动。
+
+        模型路由优先级：本次 ``provider_id``/``model`` > 会话存储（v14）>
+        ``config.yaml`` 默认路由；显式覆盖非法在落 user turn 前就返回 400。
         """
 
         text = str(content or "").strip()
@@ -1965,6 +2122,10 @@ class SwarmService:
         session = self.db.get_session(session_id)
         if session is None:
             raise ServiceError("SESSION_NOT_FOUND", f"会话 {session_id} 不存在", 404)
+
+        route_provider, route_model = self._route_for_session(
+            session, provider_id=provider_id, model=model
+        )
 
         requested = str(mode or "").strip().lower()
         if requested in _LEGACY_MODES:
@@ -1986,7 +2147,13 @@ class SwarmService:
                 attachments=attachment_rows or None,
             )
             self._maybe_auto_title(session, text, turn_user)
-            return await self._run_chat_turn(session_id, session, turn_user)
+            return await self._run_chat_turn(
+                session_id,
+                session,
+                turn_user,
+                provider_id=route_provider,
+                model=route_model,
+            )
 
         # ---- 旧协作路径（有 Run / 显式 collab 模式）：完全保持原行为 ----
         loop = self.controller()
@@ -1999,7 +2166,20 @@ class SwarmService:
         self._maybe_auto_title(session, text, turn_user)
         started = time.perf_counter()
         async with self.run_lock(session_id):
-            turn = await loop.run_turn(session_id, text, mode=(str(mode or "") or None))
+            turn_kwargs: dict[str, Any] = {}
+            # 只有真实选择与总控默认路由不同时才传 route：旧测试用最小替身
+            # （run_turn 没有该参数）不因新增契约而崩。
+            if (route_provider, route_model) != (
+                str(getattr(loop, "provider_id", "") or ""),
+                str(getattr(loop, "model", "") or ""),
+            ):
+                turn_kwargs["route"] = (route_provider, route_model)
+            turn = await loop.run_turn(
+                session_id,
+                text,
+                mode=(str(mode or "") or None),
+                **turn_kwargs,
+            )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         run_id = turn.run_id or self._latest_run_id(session_id)
 

@@ -233,6 +233,7 @@ class ControllerLoop:
         max_rounds: int = 6,
         max_gate_retries: int = 2,
         event_sink: Optional[Callable[[str, Mapping[str, Any]], Any]] = None,
+        brain_factory: Optional[Callable[[str, str], Any]] = None,
         config: Optional[Any] = None,
     ) -> None:
         self.orchestrator = orchestrator
@@ -242,6 +243,9 @@ class ControllerLoop:
         self.brain = brain
         self.provider_id = str(provider_id or "")
         self.model = str(model or "")
+        #: 会话级模型选择与默认路由不同时，用它按 ``(provider, model)`` 造临时 brain；
+        #: 未注入时保持原行为（永远用 ``self.brain``）。
+        self.brain_factory = brain_factory
         self.ring_capacity = int(ring_capacity)
         self.max_rounds = int(max_rounds)
         self.max_gate_retries = int(max_gate_retries)
@@ -270,13 +274,19 @@ class ControllerLoop:
         attachments: Sequence[Any] = (),
         run_id: str = "",
         mode: Optional[str] = None,
+        route: Optional[tuple[str, str]] = None,
     ) -> ControllerTurn:
-        """跑一轮总控：解析快捷指令 → 多轮工具调用 → 门禁 → 落库/记账。"""
+        """跑一轮总控：解析快捷指令 → 多轮工具调用 → 门禁 → 落库/记账。
+
+        ``route`` 是本轮真实模型选择 ``(provider_id, model)``：与 ``self.provider_id``
+        / ``self.model`` 不同时，用 ``brain_factory`` 造一个临时 brain，只影响本轮。
+        """
 
         if not str(session_id or "").strip():
             raise ValueError("ControllerLoop.run_turn 需要 session_id")
         if self.brain is None:
             raise RuntimeError("ControllerLoop 需要注入 brain（总控模型流），不得在此直接调 LLM")
+        brain = self._brain_for_route(route)
 
         shortcut = parse_shortcut(user_text)
         if shortcut.explicit and shortcut.mode is not None:
@@ -326,7 +336,9 @@ class ControllerLoop:
                         "content": "这是最后一轮：不要再调用任何工具，直接用一句话给出本轮结论。",
                     }
                 )
-            chunks, wake = await self._race_round(session_id, messages, tools, wake_key)
+            chunks, wake = await self._race_round(
+                session_id, messages, tools, wake_key, brain=brain
+            )
             for chunk in chunks:
                 self._ring.append(chunk)
                 if self._streaming:
@@ -425,16 +437,30 @@ class ControllerLoop:
             parts.append(extra)
         return "\n\n".join(parts)
 
+    def _brain_for_route(self, route: Optional[tuple[str, str]]) -> Any:
+        """按本轮路由选 brain：与默认路由相同就复用单例，否则临时构造。"""
+
+        if route is None:
+            return self.brain
+        provider_id, model = (str(route[0] or ""), str(route[1] or ""))
+        if provider_id == self.provider_id and model == self.model:
+            return self.brain
+        if self.brain_factory is None:
+            return self.brain
+        return self.brain_factory(provider_id, model)
+
     async def _race_round(
         self,
         session_id: str,
         messages: Sequence[Mapping[str, Any]],
         tools: Sequence[Mapping[str, Any]],
         wake_key: str,
+        *,
+        brain: Any = None,
     ) -> tuple[list[ControllerChunk], Optional[Any]]:
         """单轮模型流与 ``next_wake`` 竞速：信号到达即中断本轮，绝不丢弃。"""
 
-        turn_task = asyncio.ensure_future(self._collect(session_id, messages, tools))
+        turn_task = asyncio.ensure_future(self._collect(session_id, messages, tools, brain=brain))
         wake_task = asyncio.ensure_future(self.orchestrator.next_wake(wake_key))
         done, _pending = await asyncio.wait({turn_task, wake_task}, return_when=asyncio.FIRST_COMPLETED)
         signal = None
@@ -457,9 +483,11 @@ class ControllerLoop:
         session_id: str,
         messages: Sequence[Mapping[str, Any]],
         tools: Sequence[Mapping[str, Any]],
+        *,
+        brain: Any = None,
     ) -> list[ControllerChunk]:
         out: list[ControllerChunk] = []
-        brain = self.brain
+        brain = brain or self.brain
         if brain is None:  # pragma: no cover - run_turn 已前置校验
             raise RuntimeError("ControllerLoop 未注入 brain")
         async for chunk in brain.stream(session_id=session_id, messages=messages, tools=tools):

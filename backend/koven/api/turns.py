@@ -40,6 +40,9 @@ class TurnIn(BaseModel):
     content: str = Field(default="", max_length=20000)
     attachments: list[TurnAttachmentIn] = Field(default_factory=list)
     mode: str = ""
+    #: 本次 turn 的模型覆盖（不落库）：不传 = 用会话已存选择；传了只影响这一轮。
+    provider_id: str | None = Field(default=None, max_length=64)
+    model: str | None = Field(default=None, max_length=200)
 
 
 class TurnOut(BaseModel):
@@ -94,6 +97,8 @@ async def create_turn(session_id: str, payload: TurnIn) -> TurnOut:
             payload.content,
             mode=payload.mode,
             attachments=attachments,
+            provider_id=payload.provider_id,
+            model=payload.model,
         )
     )
     return TurnOut(**record)

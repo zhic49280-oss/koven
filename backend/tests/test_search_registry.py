@@ -72,11 +72,17 @@ def _search_payload(host: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def test_registry_lists_four_providers_with_key_state() -> None:
+def test_registry_lists_providers_with_key_state() -> None:
     empty = search_registry.registry_status(MemoryVault(), selected="")
-    assert [item["id"] for item in empty] == ["tavily", "brave", "exa", "firecrawl"]
+    assert [item["id"] for item in empty] == ["tavily", "brave", "exa", "firecrawl", "nous"]
     assert all(item["configured"] is False and item["available"] is False for item in empty)
-    assert all(item["secret_ref"] == f"cred:search:{item['id']}" for item in empty)
+    keyed = [item for item in empty if item["credential_kind"] == "api_key"]
+    assert all(item["secret_ref"] == f"cred:search:{item['id']}" for item in keyed)
+    # Nous 走 OAuth 登录态，ref 必须是 providers/oauth 的同一份（没有 Key 输入框）。
+    nous = next(item for item in empty if item["id"] == "nous")
+    assert nous["credential_kind"] == "oauth"
+    assert nous["requires_key"] is False
+    assert nous["secret_ref"] == "nous:access_token"
 
     configured = search_registry.registry_status(
         _vault(tavily="tvly-x", brave="b"), selected="tavily"
@@ -91,7 +97,14 @@ def test_get_providers_endpoint_defaults_to_empty_selection(client: TestClient) 
     response = client.get("/api/v1/search/providers", headers=AUTH)
     assert response.status_code == 200, response.text
     body = response.json()
-    assert len(body["providers"]) == 4
+    assert len(body["providers"]) == 5
+    assert {item["id"] for item in body["providers"]} == {
+        "tavily",
+        "brave",
+        "exa",
+        "firecrawl",
+        "nous",
+    }
     assert body["selected"] == ""
     assert body["chain"] == []
 

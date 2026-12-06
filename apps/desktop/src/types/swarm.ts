@@ -184,6 +184,9 @@ export interface SwarmSession {
   agent_mode?: 'chat' | 'collab'
   /** 会话工作区路径（迁移 v10，默认 `<home>/workspaces/<session_id>`）。 */
   workspace_path?: string
+  /** 会话级模型选择（迁移 v14）：空 provider = 未选；空 model = 供应商默认模型。 */
+  provider_id?: string
+  model?: string
   workspace_mode?: WorkspaceMode
   worktree_path?: string
   session_branch?: string

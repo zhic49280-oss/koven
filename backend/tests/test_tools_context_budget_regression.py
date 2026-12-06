@@ -101,7 +101,9 @@ def _seed_turns(env: SimpleNamespace, count: int) -> None:
 
 def test_registry_has_no_web_fetch_alias_and_chat_tools_are_complete() -> None:
     names = set(harness_tools.REGISTRY)
-    assert len(names) == 21, f"注册表数量变了：{len(names)}"
+    # 21 → 22：新增 image_generate（只在 collab/goal/batch 下发，不进 chat 预算）。
+    assert len(names) == 22, f"注册表数量变了：{len(names)}"
+    assert "image_generate" in names
     assert "web_fetch" not in names
     assert all(spec.name != "web_fetch" for spec in harness_tools.all_specs())
     # 旧别名只在 web_tools.execute 的入参分派里兼容，不进任何映射表。

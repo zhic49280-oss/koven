@@ -27,6 +27,7 @@ from koven.api.evolution import router as evolution_router
 from koven.api.imports import router as imports_router
 from koven.api.mcp import router as mcp_router
 from koven.api.memory import router as memory_router
+from koven.api.images import router as images_router
 from koven.api.merges import router as merges_router
 from koven.api.models import router as models_router
 from koven import __version__
@@ -131,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(projects_router)
     app.include_router(roles_router)
     app.include_router(search_router)
+    app.include_router(images_router)
     app.include_router(sessions_router)
     app.include_router(session_export_router)
     app.include_router(session_usage_router)

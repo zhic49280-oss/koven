@@ -155,17 +155,24 @@ _DEFAULT_ROUTER: WebSearchRouter | None = None
 
 
 def _build_router() -> WebSearchRouter:
-    """生产默认路由器：DPAPI 凭据 + ``config/search.json`` + 零配置 Builtin。
+    """生产默认路由器：DPAPI 凭据 + ``config/search.json`` + 零配置 Builtin + 订阅网关。
 
     同时注入 Playwright 浏览器档（``web_search`` 的 browser 兜底与 ``web_extract``
     的浏览器渲染共用同一实现）；playwright 未装时注入 ``(None, None)`` 并记
-    warning，工具链其余降级档照常可用。
+    warning，工具链其余降级档照常可用。Nous 托管客户端总是注入：没有 token 时
+    该源在 ``source_status`` 里如实标 ``NO_TOKEN``，不会假装可用。
     """
 
     from koven.integrations.browser_runtime import get_browser_adapters
+    from koven.integrations.managed_tools import NousManagedTools
     from koven.providers.vault import create_default_vault
     from koven.storage.config_store import ConfigStore
     from koven.storage.paths import AppPaths
+
+    async def _refresh_nous_token() -> Any:
+        from koven.providers.oauth import service  # noqa: PLC0415 - 只在 401 时才需要
+
+        return await service.refresh_credentials("nous")
 
     paths = AppPaths()
     try:
@@ -184,6 +191,7 @@ def _build_router() -> WebSearchRouter:
         vault=vault,
         browser_search=browser_search,
         browser_fetch=browser_fetch,
+        managed=NousManagedTools(vault=vault, refresher=_refresh_nous_token),
     )
 
 

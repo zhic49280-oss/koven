@@ -34,6 +34,8 @@ CONFIG_FILENAMES: Final[tuple[str, ...]] = (
     "providers.json",
     "role_profiles.json",
     "search.json",
+    # 生图后端/模型（``{"provider": "nous", "model": "<fal id>"}``，见 api/images.py）。
+    "image_gen.json",
     "mcp_servers.json",
     "team_presets.json",
     # P4-02：Swarm 专属 Skills 的启用/禁用状态（skills_manager 原子读写）。

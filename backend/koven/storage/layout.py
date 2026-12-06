@@ -140,7 +140,7 @@ browser:
 web:
   search:
     primary: firecrawl            # 搜索优先用哪个
-    order: [firecrawl, tavily, brave, exa, builtin, browser]
+    order: [firecrawl, tavily, brave, exa, nous, builtin, browser]
   extract:
     char_limit: 15000
 
@@ -207,7 +207,7 @@ browser:
 web:
   search:
     primary: firecrawl
-    order: [firecrawl, tavily, brave, exa, builtin, browser]
+    order: [firecrawl, tavily, brave, exa, nous, builtin, browser]
   extract:
     char_limit: 15000
 
