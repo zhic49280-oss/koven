@@ -77,6 +77,22 @@ export interface ProviderSummary {
   default_model: string
   models: string[]
   enabled: boolean
+  /**
+   * S11 的分组依据（`GET /providers` 的 `credential_kind`）：
+   * `oauth_device` = 订阅登录、`oauth_cli_import` = 官方 CLI、`api_key` = 厂商 Key。
+   * 旧后端没有这个字段时按 `api_key` 处理，不猜订阅。
+   */
+  credential_kind?: string
+  has_key?: boolean
+  /** 上次真实连接测试的结论；从未测试/老配置为 null。 */
+  last_test?: ProviderLastTest | null
+}
+
+export interface ProviderLastTest {
+  ok: boolean
+  /** HTTP 状态码；CLI / 订阅来源没有这一项时是空串。 */
+  code: string
+  model: string
 }
 
 function asString(value: unknown, fallback = ''): string {
@@ -85,6 +101,18 @@ function asString(value: unknown, fallback = ''): string {
 
 function asStringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+/** 上次连接测试：只保留 UI 要展示的三项，坏条目落成 null（显示「未测试」）。 */
+function toLastTest(value: unknown): ProviderLastTest | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  return {
+    ok: value.ok === true,
+    code: typeof value.code === 'number' ? String(value.code) : asString(value.code),
+    model: asString(value.model),
+  }
 }
 
 /**
@@ -103,6 +131,9 @@ export function parseProviders(payload: unknown): ProviderSummary[] {
     default_model: asString(row.default_model),
     models: asStringList(row.models),
     enabled: row.enabled !== false,
+    credential_kind: asString(row.credential_kind, 'api_key'),
+    has_key: row.has_key === true,
+    last_test: toLastTest(row.last_test),
   }))
 }
 
@@ -173,6 +204,35 @@ export async function fetchProviders(
   signal?: AbortSignal
 ): Promise<ProviderSummary[]> {
   return parseProviders(await get<unknown>('/providers', signal))
+}
+
+/**
+ * `GET /models/meta`：模型窗口。
+ *
+ * `context_window` 可能真的为 `null`（目录里没有这个模型），此时后端给
+ * `reason: "unknown"`；**不补默认值**，界面照实写「未知」。
+ */
+export interface ModelMeta {
+  context_window: number | null
+  reason: string
+}
+
+export function parseModelMeta(payload: unknown): ModelMeta {
+  const root = isRecord(payload) ? payload : {}
+  return {
+    context_window: numberOrNull(root.context_window),
+    reason: asString(root.reason),
+  }
+}
+
+export async function fetchModelMeta(
+  providerId: string,
+  model: string,
+  get: GetJson = getJson,
+  signal?: AbortSignal
+): Promise<ModelMeta> {
+  const params = new URLSearchParams({ provider: providerId, model })
+  return parseModelMeta(await get<unknown>(`/models/meta?${params.toString()}`, signal))
 }
 
 /** `POST /sessions/{id}/reground`：重读锚点、重算哈希（主线陈旧提示的一键校准）。 */

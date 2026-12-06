@@ -12,23 +12,28 @@
  *   `routeSlashResult` decides where the outcome goes (toast / usage / error);
  * - images are uploaded through `POST /projects/{id}/attachments`, other files
  *   keep a local reference — the message body never carries Base64;
- * - `.model-chip` shows the real catalog default model and only *reads*: the
- *   picker itself is not wired yet (`data-wired="false"`), `/model` is the path
- *   that actually changes the selection.
+ * - `.model-chip` opens the S11 picker (`ModelPicker.tsx`): sources and models come
+ *   from `GET /providers`, windows from `GET /models/meta`. The choice is **local
+ *   state only** — `POST /turns` and `swarm_sessions` carry no provider/model, so
+ *   the chip and the panel footer say so (`data-wired="false"`); `/model` writes the
+ *   same local state.
+ * - the S12 usage readout (`UsageReadout.tsx`) sits next to it and reuses
+ *   `lib/chat/sessionUsage.ts` for every number.
  *
  * Only pure logic modules are imported (`chatApi`, `slash`, `attachments`,
  * `drafts`); no old render component is reused.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, JSX, KeyboardEvent } from 'react'
 import { useI18n } from '@/i18n'
 import type { MessageKey } from '@/i18n/types'
-import type { AttachmentRef } from '@/api/chat'
+import type { AttachmentRef, ProviderSummary } from '@/api/chat'
 import {
   buildTurnBody,
   compactSession,
   exportSession,
+  fetchModelMeta,
   fetchProviderModels,
   fetchProviders,
   fetchSessionUsage,
@@ -37,6 +42,8 @@ import {
   sendTurn,
   uploadAttachment,
 } from '@/api/chat'
+import { fetchSystemConfig } from '@/api/settings'
+import type { SystemConfigRecord } from '@/api/settings'
 import {
   findSlashCommand,
   filterSlashCommands,
@@ -65,6 +72,12 @@ import {
 } from '@/lib/chat/attachments'
 import { AttachDropBoundary } from '@/ui/boundary'
 import type { AttachDropBoundaryHandle, UploadAttachmentFn } from '@/ui/boundary'
+import { DEFAULT_CONTEXT_RATIO } from '@/lib/chat/sessionUsage'
+import type { ModelOption } from '@/lib/chat/modelPicker'
+import { composerModelStore, useComposerModel } from '@/stores/composerModelStore'
+import ModelPicker from './ModelPicker'
+import type { ModelCatalogStatus } from './ModelPicker'
+import UsageReadout from './UsageReadout'
 
 interface Draft {
   ref: AttachmentRef
@@ -98,6 +111,12 @@ export interface ComposerProps {
   send?: typeof sendTurn
   upload?: (file: File) => Promise<AttachmentRef>
   loadProviders?: typeof fetchProviders
+  /** `GET /models/meta`；查不到返回 `context_window: null`（界面写「未知」）。 */
+  loadModelMeta?: (providerId: string, model: string) => Promise<{ context_window: number | null }>
+  /** `compression.max_context_ratio`。 */
+  loadConfig?: () => Promise<SystemConfigRecord>
+  /** `GET /sessions/{id}/usage`；常驻行与详情卡都走它。 */
+  loadUsage?: typeof fetchSessionUsage
   slashApi?: Partial<SlashApi>
 }
 
@@ -133,10 +152,14 @@ export default function Composer({
   onSteer,
   onSnapshotStale,
   onNewChat,
+  onManageModels,
   onLocalLine,
   send = sendTurn,
   upload,
   loadProviders = fetchProviders,
+  loadModelMeta = fetchModelMeta,
+  loadConfig = fetchSystemConfig,
+  loadUsage = fetchSessionUsage,
   slashApi,
 }: ComposerProps): JSX.Element {
   const { t } = useI18n()
@@ -150,8 +173,14 @@ export default function Composer({
   const [busyCommand, setBusyCommand] = useState<SlashCommandId | null>(null)
   const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [modelOptions, setModelOptions] = useState<SlashModelOption[]>([])
-  const [modelLabel, setModelLabel] = useState<string | null>(null)
+  // S11：来源目录（`GET /providers`）与它的四态；模型选择本身在共享 store 里。
+  const [providers, setProviders] = useState<ProviderSummary[]>([])
+  const [catalogStatus, setCatalogStatus] = useState<ModelCatalogStatus>('loading')
+  const [catalogError, setCatalogError] = useState<string | null>(null)
+  // S12 阈值：`compression.max_context_ratio`；读不到就用 0.75 并在卡片上标「默认」。
+  const [threshold, setThreshold] = useState(DEFAULT_CONTEXT_RATIO)
+  const [thresholdFromConfig, setThresholdFromConfig] = useState(false)
+  const model = useComposerModel()
   const [slashIndex, setSlashIndex] = useState(0)
 
   const textarea = useRef<HTMLTextAreaElement | null>(null)
@@ -190,37 +219,68 @@ export default function Composer({
     }
   }, [])
 
-  // Real catalog: provider list already carries its models, so one read is enough.
-  useEffect(() => {
-    if (sessionId === null) {
-      return
+  /**
+   * S11 的唯一数据入口：`GET /providers`（已启用来源自带 `models[]`）。
+   * 失败不吞：面板进入「目录读取失败 + 重试」。
+   */
+  const reloadProviders = useCallback(async (): Promise<void> => {
+    setCatalogStatus('loading')
+    setCatalogError(null)
+    try {
+      const rows = await loadProviders()
+      setProviders(rows)
+      setCatalogStatus('ready')
+    } catch (error) {
+      // 保留上一次的目录：chip 上的模型名不该因为一次读取失败变成「模型」。
+      setCatalogError(describe(error))
+      setCatalogStatus('error')
     }
+  }, [loadProviders])
+
+  useEffect(() => {
+    void reloadProviders()
+  }, [reloadProviders])
+
+  // S12 阈值：真读 `compression.max_context_ratio`；读不到才用 0.75 并在卡片上标「默认」。
+  useEffect(() => {
     let alive = true
-    void loadProviders()
-      .then((providers) => {
+    void loadConfig()
+      .then((config) => {
         if (!alive) {
           return
         }
-        const options: SlashModelOption[] = []
-        for (const provider of providers) {
-          if (!provider.enabled) {
-            continue
-          }
-          for (const model of provider.models) {
-            options.push({ providerId: provider.id, providerName: provider.name, model })
-          }
+        const value = config.values['compression.max_context_ratio']
+        if (typeof value === 'number' && value > 0 && value <= 1) {
+          setThreshold(value)
+          setThresholdFromConfig(true)
         }
-        setModelOptions(options)
-        const first = providers.find((provider) => provider.enabled)
-        setModelLabel((current) => current ?? (first?.default_model ?? null))
       })
       .catch(() => {
-        // Catalog unavailable → the chip stays unknown, `/model` reports the reason.
+        // 读不到配置：保留 0.75 兜底值，面板上标注「默认」。
       })
     return () => {
       alive = false
     }
-  }, [sessionId, loadProviders])
+  }, [loadConfig])
+
+  const enabledProviders = useMemo(
+    () => providers.filter((provider) => provider.enabled),
+    [providers]
+  )
+  // `/model` 命令与面板共用同一份清单，顺序与 `/providers` 一致。
+  const modelOptions = useMemo<SlashModelOption[]>(
+    () =>
+      enabledProviders.flatMap((provider) =>
+        provider.models.map((model) => ({
+          providerId: provider.id,
+          providerName: provider.name,
+          model,
+        }))
+      ),
+    [enabledProviders]
+  )
+  const defaultModel = enabledProviders[0]?.default_model ?? null
+  const chipFallback = defaultModel === null ? t('composer.model.label') : defaultModel
 
   const showNotice = useCallback((text: string, ok: boolean): void => {
     if (noticeTimer.current !== null) {
@@ -235,6 +295,19 @@ export default function Composer({
       ok ? TOAST_OK_MS : TOAST_ERROR_MS
     )
   }, [])
+
+  /** S11 选中：只写本地状态并同步两个区的 chip，**不发请求、不改后端模型**。 */
+  const pickModel = useCallback(
+    (option: ModelOption): void => {
+      composerModelStore.choose({
+        providerId: option.providerId,
+        providerName: option.providerName,
+        model: option.model,
+      })
+      showNotice(t('composer.model.picked'), true)
+    },
+    [showNotice, t]
+  )
 
   const canSend =
     sessionId !== null &&
@@ -385,7 +458,12 @@ export default function Composer({
       modelOptions,
       currentProvider: null,
       selectModel: (option) => {
-        setModelLabel(option.model)
+        // `/model` 与面板写同一处本地状态；真正的模型切换仍等契约（handoff §8.2）。
+        composerModelStore.choose({
+          providerId: option.providerId,
+          providerName: option.providerName,
+          model: option.model,
+        })
       },
       newChat: () => {
         if (onNewChat === undefined) {
@@ -527,9 +605,6 @@ export default function Composer({
     }
   }
 
-  // The chip only reflects the catalog; changing the model is `/model`'s job.
-  const chipText = modelLabel === null ? t('composer.model.label') : modelLabel
-
   return (
     <form
       className="composer"
@@ -640,20 +715,30 @@ export default function Composer({
                 </div>
               </span>
 
-              <button
-                type="button"
-                className="model-chip"
-                data-wired="false"
-                title={t('composer.model.pickHint')}
-                aria-label={t('composer.model.label')}
-                onClick={() => {
-                  onChange(value.length === 0 ? '/model ' : value)
-                  textarea.current?.focus()
+              <ModelPicker
+                status={catalogStatus}
+                providers={providers}
+                error={catalogError}
+                onRetry={() => {
+                  void reloadProviders()
                 }}
-              >
-                <i className="dot" aria-hidden="true" />
-                {chipText}
-              </button>
+                onManage={onManageModels}
+                selected={model.choice}
+                recent={model.recent}
+                chipFallback={chipFallback}
+                sourceCount={enabledProviders.length}
+                onSelect={pickModel}
+                loadMeta={loadModelMeta}
+              />
+
+              <UsageReadout
+                sessionId={sessionId}
+                runActive={runActive}
+                modelName={model.choice?.model ?? chipFallback}
+                threshold={threshold}
+                thresholdFromConfig={thresholdFromConfig}
+                loadUsage={loadUsage}
+              />
 
               {uploading > 0 ? (
                 <span className="hint">{t('composer.uploading', { count: uploading })}</span>

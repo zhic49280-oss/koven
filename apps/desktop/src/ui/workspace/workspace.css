@@ -171,3 +171,89 @@ dialog.dlg {
   z-index: 120;
   height: fit-content;
 }
+
+/*
+ * S11 / S12 的两个浮层条用内联样式写 `--pct`（填充宽度）与 `--th`（压缩阈值刻度）。
+ * 给 `.composer-box` 一组默认值：没有内联值的场合条不会塌，自定义属性也算有声明点
+ * （`ui/design/tokens.test.ts` 会扫描每个令牌引用是否在别处定义过）。
+ */
+.composer-box {
+  --pct: 0%;
+  --th: 75%;
+}
+
+/*
+ * §25「读取来源中」的骨架（`koven-states.html` 的 `.sk` + `skmove`）。
+ * workspace 的样式块里没有这两条，按设计稿原样补：尺寸、圆角、动画都照抄，
+ * 颜色用设计变量，不新增令牌。
+ */
+.composer [data-model-pop] .mp-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 11px;
+}
+
+.composer [data-model-pop] .mp-skel .sk {
+  display: block;
+  height: 9px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--surface-2), var(--raise), var(--surface-2));
+  background-size: 200% 100%;
+  animation: mp-skmove 1.4s linear infinite;
+}
+
+@keyframes mp-skmove {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.composer [data-model-pop] .mp-skel-note {
+  margin-top: 8px;
+  font-size: 10px;
+  color: var(--fg-5);
+}
+
+/* §25「目录读取失败」：`koven-states.html` 的 `.inline-err` 那一条（states 页的样式
+   块没有进 workspace，这里按设计稿补，作用域只到 composer 内的浮层）。 */
+.composer .inline-err {
+  font-size: 11.5px;
+  color: var(--dg-text);
+  background: var(--dg-tint);
+  border: 1px solid color-mix(in oklab, var(--dg-line) 60%, transparent);
+  border-radius: 7px;
+  padding: 7px 9px;
+  line-height: 1.55;
+}
+
+.composer [data-model-pop] .mp-error {
+  padding: 10px 11px;
+}
+
+.composer [data-model-pop] .mp-error-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 10px;
+  color: var(--fg-5);
+}
+
+.composer [data-model-pop] .mp-error-foot .btn {
+  margin-left: auto;
+  height: 24px;
+}
+
+/* §26 详情卡里刷新失败时的那条错误，只占卡片内宽。 */
+.composer [data-usage-pop] .up-err {
+  padding: 8px 12px 0;
+}
+
+.composer [data-usage-pop] .up-ft button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

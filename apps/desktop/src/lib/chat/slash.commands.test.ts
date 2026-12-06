@@ -373,7 +373,10 @@ describe('/new /clear /model 保留原行为', () => {
       makeCtx({ arg: 'gpt', modelOptions: [option], selectModel })
     )
     expect(selectModel).toHaveBeenCalledWith(option)
-    expect(ok).toEqual({ ok: true, message: '已切换到 gpt-4o。' })
+    expect(ok).toEqual({
+      ok: true,
+      message: '已更新显示为 gpt-4o：本会话的换模型还没有接通。',
+    })
 
     const missing = await run('model', makeCtx({ arg: '', modelOptions: [option] }))
     expect(missing).toEqual({ ok: false, message: '用法：/model 模型名。' })

@@ -5,8 +5,7 @@
     "caps",
     "devmeta",
     "extra",
-    "step-lbl",
-    "usage"
+    "step-lbl"
   ],
   "koven-workspace": [
     "a",
@@ -46,6 +45,7 @@
     "kv",
     "member-top",
     "now",
+    "null",
     "prog",
     "recent",
     "roles",
@@ -74,9 +74,14 @@
     "lede-head",
     "lede-tools",
     "mline",
+    "mp-bar",
+    "mp-box",
+    "mp-chip",
+    "mp-panel",
     "n-group",
     "n-item",
     "now",
+    "null",
     "pass",
     "qc",
     "qc-head",
@@ -87,6 +92,9 @@
     "shell",
     "skel-line",
     "stat",
+    "u-card",
+    "u-states",
+    "u-strip",
     "unread"
   ]
 }
