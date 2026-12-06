@@ -417,7 +417,7 @@
   .mem-item:first-of-type{border-top:0}
   .mem-item p{font-size:12px;line-height:1.55}
   .mem-item time{display:block;font:400 9.5px var(--font-mono);color:var(--fg-5);margin-top:3px}
-  .ext{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;
+  .ext{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;
     padding:12px 16px;border-top:1px solid var(--line-soft)}
   .ext:first-of-type{border-top:0}
   .ext .ic{width:30px;height:30px;border-radius:8px;background:var(--surface-3);display:grid;place-items:center;
@@ -579,6 +579,16 @@
     .cap-table{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
     .cap-table .what{grid-column:1/-1}
   }
+
+  /* 服务商标识：真实 logo，尺寸统一，任何主题下都有 1px 描边保证边缘 */
+  .src-logo{width:22px;height:22px;border-radius:5px;flex:none;object-fit:contain;
+    box-shadow:0 0 0 1px color-mix(in oklab, var(--fg-max) 13%, transparent)}
+  /* 事实注记：只放数据，不放解释句 */
+  .rnote{font:400 10.5px var(--font-mono);color:var(--fg-3);white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .mono-name{font-family:var(--font-mono);font-size:12px;font-weight:400;color:var(--fg-2)}
+  .panel-foot{display:flex;align-items:center;gap:8px;margin-top:4px;padding-top:10px;
+    border-top:1px solid var(--rule)}
 
   /* ---------- 减少动效 ---------- */
   @media (prefers-reduced-motion:reduce){
@@ -760,7 +770,7 @@
   .grp-hint{margin-left:auto;font-size:10.5px;color:var(--muted)}
   .slogo{display:none}
 
-  .conn{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:14px;align-items:center;
+  .conn{display:grid;grid-template-columns:22px minmax(0,1fr) 76px auto;gap:12px;align-items:center;
     padding:10px 0;border-top:1px solid var(--rule)}
   .grp-h + .conn,.conn:first-child{border-top:0}
   .conn-id{min-width:0}
@@ -1039,7 +1049,8 @@
   const hueL = h => (isLight() && HUE_L_LIGHT[h.h] != null) ? HUE_L_LIGHT[h.h] : h.l;
 
   /* ---------- 控件片段 ---------- */
-  const row = (label, desc, ctl, extra='') => '<div class="row ' + extra + '"><div class="row-label"><b>' + label + '</b>' + (desc ? '<span>' + desc + '</span>' : '') + '</div><div class="row-ctl">' + ctl + '</div></div>';
+  /* 一行只有三件东西：标签、控件、一个事实注记 —— 注记是数据，不是解释 */
+  const row = (label, ctl, hint='', extra='') => '<div class="row ' + extra + '"><div class="row-label"><b>' + label + '</b></div><div class="row-ctl">' + ctl + (hint ? '<span class="rnote">' + hint + '</span>' : '') + '</div></div>';
   const sw = on => '<button class="switch" role="switch" aria-checked="' + on + '" aria-label="开关"><i></i></button>';
   const meter = (label, ratio, val, goto, act) => `<div class="meter">
     <span class="m-lbl">${label}</span>
@@ -1050,43 +1061,29 @@
 
   /* ---------- 连接与授权（无账号体系，只有厂商授权） ---------- */
   const CONN = {
-    nous:{id:'nous',kind:'sub',name:'Nous Portal',logo:'N',flow:'设备码',uri:'portal.nousresearch.com/device',
-      status:'ok',note:'已授权 · 2 小时前 · 访问令牌 12 天后到期',brief:'剩 12 天 · 2 小时前授权',caps:['模型','生图'],models:24,
-      risk:'复用 Hermes 已公开的 OAuth 客户端（client_id=hermes-cli）向 Nous Portal 申请设备码；可能违反其条款，费用计入你的订阅账号。'},
-    xai:{id:'xai',kind:'sub',name:'xAI Grok',logo:'x',flow:'设备码 · OIDC',
-      status:'idle',note:'未连接',brief:'设备码授权 · 约 30 秒',caps:['模型'],models:18,
-      risk:'用你自己的 xAI 订阅授权；access token 只有约 6 小时，后端会提前 1 小时续期。'},
-    minimax:{id:'minimax',kind:'sub',name:'MiniMax',logo:'M',flow:'验证码 · PKCE',
-      status:'expiring',note:'续期剩 3 天 · 上次续期失败过一次',brief:'3 天后过期 · 上次续期失败过',caps:['模型'],models:9,
-      risk:'国内站与国际站是两个账号：Key 只能发对应域名，别混用。'},
-    codex:{id:'codex',kind:'cli',name:'Codex CLI',logo:'C',flow:'官方 CLI',
-      status:'ok',note:'已读取 · 令牌 41 天后轮换',brief:'令牌 41 天后轮换',caps:['模型','生图'],models:12,
-      how:'codex login',path:'~/.codex/auth.json',
-      risk:'读取 Codex 自己保存的凭据；令牌轮换后 Codex 会重写该文件，需要重新读取。'},
-    qwen:{id:'qwen',kind:'cli',name:'Qwen Code',logo:'Q',flow:'官方 CLI',
-      status:'missing',note:'未检测到 ~/.qwen/oauth_creds.json',brief:'未找到 ~/.qwen 凭据',caps:['模型'],models:6,
-      how:'qwen login',path:'~/.qwen/oauth_creds.json',
-      risk:'access_token 有效期短，过期后要重新读取；源文件只读。'},
-    anthropic:{id:'anthropic',kind:'cli',name:'Claude Code',logo:'A',flow:'官方 CLI',
-      status:'ok',note:'可读取 · 来自环境变量',brief:'来自环境变量',caps:['模型'],models:6,
-      how:'claude setup-token',path:'CLAUDE_CODE_OAUTH_TOKEN',
-      risk:'推荐用 claude setup-token 生成官方令牌写入环境变量；这是 CLI 令牌，不是抓浏览器登录态。'},
-    openrouter:{id:'openrouter',kind:'key',name:'OpenRouter',logo:'O',flow:'官方授权换回 Key',
-      status:'ok',note:'已配置 · sk-or-••4f21 · 探测 200',brief:'sk-or-••4f21 · 探测 200',caps:['模型'],models:48,
-      risk:'官方授权换回的仍是普通 API Key，没有 refresh_token。'},
-    deepseek:{id:'deepseek',kind:'key',name:'DeepSeek',logo:'D',flow:'API Key',
-      status:'ok',note:'已配置 · sk-••9c07 · 探测 200',brief:'sk-••9c07 · 探测 200',caps:['模型'],models:2},
-    dashscope:{id:'dashscope',kind:'key',name:'通义千问（DashScope）',logo:'通',flow:'API Key',
-      status:'idle',note:'未配置',brief:'官网生成 Key 后粘贴',caps:['模型'],models:5}
+    nous:{id:'nous',kind:'sub',img:'nous',name:'Nous Portal',flow:'设备码',uri:'portal.nousresearch.com/device',
+      status:'ok',brief:'剩 12 天',caps:['模型','生图'],models:24},
+    xai:{id:'xai',kind:'sub',img:'xai',name:'xAI Grok',flow:'设备码 · OIDC',
+      status:'idle',brief:'',caps:['模型'],models:18},
+    minimax:{id:'minimax',kind:'sub',img:'minimax',name:'MiniMax',flow:'验证码 · PKCE',
+      status:'expiring',brief:'3 天后过期',caps:['模型'],models:9},
+    codex:{id:'codex',kind:'cli',img:'openai',name:'Codex CLI',flow:'官方 CLI',
+      status:'ok',brief:'41 天轮换',caps:['模型','生图'],models:12,how:'codex login',path:'~/.codex/auth.json'},
+    qwen:{id:'qwen',kind:'cli',img:'qwen',name:'Qwen Code',flow:'官方 CLI',
+      status:'missing',brief:'未找到凭据',caps:['模型'],models:6,how:'qwen login',path:'~/.qwen/oauth_creds.json'},
+    anthropic:{id:'anthropic',kind:'cli',img:'anthropic',name:'Claude Code',flow:'官方 CLI',
+      status:'ok',brief:'环境变量',caps:['模型'],models:6,how:'claude setup-token',path:'CLAUDE_CODE_OAUTH_TOKEN'},
+    openrouter:{id:'openrouter',kind:'key',img:'openrouter',name:'OpenRouter',flow:'官方授权换回 Key',
+      status:'ok',brief:'sk-or-••4f21',caps:['模型'],models:48},
+    deepseek:{id:'deepseek',kind:'key',img:'deepseek',name:'DeepSeek',flow:'API Key',
+      status:'ok',brief:'sk-••9c07',caps:['模型'],models:2},
+    dashscope:{id:'dashscope',kind:'key',img:'dashscope',name:'通义千问',flow:'API Key',
+      status:'idle',brief:'',caps:['模型'],models:5}
   };
-
   const CONN_KINDS = {
-    sub:{desc:'在厂商页面完成授权；device_code 与 token 都在后端，界面只轮询状态。',
-         tag:'OAuth · 设备码 / 回环'},
-    cli:{desc:'登录由官方 CLI 自己完成，这里只读它写下的令牌：不抓浏览器登录态、不冒用 client_id、不改源文件。',
-         tag:'只读 · 官方令牌'},
-    key:{desc:'模型类 Key 放在这里；搜索与图像密钥在「工具与密钥」统一管理，不重复第二份清单。',
-         tag:'厂商官网生成'}
+    sub:{tag:'OAuth · 设备码 / 回环'},
+    cli:{tag:'只读 · 官方令牌'},
+    key:{tag:'厂商官网生成'}
   };
   const ST_CLS = {ok:'ok',expiring:'warn',pending:'warn',idle:'',missing:'',expired:'bad',error:'bad'};
   const stText = c => c.status === 'ok' ? (c.kind === 'cli' ? '已读取' : c.kind === 'key' ? '已配置' : '已连接')
@@ -1102,26 +1099,22 @@
   function connPanel(id){
     const c = CONN[id];
     if (c.status === 'pending') return `<div class="devbox">
-      <div class="step-lbl">第 1 步 · 在浏览器打开 <span class="mono">${c.uri || '授权页'}</span>，输入下面这串代码</div>
       <div class="devcode"><b>${c.code}</b><button class="btn btn-ghost" data-act="copy">复制</button>
-        <span class="cd" data-cd="${id}">${fmtLeft(c.left)} 后过期</span></div>
-      <div class="devmeta"><span class="poll"><i></i>每 2 秒轮询一次，成功即自动完成</span>
+        <span class="cd" data-cd="${id}">${fmtLeft(c.left)}</span></div>
+      <div class="devmeta"><span class="poll"><i></i>${c.uri || '授权页'}</span>
         <button class="btn btn-ghost" data-act="open">打开授权页 ↗</button>
         <button class="btn btn-ghost" data-act="cancel">取消</button></div></div>`;
     if (c.kind === 'cli') return `<div class="devbox">
-      <div class="step-lbl">先在终端完成官方登录</div>
       <div class="devcode"><b style="letter-spacing:0">${c.how}</b>
-        <button class="btn btn-ghost" data-act="copycmd">复制命令</button></div>
-      <div class="devmeta"><span class="mono">${c.path}</span><span>读取后写入本机保险库；源文件只读，不改名、不备份。</span></div></div>`;
+        <button class="btn btn-ghost" data-act="copycmd">复制</button></div>
+      <div class="devmeta"><span class="mono">${c.path}</span><span>源文件只读</span></div></div>`;
     if (c.kind === 'sub') return `<div class="devbox">
-      <div class="step-lbl">点「登录」后会显示一串代码，在厂商页面输入即可</div>
-      <div class="devmeta"><span>${c.risk}</span></div></div>`;
+      <div class="devmeta"><span>第三方客户端使用订阅凭据可能违反厂商条款，费用计入该账号。</span></div></div>`;
     return `<div class="devbox">
-      <div class="step-lbl">粘贴 ${c.name} 的 API Key</div>
-      <div class="devcode"><input class="field mono" id="key-${id}" placeholder="sk-..." style="flex:1;min-width:220px" />
-        <button class="btn" data-act="save">保存并验证</button>
+      <div class="devcode"><input class="field mono" id="key-${id}" placeholder="sk-..." style="flex:1;min-width:200px" />
+        <button class="btn" data-act="save">保存</button>
         <button class="btn btn-ghost" data-act="cancel">取消</button></div>
-      <div class="devmeta"><span>保存后立刻发一次 max_tokens=1 探针，只回报延迟与状态码，不回显密钥。</span></div></div>`;
+      <div class="devmeta"><span>保存后发一次探针，只回报状态与延迟。</span></div></div>`;
   }
 
   function connRow(id){
@@ -1132,16 +1125,16 @@
     if (c.kind === 'key') {
       acts = on
         ? `<button class="btn btn-ghost" data-act="test">测试</button><button class="btn btn-ghost" data-act="disconnect">移除</button>`
-        : `<button class="btn" data-act="paste">粘贴 Key</button>`;
+        : `<button class="btn" data-act="paste">粘贴</button>`;
     } else {
       const label = c.kind === 'cli' ? '读取' : '登录';
       const main = on
         ? `<button class="btn btn-ghost" data-act="refresh">续期</button>`
         : c.status === 'pending'
-          ? `<button class="btn" disabled>等待授权…</button>`
-          : `<button class="btn" data-act="${c.kind === 'cli' ? 'read' : 'login'}"${(needAck && !c.ack) ? ' disabled title="请先勾选确认风险"' : ''}>${label}</button>`;
+          ? `<button class="btn" disabled>等待…</button>`
+          : `<button class="btn" data-act="${c.kind === 'cli' ? 'read' : 'login'}"${(needAck && !c.ack) ? ' disabled' : ''}>${label}</button>`;
       const ack = needAck
-        ? `<label class="ack"><input type="checkbox" data-ack="${id}"${c.ack ? ' checked' : ''}><span>确认风险</span></label>`
+        ? `<label class="ack" title="第三方客户端使用订阅凭据可能违反厂商条款"><input type="checkbox" data-ack="${id}"${c.ack ? ' checked' : ''}><span>风险</span></label>`
         : '';
       acts = ack + main + (on ? `<button class="btn btn-ghost" data-act="disconnect">断开</button>` : '');
     }
@@ -1149,9 +1142,10 @@
       : (c.status === 'expiring' || c.status === 'pending') ? 'warn'
       : (c.status === 'missing' || c.status === 'expired' || c.status === 'error') ? 'bad' : 'idle';
     return `<div class="conn" data-conn="${id}" data-state="${state}">
+      <img class="src-logo" src="assets/providers/${c.img}.png" alt="" width="22" height="22" loading="lazy">
       <div class="conn-id">
-        <div class="conn-name">${c.name}${(c.caps || []).map(x => `<span class="caps">${x}</span>`).join('')}</div>
-        <div class="conn-sub">${c.brief || c.note}</div>
+        <div class="conn-name">${c.name}${(c.caps || []).map(x => `<span class="cap-tag">${x}</span>`).join('')}</div>
+        ${c.brief ? `<div class="conn-sub">${c.brief}</div>` : ''}
       </div>
       <span class="conn-st" title="${c.flow}"><i></i>${stText(c)}</span>
       <div class="conn-acts">${acts}</div>
@@ -1190,55 +1184,54 @@
   /* ---------- SCREENS ---------- */
 const SCREENS = {
     general: {
-      group:'工作台', title:'通用与外观', desc:'底色、语言与启动方式，改完立即生效。',
+      group:'工作台', title:'通用与外观',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>外观</h2><p>深色工坊是默认；浅色为日间阅读准备。</p></div>
-          <div class="row"><div class="row-label"><b>主题</b><span id="themeHint">深色下角色色的分离度最好，长时间挂机更省眼。</span></div>
+          <div class="panel-head"><h2>外观</h2></div>
+          <div class="row"><div class="row-label"><b>主题</b></div>
             <div class="row-ctl"><div class="theme-cards">
               <button class="theme-card" aria-pressed="true" data-theme="dark"><span class="swatch"><span class="l" style="background:#0b0f16"></span><span class="r" style="background:#111722"><i></i><i></i><i></i></span></span><span class="lbl"><i class="dot" style="background:var(--accent)"></i>深色工坊</span></button>
               <button class="theme-card" aria-pressed="false" data-theme="light"><span class="swatch"><span class="l" style="background:#f4f7fa"></span><span class="r" style="background:#fff"><i></i><i></i><i></i></span></span><span class="lbl">浅色工作室</span></button>
               <button class="theme-card" aria-pressed="false" data-theme="system"><span class="swatch"><span class="l" style="background:#0b0f16"></span><span class="r" style="background:linear-gradient(180deg,#111722 50%,#fff 50%)"><i></i><i></i><i></i></span></span><span class="lbl">跟随系统</span></button>
             </div></div>
           </div>
-          ${row('正文尺寸','主线对话字号，14–15px 之间。','<div class="seg" role="group"><button aria-pressed="false">紧凑 13</button><button aria-pressed="true">标准 14</button><button aria-pressed="false">宽松 15</button></div>')}
-          ${row('界面语言','','<select class="field"><option>简体中文</option><option>English</option></select>', 'tall')}
-          ${row('减少动效','关闭交接线流动与状态脉冲，保留 120ms 淡入。','<div class="row-ctl" style="gap:9px"><span class="chip" id="motionSrc" style="font-size:9.5px">跟随系统</span><button class="switch" id="motionSw" role="switch" aria-checked="false" aria-label="减少动效"><i></i></button></div>')}
+          ${row('正文尺寸','<div class="seg" role="group"><button aria-pressed="false">紧凑</button><button aria-pressed="true">标准</button><button aria-pressed="false">宽松</button></div>')}
+          ${row('界面语言','<select class="field"><option>简体中文</option><option>English</option></select>')}
+          ${row('减少动效','<span class="chip" id="motionSrc">跟随系统</span><button class="switch" id="motionSw" role="switch" aria-checked="false" aria-label="减少动效"><i></i></button>')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>启动与更新</h2><p>工作台启动时恢复上次的空间与滚动位置。</p></div>
-          ${row('启动时恢复上次会话','日常与工作室各自记住位置。',sw(true))}
-          ${row('关闭窗口后驻留守护进程','后台任务不会被中断，再次打开恢复现场。',sw(true))}
-          ${row('更新通道','','<select class="field"><option>稳定版</option><option>预览版</option><option>跟随项目</option></select>','tall')}
-          ${row('数据目录','会话、日志与本地缓存的存放位置。','<div class="row-ctl"><div class="pathbox"><span>~/.koven/data</span></div><button class="btn">打开</button></div>')}
+          <div class="panel-head"><h2>启动</h2></div>
+          ${row('恢复上次会话',sw(true))}
+          ${row('关闭窗口后驻留',sw(true))}
+          ${row('更新通道','<select class="field"><option>稳定版</option><option>预览版</option><option>跟随项目</option></select>')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>诊断</h2><p>含日志与机器信息，不含密钥。</p></div>
-          ${row('导出诊断包','','<button class="btn">导出 zip</button>')}
+          <div class="panel-head"><h2>存储与诊断</h2></div>
+          ${row('数据目录','<div class="pathbox"><span>~/.koven/data</span></div><button class="btn">打开</button>')}
+          ${row('导出诊断包','<button class="btn">导出</button>','不含密钥')}
         </section>`
     },
 
     gateway: {
-      group:'工作台', title:'网关与连接', desc:'端口、访问控制与连接日志。',
+      group:'工作台', title:'网关与连接',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>本地网关</h2><p>桌面端默认自动拉起，端口被占用时会向上寻找。</p><span class="tag">127.0.0.1:8787</span></div>
-          ${row('连接状态','HTTP 与 WebSocket 均正常。','<span class="chip ok"><i class="dot"></i>已连接 · 42ms</span>')}
-          ${row('端口','修改后需要重启守护进程。','<input class="field mono" value="8787" style="width:100px" />')}
-          ${row('随工作台自动启动','',sw(true))}
-          ${row('局域网访问','允许同一 Wi-Fi 下的手机或平板接入。',sw(false))}
+          <div class="panel-head"><h2>本地网关</h2><span class="tag">127.0.0.1:8787</span></div>
+          ${row('状态','<span class="chip ok"><i class="dot"></i>已连接 · 42ms</span>')}
+          ${row('端口','<input class="field mono" value="8787" style="width:96px" />','重启生效')}
+          ${row('随工作台启动',sw(true))}
+          ${row('局域网访问',sw(false))}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>访问控制</h2><p>外部 agent 需要携带令牌，令牌只显示一次。</p></div>
-          ${row('访问令牌','','<div class="row-ctl"><div class="pathbox"><span>kov_••••••••3f7a</span></div><button class="btn">重新生成</button></div>')}
-          ${row('允许来源','每行一个，留空表示只允许本机。','<textarea class="field w-full" spellcheck="false">http://127.0.0.1:51882</textarea>','stack')}
-          ${row('连接日志','保留最近 7 天的握手记录。','<button class="btn">查看 128 条</button>')}
+          <div class="panel-head"><h2>访问控制</h2></div>
+          ${row('访问令牌','<div class="pathbox"><span>kov_••••••••3f7a</span></div><button class="btn">重新生成</button>')}
+          ${row('允许来源','<textarea class="field w-full" spellcheck="false">http://127.0.0.1:51882</textarea>','','stack')}
+          ${row('连接日志','<button class="btn">查看 128 条</button>')}
         </section>`
     },
 
     models: {
       group:'能力来源', title:'模型与路由',
-      desc:'按已连接的来源分配模型，用量只报实测值。',
       body: () => `
         <div class="pane-switch">
           <div class="seg" id="modelsSwitch" role="tablist">
@@ -1248,26 +1241,26 @@ const SCREENS = {
         </div>
         <div id="paneAssign">
           <section class="panel" data-od-id="settings-models-assign">
-            <div class="panel-head"><h2>谁用哪个模型</h2><p>只列已连接来源下的模型。</p>
+            <div class="panel-head"><h2>谁用哪个模型</h2>
               <span class="tag">${connSources()} 源 · ${connModels()} 模型</span></div>
-            ${row('架构师 / 编排','跨轮规划、拆卡、决定何时交给人。','<div class="row-ctl">'+sel(['Nous · hermes-4-70b','xAI · grok-4','Codex · gpt-5.2-codex'],'Nous · hermes-4-70b')+sel(['high','medium','low'],'high')+'</div>')}
-            ${row('主力实现','写代码与改配置的默认模型。','<div class="row-ctl">'+sel(['Codex · gpt-5.2-codex','MiniMax · abab7','Claude · sonnet-4.5'],'Codex · gpt-5.2-codex')+sel(['medium','high','low'],'medium')+'</div>')}
-            ${row('快速任务','检索摘要、命名、格式转换。','<div class="row-ctl">'+sel(['Qwen · qwen3-coder-flash','DeepSeek · deepseek-chat'],'DeepSeek · deepseek-chat')+sel(['low','medium'],'low')+'</div>')}
-            ${row('审查与验收','只读复核，不允许改文件。','<div class="row-ctl">'+sel(['Claude · sonnet-4.5','xAI · grok-4'],'Claude · sonnet-4.5')+sel(['high','medium'],'high')+'</div>')}
-            ${row('回退模型','主模型限流或超时后自动切换，只在不新增授权的前提下推荐。','<select class="field"><option>同来源下一档</option><option>Claude · haiku-4.5</option><option>不使用回退</option></select>','tall')}
+            ${row('架构师 / 编排','<div class="row-ctl">'+sel(['Nous · hermes-4-70b','xAI · grok-4','Codex · gpt-5.2-codex'],'Nous · hermes-4-70b')+sel(['high','medium','low'],'high')+'</div>')}
+            ${row('主力实现','<div class="row-ctl">'+sel(['Codex · gpt-5.2-codex','MiniMax · abab7','Claude · sonnet-4.5'],'Codex · gpt-5.2-codex')+sel(['medium','high','low'],'medium')+'</div>')}
+            ${row('快速任务','<div class="row-ctl">'+sel(['Qwen · qwen3-coder-flash','DeepSeek · deepseek-chat'],'DeepSeek · deepseek-chat')+sel(['low','medium'],'low')+'</div>')}
+            ${row('审查与验收','<div class="row-ctl">'+sel(['Claude · sonnet-4.5','xAI · grok-4'],'Claude · sonnet-4.5')+sel(['high','medium'],'high')+'</div>')}
+            ${row('回退模型','<select class="field"><option>同来源下一档</option><option>Claude · haiku-4.5</option><option>不使用回退</option></select>')}
           </section>
           <section class="panel" data-od-id="settings-models-usage">
-            <div class="panel-head"><h2>本轮实测</h2><p>没有数据时显示「未知」，不补 0。</p>
-              <span class="tag">GET /sessions/{id}/usage</span></div>
-            ${row('上下文占用','已用 41.2k / 窗口 200k，基线取自 provider 回报的 prompt_tokens。','<div class="row-ctl"><div class="usage" style="width:180px"><i style="width:21%"></i></div><span class="mono dim">21%</span></div>')}
-            ${row('缓存命中','最近一次调用的 prompt / cached。','<span class="mono">41.2k / 12.4k · 30%</span>')}
-            ${row('生成速度','','<span class="mono">46.8 tok/s · 延迟 412ms</span>')}
-            ${row('费用','额度与账单在厂商侧；Koven 不读账单接口，也不估算金额。','<span class="chip">未接入读数</span>')}
+            <div class="panel-head"><h2>本轮实测</h2>
+              <span class="tag">/sessions/{id}/usage</span></div>
+            ${row('上下文占用','<div class="usage" style="width:160px"><i style="width:21%"></i></div><span class="mono dim">41.2k / 200k</span>')}
+            ${row('缓存命中','<span class="mono">12.4k / 41.2k</span>','30%')}
+            ${row('生成速度','<span class="mono">46.8 tok/s</span>','延迟 412ms')}
+            ${row('费用','<span class="chip">未接入读数</span>')}
           </section>
         </div>
         <div id="paneProviders" style="display:none">
           <section class="panel" data-od-id="settings-models-sources">
-            <div class="panel-head"><h2>来源与模型</h2><p>状态决定模型能不能被选。</p>
+            <div class="panel-head"><h2>来源与模型</h2>
               <span class="tag">${connSources()} / 9</span></div>
             <table class="table">
               <thead><tr><th>来源</th><th>方式</th><th>状态</th><th>模型</th><th></th></tr></thead>
@@ -1276,8 +1269,8 @@ const SCREENS = {
                   const on = isOn(c);
                   const cls = ST_CLS[c.status] || '';
                   return `<tr>
-                    <td><div class="name"><span class="logo">${c.logo}</span>${c.name}</div></td>
-                    <td class="num">${c.kind === 'sub' ? '订阅' : c.kind === 'cli' ? '官方 CLI' : 'API Key'}</td>
+                    <td><div class="name"><img class="src-logo" src="assets/providers/${c.img}.png" alt="" width="20" height="20" loading="lazy">${c.name}</div></td>
+                    <td class="num">${c.kind === 'sub' ? '订阅' : c.kind === 'cli' ? 'CLI' : 'Key'}</td>
                     <td><span class="chip ${cls}"><i class="dot"></i>${stText(c)}</span></td>
                     <td class="num">${on ? c.models : '—'}</td>
                     <td><div class="row-actions">${on
@@ -1287,208 +1280,201 @@ const SCREENS = {
                 }).join('')}
               </tbody>
             </table>
-            <div style="padding:12px 16px;border-top:1px solid var(--border-soft);display:flex;gap:8px;align-items:center">
-              <button class="btn" data-goto="account">去「连接与授权」添加来源</button>
-              <span class="hint">没有账号体系，所以「添加来源」= 连一个厂商凭据。</span>
-            </div>
+            <div class="panel-foot"><button class="btn" data-goto="account">添加来源</button></div>
           </section>
         </div>`
     },
 
     account: {
       group:'能力来源', title:'连接与授权',
-      desc:'授权厂商账号，换来模型与额度。',
       body: () => `
         <section class="panel" data-od-id="settings-account-summary">
           <div class="panel-head"><h2>连接概况</h2>
             <span class="tag" data-tag="sources">${connSources()} / ${Object.keys(CONN).length} 来源 · ${connModels()} 模型</span></div>
           <div class="meters">
             ${meter('模型推理', connSources() / Object.keys(CONN).length, connSources() + ' 源 · ' + connModels() + ' 个', 'models', '查看')}
-            ${meter('联网搜索', 1 / 4, '1 / 4 已配置', 'tools', '配置')}
-            ${meter('图像生成', 0, '0 / 4 已配置', 'tools', '配置')}
-            ${meter('代码执行', 1, '常开 · 本机 shell', '', '')}
+            ${meter('联网搜索', 1 / 4, '1 / 4', 'tools', '配置')}
+            ${meter('图像生成', 0, '0 / 4', 'tools', '配置')}
+            ${meter('代码执行', 1, '本机 shell', '', '')}
           </div>
           <div class="sec-foot">
-            <span>凭据写进本机保险库，不随会话上传。</span>
             <button class="btn-link" id="riskToggle" aria-expanded="false" aria-controls="riskBox">条款与风险</button>
           </div>
           <div class="riskbox" id="riskBox" hidden>
-            <p><b>订阅登录与官方 CLI</b>用的是厂商发给你的凭据，第三方客户端使用可能违反其条款，也可能触发风控。</p>
-            <p>启用前每项都要勾确认；推理费用（含超额）计入该账号。</p>
-            <p>API Key 与 OpenRouter 官方授权不受影响。</p>
+            <p>订阅登录与官方 CLI 用的是厂商发给你的凭据，第三方客户端可能违反其条款。</p>
+            <p>推理费用计入该账号；启用前每项都要勾确认。</p>
           </div>
         </section>
 
         <div class="panel grp" data-od-id="settings-account-sub">
-          <div class="grp-h"><h3>订阅登录</h3><span class="grp-n" data-sum="sub">${connCount('sub')}/3</span><span class="grp-hint">设备码授权，令牌留在后端</span></div>
+          <div class="grp-h"><h3>订阅登录</h3><span class="grp-n" data-sum="sub">${connCount('sub')}/3</span></div>
           ${['nous','xai','minimax'].map(connRow).join('')}
         </div>
 
         <div class="panel grp" data-od-id="settings-account-cli">
-          <div class="grp-h"><h3>官方 CLI</h3><span class="grp-n" data-sum="cli">${connCount('cli')}/3</span><span class="grp-hint">只读本机令牌，不改源文件</span></div>
+          <div class="grp-h"><h3>官方 CLI</h3><span class="grp-n" data-sum="cli">${connCount('cli')}/3</span></div>
           ${['codex','qwen','anthropic'].map(connRow).join('')}
         </div>
 
         <div class="panel grp" data-od-id="settings-account-key">
-          <div class="grp-h"><h3>API Key</h3><span class="grp-n" data-sum="key">${connCount('key')}/3</span><span class="grp-hint">厂商官网生成，粘贴即用</span></div>
+          <div class="grp-h"><h3>API Key</h3><span class="grp-n" data-sum="key">${connCount('key')}/3</span></div>
           ${['openrouter','deepseek','dashscope'].map(connRow).join('')}
         </div>
 
         <section class="panel" data-od-id="settings-account-quota">
-          <div class="panel-head"><h2>额度</h2><span class="tag">由厂商计量</span></div>
-          ${row('订阅额度','超额部分由厂商计费。','<span class="chip">未接入读数</span><button class="btn-link">厂商控制台 ↗</button>')}
-          ${row('搜索 / 图像额度','各自控制台计量，用尽后降级到下一源。','<span class="chip">按 Key 计量</span>')}
-          ${row('本地实测用量','token、缓存与速度来自真实请求。','<button class="btn-link" data-goto="models">看实测 →</button>')}
-        </section>
-        <p class="footnote">只列能操作的入口：官方不提供可复用凭据的来源（如 Gemini CLI、GitHub Copilot）不在清单里。</p>`
+          <div class="panel-head"><h2>额度</h2><span class="tag">厂商计量</span></div>
+          ${row('订阅额度','<span class="chip">未接入读数</span><button class="btn-link">控制台 ↗</button>')}
+          ${row('搜索 / 图像','<span class="chip">按 Key 计量</span>')}
+          ${row('本地实测','<button class="btn-link" data-goto="models">查看 →</button>')}
+        </section>`
     },
 
     chat: {
-      group:'智能体', title:'对话与上下文', desc:'上下文、压缩与输出节奏。',
+      group:'智能体', title:'对话与上下文',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>系统提示</h2><p>拼接到每个空间的主 agent。</p></div>
+          <div class="panel-head"><h2>系统提示</h2></div>
           <div class="row stack"><textarea class="field w-full" style="min-height:110px" spellcheck="false">你是 Koven，一个长期工作的工程搭档。先给结论，再给证据。改代码前先定位根因；不确定时直接说不确定。</textarea></div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>上下文</h2><p>超出上限时先压缩工具轨迹，不压缩你的原话与决策卡。</p></div>
-          ${row('上下文上限','越大越贵；长会话建议 256k 以内。','<div class="row-ctl"><input class="field mono" value="256" style="width:76px" /><span class="mono dim">k tokens</span></div>')}
-          ${row('自动压缩','本轮超过上限 80% 时触发。',sw(true))}
-          ${row('注入记忆','把匹配到的记忆放进系统提示。',sw(true))}
-          ${row('流式输出','','<div class="seg" role="group"><button aria-pressed="true">逐字</button><button aria-pressed="false">按段</button><button aria-pressed="false">完成再显示</button></div>')}
-          ${row('温度','低温度更稳定，适合工程任务。','<div class="row-ctl"><input class="field mono" value="0.2" style="width:64px" /><span class="mono dim">0–1</span></div>')}
+          <div class="panel-head"><h2>上下文</h2></div>
+          ${row('上下文上限','<input class="field mono" value="256" style="width:72px" />','k')}
+          ${row('自动压缩',sw(true))}
+          ${row('注入记忆',sw(true))}
+          ${row('流式输出','<div class="seg" role="group"><button aria-pressed="true">逐字</button><button aria-pressed="false">按段</button><button aria-pressed="false">完成再显示</button></div>')}
+          ${row('温度','<input class="field mono" value="0.2" style="width:62px" />','0–1')}
         </section>
         <section class="panel">
           <div class="panel-head"><h2>显示</h2></div>
-          ${row('工具轨迹','每轮压成一行统计，详情进右栏抽屉。','<div class="seg" role="group"><button aria-pressed="true">折叠</button><button aria-pressed="false">展开</button></div>')}
-          ${row('回复超过 6 行时折叠','收口卡与线程卡不受影响。',sw(true))}
+          ${row('工具轨迹','<div class="seg" role="group"><button aria-pressed="true">折叠</button><button aria-pressed="false">展开</button></div>')}
+          ${row('长回复折叠',sw(true))}
         </section>`
     },
 
     permissions: {
-      group:'智能体', title:'权限与工作区', desc:'能力开关与工作区模式。',
+      group:'智能体', title:'权限与工作区',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>能力</h2><p>「询问」会在动到文件前弹一次确认。</p></div>
-          ${['读文件|读取工作区与依赖目录|reading','写文件|新建、修改、删除文件|writing','执行命令|跑测试、构建与脚本|running','联网检索|搜索与抓取网页|searching'].map((c,i)=>{
-            const [t,d]=c.split('|');
-            return `<div class="row"><div class="row-label"><b>${t}</b><span>${d}</span></div><div class="row-ctl"><div class="seg" role="group">
-              <button aria-pressed="${i<2}">允许</button><button aria-pressed="${i===2}">询问</button><button aria-pressed="false">禁止</button></div></div></div>`;
-          }).join('')}
+          <div class="panel-head"><h2>能力</h2></div>
+          ${['读文件','写文件','执行命令','联网检索'].map((t,i)=>`
+            <div class="row"><div class="row-label"><b>${t}</b></div><div class="row-ctl"><div class="seg" role="group">
+              <button aria-pressed="${i<2}">允许</button><button aria-pressed="${i===2}">询问</button><button aria-pressed="false">禁止</button></div></div></div>`).join('')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>工作区模式</h2><p>开发模式下每个会话独立分支，合并前不碰 main。</p></div>
-          ${row('默认模式','','<select class="field" style="min-width:200px"><option>隔离 worktree（推荐）</option><option>直连工作区</option><option>只读 HEAD</option><option>镜像沙箱</option></select>','tall')}
-          ${row('危险命令二次确认','删除、强推、批量改写文件时暂停。',sw(true))}
-          ${row('允许目录','超出这些路径的读写会被拒绝。','<textarea class="field w-full" spellcheck="false" rows="3">~/koven-agent&#10;~/koven-agent/.worktrees</textarea>','stack')}
+          <div class="panel-head"><h2>工作区</h2></div>
+          ${row('默认模式','<select class="field" style="min-width:190px"><option>隔离 worktree</option><option>直连工作区</option><option>只读 HEAD</option><option>镜像沙箱</option></select>')}
+          ${row('危险命令确认',sw(true))}
+          ${row('允许目录','<textarea class="field w-full" spellcheck="false" rows="3">~/koven-agent&#10;~/koven-agent/.worktrees</textarea>','','stack')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>合并门禁</h2></div>
-          ${row('合并前必须通过验收角色','验收角色未通过时合并按钮不可用。',sw(true))}
-          ${row('冲突自动解决','只在改动不重叠时自动处理。',sw(false))}
+          <div class="panel-head"><h2>合并</h2></div>
+          ${row('验收通过才可合并',sw(true))}
+          ${row('冲突自动解决',sw(false))}
         </section>`
     },
 
     memory: {
-      group:'智能体', title:'记忆', desc:'跨会话的事实，可逐条检查删除。',
+      group:'智能体', title:'记忆',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>写入</h2><p>只有你明确说「记住」或反复出现的事实会被写入。</p></div>
-          ${row('启用记忆','',sw(true))}
-          ${row('自动写入','从对话中提取长期偏好与约定。',sw(true))}
-          ${row('检索条数','每轮最多注入几条相关记忆。','<input class="field mono" value="6" style="width:70px" />')}
+          <div class="panel-head"><h2>写入</h2></div>
+          ${row('启用记忆',sw(true))}
+          ${row('自动写入',sw(true))}
+          ${row('检索条数','<input class="field mono" value="6" style="width:66px" />','每轮')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>已存记忆</h2><p>共 3 条 · 最近更新 12 月 5 日</p></div>
-          <div class="mem-item"><div><p>并发写问题首次出现在 11 月 28 日，与 P0-06 无关。</p><time>昨天 · 来自 C-03</time></div><button class="btn btn-ghost">删除</button></div>
-          <div class="mem-item"><div><p>PRD 里的「兼容旧客户端」指 0.8 以前版本，不支持自动迁移。</p><time>12 月 5 日 · 来自日常空间</time></div><button class="btn btn-ghost">删除</button></div>
-          <div class="mem-item"><div><p>任务卡不超过 5 条，超过先分组。</p><time>11 月 30 日 · 手动添加</time></div><button class="btn btn-ghost">删除</button></div>
+          <div class="panel-head"><h2>已存记忆</h2><span class="tag">3 条</span></div>
+          <div class="mem-item"><div><p>并发写问题首次出现在 11 月 28 日，与 P0-06 无关。</p><time>昨天 · C-03</time></div><button class="btn btn-ghost">删除</button></div>
+          <div class="mem-item"><div><p>PRD 里的「兼容旧客户端」指 0.8 以前版本，不支持自动迁移。</p><time>12 月 5 日 · 日常</time></div><button class="btn btn-ghost">删除</button></div>
+          <div class="mem-item"><div><p>任务卡不超过 5 条，超过先分组。</p><time>11 月 30 日 · 手动</time></div><button class="btn btn-ghost">删除</button></div>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>维护</h2></div>
-          ${row('导出记忆','JSON 格式，可用于迁移到另一台机器。','<button class="btn">导出</button>')}
-          ${row('清空全部记忆','不可撤销。','<button class="btn btn-danger">清空</button>')}
+          ${row('导出记忆','<button class="btn">导出</button>','JSON')}
+          ${row('清空记忆','<button class="btn btn-danger">清空</button>','不可撤销')}
         </section>`
     },
 
     runtime: {
-      group:'运行环境', title:'终端与浏览器', desc:'agent 执行命令、打开网页所用的真实环境。',
+      group:'运行环境', title:'终端与浏览器',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>终端</h2><p>默认使用登录 shell，环境变量与你在终端里一致。</p></div>
-          ${row('Shell','','<select class="field" style="min-width:180px"><option>/bin/zsh -l</option><option>/bin/bash</option><option>PowerShell 7</option></select>','tall')}
-          ${row('工作目录','','<div class="pathbox"><span>~/koven-agent</span></div>')}
-          ${row('命令超时','超过后终止并回报。','<div class="row-ctl"><input class="field mono" value="300" style="width:78px" /><span class="mono dim">秒</span></div>')}
-          ${row('继承环境变量','包括代理与 PATH。',sw(true))}
+          <div class="panel-head"><h2>终端</h2></div>
+          ${row('Shell','<select class="field" style="min-width:170px"><option>/bin/zsh -l</option><option>/bin/bash</option><option>PowerShell 7</option></select>')}
+          ${row('工作目录','<div class="pathbox"><span>~/koven-agent</span></div>')}
+          ${row('命令超时','<input class="field mono" value="300" style="width:74px" />','秒')}
+          ${row('继承环境变量',sw(true))}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>浏览器</h2><p>用于登录态页面与需要 JS 的站点。</p></div>
-          ${row('启用浏览器自动化','',sw(true))}
-          ${row('无头模式','看不到界面，速度更快；遇到验证码会失败。',sw(false))}
-          ${row('复用本机登录态','使用独立 profile，不碰你的日常浏览器。',sw(true))}
-          ${row('网络代理','','<input class="field mono w-full" value="http://127.0.0.1:7890" style="max-width:280px" />','tall')}
+          <div class="panel-head"><h2>浏览器</h2></div>
+          ${row('浏览器自动化',sw(true))}
+          ${row('无头模式',sw(false))}
+          ${row('复用本机登录态',sw(true))}
+          ${row('网络代理','<input class="field mono" value="http://127.0.0.1:7890" style="max-width:260px" />')}
         </section>`
     },
 
     delegate: {
-      group:'运行环境', title:'子代理', desc:'工作室里角色并行工作的上限与默认配置。',
+      group:'运行环境', title:'子代理',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>并发</h2><p>并发越高越吃额度；超过上限的任务排队而不是失败。</p></div>
-          ${row('同时运行上限','','<div class="row-ctl"><input class="field mono" value="3" style="width:64px" /><span class="mono dim">个</span></div>')}
-          ${row('默认模型','','<select class="field"><option>Sonnet 4.5</option><option>Opus 4.5</option><option>Haiku 4.5</option></select>','tall')}
-          ${row('单任务超时','','<div class="row-ctl"><input class="field mono" value="20" style="width:64px" /><span class="mono dim">分钟</span></div>')}
+          <div class="panel-head"><h2>并发</h2></div>
+          ${row('同时运行上限','<input class="field mono" value="3" style="width:62px" />','个')}
+          ${row('默认模型','<select class="field"><option>Sonnet 4.5</option><option>Opus 4.5</option><option>Haiku 4.5</option></select>')}
+          ${row('单任务超时','<input class="field mono" value="20" style="width:62px" />','分钟')}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>边界</h2><p>子代理不能改这些之外的路径，也不能再派子代理。</p></div>
-          ${row('允许委派','关闭后所有任务由架构师自己完成。',sw(true))}
-          ${row('允许子代理再派发','默认关闭，避免层级失控。',sw(false))}
-          ${row('共享工作区','关闭后每个子代理独立 worktree。',sw(true))}
-          ${row('失败自动重试','同一失败原因只重试一次。',sw(true))}
+          <div class="panel-head"><h2>边界</h2></div>
+          ${row('允许委派',sw(true))}
+          ${row('子代理再派发',sw(false))}
+          ${row('共享工作区',sw(true))}
+          ${row('失败自动重试',sw(true))}
         </section>`
     },
 
     search: {
-      group:'运行环境', title:'搜索', desc:'agent 检索资料时使用的通道与安全策略。',
+      group:'运行环境', title:'搜索',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>通道</h2><p>内置通道不需要密钥，深度检索需要第三方。</p></div>
-          <div class="row"><div class="row-label"><b>检索提供方</b><span>影响结果质量与响应速度。</span></div><div class="row-ctl">
+          <div class="panel-head"><h2>通道</h2></div>
+          <div class="row"><div class="row-label"><b>检索提供方</b></div><div class="row-ctl">
             <div class="seg" role="group"><button aria-pressed="false">内置</button><button aria-pressed="true">Tavily</button><button aria-pressed="false">Exa</button></div></div></div>
-          ${row('密钥','保存在钥匙串。','<div class="row-ctl"><div class="pathbox"><span>tvly-••••••9b2c</span></div><button class="btn">测试</button></div>')}
-          ${row('每次条数','','<div class="row-ctl"><input class="field mono" value="8" style="width:64px" /><span class="mono dim">条</span></div>')}
-          ${row('抓取正文','检索后打开页面取全文，成本更高但证据更硬。',sw(true))}
-          ${row('安全搜索','过滤成人内容。',sw(true))}
+          ${row('密钥','<div class="pathbox"><span>tvly-••••••9b2c</span></div><button class="btn">测试</button>')}
+          ${row('每次条数','<input class="field mono" value="8" style="width:62px" />','条')}
+          ${row('抓取正文',sw(true))}
+          ${row('安全搜索',sw(true))}
         </section>
         <section class="panel">
           <div class="panel-head"><h2>站点规则</h2></div>
-          ${row('总是允许','','<textarea class="field w-full" spellcheck="false" rows="3">docs.anthropic.com&#10;github.com&#10;developer.mozilla.org</textarea>','stack')}
-          ${row('禁止访问','','<textarea class="field w-full" spellcheck="false">（空）</textarea>','stack')}
+          ${row('总是允许','<textarea class="field w-full" spellcheck="false" rows="3">docs.anthropic.com&#10;github.com&#10;developer.mozilla.org</textarea>','','stack')}
+          ${row('禁止访问','<textarea class="field w-full" spellcheck="false">（空）</textarea>','','stack')}
         </section>`
     },
 
     tools: {
-      group:'工具与扩展', title:'工具与密钥', desc:'agent 能调用的原子工具，以及它们背后的凭据。',
+      group:'工具与扩展', title:'工具与密钥',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>工具</h2><p>关闭后模型看不到这个工具，也不会尝试调用。</p><span class="tag">8 个已启用</span></div>
-          ${[['read_file','读文件','# 只读'],['write_file','写文件','# 写'],['edit_file','精确编辑','# 写'],['run_command','执行命令','# 执行'],['search_code','代码检索','# 只读'],['web_search','网页搜索','# 检索'],['web_extract','抓取正文','# 检索'],['git_inspect','Git 检查','# 只读']].map(t=>`
-            <div class="row" style="padding:9px 16px">
-              <div class="row-label"><b style="font-family:var(--font-mono);font-size:11.5px">${t[0]}</b><span>${t[1]} · ${t[2].replace('# ','')}</span></div>
-              <div class="row-ctl">${sw(true)}</div>
+          <div class="panel-head"><h2>工具</h2><span class="tag">8 个已启用</span></div>
+          ${[['read_file','只读'],['write_file','写'],['edit_file','写'],['run_command','执行'],['search_code','只读'],['web_search','检索'],['web_extract','检索'],['git_inspect','只读']].map(t=>`
+            <div class="row" style="padding:8px 0">
+              <div class="row-label"><b class="mono-name">${t[0]}</b></div>
+              <div class="row-ctl">${sw(true)}<span class="rnote">${t[1]}</span></div>
             </div>`).join('')}
         </section>
         <section class="panel" data-od-id="settings-tools-keys">
-          <div class="panel-head"><h2>工具密钥</h2><p>只写不读，界面只显示末四位。</p><span class="tag">4 项</span></div>
-          ${[['Tavily','tvly-••••9b2c','已配置','搜索 · 抓取'],['Firecrawl','—','未配置','搜索 · 抓取'],['fal.ai（FLUX）','—','未配置','图像'],['GitHub','ghp-••••42da','90 天后过期','代码托管']].map(k=>`
-            <div class="row"><div class="row-label"><b>${k[0]}</b><span class="mono" style="font-size:10.5px">${k[1]==='—'?k[3]:k[1]+' · '+k[3]}</span></div>
-            <div class="row-ctl"><span class="chip ${k[2]==='已配置'?'ok':k[2]==='未配置'?'':'warn'}"><i class="dot"></i>${k[2]}</span>${k[2]==='未配置'?'<button class="btn">粘贴 Key</button>':'<button class="btn">替换</button><button class="btn btn-ghost">测试</button>'}</div></div>`).join('')}
-          <div style="padding:11px 16px;border-top:1px solid var(--border-soft)">
-            <button class="btn btn-ghost" data-goto="account">模型凭据去「连接与授权」→</button>
-          </div>
+          <div class="panel-head"><h2>密钥</h2><span class="tag">1 / 4</span></div>
+          ${[['Tavily','tavily','tvly-••••9b2c','已配置','搜索 · 抓取'],['Firecrawl','firecrawl','—','未配置','搜索 · 抓取'],['fal.ai','fal','—','未配置','图像'],['GitHub','github','ghp-••••42da','90 天后过期','代码托管']].map(k=>`
+            <div class="conn"><img class="src-logo" src="assets/tools/${k[1]}.png" alt="" width="22" height="22" loading="lazy">
+              <div class="conn-id"><div class="conn-name">${k[0]}<span class="cap-tag">${k[4]}</span></div>
+              ${k[2]==='—'?'':`<div class="conn-sub">${k[2]}</div>`}</div>
+              <span class="conn-st">${k[3]}</span>
+              <div class="conn-acts">${k[3]==='未配置'?'<button class="btn">粘贴</button>':'<button class="btn btn-ghost">替换</button><button class="btn btn-ghost">测试</button>'}</div>
+            </div>`).join('')}
+          <div class="panel-foot"><button class="btn btn-ghost" data-goto="account">模型凭据 → 连接与授权</button></div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>命令允许名单</h2><p>名单内的命令不需要二次确认。</p></div>
+          <div class="panel-head"><h2>命令允许名单</h2></div>
           <div class="row stack"><textarea class="field w-full" spellcheck="false">pnpm test
 pnpm lint
 git status
@@ -1497,33 +1483,31 @@ git diff</textarea></div>
     },
 
     extensions: {
-      group:'工具与扩展', title:'扩展', desc:'给 agent 增加新工具，权限在安装时锁定。',
+      group:'工具与扩展', title:'扩展',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>已安装</h2><p>共 3 个，全部为本机来源。</p></div>
-          ${[['Figma','读取设计稿与变量，导出切图','tool','读写文件'],['Notion','读写页面与数据库','N','联网'],['Playwright','浏览器自动化与截图','PW','执行命令']].map((e,i)=>`
-            <div class="ext"><span class="ic">${e[2]}</span>
-              <div><b>${e[0]}</b><span>${e[1]} · 权限：${e[3]}</span></div>
+          <div class="panel-head"><h2>已安装</h2><span class="tag">3 个</span></div>
+          ${[['Figma','设计稿与变量','读写文件'],['Notion','页面与数据库','联网'],['Playwright','浏览器与截图','执行命令']].map((e,i)=>`
+            <div class="ext"><div><b>${e[0]}</b><span>${e[1]} · ${e[2]}</span></div>
               <div class="r"><span class="chip ${i<2?'ok':''}"><i class="dot"></i>${i<2?'已启用':'已停用'}</span>${sw(i<2)}</div>
             </div>`).join('')}
-          <div style="padding:12px 16px;border-top:1px solid var(--border-soft);display:flex;gap:8px">
-            <button class="btn">＋ 安装本地扩展</button><button class="btn btn-ghost">打开扩展目录</button>
-          </div>
+          <div class="panel-foot"><button class="btn">＋ 安装本地扩展</button><button class="btn btn-ghost">打开目录</button></div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>安全</h2><p>扩展不能读取密钥，除非安装时单独授权。</p></div>
-          ${row('安装前显示权限清单','',sw(true))}
-          ${row('允许扩展执行命令','默认关闭。',sw(false))}
+          <div class="panel-head"><h2>安全</h2></div>
+          ${row('安装前显示权限',sw(true))}
+          ${row('允许扩展执行命令',sw(false))}
         </section>`
     },
 
     about: {
-      group:'关于', title:'关于与更新', desc:'版本、更新通道与开源许可。',
+      group:'关于', title:'关于与更新',
       body: () => `
         <section class="panel">
-          <div class="panel-head"><h2>Koven 0.9.4</h2><p>构建 2026-12-01 · Electron 34</p></div>
-          ${row('更新通道','','<select class="field"><option>稳定版</option><option>预览版</option></select>','tall')}
-          ${row('检查更新','上次检查：今天 09:12','<button class="btn">检查</button>')}
+          <div class="panel-head"><h2>版本</h2><span class="tag">0.9.4 · 2026-12-01</span></div>
+          ${row('更新通道','<select class="field"><option>稳定版</option><option>预览版</option></select>')}
+          ${row('检查更新','<button class="btn">检查</button>','今天 09:12')}
+          ${row('开源许可','<button class="btn">第三方许可</button>')}
         </section>
         <section class="panel">
           <div class="panel-head"><h2>最近变更</h2></div>
@@ -1532,10 +1516,9 @@ git diff</textarea></div>
           <div class="mem-item"><div><p>设置：模型与提供方合并为同一屏。</p><time>0.9.3 · 11 月 24 日</time></div></div>
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>许可与诊断</h2></div>
-          ${row('开源许可','','<button class="btn">查看第三方许可</button>')}
-          ${row('导出诊断包','不包含密钥与项目文件。','<button class="btn">导出 zip</button>')}
-          ${row('重置所有设置','回到默认值，项目数据不受影响。','<button class="btn btn-danger">重置</button>')}
+          <div class="panel-head"><h2>维护</h2></div>
+          ${row('导出诊断包','<button class="btn">导出</button>','不含密钥')}
+          ${row('重置设置','<button class="btn btn-danger">重置</button>','项目数据不受影响')}
         </section>`
     }
   };
@@ -1578,31 +1561,31 @@ git diff</textarea></div>
   function stepBody(cur, conflict){
     if (step === 'look') {
       return `
-        <h3>形象</h3><p class="hint">预设只提供形态，颜色跟角色走。同一形态换一个角色色，仍然像同一个人。</p>
+        <h3>形象</h3><p class="hint">形态共用，颜色跟角色</p>
         <div class="preset-grid" id="presetGrid">
           ${['pt-architect','pt-backend','pt-frontend','pt-researcher','pt-security','pt-docs','pt-verifier','pt-neutral'].map((p,i)=>`
             <button class="preset" data-preset="${p}" aria-pressed="${p===preset}" aria-label="形态 ${i+1}" title="形态 ${i+1}" style="--pt-accent:${colorCss()}">
               <svg viewBox="0 0 96 96" aria-hidden="true"><use href="#${p}"/></svg><span class="tick">✓</span>
             </button>`).join('')}
         </div>
-        <p class="hint" style="margin-top:8px">8 种形态 · 第 8 种是中性形态，适合新建的通用成员。</p>
+        <p class="hint" style="margin-top:8px">第 8 种为中性形态</p>
         <div class="preset-strip">
           <div class="sz"><span class="pt-frame" style="width:24px;height:24px;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96"><use href="#${preset}"/></svg></span>24</div>
           <div class="sz"><span class="pt-frame" style="width:40px;height:40px;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96"><use href="#${preset}"/></svg></span>40</div>
           <div class="sz"><span class="pt-frame" style="width:64px;height:64px;--pt-accent:${colorCss()}"><svg viewBox="0 0 96 96"><use href="#${preset}"/></svg></span>64</div>
-          <p class="note">列表 24 / 卡片 40 / 编辑预览 64。小尺寸用同一形态，不缩放大图。</p>
+          <p class="note">列表 24 · 卡片 40 · 预览 64</p>
         </div>
-        <h3 style="margin-top:4px">主色</h3><p class="hint">与已启用角色的色相至少相差 20°，否则看板与时间线会分不清谁是谁。</p>
+        <h3 style="margin-top:4px">主色</h3><p class="hint">与已有角色至少相差 20°</p>
         <div class="swatches" id="swatches">
           ${HUES.map((h,i)=>`<button class="swatch-btn" data-color="${i}" aria-pressed="${i===colorIdx}" aria-label="${h.label}" title="${h.label} · ${h.h}°" style="background:oklch(${hueL(h)*100}% ${h.c} ${h.h})"></button>`).join('')}
         </div>
         ${conflict ? `<div class="alert"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.5 14 13H2z"/><path d="M8 6.4v3M8 11.2v.2"/></svg>
-          <p>与「${conflict.r.name}」的色相只差 ${conflict.d}°，在时间线与看板上会看混；建议改用青蓝 200°。</p>
+          <p>与「${conflict.r.name}」只差 ${conflict.d}°，看板会看混。</p>
           <div class="act"><button data-suggest="4">用建议色</button></div></div>` : ''}`;
     }
     if (step === 'duty') {
       return `
-        <h3>职责</h3><p class="hint">一句话职责会出现在成员列表、看板卡与主线里，尽量用动词。</p>
+        <h3>职责</h3><p class="hint">出现在成员列表与看板卡</p>
         <div class="grid2">
           <div><span class="lbl-sm">名称</span><input class="field w-full" value="${cur.name}" data-field="name" /></div>
           <div><span class="lbl-sm">一句话职责</span><input class="field w-full" value="${cur.duty}" data-field="duty" /></div>
@@ -1615,11 +1598,11 @@ git diff</textarea></div>
               <div class="seg" role="group"><button aria-pressed="${c[2]}">允许</button><button aria-pressed="false">禁止</button></div>
             </div>`).join('')}
         </div>
-        <div class="model-when" style="margin-top:14px"><b>高级 · 工具清单</b><br/>read_file · write_file · edit_file · search_code · web_search（在「工具与密钥」里统一管理）</div>
-        <p class="hint" style="margin-top:10px">这个角色会在「需要写说明与变更记录」时出现；合并前会自动补一条变更摘要。</p>`;
+        <div class="model-when" style="margin-top:14px"><b>工具清单</b><br/>read_file · write_file · edit_file · search_code · web_search</div>
+`;
     }
     return `
-      <h3>模型</h3><p class="hint">默认跟随「模型分配」里的主力模型，只有需要更高判断力时才单独指定。</p>
+      <h3>模型</h3><p class="hint">默认跟随主力模型</p>
       <div class="grid2">
         <div><span class="lbl-sm">提供方</span><select class="field w-full"><option>跟随全局</option><option>Anthropic</option><option>OpenAI</option><option>Google</option></select></div>
         <div><span class="lbl-sm">模型</span><select class="field w-full"><option>跟随全局（Sonnet 4.5）</option><option>Opus 4.5</option><option>Haiku 4.5</option></select></div>
@@ -1630,7 +1613,7 @@ git diff</textarea></div>
       <div style="margin-top:14px"><span class="lbl-sm">单任务预算上限</span>
         <div style="display:flex;align-items:center;gap:8px"><input class="field mono" value="2.00" style="width:90px" /><span class="mono dim">USD</span></div>
       </div>
-      <div class="model-when"><b>调用时机</b><br/>文档角色只在交付前与合并前被架构师唤起，单轮通常 1–2 次，预算压力小。</div>`;
+      <div class="model-when"><b>调用时机</b><br/>交付前与合并前，由架构师唤起</div>`;
   }
 
   function renderRoles(){
@@ -1638,8 +1621,7 @@ git diff</textarea></div>
     const conflict = conflictWith();
     $('#contentInner').innerHTML = `
       <div class="page-head">
-        <div><div class="eyebrow">团队 · 仅工作室</div><h1>角色与预设</h1>
-        <p>形象、职责、模型，三步一个人。</p></div>
+        <div><div class="eyebrow">团队 · 仅工作室</div><h1>角色与预设</h1></div>
         <div class="page-actions"><button class="btn btn-ghost" id="rolesReset">重置</button><button class="btn btn-primary" id="rolesSave">保存</button></div>
       </div>
       <div class="roles-layout">
@@ -1667,7 +1649,7 @@ git diff</textarea></div>
       </div>
 
       <section class="panel" style="margin-top:14px">
-        <div class="panel-head"><h2>团队预设</h2><p>替换成员与分工；正在编辑的改动会丢失。</p><span class="tag">3 套</span></div>
+        <div class="panel-head"><h2>团队预设</h2><span class="tag">3 套</span></div>
         <div class="tpresets">
           ${[
             ['精益三人组','架构师 + 后端 + 验收，适合小改动与热修','3 人','已应用'],
@@ -1765,7 +1747,7 @@ git diff</textarea></div>
     const s = SCREENS[active];
     $('#contentInner').innerHTML = `
       <div class="page-head">
-        <div><div class="eyebrow">${s.group}</div><h1>${s.title}</h1><p>${s.desc}</p></div>
+        <div><div class="eyebrow">${s.group}</div><h1>${s.title}</h1></div>
       </div>
       ${s.body()}`;
     $$('.panel', $('#contentInner')).forEach((el, i) => el.setAttribute('data-od-id', 'settings-' + active + '-panel-' + i));
@@ -1810,10 +1792,6 @@ git diff</textarea></div>
     function syncThemeCards(){
       const pref = (window.kovenTheme ? kovenTheme.pref() : 'dark');
       $$('.theme-card').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.theme === pref)));
-      const hint = $('#themeHint');
-      if (hint) hint.textContent = pref === 'system'
-        ? '跟随系统外观；系统切换时会自动跟着变。'
-        : (pref === 'light' ? '浅色下角色色已压深，白底上仍有 4.5:1 对比。' : '深色下角色色的分离度最好，长时间挂机更省眼。');
     }
     function repaintSwatches(){
       const paint = (b, idx) => { const h = HUES[idx]; if (h) b.style.background = 'oklch(' + (hueL(h) * 100) + '% ' + h.c + ' ' + h.h + ')'; };
@@ -1917,7 +1895,7 @@ git diff</textarea></div>
       const inp = document.getElementById('key-' + id);
       const v = inp ? inp.value.trim() : '';
       if (!v) { showToast('先粘贴 Key'); return; }
-      connFinish(id, 'ok', '已配置 · 探测 HTTP 200 · 312ms');
+      connFinish(id, 'ok', '探测 200');
       showToast('已验证：HTTP 200 · 312ms');
       return;
     }
@@ -1933,32 +1911,30 @@ git diff</textarea></div>
         if (cd) cd.textContent = fmtLeft(c.left) + ' 后过期';
       }, 1000);
       paintConn(id);
-      setTimeout(() => { if (CONN[id].status === 'pending') connFinish(id, 'ok', '已授权 · 刚刚 · 访问令牌 12 天后到期'); }, 7000);
+      setTimeout(() => { if (CONN[id].status === 'pending') connFinish(id, 'ok', '剩 12 天'); }, 7000);
       return;
     }
     if (act === 'refresh') {
-      c.status = 'ok'; c.note = '已续期 · 令牌 12 天后到期'; c.brief = '剩 12 天 · 刚刚续期';
+      c.status = 'ok'; c.note = '已续期'; c.brief = '剩 12 天';
       paintConn(id); refreshConnSummary(); showToast('已续期'); return;
     }
     if (act === 'read') {
       openConnDialog('读取 ' + c.name + ' 的登录令牌',
-        '<p class="dlg-p">终端里 <span class="mono">' + c.how + '</span> 生成令牌，读进本机保险库；源文件 <span class="mono">' + c.path + '</span> 只读，不改名、不上传。</p>' +
-        '<div class="riskline">' + c.risk + '</div>',
+        '<p class="dlg-p">读取 <span class="mono">' + c.path + '</span>，写入本机保险库；源文件只读。</p>' +
+        '<div class="riskline">第三方客户端使用订阅凭据可能违反厂商条款。</div>',
         '读取', function(){
-          connFinish(id, 'ok', '已读取 · 刚刚 · 来源 ' + c.path);
+          connFinish(id, 'ok', '令牌已读');
           showToast('已读取并写入本机保险库');
         });
       return;
     }
     if (act === 'disconnect') {
       openConnDialog(c.kind === 'key' ? '移除 ' + c.name + ' 的 Key' : '断开 ' + c.name,
-        '<p class="dlg-p">保险库里的凭据会被删除。正在用这个来源的会话，下一轮会失败。</p>' +
-        '<p class="dlg-p">本地会话、文件与团队配置都不受影响；重新连接后可以继续用。</p>' +
-        '<p class="dlg-p">' + (c.kind === 'key' ? 'Key 要回厂商控制台重新复制。' : '重新登录要在浏览器再授权一次。') + '</p>',
+        '<p class="dlg-p">删除本机凭据。正在用这个来源的会话，下一轮会失败；本地会话与团队配置不受影响。</p>',
         c.kind === 'key' ? '移除' : '断开', function(){
           c.status = 'idle'; c.ack = false; c.open = false;
           c.note = c.kind === 'cli' ? '未检测到登录文件' : '未连接';
-          c.brief = c.kind === 'cli' ? '未找到本机凭据' : (c.kind === 'key' ? '官网生成 Key 后粘贴' : '设备码授权 · 约 30 秒');
+          c.brief = c.kind === 'cli' ? '未找到凭据' : '';
           paintConn(id); refreshConnSummary(); showToast('已断开 ' + c.name);
         });
       return;

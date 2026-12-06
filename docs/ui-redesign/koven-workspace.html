@@ -943,6 +943,8 @@
   .tb-acct:hover{background:var(--raise-3)}
   .tb-acct.on{background:var(--ac-tint)}
   .tb-acct.on:hover{background:var(--ac-tint-2)}
+  .tb-acct .src-logo{width:26px;height:26px;border-radius:7px;object-fit:contain;
+    box-shadow:0 0 0 1px color-mix(in oklab, var(--fg-max) 13%, transparent)}
   .tb-acct .ava{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;
     font:600 11px var(--font-body);color:var(--fg-max);
     background:color-mix(in oklch,var(--role) 34%,var(--nav));
@@ -1070,24 +1072,23 @@
         <div class="tb-pop" id="connPop" aria-label="模型来源">
           <div class="hd">已连接 6 个来源 · 模型 101</div>
           <button class="tb-acct on" data-conn-row data-href="koven-settings.html#account">
-            <span class="ava" data-role="architect">N</span>
-            <span class="tx"><b>Nous Portal</b><small>订阅登录 · 已授权 2 小时前</small></span>
+            <img class="src-logo" src="assets/providers/nous.png" alt="" width="26" height="26" loading="lazy">
+            <span class="tx"><b>Nous Portal</b><small>订阅 · 剩 12 天</small></span>
             <span class="now">生图</span>
           </button>
           <button class="tb-acct" data-conn-row data-href="koven-settings.html#account">
-            <span class="ava" data-role="backend">C</span>
-            <span class="tx"><b>Codex CLI</b><small>官方 CLI · 令牌 41 天后轮换</small></span>
+            <img class="src-logo" src="assets/providers/openai.png" alt="" width="26" height="26" loading="lazy">
+            <span class="tx"><b>Codex CLI</b><small>CLI · 41 天轮换</small></span>
             <span class="now">生图</span>
           </button>
           <button class="tb-acct" data-conn-row data-href="koven-settings.html#account">
-            <span class="ava" data-role="researcher">A</span>
-            <span class="tx"><b>Claude Code</b><small>官方 CLI · 环境变量</small></span>
+            <img class="src-logo" src="assets/providers/anthropic.png" alt="" width="26" height="26" loading="lazy">
+            <span class="tx"><b>Claude Code</b><small>CLI · 环境变量</small></span>
           </button>
           <button class="tb-acct" data-conn-row data-href="koven-settings.html#account">
-            <span class="ava" data-role="docs">D</span>
-            <span class="tx"><b>DeepSeek</b><small>API Key · 探测 HTTP 200</small></span>
+            <img class="src-logo" src="assets/providers/deepseek.png" alt="" width="26" height="26" loading="lazy">
+            <span class="tx"><b>DeepSeek</b><small>Key · 探测 200</small></span>
           </button>
-          <div class="tb-note">连的是<b>厂商账号</b>，不是 Koven 账号；凭据只存本机。</div>
           <button class="tb-act" id="connGo">管理连接</button>
         </div>      </div>
     </div>

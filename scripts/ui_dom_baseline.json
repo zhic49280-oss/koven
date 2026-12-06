@@ -2,10 +2,13 @@
   "koven-settings": [
     "alert",
     "btn-danger",
-    "caps",
+    "cap-tag",
     "devmeta",
     "extra",
-    "step-lbl"
+    "mono-name",
+    "panel-foot",
+    "rnote",
+    "src-logo"
   ],
   "koven-workspace": [
     "a",
@@ -51,6 +54,7 @@
     "roles",
     "s24",
     "s28",
+    "src-logo",
     "state",
     "steer",
     "tb-dot",
@@ -91,6 +95,7 @@
     "sheet",
     "shell",
     "skel-line",
+    "src-logo",
     "stat",
     "u-card",
     "u-states",

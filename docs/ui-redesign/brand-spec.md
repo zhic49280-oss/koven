@@ -147,6 +147,20 @@ alpha 不随主题变——`color-mix(in oklab, var(--shadow-ink) 50%, transpare
 - 切换时 `--role-*`、`--accent` 等变量自动生效；**只有内联写死的颜色需要重绘**
   （设置页的角色色板与编辑区主色，由 `koven:theme` 事件重算）。
 
+## 9. 服务商标识：真实 logo，统一底板
+
+服务商 logo 不是装饰，是识别入口。稿内 `assets/providers/` 与 `assets/tools/` 是从仓库 `apps/desktop/src/assets/` 统一导出的 96×96 PNG：
+
+| 情况 | 处理 | 例 |
+|---|---|---|
+| 透明底、深墨色 | 合成白板 `#FFFFFF`，图形占 66% | Nous、DeepSeek、通义、GitHub、MiniMax |
+| 透明底、浅墨色 | 合成深板 `#141B26`，否则浅色主题下消失 | Anthropic、OpenAI |
+| 自带满底图形 | 只做 22% 圆角裁切，保留原底色 | OpenRouter、Tavily、Firecrawl、fal、xAI |
+
+渲染：`border-radius:5px`、`object-fit:contain`、外圈 `1px color-mix(in oklab, var(--fg-max) 13%, transparent)`。两种主题共用同一张图，不做反色滤镜——反色会把品牌色一起改掉。
+
+**不要**用字母方块冒充品牌（`N`/`C`/`A`/`通`）；那是加载失败的长相。
+
 ## 8. 状态色：用量读数只有三档
 
 输入区那一行（上下文占比 / 缓存命中 / 生成速度）用状态色，不用角色色：

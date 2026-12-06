@@ -798,6 +798,8 @@
 
   /* ---------- 16 授权与连接 ---------- */
   .authrow{display:flex;align-items:center;gap:9px}
+  .src-logo{width:26px;height:26px;flex:none;border-radius:7px;object-fit:contain;
+    box-shadow:0 0 0 1px color-mix(in oklab, var(--fg-max) 13%, transparent)}
   .alogo{width:26px;height:26px;flex:none;border-radius:8px;display:grid;place-items:center;
     font:600 11px var(--font-body);color:var(--fg-2);background:var(--surface-2);
     box-shadow:inset 0 0 0 1px var(--border)}
@@ -1478,8 +1480,8 @@
       <div class="sec-head">
         <div>
           <div class="sec-k">16 · Auth</div>
-          <h2>没有账号可切，只有凭据可连</h2>
-          <p>Koven 不注册、不托管身份。这里的状态全部围绕「一次厂商授权」：等待、被拒、过期、state 不匹配、Key 失效、续期失败。每一种都要写清下一步，而不是只给一句报错。</p>
+          <h2>授权与连接</h2>
+          <p>没有账号体系：一次授权换一次模型能力。六种中途状态，每种都给下一步。</p>
         </div>
         <span class="tag">3 类入口 · 6 种中途状态</span>
       </div>
@@ -1487,10 +1489,10 @@
       <div class="grid g2">
         <div class="demo" data-od-id="auth-pending">
           <h3>设备码等待 <span class="pill">倒计时是真的</span></h3>
-          <p>代码只在后端与界面之间传递，token 从不出现在这一层。每 2 秒轮询一次，成功后自动收起这一步。</p>
+          <p>令牌不进界面；每 2 秒轮询，成功即收起。</p>
           <div class="statebox" style="padding:12px">
             <div class="authrow">
-              <span class="alogo">N</span>
+              <img class="src-logo" src="assets/providers/nous.png" alt="" width="26" height="26">
               <div><b>Nous Portal</b><div class="ahint">设备码 · <span class="mono">client_id=hermes-cli</span></div></div>
               <span class="chip warn"><i class="dot"></i>等待授权</span>
             </div>
@@ -1511,7 +1513,7 @@
 
         <div class="demo" data-od-id="auth-failures">
           <h3>五种失败，五种下一步</h3>
-          <p>失败态要回答「谁能修、怎么修」。不写「未知错误」这种没有信息的字。</p>
+          <p>每种失败写清谁能修、怎么修。</p>
           <div class="flowlist">
             <div class="fl"><span class="chip bad">已拒绝</span><div><b>你在授权页点了拒绝</b><span>重发设备码，或改用 API Key；不反复弹同一个授权页。</span></div></div>
             <div class="fl"><span class="chip bad">已过期</span><div><b>代码 5 分钟内没用</b><span>「重新发码」拿新的一串，不用重启应用。</span></div></div>
@@ -1523,17 +1525,17 @@
 
         <div class="demo" data-od-id="auth-cli">
           <h3>官方 CLI 读取 <span class="pill">弹窗</span></h3>
-          <p>读别人的登录态是敏感动作：先说命令、路径与只读保证，确认后才写进本机保险库。</p>
+          <p>先说命令与路径，确认后写入本机保险库。</p>
           <div class="row" style="padding-top:2px"><button class="btn" data-open="dlg-cli">打开确认</button></div>
           <div class="note">同一条来源的四种探测结果：可用 / 未安装 / 无法读取 / 官方不支持，各自有对应文案。</div>
         </div>
 
         <div class="demo" data-od-id="auth-keyfail">
           <h3>Key 失效 <span class="pill">行内，不弹窗</span></h3>
-          <p>401 是单行的事：留在原行报错，给「去控制台重拿」和「换来源」两条路，不让整页变红。</p>
+          <p>401 留在原行，给两条出路，不整页变红。</p>
           <div class="statebox err" style="padding:12px">
             <div class="authrow">
-              <span class="alogo">D</span>
+              <img class="src-logo" src="assets/providers/deepseek.png" alt="" width="26" height="26">
               <div><b>DeepSeek</b><div class="ahint">API Key · <span class="mono">sk-••9c07</span></div></div>
               <span class="chip bad"><i class="dot"></i>验证失败</span>
             </div>
