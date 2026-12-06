@@ -196,10 +196,7 @@ export default function Titlebar({
           title={t('app.settings.aria')}
           onClick={onOpenSettings}
         >
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <circle cx="8" cy="8" r="2.2" />
-            <path d="M8 1.8v1.6M8 12.6v1.6M2.4 8h1.6M12 8h1.6M3.9 3.9l1.2 1.2M10.9 10.9l1.2 1.2M12.1 3.9l-1.2 1.2M5.1 10.9l-1.2 1.2" />
-          </svg>
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" fillRule="evenodd"><path d="M6.44 1.23 L9.56 1.23 L9.62 2.9 L10.46 3.25 L11.68 2.11 L13.89 4.32 L12.75 5.54 L13.1 6.38 L14.77 6.44 L14.77 9.56 L13.1 9.62 L12.75 10.46 L13.89 11.68 L11.68 13.89 L10.46 12.75 L9.62 13.1 L9.56 14.77 L6.44 14.77 L6.38 13.1 L5.54 12.75 L4.32 13.89 L2.11 11.68 L3.25 10.46 L2.9 9.62 L1.23 9.56 L1.23 6.44 L2.9 6.38 L3.25 5.54 L2.11 4.32 L4.32 2.11 L5.54 3.25 L6.38 2.9Z M8 5.95a2.05 2.05 0 1 0 0 4.1 2.05 2.05 0 0 0 0-4.1Z" /></svg>
         </button>
 
         <div className="tb-wrap">

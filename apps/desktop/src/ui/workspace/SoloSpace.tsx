@@ -424,10 +424,7 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
             settingsStore.open('general')
           }}
         >
-          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <circle cx="9" cy="9" r="2.4" />
-            <path d="M9 2.2v1.7M9 14.1v1.7M2.2 9h1.7M14.1 9h1.7M4.3 4.3l1.2 1.2M12.5 12.5l1.2 1.2M13.7 4.3l-1.2 1.2M5.5 12.5l-1.2 1.2" />
-          </svg>
+          <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor" fillRule="evenodd"><path d="M6.44 1.23 L9.56 1.23 L9.62 2.9 L10.46 3.25 L11.68 2.11 L13.89 4.32 L12.75 5.54 L13.1 6.38 L14.77 6.44 L14.77 9.56 L13.1 9.62 L12.75 10.46 L13.89 11.68 L11.68 13.89 L10.46 12.75 L9.62 13.1 L9.56 14.77 L6.44 14.77 L6.38 13.1 L5.54 12.75 L4.32 13.89 L2.11 11.68 L3.25 10.46 L2.9 9.62 L1.23 9.56 L1.23 6.44 L2.9 6.38 L3.25 5.54 L2.11 4.32 L4.32 2.11 L5.54 3.25 L6.38 2.9Z M8 5.95a2.05 2.05 0 1 0 0 4.1 2.05 2.05 0 0 0 0-4.1Z" /></svg>
         </button>
 
         <button
