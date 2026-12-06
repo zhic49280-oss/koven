@@ -15,7 +15,7 @@
 浏览器 UI 注意：后端已有 CORS（`null` / localhost 源）、所有 `/api/v1/*` 需要 `Authorization` 头（token）；
 文件选择/保存、打开资源管理器、原生主题这些 IPC 能力在浏览器里没有等价物，需要单独做 Web 版。
 
-## HTTP（141 个操作，28 组）
+## HTTP（143 个操作，28 组）
 
 ### approvals
 
@@ -241,12 +241,14 @@
 | DELETE | `/api/v1/sessions/{session_id}` | Delete Session |
 | GET | `/api/v1/sessions/{session_id}/board` | Session Board |
 | POST | `/api/v1/sessions/{session_id}/compact` | Post Session Compact |
+| GET | `/api/v1/sessions/{session_id}/diff` | Session Diff |
 | POST | `/api/v1/sessions/{session_id}/export` | Export Session Endpoint |
 | POST | `/api/v1/sessions/{session_id}/fork` | Fork Session |
 | POST | `/api/v1/sessions/{session_id}/prune` | Post Session Prune |
 | POST | `/api/v1/sessions/{session_id}/references` | Create Session Reference |
 | GET | `/api/v1/sessions/{session_id}/references` | List Session References |
 | GET | `/api/v1/sessions/{session_id}/references/{target_session_id}/turns` | Read External Turns |
+| POST | `/api/v1/sessions/{session_id}/review` | Review Session Diff |
 | GET | `/api/v1/sessions/{session_id}/snapshot` | Session Snapshot |
 | GET | `/api/v1/sessions/{session_id}/usage` | Get Session Usage |
 
