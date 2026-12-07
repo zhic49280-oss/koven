@@ -71,8 +71,10 @@ def default_home() -> Path:
         xdg = os.environ.get("XDG_DATA_HOME", "").strip()
         if xdg:
             home = Path(xdg) / DEFAULT_APP_DIR_NAME
-        else:
+        elif os.name == "nt":
             home = Path.home() / "AppData" / "Local" / DEFAULT_APP_DIR_NAME
+        else:
+            home = Path.home() / ".koven"
 
     return home
 

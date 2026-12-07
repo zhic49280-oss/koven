@@ -60,6 +60,7 @@ EXPECTED_TABLES = {
     "notifications",
     "tool_approvals",
     "team_members",
+    "diff_comments",
 }
 
 REQUIRED_INDEXES = {

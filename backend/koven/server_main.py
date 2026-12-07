@@ -129,7 +129,9 @@ def _platform_install_home() -> Path:
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
     if xdg:
         return (Path(xdg) / "Koven").expanduser()
-    return (Path.home() / "AppData" / "Local" / "Koven").expanduser()
+    if os.name == "nt":
+        return (Path.home() / "AppData" / "Local" / "Koven").expanduser()
+    return (Path.home() / ".koven").expanduser()
 
 
 def shared_home_conflict(start: Path | None = None) -> tuple[Path, Path] | None:

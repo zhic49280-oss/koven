@@ -614,8 +614,7 @@ fi
 if [ "$SKIP_SETUP" -eq 1 ]; then
     step_done '[4/5] setup' 'skipped (--skip-setup)' "$STEP_TS"
 else
-    SETUP_ARGV=("$KOVEN_EXE" setup)
-    if [ -n "$HOME_DIR" ]; then SETUP_ARGV+=(--home "$HOME_DIR"); fi
+    SETUP_ARGV=("$KOVEN_EXE" setup --home "$RUNTIME_ROOT")
     if [ "$NO_DESKTOP" -eq 1 ]; then SETUP_ARGV+=(--no-desktop); fi
     if [ "$DRY_RUN" -eq 1 ]; then
         plan "will run: $(printf '%q ' "${SETUP_ARGV[@]}")"

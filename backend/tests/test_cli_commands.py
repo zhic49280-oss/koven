@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import zipfile
 from collections.abc import Callable, Sequence
@@ -24,7 +25,8 @@ from pathlib import Path
 
 import pytest
 
-from koven import __version__, cli
+from koven import __version__, cli, server_main
+from koven.storage.paths import default_home
 
 
 @pytest.fixture()
@@ -726,3 +728,24 @@ def test_setup_installs_desktop_from_local_zip(
     assert record["source_kind"] == "zip"
     assert (home / "desktop" / "app" / "Koven.exe").is_file()
     assert "3.4.5" in out
+
+
+def test_default_home_uses_dot_koven_on_posix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When KOVEN_HOME/LOCALAPPDATA/XDG_DATA_HOME are unset on POSIX, default home is ~/.koven."""
+
+    fake_user_home = tmp_path / "ubuntu-home"
+    fake_user_home.mkdir()
+    monkeypatch.delenv("KOVEN_HOME", raising=False)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(fake_user_home))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_user_home))
+    monkeypatch.setattr(os, "name", "posix")
+
+    expected = fake_user_home / ".koven"
+    assert default_home() == expected
+    assert cli.platform_install_home() == expected
+    assert server_main._platform_install_home() == expected
+

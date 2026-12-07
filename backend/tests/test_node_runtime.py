@@ -467,7 +467,7 @@ def test_setup_installs_node_by_default(
     assert len(calls) == 1  # 默认路径真的触发了下载
     assert (home / "runtime" / "node" / "node.exe").is_file()
     assert (home / "runtime" / "node.json").is_file()
-    assert "Node 运行时已就绪" in out
+    assert "node LTS ready" in out
 
 
 def test_setup_no_node_skips_node_install(
@@ -486,7 +486,7 @@ def test_setup_no_node_skips_node_install(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "已跳过（--no-node" in out
+    assert "skipped (--no-node)" in out
     assert not (home / "runtime" / "node").exists()
     assert not (home / "runtime" / "node.json").exists()
 
@@ -503,7 +503,7 @@ def test_setup_node_failure_warns_but_exits_zero(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "Node 运行时未装上" in captured.err
+    assert "runtime/node" in captured.err and "failed" in captured.err
     assert "koven setup-node" in captured.err
-    assert "Node 运行时未完成" in captured.out
+    assert "Koven setup complete (partial" in captured.out
     assert (home / "runtime" / "browser.json").is_file()

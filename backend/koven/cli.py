@@ -510,7 +510,9 @@ def platform_install_home() -> Path:
     xdg = os.environ.get("XDG_DATA_HOME", "").strip()
     if xdg:
         return (Path(xdg) / "Koven").expanduser()
-    return (Path.home() / "AppData" / "Local" / "Koven").expanduser()
+    if os.name == "nt":
+        return (Path.home() / "AppData" / "Local" / "Koven").expanduser()
+    return (Path.home() / ".koven").expanduser()
 
 
 def shared_home_conflict(start: Path | None = None) -> tuple[Path, Path] | None:
@@ -4637,6 +4639,204 @@ def _install_managed_uv(home: Path) -> str:
         shutil.rmtree(work, ignore_errors=True)
 
 
+_STANDALONE_WORKER_SOURCE = r'''import argparse
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+
+def _wait_parent(pid: int, timeout_s: int) -> bool:
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x00100000, False, int(pid))
+        if not handle:
+            return True
+        try:
+            return kernel32.WaitForSingleObject(handle, int(timeout_s) * 1000) == 0
+        finally:
+            kernel32.CloseHandle(handle)
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _desktop_running() -> bool:
+    if os.name != "nt":
+        return False
+    root = os.environ.get("SystemRoot") or r"C:\Windows"
+    tl = shutil.which("tasklist") or str(Path(root) / "System32" / "tasklist.exe")
+    try:
+        proc = subprocess.run(
+            [tl, "/FI", "IMAGENAME eq Koven.exe", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "Koven.exe" in (proc.stdout or "")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--parent-pid", type=int, default=0)
+    parser.add_argument("--wait-seconds", type=int, default=45)
+    parser.add_argument("--desktop-wait", type=int, default=180)
+    parser.add_argument("--log", required=True)
+    parser.add_argument("--result", required=True)
+    parser.add_argument("--lock", required=True)
+    parser.add_argument("cmd", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    cmd = list(args.cmd)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+
+    log_path = Path(args.log)
+    result_path = Path(args.result)
+    lock_path = Path(args.lock)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+
+    def note(msg: str) -> None:
+        line = f"[koven] {time.strftime('%H:%M:%S')} {msg}"
+        try:
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except OSError:
+            pass
+
+    def unlink_lock() -> None:
+        try:
+            lock_path.unlink()
+        except OSError:
+            pass
+
+    note(f"worker started (waiting for pid {args.parent_pid})")
+    if not _wait_parent(args.parent_pid, args.wait_seconds):
+        note("parent process still running; abort")
+        result_path.write_text(
+            json.dumps({"ok": False, "reason": "parent process still running", "log": str(log_path)}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        unlink_lock()
+        return 1
+
+    # Give the parent uv shim launcher a moment to release Scripts/koven.exe on Windows.
+    time.sleep(0.5)
+
+    waited = 0
+    while _desktop_running() and waited < args.desktop_wait:
+        if waited == 0:
+            note("desktop is running; waiting for it to exit before touching the venv")
+        time.sleep(5)
+        waited += 5
+    if _desktop_running():
+        note(f"desktop still running after {waited}s; abort without touching the venv")
+        result_path.write_text(
+            json.dumps(
+                {"ok": False, "reason": "Koven desktop is running; close Koven and retry koven update", "log": str(log_path)},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        unlink_lock()
+        return 1
+
+    if not cmd:
+        note("missing install command; abort")
+        unlink_lock()
+        return 1
+
+    note("running: " + " ".join(cmd))
+    try:
+        with log_path.open("a", encoding="utf-8") as fh:
+            completed = subprocess.run(
+                cmd,
+                stdout=fh,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        code = int(completed.returncode)
+    except OSError as exc:
+        note(f"failed to start installer: {exc}")
+        code = 1
+    note(f"install exit={code}")
+    result_path.write_text(
+        json.dumps(
+            {
+                "ok": code == 0,
+                "reason": ""
+                if code == 0
+                else (
+                    f"uv exit {code} (venv locked; close Koven desktop and retry)" if code == 2 else f"uv exit {code}"
+                ),
+                "log": str(log_path),
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    unlink_lock()
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+
+def _resolve_upgrade_worker_python(home: Path) -> str:
+    """Resolve a Python interpreter outside `<home>/runtime/uv-tools` so Windows never locks Scripts/python.exe."""
+
+    tools_root = (Path(home).expanduser() / "runtime" / "uv-tools").resolve()
+
+    def _outside_tools(candidate_text: str) -> bool:
+        if not candidate_text:
+            return False
+        cand = Path(candidate_text)
+        if not cand.is_file():
+            return False
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            resolved = cand
+        return not resolved.is_relative_to(tools_root)
+
+    base = str(getattr(sys, "_base_executable", "") or "")
+    if _outside_tools(base):
+        return base
+
+    python_root = managed_uv_paths(home).get("python")
+    if python_root and Path(python_root).is_dir():
+        patterns = ["python.exe"] if os.name == "nt" else ["bin/python3*"]
+        for pattern in patterns:
+            for match in sorted(Path(python_root).rglob(pattern)):
+                if match.is_file() and _outside_tools(str(match)):
+                    return str(match)
+
+    return sys.executable
+
+
+def _write_standalone_upgrade_worker(work: Path) -> Path:
+    work.mkdir(parents=True, exist_ok=True)
+    target = work / "worker.py"
+    target.write_text(_STANDALONE_WORKER_SOURCE, encoding="utf-8")
+    return target
+
+
 def _queue_cli_upgrade_after_exit(
     kind: str,
     wheel: Path,
@@ -4648,13 +4848,14 @@ def _queue_cli_upgrade_after_exit(
 
     为什么不在当前进程里装：在 Windows 上覆盖正在运行的 uv tool / pipx 环境会命中
     文件占用（退出码 2），并且会把已装好的环境写成半残（``ModuleNotFoundError``）。
-    wheel、helper 脚本都放在 ``<home>/cache/cli-upgrade``（持久目录，父进程退出后
-    仍然在），输出统一追加到 ``<home>/logs/cli-upgrade.log``。
+    wheel 与独立 worker 脚本都放在 ``<home>/cache/cli-upgrade``，且使用不处于
+    ``runtime/uv-tools`` 内的基础解释器启动，避免 worker 自身锁住 ``Scripts/python.exe``。
     """
 
     home = Path(home).expanduser()
     work = _cli_upgrade_cache_dir(home)
     log = _cli_upgrade_log_path(home)
+    result = _cli_upgrade_result_path(home)
     try:
         work.mkdir(parents=True, exist_ok=True)
         log.parent.mkdir(parents=True, exist_ok=True)
@@ -4683,19 +4884,25 @@ def _queue_cli_upgrade_after_exit(
     env = dict(os.environ)
     if kind == "uv":
         env.update(managed_uv_env(home))
+    worker_python = _resolve_upgrade_worker_python(home)
+    worker_script = _write_standalone_upgrade_worker(work)
     worker_argv = [
-        sys.executable,
-        "-m",
-        "koven.cli",
-        _UPGRADE_WORKER_COMMAND,
-        "--kind",
-        kind,
-        "--wheel",
-        str(wheel),
-        "--home",
-        str(home),
+        worker_python,
+        str(worker_script),
         "--parent-pid",
         str(pid),
+        "--wait-seconds",
+        "45",
+        "--desktop-wait",
+        str(_UPGRADE_DESKTOP_WAIT_SECONDS),
+        "--log",
+        str(log),
+        "--result",
+        str(result),
+        "--lock",
+        str(lock),
+        "--",
+        *argv,
     ]
     if os.name == "nt":
         flags = (

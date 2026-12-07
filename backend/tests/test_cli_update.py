@@ -488,16 +488,19 @@ def test_managed_env_queues_worker_after_parent_pid_exit(
     assert (home / "cache" / "cli-upgrade" / "upgrade.lock").is_file()
     assert str(cli._cli_upgrade_log_path(home)) in out
 
-    # 唯一的子进程是分离的 python worker；安装命令与四种 uv 目录变量由 worker 负责。
+    # 唯一的子进程是分离的独立 worker 脚本，用 uv-tools venv 之外的基础解释器拉起。
     assert len(calls) == 1
     launcher = calls[0]
-    assert launcher[1:4] == ["-m", "koven.cli", "_upgrade-worker"], launcher
-    assert "--wheel" in launcher and str(wheel) in launcher
+    worker_script = home / "cache" / "cli-upgrade" / "worker.py"
+    assert worker_script.is_file()
+    assert launcher[1] == str(worker_script), launcher
     assert "--parent-pid" in launcher and str(os.getpid()) in launcher
-    assert "--home" in launcher
-    assert "--force" not in launcher  # 安装参数不落在启动器里，由 worker 组装
+    assert "--" in launcher
+    trailing = launcher[launcher.index("--") + 1 :]
+    assert "tool" in trailing and "--force" in trailing and str(wheel) in trailing
     if os.name == "nt":
         assert launcher[0].lower().endswith("python.exe")
+    assert not Path(launcher[0]).resolve().is_relative_to((home / "runtime" / "uv-tools").resolve())
 
 
 def test_upgrade_worker_waits_parent_then_installs(
@@ -885,6 +888,71 @@ def test_stale_lock_is_dropped(home: Path, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(cli, "_process_alive", lambda pid: False)
 
     assert cli._read_upgrade_lock(home) is None
+    assert not lock.exists()
+
+
+def test_resolve_upgrade_worker_python_avoids_uv_tools_and_standalone_worker_runs(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Worker interpreter must sit outside runtime/uv-tools so Windows does not lock Scripts/python.exe."""
+
+    tools_py = home / "runtime" / "uv-tools" / "koven-agent" / "Scripts" / "python.exe"
+    tools_py.parent.mkdir(parents=True, exist_ok=True)
+    tools_py.write_bytes(b"")
+
+    managed_py = (
+        home
+        / "runtime"
+        / "python"
+        / "cpython-3.12-windows"
+        / ("python.exe" if os.name == "nt" else "bin/python3")
+    )
+    managed_py.parent.mkdir(parents=True, exist_ok=True)
+    managed_py.write_bytes(b"")
+
+    import subprocess as sp
+    import sys as _sys
+
+    real_py = _sys._base_executable or _sys.executable
+    monkeypatch.setattr(cli.sys, "executable", str(tools_py))
+    monkeypatch.setattr(cli.sys, "_base_executable", str(tools_py), raising=False)
+
+    chosen = cli._resolve_upgrade_worker_python(home)
+    assert Path(chosen).resolve() == managed_py.resolve()
+
+    worker = cli._write_standalone_upgrade_worker(home / "cache" / "cli-upgrade")
+    log = tmp_path / "worker.log"
+    res = tmp_path / "result.json"
+    lock = tmp_path / "upgrade.lock"
+    lock.write_text("123", encoding="utf-8")
+
+    # Execute standalone worker in real Python subprocess with zero koven imports.
+    done = sp.run(
+        [
+            real_py,
+            str(worker),
+            "--parent-pid",
+            "0",
+            "--desktop-wait",
+            "0",
+            "--log",
+            str(log),
+            "--result",
+            str(res),
+            "--lock",
+            str(lock),
+            "--",
+            real_py,
+            "-c",
+            "print('standalone-ok')",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+    assert '"ok": true' in res.read_text(encoding="utf-8")
+    assert "standalone-ok" in log.read_text(encoding="utf-8")
     assert not lock.exists()
 
 
