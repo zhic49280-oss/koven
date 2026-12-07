@@ -1091,6 +1091,8 @@ class SwarmService:
         #: 已启用 MCP Server 的常驻连接池与动态工具快照（Worker + Chat 共享）。
         self._mcp_manager = McpToolManager(paths=self.paths)
         self._locks: dict[str, asyncio.Lock] = {}
+        self._active_chat_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._cancelled_chat_sessions: set[str] = set()
         self.max_controller_tokens = int(max_controller_tokens)
         self.defaults: dict[str, dict[str, Any]] = {}
         #: 会话没有 ``agent_mode`` 字段时的默认模式（config 注入点，默认 chat）。
@@ -1569,6 +1571,19 @@ class SwarmService:
             self._locks[key] = lock
         return lock
 
+    def cancel_chat_turn(self, session_id: str) -> bool:
+        """取消正在运行的普通 chat 对话任务；若当前无活跃 chat 任务返回 ``False``。"""
+
+        sid = str(session_id or "").strip()
+        if not sid:
+            return False
+        task = self._active_chat_tasks.get(sid)
+        if task is None or task.done():
+            return False
+        self._cancelled_chat_sessions.add(sid)
+        task.cancel()
+        return True
+
     async def steer_run(self, session_id: str, text: str, *, card_id: str = "") -> dict[str, Any]:
         """运行中把用户消息当「引导」投给正在跑的 worker（不是开新一轮）。"""
 
@@ -1920,16 +1935,15 @@ class SwarmService:
             )
         return merged
 
-    def chat_executor(self, worktree: str, events: Any, session_id: str = "") -> ToolExecutor:
-        """chat 模式的工具执行器（用 harness 的注册表 + 动态 MCP 工具，不是 ToolSandbox）。
-
-        ``context_extras`` 把组合根能力注入工具层：DB、编排器、委派 runtime 与
-        spec 工厂。``koven_delegate`` 靠后两者启动 ``LocalAgentRuntime`` 子代理。
-        默认值注入与旧总控共用同一套规则（``_apply_tool_defaults``）。
-        """
-
+    def _build_chat_executor(
+        self,
+        registry: Mapping[str, harness_tools.ToolBinding],
+        worktree: str,
+        events: Any,
+        session_id: str = "",
+    ) -> ToolExecutor:
         return _ChatToolExecutor(
-            registry=self._chat_tool_registry(),
+            registry=registry,
             defaults_provider=self.session_defaults if session_id else None,
             events=events,
             worktree_path=str(worktree or ""),
@@ -1944,6 +1958,26 @@ class SwarmService:
                 swarm_tools.DELEGATION_SPEC_FACTORY_KEY: self._spec_factory,
             },
         )
+
+    def chat_executor(self, worktree: str, events: Any, session_id: str = "") -> ToolExecutor:
+        """chat 模式的工具执行器（用 harness 的注册表 + 动态 MCP 工具，不是 ToolSandbox）。
+
+        ``context_extras`` 把组合根能力注入工具层：DB、编排器、委派 runtime 与
+        spec 工厂。``koven_delegate`` 靠后两者启动 ``LocalAgentRuntime`` 子代理。
+        默认值注入与旧总控共用同一套规则（``_apply_tool_defaults``）。
+        """
+
+        return self._build_chat_executor(
+            self._chat_tool_registry(), worktree, events, session_id
+        )
+
+    async def _chat_executor_async(
+        self, worktree: str, events: Any, session_id: str = ""
+    ) -> ToolExecutor:
+        """在工作线程装配动态 MCP 工具，避免首次启动阻塞 uvicorn 事件循环。"""
+
+        registry = await asyncio.to_thread(self._chat_tool_registry)
+        return self._build_chat_executor(registry, worktree, events, session_id)
 
     #: 会话工作区已验证可写时的写范围：范围就是整个会话工作区。
     #:
@@ -2080,40 +2114,68 @@ class SwarmService:
             session_id=session_id,
             reasoning_effort=self._configured_reasoning_effort(),
         )
-        executor = self.chat_executor(worktree, events, session_id)
         policy = self._chat_policy(session, model=model)
         guardrails = self._chat_guardrails(policy)
 
         started = time.perf_counter()
         run_before = self._latest_run_id(session_id)
-        # 长期记忆：每轮重读 <home>/memories 下的 MEMORY.md / USER.md；开关关、
-        # 仅模板或两者都空时给 None，避免向提示词里塞空标题。
-        memory_payload = load_memory(self.paths, self.config).as_prompt_payload()
-        async with self.run_lock(session_id):
-            messages, history_stats = self._chat_history_with_stats(session_id)
-            if history_stats.get("tool_messages") or history_stats.get("dropped_tool_messages"):
-                # 预算裁剪必须可见：注入多少条、丢了多少条、真实占用多少字符。
-                _LOGGER.info(
-                    "chat 历史注入工具消息 %d 条（%d 字符，预算 %d）；"
-                    "丢弃最旧 %d 条；未配上输出 %d 段；超预算 %d 字符",
-                    history_stats.get("tool_messages") or 0,
-                    history_stats.get("tool_chars") or 0,
-                    CHAT_TOOL_HISTORY_CHARS,
-                    history_stats.get("dropped_tool_messages") or 0,
-                    history_stats.get("unpaired_tool_segments") or 0,
-                    history_stats.get("budget_overflow_chars") or 0,
+        current_task = asyncio.current_task()
+        if current_task is not None:
+            self._active_chat_tasks[session_id] = current_task
+        self._cancelled_chat_sessions.discard(session_id)
+        try:
+            executor = await self._chat_executor_async(worktree, events, session_id)
+            # 长期记忆：每轮重读 <home>/memories 下的 MEMORY.md / USER.md；开关关、
+            # 仅模板或两者都空时给 None，避免向提示词里塞空标题。
+            memory_payload = load_memory(self.paths, self.config).as_prompt_payload()
+            async with self.run_lock(session_id):
+                messages, history_stats = self._chat_history_with_stats(session_id)
+                if history_stats.get("tool_messages") or history_stats.get("dropped_tool_messages"):
+                    # 预算裁剪必须可见：注入多少条、丢了多少条、真实占用多少字符。
+                    _LOGGER.info(
+                        "chat 历史注入工具消息 %d 条（%d 字符，预算 %d）；"
+                        "丢弃最旧 %d 条；未配上输出 %d 段；超预算 %d 字符",
+                        history_stats.get("tool_messages") or 0,
+                        history_stats.get("tool_chars") or 0,
+                        CHAT_TOOL_HISTORY_CHARS,
+                        history_stats.get("dropped_tool_messages") or 0,
+                        history_stats.get("unpaired_tool_segments") or 0,
+                        history_stats.get("budget_overflow_chars") or 0,
+                    )
+                turn = await run_harness_turn(
+                    session_id=session_id,
+                    messages=messages,
+                    policy=policy,
+                    brain=brain,
+                    executor=executor,
+                    guardrails=guardrails,
+                    events=events,
+                    memory=memory_payload,
+                    streaming=streaming_enabled(self.config),
                 )
-            turn = await run_harness_turn(
-                session_id=session_id,
-                messages=messages,
-                policy=policy,
-                brain=brain,
-                executor=executor,
-                guardrails=guardrails,
-                events=events,
-                memory=memory_payload,
-                streaming=streaming_enabled(self.config),
-            )
+        except asyncio.CancelledError:
+            self._emit("llm.done", events._payload(cancelled=True, stop_reason="cancelled"))
+            if session_id in self._cancelled_chat_sessions:
+                self._cancelled_chat_sessions.discard(session_id)
+                return {
+                    "ok": False,
+                    "session_id": session_id,
+                    "run_id": "",
+                    "mode": "chat",
+                    "blocked": False,
+                    "reason": "cancelled",
+                    "rounds": 0,
+                    "final_text": "",
+                    "turn_id": "",
+                    "user_turn_id": str(turn_user.get("id") or ""),
+                    "tool_calls": [],
+                    "elapsed_ms": int((time.perf_counter() - started) * 1000),
+                }
+            raise
+        finally:
+            if current_task is not None and self._active_chat_tasks.get(session_id) is current_task:
+                self._active_chat_tasks.pop(session_id, None)
+            self._cancelled_chat_sessions.discard(session_id)
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         # chat 本身不建 Run；但模型可能通过 koven_init_run 工具建了新的 Run，
         # 这时把真实 run_id 回报给前端（与旧路径同一字段语义），下一条消息即转 collab。

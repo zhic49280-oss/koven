@@ -6,9 +6,15 @@ import { advanceRun, type SnapshotRun } from '@/api/client'
 import { forkSwarmSession, patchSessionTitle } from '@/api/sidebar'
 import { useT } from '@/i18n'
 import { canonicalToolName, type ChatTurn, type SwarmSession } from '@/types/swarm'
-import { KvIcon, RoleAvatar } from '@/ui/assets'
+import { KovenAppIcon, KvIcon, RoleAvatar } from '@/ui/assets'
 import { Badge, Button, Input, useToast } from '@/ui/primitives'
 import { formatUnixTime, resolveRoleLabel } from './types'
+
+export interface OptimisticUserMessage {
+  id: string
+  content: string
+  created_at: number
+}
 
 export interface ChatPaneProps {
   session: SwarmSession | null
@@ -16,6 +22,10 @@ export interface ChatPaneProps {
   runs: readonly SnapshotRun[]
   approvals: readonly ApprovalItem[]
   streamingText: string
+  streamingReasoning?: string
+  activeToolName?: string | null
+  pendingResponse?: boolean
+  optimisticUserMessage?: OptimisticUserMessage | null
   rightDockOpen: boolean
   onToggleRightDock: () => void
   onToggleRightDockTab?: (tab: 'swarm' | 'files' | 'diff' | 'merges' | 'terminal' | 'preview') => void
@@ -79,6 +89,10 @@ export function ChatPane({
   runs,
   approvals,
   streamingText,
+  streamingReasoning = '',
+  activeToolName = null,
+  pendingResponse = false,
+  optimisticUserMessage = null,
   rightDockOpen,
   onToggleRightDock,
   onOpenFile,
@@ -111,7 +125,7 @@ export function ChatPane({
     if (el) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages.length, streamingText])
+  }, [messages.length, streamingText, streamingReasoning, activeToolName, pendingResponse, optimisticUserMessage?.id])
 
   const activeRun =
     runs.find((r) => r.phase !== 'done' && r.phase !== 'failed' && r.phase !== 'interrupted') ??
@@ -421,91 +435,198 @@ export function ChatPane({
             )
           })}
 
-          {messages.length === 0 && !streamingText ? (
-            <div className="ws-empty-state" style={{ marginTop: 32 }}>
-              <RoleAvatar role="architect" size={38} status="idle" />
-              <div className="ws-empty-state__title">{t('v5.chat.emptyTitle')}</div>
-              <span>{t('v5.chat.emptyDesc')}</span>
-            </div>
-          ) : (
-            messages.map((turn, idx) => {
-              const isUser = turn.role === 'user'
-              const prevTurn = idx > 0 ? messages[idx - 1] : null
-              const showCompactedDivider =
-                turn.is_compacted === 1 && prevTurn?.is_compacted !== 1
+          {(() => {
+            const isCollab = session.agent_mode === 'collab'
+            const showOptimistic =
+              optimisticUserMessage !== null &&
+              !messages.some(
+                (m) =>
+                  m.role === 'user' &&
+                  m.content === optimisticUserMessage.content &&
+                  (m.created_at ?? 0) >= optimisticUserMessage.created_at - 5
+              )
+            const liveActive = Boolean(pendingResponse || streamingText || activeToolName)
+            const showEmpty = messages.length === 0 && !showOptimistic && !liveActive
 
-              const toolCalls = Array.isArray(turn.tool_calls_json) ? turn.tool_calls_json : []
+            const renderAssistantAvatar = (working = false): JSX.Element =>
+              isCollab ? (
+                <RoleAvatar
+                  role="architect"
+                  size={28}
+                  status={working ? 'working' : undefined}
+                  showStatus={working}
+                />
+              ) : (
+                <span className={`ws-koven-avatar${working ? ' is-working' : ''}`}>
+                  <KovenAppIcon size={28} />
+                </span>
+              )
 
-              return (
-                <Fragment key={turn.id}>
-                  {showCompactedDivider ? (
-                    <div className="ws-compacted-divider">
-                      <span>{t('v5.chat.compactedDivider')}</span>
-                    </div>
-                  ) : null}
-                  <div className={`ws-msg${isUser ? ' ws-msg--user' : ''}`}>
-                    {!isUser ? (
-                      <RoleAvatar role={turn.role === 'assistant' ? 'architect' : turn.role} size={28} />
-                    ) : null}
+            const assistantLabel = isCollab
+              ? resolveRoleLabel('architect', t)
+              : t('v5.chat.assistantName')
+
+            return (
+              <>
+                {showEmpty ? (
+                  <div className="ws-empty-state" style={{ marginTop: 32 }}>
+                    {isCollab ? (
+                      <RoleAvatar role="architect" size={38} status="idle" />
+                    ) : (
+                      <span className="ws-koven-avatar ws-koven-avatar--lg">
+                        <KovenAppIcon size={38} />
+                      </span>
+                    )}
+                    <div className="ws-empty-state__title">{t('v5.chat.emptyTitle')}</div>
+                    <span>{t('v5.chat.emptyDesc')}</span>
+                  </div>
+                ) : (
+                  messages.map((turn, idx) => {
+                    const isUser = turn.role === 'user'
+                    const prevTurn = idx > 0 ? messages[idx - 1] : null
+                    const showCompactedDivider =
+                      turn.is_compacted === 1 && prevTurn?.is_compacted !== 1
+
+                    const toolCalls = Array.isArray(turn.tool_calls_json) ? turn.tool_calls_json : []
+                    const isMainAssistant =
+                      turn.role === 'assistant' || turn.role === 'architect'
+
+                    return (
+                      <Fragment key={turn.id}>
+                        {showCompactedDivider ? (
+                          <div className="ws-compacted-divider">
+                            <span>{t('v5.chat.compactedDivider')}</span>
+                          </div>
+                        ) : null}
+                        <div className={`ws-msg${isUser ? ' ws-msg--user' : ''}`}>
+                          {!isUser ? (
+                            isMainAssistant ? (
+                              renderAssistantAvatar(false)
+                            ) : (
+                              <RoleAvatar role={turn.role} size={28} />
+                            )
+                          ) : null}
+                          <div className="ws-msg__body">
+                            <div className="ws-msg__head">
+                              <span className="ws-msg__author">
+                                {isUser
+                                  ? t('v5.chat.you')
+                                  : isMainAssistant
+                                    ? assistantLabel
+                                    : resolveRoleLabel(turn.role, t)}
+                              </span>
+                              <span className="ws-msg__meta">
+                                {formatUnixTime(turn.created_at, t('v5.chat.telemetryUnknown'))}
+                              </span>
+                            </div>
+
+                            {turn.content ? (
+                              <div className="ws-msg__text">
+                                {renderRichContent(turn.content, onOpenFile, onOpenPreview)}
+                              </div>
+                            ) : null}
+
+                            {toolCalls.length > 0 ? (
+                              <div className="ws-tool-list">
+                                {toolCalls.map((tc, tIdx) => {
+                                  const rawName =
+                                    typeof tc.name === 'string'
+                                      ? tc.name
+                                      : typeof tc.tool_name === 'string'
+                                        ? tc.tool_name
+                                        : 'tool'
+                                  return (
+                                    <span key={tIdx} className="ws-tool-pill">
+                                      <KvIcon name="terminal" size={11} />
+                                      <span>{canonicalToolName(rawName)}</span>
+                                    </span>
+                                  )
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </Fragment>
+                    )
+                  })
+                )}
+
+                {showOptimistic && optimisticUserMessage ? (
+                  <div className="ws-msg ws-msg--user">
                     <div className="ws-msg__body">
                       <div className="ws-msg__head">
-                        <span className="ws-msg__author">
-                          {isUser
-                            ? t('v5.chat.you')
-                            : turn.role === 'assistant'
-                              ? resolveRoleLabel('architect', t)
-                              : resolveRoleLabel(turn.role, t)}
-                        </span>
+                        <span className="ws-msg__author">{t('v5.chat.you')}</span>
                         <span className="ws-msg__meta">
-                          {formatUnixTime(turn.created_at, t('v5.chat.telemetryUnknown'))}
+                          {formatUnixTime(
+                            optimisticUserMessage.created_at,
+                            t('v5.chat.telemetryUnknown')
+                          )}
+                        </span>
+                      </div>
+                      <div className="ws-msg__text">
+                        {renderRichContent(optimisticUserMessage.content, onOpenFile, onOpenPreview)}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {liveActive ? (
+                  <div className="ws-msg ws-msg--live">
+                    {renderAssistantAvatar(true)}
+                    <div className="ws-msg__body">
+                      <div className="ws-msg__head">
+                        <span className="ws-msg__author">{assistantLabel}</span>
+                        <span className="ws-msg__meta">
+                          {activeToolName
+                            ? t('v5.chat.callingTool', {
+                                tool: canonicalToolName(activeToolName),
+                              })
+                            : t('v5.chat.streamThinking')}
                         </span>
                       </div>
 
-                      {turn.content ? (
-                        <div className="ws-msg__text">
-                          {renderRichContent(turn.content, onOpenFile, onOpenPreview)}
+                      {streamingReasoning && !streamingText ? (
+                        <div className="ws-thinking-preview">
+                          <div className="ws-thinking-preview__label">
+                            {t('v5.chat.reasoningTitle')}
+                          </div>
+                          <div className="ws-thinking-preview__body">{streamingReasoning}</div>
                         </div>
                       ) : null}
 
-                      {toolCalls.length > 0 ? (
-                        <div className="ws-tool-list">
-                          {toolCalls.map((tc, tIdx) => {
-                            const rawName =
-                              typeof tc.name === 'string'
-                                ? tc.name
-                                : typeof tc.tool_name === 'string'
-                                  ? tc.tool_name
-                                  : 'tool'
-                            return (
-                              <span key={tIdx} className="ws-tool-pill">
-                                <KvIcon name="terminal" size={11} />
-                                <span>{canonicalToolName(rawName)}</span>
-                              </span>
-                            )
-                          })}
+                      {streamingText ? (
+                        <div className="ws-msg__text">
+                          {renderRichContent(streamingText, onOpenFile, onOpenPreview)}
+                          <span className="ws-stream-cursor" aria-hidden="true" />
                         </div>
-                      ) : null}
+                      ) : activeToolName ? (
+                        <div className="ws-live-status">
+                          <span className="ws-thinking-dots" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                          <span className="ws-tool-pill">
+                            <KvIcon name="terminal" size={11} />
+                            <span>{canonicalToolName(activeToolName)}</span>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="ws-live-status">
+                          <span className="ws-thinking-dots" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                          <span>{t('v5.chat.streamThinking')}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
-                </Fragment>
-              )
-            })
-          )}
-
-          {streamingText ? (
-            <div className="ws-msg">
-              <RoleAvatar role="architect" size={28} status="working" showStatus />
-              <div className="ws-msg__body">
-                <div className="ws-msg__head">
-                  <span className="ws-msg__author">{resolveRoleLabel('architect', t)}</span>
-                  <span className="ws-msg__meta">{t('v5.chat.streamThinking')}</span>
-                </div>
-                <div className="ws-msg__text">
-                  {renderRichContent(streamingText, onOpenFile, onOpenPreview)}
-                </div>
-              </div>
-            </div>
-          ) : null}
+                ) : null}
+              </>
+            )
+          })()}
         </div>
       </div>
     </>

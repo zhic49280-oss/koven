@@ -24,11 +24,48 @@ export interface ComposerModelState {
   choice: ComposerModelChoice | null
   /** 最近使用过的模型名（最近的在前），只用来决定列表顺序。 */
   recent: string[]
+  /** 已收藏的模型键（`${providerId}:${model}`），持久化到 localStorage。 */
+  favorites: string[]
 }
 
 const RECENT_LIMIT = 10
+const FAVORITES_STORAGE_KEY = 'koven-model-favorites'
 
-let state: ComposerModelState = { choice: null, recent: [] }
+export function favoriteModelKey(providerId: string, model: string): string {
+  return `${providerId}:${model}`
+}
+
+function readStoredFavorites(): string[] {
+  if (typeof window === 'undefined') {
+    return []
+  }
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY)
+    if (!raw) {
+      return []
+    }
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) {
+      return []
+    }
+    return parsed.filter((item): item is string => typeof item === 'string' && item.includes(':'))
+  } catch {
+    return []
+  }
+}
+
+function writeStoredFavorites(favorites: readonly string[]): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites))
+  } catch {
+    // Ignore quota / storage disabled errors
+  }
+}
+
+let state: ComposerModelState = { choice: null, recent: [], favorites: readStoredFavorites() }
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -68,7 +105,7 @@ export const composerModelStore = {
       0,
       RECENT_LIMIT
     )
-    state = { choice, recent }
+    state = { ...state, choice, recent }
     emit()
   },
   /**
@@ -79,7 +116,16 @@ export const composerModelStore = {
     if (sameChoice(state.choice, choice)) {
       return
     }
-    state = { choice, recent: state.recent }
+    state = { ...state, choice }
+    emit()
+  },
+  toggleFavorite(key: string): void {
+    const exists = state.favorites.includes(key)
+    const next = exists
+      ? state.favorites.filter((item) => item !== key)
+      : [key, ...state.favorites]
+    writeStoredFavorites(next)
+    state = { ...state, favorites: next }
     emit()
   },
   /** 测试 / 退出会话时复位。 */
@@ -87,7 +133,7 @@ export const composerModelStore = {
     if (state.choice === null && state.recent.length === 0) {
       return
     }
-    state = { choice: null, recent: [] }
+    state = { ...state, choice: null, recent: [] }
     emit()
   },
 }

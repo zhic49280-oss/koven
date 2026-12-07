@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEvent, JSX } from 'react'
 import { ApiError, listProjects } from '@/api/client'
-import { fetchProviders } from '@/api/chat'
+import { compactSession, fetchProviders } from '@/api/chat'
+import { deleteProject } from '@/api/sidebar'
 import { settingsStore, useSettings, type SettingsTab } from '@/stores/settingsStore'
 import { useT } from '@/i18n'
 import { ToastProvider } from '@/ui/primitives'
@@ -210,6 +211,15 @@ function AppContent(): JSX.Element {
         activeProjectId={controller.activeProjectId}
         activeSessionId={controller.activeSessionId}
         onSelectProject={(pid) => void controller.selectProject(pid)}
+        onDeleteProject={async (pid) => {
+          await deleteProject(pid)
+          await controller.refreshProjects()
+        }}
+        onCompactSession={async (sid) => {
+          await compactSession(sid)
+          await controller.refreshSnapshot()
+          await controller.refreshUsage()
+        }}
         onProjectCreated={(proj) => {
           void controller.refreshProjects().then(() => controller.selectProject(proj.id))
         }}

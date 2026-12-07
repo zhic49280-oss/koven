@@ -497,3 +497,45 @@ def test_tool_schemas_are_real_json_schema() -> None:
         assert "properties" in function["parameters"]
     init = next(item for item in schemas if item["function"]["name"] == "koven_init_run")
     assert "goal" in init["function"]["parameters"]["required"]
+
+
+async def test_cancel_chat_turn_returns_false_when_idle_and_cancels_active_turn(
+    client: httpx.AsyncClient, home: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    db, _project, session = _seed(home, workspace)
+
+    class SlowGateway(ScriptedGateway):
+        def __init__(self) -> None:
+            super().__init__([])
+            self.started = asyncio.Event()
+
+        async def stream_chat(self, messages: Any, tools: Any = None, **kwargs: Any):  # type: ignore[override]
+            self.started.set()
+            yield NormalizedChunk(kind="text", text="partial ")
+            await asyncio.sleep(30)
+            yield NormalizedChunk(kind="done", finish_reason="stop")
+
+    gateway = SlowGateway()
+    service = SwarmService(AppPaths(str(home)), db=db, gateway=gateway)
+    _install(monkeypatch, service)
+
+    idle = await client.post(f"/api/v1/sessions/{session}/cancel")
+    assert idle.status_code == 200, idle.text
+    assert idle.json() == {"ok": True, "cancelled": False}
+
+    turn_task = asyncio.create_task(
+        client.post(f"/api/v1/sessions/{session}/turns", json={"content": "慢回复测试"})
+    )
+    await asyncio.wait_for(gateway.started.wait(), timeout=5.0)
+    cancelled = await client.post(f"/api/v1/sessions/{session}/cancel")
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json() == {"ok": True, "cancelled": True}
+
+    resp = await asyncio.wait_for(turn_task, timeout=5.0)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["reason"] == "cancelled"
+
+    missing = await client.post("/api/v1/sessions/sess-nope/cancel")
+    assert missing.status_code == 404

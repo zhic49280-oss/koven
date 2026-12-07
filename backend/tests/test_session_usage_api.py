@@ -334,3 +334,53 @@ def test_requires_bearer_token(client: TestClient, db: SwarmDB) -> None:
     response = client.get(usage_url(session["id"]))
 
     assert response.status_code == 401, response.text
+
+
+def test_builtin_context_window_resolves_for_mimo_before_first_request(
+    client: TestClient, db: SwarmDB
+) -> None:
+    project = db.create_project(name="mimo-p", root_path=str(Path.home() / "repo" / "mimo"))
+    session = db.create_session(project_id=project["id"], title="mimo-s")
+    db.update_session(session["id"], provider_id="xiaomi", model="mimo-v2.6-flash")
+
+    response = client.get(usage_url(session["id"]), headers=AUTH)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["context"]["window"] == 1_048_576
+    assert body["sources"]["window"] == "builtin"
+    assert body["model"] == {"provider": "xiaomi", "model": "mimo-v2.6-flash"}
+
+
+def test_cross_provider_context_window_resolves_via_catalog_and_hermes_table(
+    client: TestClient, db: SwarmDB
+) -> None:
+    project = db.create_project(name="relay-p", root_path=str(Path.home() / "repo" / "relay"))
+    s_builtin = db.create_session(project_id=project["id"], title="relay-mimo")
+    db.update_session(s_builtin["id"], provider_id="my-relay", model="mimo-v2.6-flash")
+
+    resp_builtin = client.get(usage_url(s_builtin["id"]), headers=AUTH)
+    assert resp_builtin.status_code == 200, resp_builtin.text
+    body_builtin = resp_builtin.json()
+    assert body_builtin["context"]["window"] == 1_048_576
+    assert body_builtin["sources"]["window"] == "builtin"
+
+    model_catalog.upsert_many(
+        [
+            {
+                "provider_id": "openrouter",
+                "model": "acme/custom-512k",
+                "base_url": "https://openrouter.ai/api/v1",
+                "context_window": 524_288,
+            }
+        ],
+        "endpoint",
+    )
+    s_catalog = db.create_session(project_id=project["id"], title="relay-catalog")
+    db.update_session(s_catalog["id"], provider_id="my-relay", model="custom-512k")
+
+    resp_catalog = client.get(usage_url(s_catalog["id"]), headers=AUTH)
+    assert resp_catalog.status_code == 200, resp_catalog.text
+    body_catalog = resp_catalog.json()
+    assert body_catalog["context"]["window"] == 524_288
+    assert body_catalog["sources"]["window"] == "model_catalog"

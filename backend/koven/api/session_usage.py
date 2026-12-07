@@ -78,11 +78,11 @@ class UsageModelOut(BaseModel):
 
 
 class UsageSourcesOut(BaseModel):
-    """字段来源：窗口来自模型目录还是不可用；台账固定 ``llm_requests``。"""
+    """字段来源：窗口来自模型目录/内置已知规格还是不可用；台账固定 ``llm_requests``。"""
 
     model_config = ConfigDict(extra="forbid")
 
-    window: Literal["model_catalog", "unavailable"] = "unavailable"
+    window: Literal["model_catalog", "builtin", "unavailable"] = "unavailable"
     usage: Literal["llm_requests"] = "llm_requests"
 
 

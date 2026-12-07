@@ -14,10 +14,9 @@ import {
   type AttachmentRef,
   type ProviderSummary,
   type SessionUsage,
+  type TurnBody,
 } from '@/api/chat'
 import { commitAgentModeSwitch, type SessionAgentMode } from '@/api/sidebar'
-import { buildModelGroups, modelKey } from '@/lib/chat/modelPicker'
-import { formatRatioPercent, formatTokenCount } from '@/lib/chat/sessionUsage'
 import {
   filterSlashCommands,
   moveSlashIndex,
@@ -34,10 +33,9 @@ import {
   Badge,
   Button,
   SegmentedControl,
-  Select,
-  type SelectGroup,
   useToast,
 } from '@/ui/primitives'
+import { ModelPickerPopover } from './ModelPickerPopover'
 
 void (undefined as unknown as typeof _RoleAvatarType)
 
@@ -50,11 +48,16 @@ export interface ComposerProps {
   selectedModel: string
   usage: SessionUsage | null
   runActive: boolean
+  pendingResponse?: boolean
   activeWorkerCount: number
   onSessionModeChanged: (next: SessionAgentMode) => void
   onModelChanged: (providerId: string, model: string) => void
   onOpenSwarm: () => void
   onAfterTurn: () => Promise<void> | void
+  onSendTurn?: (body: TurnBody) => Promise<void>
+  onCancelChat?: () => Promise<void> | void
+  onRefreshProviders?: () => Promise<void> | void
+  onRefreshUsage?: () => Promise<void> | void
   onNewChat: () => boolean
   onSteer: (text: string) => Promise<void> | void
   onStopRun: () => Promise<void> | void
@@ -72,11 +75,16 @@ export function Composer({
   selectedModel,
   usage,
   runActive,
+  pendingResponse = false,
   activeWorkerCount,
   onSessionModeChanged,
   onModelChanged,
   onOpenSwarm,
   onAfterTurn,
+  onSendTurn,
+  onCancelChat,
+  onRefreshProviders,
+  onRefreshUsage,
   onNewChat,
   onSteer,
   onStopRun,
@@ -99,33 +107,6 @@ export function Composer({
     () => (slashQ === null ? [] : filterSlashCommands(slashQ)),
     [slashQ]
   )
-
-  const modelGroups = useMemo(() => {
-    const groups = buildModelGroups({
-      providers,
-      query: '',
-      selected:
-        selectedProviderId && selectedModel
-          ? { providerId: selectedProviderId, model: selectedModel }
-          : null,
-    })
-    return groups.map<SelectGroup>((group) => ({
-      label: group.providerName,
-      options: group.models.map((m) => ({
-        value: modelKey({ providerId: m.providerId, model: m.model }),
-        label: m.model,
-        meta: t(group.kindKey),
-        keywords: `${m.providerName} ${m.providerId} ${m.model}`,
-        vendor: m.providerId,
-        vendorName: m.providerName,
-      })),
-    }))
-  }, [providers, selectedProviderId, selectedModel, t])
-
-  const selectedModelValue =
-    selectedProviderId && selectedModel
-      ? modelKey({ providerId: selectedProviderId, model: selectedModel })
-      : null
 
   const flatModelOptions = useMemo(
     () =>
@@ -244,17 +225,12 @@ export function Composer({
     }
   }
 
-  const handleModelPick = async (compositeVal: string): Promise<void> => {
-    const sep = compositeVal.indexOf('\u0000')
-    if (sep < 0) {
-      return
-    }
-    const providerId = compositeVal.slice(0, sep)
-    const model = compositeVal.slice(sep + 1)
+  const handleModelSelect = async (providerId: string, model: string): Promise<void> => {
     onModelChanged(providerId, model)
     if (sessionId) {
       try {
         await patchSessionModel(sessionId, providerId, model)
+        await onRefreshUsage?.()
       } catch (err) {
         toast({
           tone: 'danger',
@@ -287,7 +263,13 @@ export function Composer({
 
   const handleSubmit = async (): Promise<void> => {
     const text = draft.trim()
-    if (!sessionId || (!text && attachments.length === 0) || sending) {
+    if (!text && attachments.length === 0) {
+      return
+    }
+    if (!sessionId) {
+      return
+    }
+    if (sending && !runActive && !onSendTurn) {
       return
     }
 
@@ -357,17 +339,22 @@ export function Composer({
       return
     }
 
+    const sentAttachments = attachments
+    setDraft('')
+    setAttachments([])
     setSending(true)
     try {
       const override =
         selectedProviderId.trim().length > 0
           ? { providerId: selectedProviderId, model: selectedModel }
           : null
-      const body = buildTurnBody(text, attachments, override)
-      await sendTurn(sessionId, body)
-      setDraft('')
-      setAttachments([])
-      await onAfterTurn()
+      const body = buildTurnBody(text, sentAttachments, override)
+      if (onSendTurn) {
+        await onSendTurn(body)
+      } else {
+        await sendTurn(sessionId, body)
+        await onAfterTurn()
+      }
     } catch (err) {
       toast({
         tone: 'danger',
@@ -401,30 +388,26 @@ export function Composer({
       }
     }
 
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+      return
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      void handleSubmit()
+      if (draft.trim().length > 0 || attachments.length > 0) {
+        void handleSubmit()
+      }
     }
   }
 
-  const unknownText = t('v5.chat.telemetryUnknown')
-  const usedTok = usage?.context?.used_tokens ?? null
-  const winTok = usage?.context?.window ?? null
-  const estPrefix = usage?.context?.baseline === 'estimated' ? '~' : ''
-  const contextDisplay =
-    usedTok === null
-      ? unknownText
-      : winTok !== null
-        ? `${estPrefix}${formatTokenCount(usedTok)} / ${formatTokenCount(winTok)}`
-        : `${estPrefix}${formatTokenCount(usedTok)} / ${unknownText}`
-
-  const cacheHit = usage?.cache?.hit_ratio ?? null
-  const cacheDisplay =
-    cacheHit !== null && Number.isFinite(cacheHit) ? formatRatioPercent(cacheHit) : unknownText
-
-  const speedVal = usage?.speed?.tokens_per_second ?? null
-  const speedDisplay =
-    speedVal !== null && Number.isFinite(speedVal) ? `${speedVal.toFixed(1)} t/s` : unknownText
+  const isBusy = runActive || sending || pendingResponse
+  const hasInput = draft.trim().length > 0 || attachments.length > 0
+  const handleStopAction = async (): Promise<void> => {
+    if (runActive) {
+      await onStopRun()
+    } else if (onCancelChat) {
+      await onCancelChat()
+    }
+  }
 
   return (
     <div className="ws-composer-wrap">
@@ -468,29 +451,6 @@ export function Composer({
         </button>
       ) : null}
 
-      <div className="ws-composer-telemetry">
-        <div className="ws-telemetry-pills">
-          <span className="ws-telemetry-item">
-            <span className="ws-telemetry-item__lbl">{t('v5.chat.telemetryContext')}:</span>
-            <span className={`ws-telemetry-item__val${usedTok === null ? ' is-unknown' : ''}`}>
-              {contextDisplay}
-            </span>
-          </span>
-          <span className="ws-telemetry-item">
-            <span className="ws-telemetry-item__lbl">{t('v5.chat.telemetryCache')}:</span>
-            <span className={`ws-telemetry-item__val${cacheHit === null ? ' is-unknown' : ''}`}>
-              {cacheDisplay}
-            </span>
-          </span>
-          <span className="ws-telemetry-item">
-            <span className="ws-telemetry-item__lbl">{t('v5.chat.telemetrySpeed')}:</span>
-            <span className={`ws-telemetry-item__val${speedVal === null ? ' is-unknown' : ''}`}>
-              {speedDisplay}
-            </span>
-          </span>
-        </div>
-      </div>
-
       <div className="ws-composer">
         <div className="ws-composer__chips">
           {attachments.map((att) => (
@@ -521,7 +481,7 @@ export function Composer({
           placeholder={
             runActive ? t('v5.chat.steerPlaceholder') : t('v5.chat.composerPlaceholder')
           }
-          disabled={!sessionId || sending}
+          disabled={!sessionId}
         />
 
         <div className="ws-composer__bar">
@@ -556,19 +516,15 @@ export function Composer({
               </Button>
             ) : null}
 
-            <div className="ws-model-select-host">
-              <Select
-                size="sm"
-                openUpward
-                searchable
-                searchPlaceholder={t('v5.chat.searchModel')}
-                placeholder={t('v5.chat.selectModel')}
-                groups={modelGroups}
-                value={selectedModelValue}
-                onChange={(val) => void handleModelPick(val)}
-                disabled={modelGroups.length === 0}
-              />
-            </div>
+            <ModelPickerPopover
+              providers={providers}
+              selectedProviderId={selectedProviderId}
+              selectedModel={selectedModel}
+              disabled={!sessionId}
+              onSelectModel={(pid, model) => void handleModelSelect(pid, model)}
+              onRefreshProviders={onRefreshProviders}
+              onRefreshUsage={onRefreshUsage}
+            />
 
             <SegmentedControl
               size="sm"
@@ -582,21 +538,48 @@ export function Composer({
           </div>
 
           <div className="ws-composer__right">
-            {runActive ? (
-              <Button size="xs" variant="danger" onClick={() => void onStopRun()}>
+            {!isBusy ? (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!sessionId || !hasInput}
+                onClick={() => void handleSubmit()}
+              >
+                <KvIcon name="send" size={13} />
+                <span>{t('v5.chat.send')}</span>
+              </Button>
+            ) : !hasInput ? (
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => void handleStopAction()}
+              >
                 <KvIcon name="stop" size={12} />
                 <span>{t('v5.chat.runStop')}</span>
               </Button>
-            ) : null}
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!sessionId || sending || (!draft.trim() && attachments.length === 0)}
-              onClick={() => void handleSubmit()}
-            >
-              <KvIcon name={runActive ? 'guide' : 'send'} size={13} />
-              <span>{runActive ? t('v5.chat.runSteer') : t('v5.chat.send')}</span>
-            </Button>
+            ) : (
+              <>
+                <Button
+                  size="xs"
+                  variant="danger"
+                  iconOnly
+                  tooltip={t('v5.chat.stopGenerating')}
+                  aria-label={t('v5.chat.stopGenerating')}
+                  onClick={() => void handleStopAction()}
+                >
+                  <KvIcon name="stop" size={12} />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!sessionId}
+                  onClick={() => void handleSubmit()}
+                >
+                  <KvIcon name={runActive ? 'guide' : 'send'} size={13} />
+                  <span>{runActive ? t('v5.chat.runSteer') : t('v5.chat.send')}</span>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </div>

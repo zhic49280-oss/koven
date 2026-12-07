@@ -31,6 +31,8 @@ export interface AppShellProps {
   activeProjectId: string | null
   activeSessionId?: string | null
   onSelectProject: (projectId: string) => void
+  onDeleteProject?: (projectId: string) => Promise<void> | void
+  onCompactSession?: (sessionId: string) => Promise<void> | void
   onProjectCreated?: (project: Project) => void
   gitStatus?: ProjectGitStatus | null
   onInitGit?: (projectId: string) => void
@@ -69,6 +71,8 @@ function AppShellInner({
   activeProjectId,
   activeSessionId,
   onSelectProject,
+  onDeleteProject,
+  onCompactSession,
   onProjectCreated,
   gitStatus,
   onInitGit,
@@ -99,6 +103,8 @@ function AppShellInner({
   const [gatewayOpen, setGatewayOpen] = useState(false)
   const [mountOpen, setMountOpen] = useState(false)
   const [projPopoverOpen, setProjPopoverOpen] = useState(false)
+  const [ctxPopoverOpen, setCtxPopoverOpen] = useState(false)
+  const [compactBusy, setCompactBusy] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
   const [updateOpen, setUpdateOpen] = useState(false)
@@ -116,6 +122,7 @@ function AppShellInner({
   }, [gatewayTrigger])
 
   const projWrapRef = useRef<HTMLDivElement | null>(null)
+  const ctxWrapRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -135,19 +142,25 @@ function AppShellInner({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  // Close project switcher popover on outside click
+  // Close project switcher and context popovers on outside click
   useEffect(() => {
-    if (!projPopoverOpen) {
+    if (!projPopoverOpen && !ctxPopoverOpen) {
       return
     }
     const handlePointer = (event: PointerEvent): void => {
-      if (projWrapRef.current && event.target instanceof Node && !projWrapRef.current.contains(event.target)) {
+      if (!(event.target instanceof Node)) {
+        return
+      }
+      if (projPopoverOpen && projWrapRef.current && !projWrapRef.current.contains(event.target)) {
         setProjPopoverOpen(false)
+      }
+      if (ctxPopoverOpen && ctxWrapRef.current && !ctxWrapRef.current.contains(event.target)) {
+        setCtxPopoverOpen(false)
       }
     }
     document.addEventListener('pointerdown', handlePointer)
     return () => document.removeEventListener('pointerdown', handlePointer)
-  }, [projPopoverOpen])
+  }, [projPopoverOpen, ctxPopoverOpen])
 
   // Poll unread notifications quietly when connected
   useEffect(() => {
@@ -190,9 +203,14 @@ function AppShellInner({
     }
   }, [connectivity])
 
+  const visibleProjects = useMemo(
+    () => projects.filter((item) => item.id !== 'default'),
+    [projects]
+  )
+
   const activeProject = useMemo(
-    () => projects.find((item) => item.id === activeProjectId) ?? null,
-    [projects, activeProjectId]
+    () => visibleProjects.find((item) => item.id === activeProjectId) ?? null,
+    [visibleProjects, activeProjectId]
   )
 
   const toggleTheme = useCallback(() => {
@@ -303,12 +321,12 @@ function AppShellInner({
       }
     )
 
-    for (const proj of projects) {
+    for (const proj of visibleProjects) {
       list.push({
         id: `proj-${proj.id}`,
         group: t('v5.cmd.groupProjects'),
-        icon: (proj.icon as KvIconName | undefined) || (proj.id === 'default' ? 'compass' : 'folder-code'),
-        label: proj.id === 'default' ? t('v5.shell.defaultWorkspace') : proj.name,
+        icon: (proj.icon as KvIconName | undefined) || 'folder-code',
+        label: proj.name,
         meta: proj.root_path,
         run: () => {
           onSelectProject(proj.id)
@@ -328,7 +346,7 @@ function AppShellInner({
     onNavigate,
     onOpenSwarm,
     onSelectProject,
-    projects,
+    visibleProjects,
     t,
     theme.resolved,
     toggleLanguage,
@@ -359,6 +377,23 @@ function AppShellInner({
       : windowTokens !== null
         ? `${baselinePrefix}${compactCount(usedTokens)} / ${compactCount(windowTokens)}`
         : `${baselinePrefix}${compactCount(usedTokens)} / ${t('v5.common.unknown')}`
+
+  const cacheHit = usage?.cache?.hit_ratio ?? null
+  const cacheText =
+    cacheHit !== null && Number.isFinite(cacheHit)
+      ? `${Math.round(cacheHit * 100)}%`
+      : t('v5.common.unknown')
+  const speedVal = usage?.speed?.tokens_per_second ?? null
+  const speedText =
+    speedVal !== null && Number.isFinite(speedVal)
+      ? `${speedVal.toFixed(1)} t/s`
+      : t('v5.common.unknown')
+  const promptTok = usage?.cache?.prompt_tokens ?? null
+  const completionTok = usage?.speed?.completion_tokens ?? null
+  const tokenPairText =
+    promptTok !== null || completionTok !== null
+      ? `${promptTok !== null ? compactCount(promptTok) : '-'} / ${completionTok !== null ? compactCount(completionTok) : '-'}`
+      : t('v5.common.unknown')
 
   const resolvedModelText =
     leadModelLabel && leadModelLabel.trim().length > 0
@@ -409,14 +444,14 @@ function AppShellInner({
               >
                 <span
                   className="kv-proj-swatch"
-                  style={{ background: projectColorCss(activeProject?.color) }}
+                  style={{
+                    background: activeProject
+                      ? projectColorCss(activeProject.color)
+                      : 'var(--border-strong)',
+                  }}
                 />
                 <span className="kv-proj-trigger__name">
-                  {activeProject
-                    ? activeProject.id === 'default'
-                      ? t('v5.shell.defaultWorkspace')
-                      : activeProject.name
-                    : t('v5.shell.defaultWorkspace')}
+                  {activeProject ? activeProject.name : t('v5.shell.selectProject')}
                 </span>
                 <KvIcon name="chevron-down" size={12} />
               </button>
@@ -439,39 +474,56 @@ function AppShellInner({
                     <span>{t('v5.shell.mountProject')}</span>
                   </Button>
                 </div>
-                {projects.map((proj) => {
-                  const selected = proj.id === activeProjectId
-                  const isDefault = proj.id === 'default'
-                  return (
-                    <button
-                      key={proj.id}
-                      type="button"
-                      className={`kv-popover__item${selected ? ' is-active' : ''}`}
-                      onClick={() => {
-                        setProjPopoverOpen(false)
-                        onSelectProject(proj.id)
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <span
-                          className="kv-proj-swatch"
-                          style={{ background: projectColorCss(proj.color) }}
-                        />
-                        <KvIcon
-                          name={
-                            (proj.icon as KvIconName | undefined) ||
-                            (isDefault ? 'compass' : 'folder-code')
-                          }
-                          size={14}
-                        />
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {isDefault ? t('v5.shell.defaultWorkspace') : proj.name}
-                        </span>
-                      </span>
-                      {selected ? <KvIcon name="check" size={13} /> : null}
-                    </button>
-                  )
-                })}
+                {visibleProjects.length === 0 ? (
+                  <div className="kv-popover__empty">{t('v5.ws.noProjects')}</div>
+                ) : (
+                  visibleProjects.map((proj) => {
+                    const selected = proj.id === activeProjectId
+                    return (
+                      <div key={proj.id} className="kv-popover__row">
+                        <button
+                          type="button"
+                          className={`kv-popover__item${selected ? ' is-active' : ''}`}
+                          onClick={() => {
+                            setProjPopoverOpen(false)
+                            onSelectProject(proj.id)
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                            <span
+                              className="kv-proj-swatch"
+                              style={{ background: projectColorCss(proj.color) }}
+                            />
+                            <KvIcon
+                              name={(proj.icon as KvIconName | undefined) || 'folder-code'}
+                              size={14}
+                            />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {proj.name}
+                            </span>
+                          </span>
+                          {selected ? <KvIcon name="check" size={13} /> : null}
+                        </button>
+                        {onDeleteProject ? (
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            iconOnly
+                            className="kv-popover__del"
+                            tooltip={t('v5.ws.unmountProject')}
+                            aria-label={t('v5.ws.unmountProject')}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void onDeleteProject(proj.id)
+                            }}
+                          >
+                            <KvIcon name="trash" size={12} />
+                          </Button>
+                        ) : null}
+                      </div>
+                    )
+                  })
+                )}
               </div>
             </div>
 
@@ -656,15 +708,80 @@ function AppShellInner({
 
             <span className="kv-statusbar__sep" />
 
-            <div className="kv-ctx-meter">
-              <span>{t('v5.shell.contextLabel')}</span>
-              <div className="kv-ctx-meter__bar" aria-hidden="true">
-                <div
-                  className={`kv-ctx-meter__fill${ratioPct !== null && ratioPct >= 85 ? ' is-danger' : ratioPct !== null && ratioPct >= 70 ? ' is-warn' : ''}`}
-                  style={{ width: `${ratioPct ?? 0}%` }}
-                />
+            <div ref={ctxWrapRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="kv-status-pill kv-ctx-meter"
+                aria-expanded={ctxPopoverOpen}
+                onClick={() => setCtxPopoverOpen((prev) => !prev)}
+              >
+                <span>{t('v5.shell.contextLabel')}</span>
+                <div className="kv-ctx-meter__bar" aria-hidden="true">
+                  <div
+                    className={`kv-ctx-meter__fill${ratioPct !== null && ratioPct >= 85 ? ' is-danger' : ratioPct !== null && ratioPct >= 70 ? ' is-warn' : ''}`}
+                    style={{ width: `${ratioPct ?? 0}%` }}
+                  />
+                </div>
+                <span className="kv-mono">{contextText}</span>
+              </button>
+
+              <div
+                className={`kv-popover kv-ctx-popover${ctxPopoverOpen ? ' is-open' : ''}`}
+                role="dialog"
+                aria-label={t('v5.shell.contextDetailsTitle')}
+              >
+                <div className="kv-popover__head">
+                  <span className="kv-popover__title">{t('v5.shell.contextDetailsTitle')}</span>
+                  <span className="kv-mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                    {ratioPct !== null ? `${ratioPct}%` : t('v5.common.unknown')}
+                  </span>
+                </div>
+                <div className="kv-ctx-popover__bar-wrap">
+                  <div className="kv-ctx-popover__bar">
+                    <div
+                      className={`kv-ctx-meter__fill${ratioPct !== null && ratioPct >= 85 ? ' is-danger' : ratioPct !== null && ratioPct >= 70 ? ' is-warn' : ''}`}
+                      style={{ width: `${ratioPct ?? 0}%` }}
+                    />
+                  </div>
+                  <div className="kv-ctx-popover__scale">
+                    <span>{t('v5.shell.contextLabel')}</span>
+                    <span className="kv-mono">{contextText}</span>
+                  </div>
+                </div>
+                <div className="kv-ctx-popover__rows">
+                  <div className="kv-ctx-popover__row">
+                    <span>{t('v5.chat.telemetryCache')}</span>
+                    <span className="kv-mono">{cacheText}</span>
+                  </div>
+                  <div className="kv-ctx-popover__row">
+                    <span>{t('v5.chat.telemetrySpeed')}</span>
+                    <span className="kv-mono">{speedText}</span>
+                  </div>
+                  <div className="kv-ctx-popover__row">
+                    <span>{t('v5.shell.promptOutputTokens')}</span>
+                    <span className="kv-mono">{tokenPairText}</span>
+                  </div>
+                </div>
+                <div className="kv-ctx-popover__foot">
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    disabled={!activeSessionId || !onCompactSession || compactBusy}
+                    onClick={() => {
+                      if (!activeSessionId || !onCompactSession || compactBusy) {
+                        return
+                      }
+                      setCompactBusy(true)
+                      void Promise.resolve(onCompactSession(activeSessionId)).finally(() => {
+                        setCompactBusy(false)
+                      })
+                    }}
+                  >
+                    <KvIcon name="compress" size={12} />
+                    <span>{t('v5.chat.compact')}</span>
+                  </Button>
+                </div>
               </div>
-              <span className="kv-mono">{contextText}</span>
             </div>
 
             <span className="kv-statusbar__sep" />

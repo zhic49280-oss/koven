@@ -145,6 +145,25 @@ async def interrupt_run(session_id: str, run_id: str) -> InterruptOut:
     return InterruptOut(**result)
 
 
+class CancelOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ok: bool
+    cancelled: bool = False
+
+
+@router.post("/sessions/{session_id}/cancel", response_model=CancelOut)
+async def cancel_session_turn(session_id: str) -> CancelOut:
+    service = _service()
+    if service.db.get_session(session_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "SESSION_NOT_FOUND", "message": f"会话 {session_id} 不存在"},
+        )
+    cancelled = service.cancel_chat_turn(session_id)
+    return CancelOut(ok=True, cancelled=cancelled)
+
+
 @router.post("/sessions/{session_id}/runs/{run_id}/advance", response_model=AdvanceOut)
 async def advance_run(session_id: str, run_id: str) -> AdvanceOut:
     service = _service()

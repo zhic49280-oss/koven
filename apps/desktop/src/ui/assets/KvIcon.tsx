@@ -127,6 +127,7 @@ export type KvIconName =
   | 'chevron-down'
   | 'check'
   | 'x'
+  | 'star'
   | 'alert'
   | 'info'
 
@@ -467,6 +468,9 @@ const ICON_GLYPHS: Record<KvIconName, ReactNode> = {
   'chevron-down': <path d="M5.5 7.8L10 12.2l4.5-4.4" />,
   check: <path d="M4.5 10.5l3.5 3.5 7.5-8" />,
   x: <path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />,
+  star: (
+    <path d="M10 3.2l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7L10 3.2Z" />
+  ),
   alert: (
     <>
       <path d="M10 3.2L17.2 16H2.8L10 3.2Z" />

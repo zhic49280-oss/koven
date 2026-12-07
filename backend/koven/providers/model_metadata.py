@@ -108,6 +108,7 @@ class ProviderTarget:
     base_url: str
     protocol: str = "openai"
     api_key: str = field(default="", repr=False)
+    extra_headers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,12 +175,19 @@ def targets_from_configs(
         provider_id = str(getattr(config, "id", "") or "").strip()
         if not protocol or not base_url or not provider_id:
             continue
+        raw_extra = getattr(config, "extra_headers", None)
+        extra_headers = (
+            {str(k): str(v) for k, v in raw_extra.items()}
+            if isinstance(raw_extra, Mapping)
+            else {}
+        )
         targets.append(
             ProviderTarget(
                 id=provider_id,
                 base_url=base_url,
                 protocol=protocol,
                 api_key=resolve_api_key(vault, provider_id, getattr(config, "vault_ref", "")),
+                extra_headers=extra_headers,
             )
         )
     return targets
@@ -229,6 +237,10 @@ def _endpoint_request(target: ProviderTarget) -> tuple[str, dict[str, str]]:
             headers["anthropic-version"] = "2023-06-01"
         elif target.protocol == "gemini":
             headers["x-goog-api-key"] = target.api_key
+    if target.extra_headers:
+        for key, value in target.extra_headers.items():
+            text = str(value)
+            headers[str(key)] = text.replace("{api_key}", target.api_key) if "{api_key}" in text else text
     if target.protocol == "openai":
         return base + "/models", headers
     if target.protocol == "anthropic":

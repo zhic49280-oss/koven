@@ -90,9 +90,13 @@ export function WorkspaceSidebar({
     items: ContextMenuItem[]
   }>({ open: false, x: 0, y: 0, items: [] })
 
+  const visibleProjects = useMemo(
+    () => projects.filter((p) => p.id !== 'default'),
+    [projects]
+  )
   const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null,
-    [projects, activeProjectId]
+    () => visibleProjects.find((p) => p.id === activeProjectId) ?? null,
+    [visibleProjects, activeProjectId]
   )
   const activeSession = useMemo(
     () => sessions.find((s) => s.id === activeSessionId) ?? null,
@@ -295,11 +299,170 @@ export function WorkspaceSidebar({
     setMenuState({ open: true, x: e.clientX, y: e.clientY, items })
   }
 
-  const footerPath =
+  const defaultSessions = useMemo(() => {
+    const isDefaultActive = activeProjectId === 'default'
+    return isDefaultActive
+      ? visibleSessions.filter((s) => !s.project_id || s.project_id === 'default')
+      : visibleSessions.filter((s) => s.project_id === 'default')
+  }, [activeProjectId, visibleSessions])
+
+  const quickChatTargetId = useMemo(
+    () => (projects.some((p) => p.id === 'default') ? 'default' : visibleProjects[0]?.id ?? 'default'),
+    [projects, visibleProjects]
+  )
+
+  const rawFooterPath =
     activeSession?.worktree_path ||
     activeSession?.workspace_path ||
     activeProject?.root_path ||
     ''
+  const footerPath =
+    rawFooterPath && !/[\\/]workspaces[\\/]default$/i.test(rawFooterPath.replace(/[\\/]+$/, ''))
+      ? rawFooterPath
+      : ''
+
+  const handleRemoveProject = async (projectId: string): Promise<void> => {
+    try {
+      await deleteProject(projectId)
+      await onRefreshProjects()
+    } catch (err) {
+      toast({
+        tone: 'danger',
+        title: t('v5.ws.unmountProject'),
+        description: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  const renderSessionRow = (projectId: string, session: SwarmSession): JSX.Element => {
+    const active = session.id === activeSessionId
+    const isFork = Boolean(session.parent_session_id)
+    const isArchived = session.archived_at !== null && session.archived_at !== undefined
+    const isEditing = renamingId === session.id
+
+    return (
+      <div
+        key={session.id}
+        className={`ws-session-item${active ? ' is-active' : ''}${isFork ? ' is-fork' : ''}`}
+        onClick={() => {
+          if (!batchMode && !isEditing) {
+            onSelectSession(projectId, session.id)
+          }
+        }}
+        onContextMenu={(e) => openSessionContextMenu(e, session)}
+      >
+        <div className="ws-session-item__top">
+          {batchMode ? (
+            <span onClick={(e) => e.stopPropagation()}>
+              <Checkbox
+                checked={Boolean(selectedIds[session.id])}
+                ariaLabel={session.title || t('v5.ws.untitledSession')}
+                onChange={(checked) =>
+                  setSelectedIds((prev) => ({
+                    ...prev,
+                    [session.id]: checked,
+                  }))
+                }
+              />
+            </span>
+          ) : (
+            <KvIcon
+              name={session.agent_mode === 'collab' ? 'swarm' : 'workbench'}
+              size={12}
+            />
+          )}
+          {isEditing ? (
+            <input
+              type="text"
+              className="ws-session-rename-input"
+              value={renameDraft}
+              autoFocus
+              onChange={(e) => setRenameDraft(e.target.value)}
+              onClick={(e) => e.stopPropagation()}
+              onBlur={() => void commitRename(session.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void commitRename(session.id)
+                } else if (e.key === 'Escape') {
+                  setRenamingId(null)
+                }
+              }}
+            />
+          ) : (
+            <span className="ws-session-item__title">
+              {session.title || t('v5.ws.untitledSession')}
+            </span>
+          )}
+        </div>
+
+        <div className="ws-session-item__meta">
+          <span>
+            {session.agent_mode === 'collab'
+              ? t('v5.ws.modeCollab')
+              : t('v5.ws.modeChat')}
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            {session.cards && session.cards.total > 0 ? (
+              <Badge tone="neutral">
+                {session.cards.done}/{session.cards.total}
+              </Badge>
+            ) : null}
+            {isArchived ? <Badge tone="warn">{t('v5.ws.archive')}</Badge> : null}
+          </span>
+        </div>
+
+        {!isEditing && !batchMode ? (
+          <div
+            className="ws-session-item__actions"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Button
+              size="xs"
+              variant="ghost"
+              iconOnly
+              tooltip={t('v5.ws.rename')}
+              aria-label={t('v5.ws.rename')}
+              onClick={() => {
+                setRenamingId(session.id)
+                setRenameDraft(session.title || '')
+              }}
+            >
+              <KvIcon name="rename" size={11} />
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              iconOnly
+              tooltip={t('v5.ws.fork')}
+              aria-label={t('v5.ws.fork')}
+              onClick={async () => {
+                const forked = await forkSwarmSession(session.id, {})
+                await onRefreshSessions()
+                onSelectSession(forked.project_id, forked.id)
+                toast({ tone: 'ok', title: t('v5.chat.forkSuccess') })
+              }}
+            >
+              <KvIcon name="fork" size={11} />
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              iconOnly
+              tooltip={t('v5.ws.deleteSession')}
+              aria-label={t('v5.ws.deleteSession')}
+              onClick={async () => {
+                await deleteSession(session.id)
+                await onRefreshSessions()
+              }}
+            >
+              <KvIcon name="trash" size={11} />
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -308,6 +471,16 @@ export function WorkspaceSidebar({
           <KvIcon name="plus" size={13} />
           <span>{t('v5.ws.mountProject')}</span>
         </Button>
+        {visibleProjects.length === 0 ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void onCreateSession(quickChatTargetId)}
+          >
+            <KvIcon name="plus" size={13} />
+            <span>{t('v5.ws.newChat')}</span>
+          </Button>
+        ) : null}
       </div>
 
       <div className="ws-sidebar-controls">
@@ -351,13 +524,34 @@ export function WorkspaceSidebar({
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 6px 10px' }}>
-        {projects.length === 0 ? (
+        {defaultSessions.length > 0 ? (
+          <div className="ws-quick-chats">
+            <div className="ws-quick-chats__head">
+              <span>{t('v5.ws.quickChats')}</span>
+              <Button
+                size="xs"
+                variant="ghost"
+                iconOnly
+                tooltip={t('v5.ws.newChat')}
+                aria-label={t('v5.ws.newChat')}
+                onClick={() => void onCreateSession(quickChatTargetId)}
+              >
+                <KvIcon name="plus" size={12} />
+              </Button>
+            </div>
+            <div className="ws-quick-chats__list">
+              {defaultSessions.map((session) => renderSessionRow('default', session))}
+            </div>
+          </div>
+        ) : null}
+
+        {visibleProjects.length === 0 && defaultSessions.length === 0 ? (
           <div className="ws-empty-state">
             <KvIcon name="projects" size={18} />
             <span>{t('v5.ws.noProjects')}</span>
           </div>
         ) : (
-          projects.map((proj) => {
+          visibleProjects.map((proj) => {
             const isActiveProj = proj.id === activeProjectId
             const isCollapsed = Boolean(collapsedProjects[proj.id])
             const git = gitStatusByProject[proj.id]
@@ -403,9 +597,7 @@ export function WorkspaceSidebar({
                       <KvIcon name={projectIconName(proj.icon)} size={12} />
                     </span>
                     <span className="ws-tree-group__titles">
-                      <span className="ws-tree-group__name">
-                        {proj.id === 'default' ? t('v5.ws.defaultWorkspace') : proj.name}
-                      </span>
+                      <span className="ws-tree-group__name">{proj.name}</span>
                       <span className="ws-tree-group__git">
                         {isGit ? (
                           <>
@@ -426,10 +618,28 @@ export function WorkspaceSidebar({
                     size="xs"
                     variant="ghost"
                     iconOnly
+                    className="ws-tree-group__remove"
+                    tooltip={t('v5.ws.unmountProject')}
+                    aria-label={t('v5.ws.unmountProject')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleRemoveProject(proj.id)
+                    }}
+                  >
+                    <KvIcon name="trash" size={12} />
+                  </Button>
+
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    iconOnly
                     className="ws-tree-group__add"
                     tooltip={t('v5.ws.newSession')}
                     aria-label={t('v5.ws.newSession')}
-                    onClick={() => void onCreateSession(proj.id)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void onCreateSession(proj.id)
+                    }}
                   >
                     <KvIcon name="plus" size={13} />
                   </Button>
@@ -439,138 +649,7 @@ export function WorkspaceSidebar({
                   {!isActiveProj ? null : projSessions.length === 0 ? (
                     <div className="ws-tree-empty">{t('v5.ws.noSessions')}</div>
                   ) : (
-                    projSessions.map((session) => {
-                      const active = session.id === activeSessionId
-                      const isFork = Boolean(session.parent_session_id)
-                      const isArchived =
-                        session.archived_at !== null && session.archived_at !== undefined
-                      const isEditing = renamingId === session.id
-
-                      return (
-                        <div
-                          key={session.id}
-                          className={`ws-session-item${active ? ' is-active' : ''}${isFork ? ' is-fork' : ''}`}
-                          onClick={() => {
-                            if (!batchMode && !isEditing) {
-                              onSelectSession(proj.id, session.id)
-                            }
-                          }}
-                          onContextMenu={(e) => openSessionContextMenu(e, session)}
-                        >
-                          <div className="ws-session-item__top">
-                            {batchMode ? (
-                              <span onClick={(e) => e.stopPropagation()}>
-                                <Checkbox
-                                  checked={Boolean(selectedIds[session.id])}
-                                  ariaLabel={session.title || t('v5.ws.untitledSession')}
-                                  onChange={(checked) =>
-                                    setSelectedIds((prev) => ({
-                                      ...prev,
-                                      [session.id]: checked,
-                                    }))
-                                  }
-                                />
-                              </span>
-                            ) : (
-                              <KvIcon
-                                name={session.agent_mode === 'collab' ? 'swarm' : 'workbench'}
-                                size={12}
-                              />
-                            )}
-                            {isEditing ? (
-                              <input
-                                type="text"
-                                className="ws-session-rename-input"
-                                value={renameDraft}
-                                autoFocus
-                                onChange={(e) => setRenameDraft(e.target.value)}
-                                onClick={(e) => e.stopPropagation()}
-                                onBlur={() => void commitRename(session.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault()
-                                    void commitRename(session.id)
-                                  } else if (e.key === 'Escape') {
-                                    setRenamingId(null)
-                                  }
-                                }}
-                              />
-                            ) : (
-                              <span className="ws-session-item__title">
-                                {session.title || t('v5.ws.untitledSession')}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="ws-session-item__meta">
-                            <span>
-                              {session.agent_mode === 'collab'
-                                ? t('v5.ws.modeCollab')
-                                : t('v5.ws.modeChat')}
-                            </span>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              {session.cards && session.cards.total > 0 ? (
-                                <Badge tone="neutral">
-                                  {session.cards.done}/{session.cards.total}
-                                </Badge>
-                              ) : null}
-                              {isArchived ? (
-                                <Badge tone="warn">{t('v5.ws.archive')}</Badge>
-                              ) : null}
-                            </span>
-                          </div>
-
-                          {!isEditing && !batchMode ? (
-                            <div
-                              className="ws-session-item__actions"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                iconOnly
-                                tooltip={t('v5.ws.rename')}
-                                aria-label={t('v5.ws.rename')}
-                                onClick={() => {
-                                  setRenamingId(session.id)
-                                  setRenameDraft(session.title || '')
-                                }}
-                              >
-                                <KvIcon name="rename" size={11} />
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                iconOnly
-                                tooltip={t('v5.ws.fork')}
-                                aria-label={t('v5.ws.fork')}
-                                onClick={async () => {
-                                  const forked = await forkSwarmSession(session.id, {})
-                                  await onRefreshSessions()
-                                  onSelectSession(forked.project_id, forked.id)
-                                  toast({ tone: 'ok', title: t('v5.chat.forkSuccess') })
-                                }}
-                              >
-                                <KvIcon name="fork" size={11} />
-                              </Button>
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                iconOnly
-                                tooltip={t('v5.ws.deleteSession')}
-                                aria-label={t('v5.ws.deleteSession')}
-                                onClick={async () => {
-                                  await deleteSession(session.id)
-                                  await onRefreshSessions()
-                                }}
-                              >
-                                <KvIcon name="trash" size={11} />
-                              </Button>
-                            </div>
-                          ) : null}
-                        </div>
-                      )
-                    })
+                    projSessions.map((session) => renderSessionRow(proj.id, session))
                   )}
                 </div>
               </div>

@@ -4,6 +4,7 @@ import { I18nProvider } from '@/i18n'
 import { motionPreferenceStore } from '@/stores/themeStore'
 import { ToastProvider, TooltipProvider } from '@/ui/primitives'
 import {
+  ChatPane,
   Composer,
   RightTabPane,
   SwarmPane,
@@ -94,6 +95,7 @@ describe('Precision Foundry v5 Workbench', () => {
     expect(html).toContain('koven-agent')
     expect(html).toContain('Implement v5 Workbench')
     expect(html).toContain('1/3')
+    expect(html).not.toContain('Default workspace')
     expect(html).not.toMatch(/<select\b/i)
     expect(html).not.toMatch(/type=["']checkbox["']/i)
     expect(html).not.toMatch(/type=["']radio["']/i)
@@ -144,9 +146,103 @@ describe('Precision Foundry v5 Workbench', () => {
         onStopRun={() => {}}
       />
     )
-    expect(html).toContain('Unknown')
+    expect(html).not.toContain('ws-composer-telemetry')
     expect(html).toContain('qwen2.5-coder-14b')
+    expect(html).not.toContain('API Key')
     expect(html).not.toMatch(/<select\b/i)
+  })
+
+  it('shows Stop button in Composer when pendingResponse is active and draft is empty', () => {
+    const html = wrap(
+      <Composer
+        projectId="proj-1"
+        sessionId="sess-1"
+        agentMode="chat"
+        providers={[]}
+        selectedProviderId=""
+        selectedModel=""
+        usage={null}
+        runActive={false}
+        pendingResponse
+        activeWorkerCount={0}
+        onSessionModeChanged={() => {}}
+        onModelChanged={() => {}}
+        onOpenSwarm={() => {}}
+        onAfterTurn={() => {}}
+        onNewChat={() => true}
+        onSteer={() => {}}
+        onStopRun={() => {}}
+        onCancelChat={() => {}}
+      />
+    )
+    expect(html).toContain('Stop')
+    expect(html).not.toContain('>Send<')
+  })
+
+  it('renders Koven identity in chat mode vs Architect in collab mode and shows thinking indicator', () => {
+    const turns = [
+      {
+        id: 't1',
+        session_id: 'sess-1',
+        run_id: '',
+        seq: 1,
+        role: 'architect',
+        content: 'Hello from chat mode',
+        attachments_json: [],
+        tool_calls_json: [],
+        segments_json: [],
+        token_count: 10,
+        created_at: 1000,
+      },
+    ]
+    const chatHtml = wrap(
+      <ChatPane
+        session={{ ...sampleSessions[0], agent_mode: 'chat' }}
+        messages={turns}
+        runs={[]}
+        approvals={[]}
+        streamingText=""
+        pendingResponse
+        optimisticUserMessage={{ id: 'opt-1', content: 'Optimistic hello', created_at: 1001 }}
+        rightDockOpen={false}
+        onToggleRightDock={() => {}}
+        onOpenFile={() => {}}
+        onOpenPreview={() => {}}
+        onOpenReferences={() => {}}
+        onSelectForkedSession={() => {}}
+        onStopRun={() => {}}
+        onSteerRun={() => {}}
+        onRefreshSessions={() => {}}
+        onRefreshSnapshot={() => {}}
+        onRefreshApprovals={() => {}}
+      />
+    )
+    expect(chatHtml).toContain('Koven')
+    expect(chatHtml).not.toContain('Architect')
+    expect(chatHtml).toContain('Optimistic hello')
+    expect(chatHtml).toContain('ws-thinking-dots')
+
+    const collabHtml = wrap(
+      <ChatPane
+        session={{ ...sampleSessions[0], agent_mode: 'collab' }}
+        messages={turns}
+        runs={[]}
+        approvals={[]}
+        streamingText=""
+        rightDockOpen={false}
+        onToggleRightDock={() => {}}
+        onOpenFile={() => {}}
+        onOpenPreview={() => {}}
+        onOpenReferences={() => {}}
+        onSelectForkedSession={() => {}}
+        onStopRun={() => {}}
+        onSteerRun={() => {}}
+        onRefreshSessions={() => {}}
+        onRefreshSnapshot={() => {}}
+        onRefreshApprovals={() => {}}
+      />
+    )
+    expect(collabHtml).toContain('Architect')
   })
 
   it('renders SwarmPane graph with 7 roles, respects reduced motion, and omits cost/USD fields', () => {

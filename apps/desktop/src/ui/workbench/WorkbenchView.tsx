@@ -56,6 +56,10 @@ export function WorkbenchStageSlot({
         runs={controller.runs}
         approvals={controller.approvals}
         streamingText={controller.streamingText}
+        streamingReasoning={controller.streamingReasoning}
+        activeToolName={controller.activeToolName}
+        pendingResponse={controller.pendingResponse}
+        optimisticUserMessage={controller.optimisticUserMessage}
         rightDockOpen={controller.rightDockOpen}
         onToggleRightDock={() => controller.openRightTab('swarm')}
         onOpenFile={(path) => controller.handleOpenFile(path)}
@@ -78,16 +82,19 @@ export function WorkbenchStageSlot({
         selectedModel={controller.selectedModel}
         usage={controller.usage}
         runActive={activeRun !== null}
+        pendingResponse={controller.pendingResponse}
         activeWorkerCount={controller.activeWorkerCount ?? 0}
         onSessionModeChanged={controller.setAgentModeLocal}
         onModelChanged={controller.setModelOverride}
         onOpenSwarm={() => controller.openRightTab('swarm')}
         onAfterTurn={controller.handleAfterTurn}
+        onSendTurn={controller.handleSubmitTurn}
+        onCancelChat={controller.handleCancelChat}
+        onRefreshProviders={controller.refreshProviders}
+        onRefreshUsage={controller.refreshUsage}
         onNewChat={() => {
-          if (!controller.activeProjectId) {
-            return false
-          }
-          void controller.createSessionInProject(controller.activeProjectId)
+          const targetProjectId = controller.activeProjectId || 'default'
+          void controller.createSessionInProject(targetProjectId)
           return true
         }}
         onSteer={(text) => controller.handleSteerRun(text)}

@@ -13,7 +13,9 @@ P1-01 落地 ``GET /api/v1/health``；P1-04 在其上挂载：
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import os
+import threading
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -102,6 +104,35 @@ def _record_engine_error(request: Request, exc: Exception) -> Path:
     return log_path
 
 
+def _background_refresh_model_catalog() -> None:
+    """启动时后台刷新过期的 ``model_catalog.json``；失败静默忽略，不阻断启动。"""
+
+    try:
+        from koven.providers import model_metadata
+        from koven.providers.store import ProviderStore
+        from koven.storage import model_catalog
+
+        if not model_catalog.refresh_needed():
+            return
+        store = ProviderStore()
+        targets = model_metadata.targets_from_configs(store.configs(), store.vault)
+        if targets:
+            model_metadata.refresh(targets, "all")
+    except Exception:  # noqa: BLE001 - 后台元数据刷新失败绝不影响服务可用性
+        return
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        threading.Thread(
+            target=_background_refresh_model_catalog,
+            name="koven-model-catalog-refresh",
+            daemon=True,
+        ).start()
+    yield
+
+
 def create_app() -> FastAPI:
     """构造 Sidecar 应用实例（工厂函数，便于测试与后续路由挂载）。"""
     app = FastAPI(
@@ -110,6 +141,7 @@ def create_app() -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=_lifespan,
     )
     # 先装中间件再挂路由：所有 /api/v1/*（health 除外）都过 Bearer 校验。
     app.add_middleware(BearerAuthMiddleware)

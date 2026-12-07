@@ -342,3 +342,17 @@ def test_meta_api_returns_null_for_unknown_and_record_for_known(
     assert known["context_window"] == 128_000
     assert known["source"] == "models_dev"
     assert known["verified_at"].endswith("Z")
+
+
+def test_endpoint_request_propagates_extra_headers_with_api_key_placeholder() -> None:
+    target = metadata.ProviderTarget(
+        id="xiaomi",
+        base_url="https://api.xiaomimimo.com/v1",
+        protocol="openai",
+        api_key="sk-mimo-secret",
+        extra_headers={"api-key": "{api_key}", "x-custom": "fixed"},
+    )
+    url, headers = metadata._endpoint_request(target)
+    assert url == "https://api.xiaomimimo.com/v1/models"
+    assert headers["api-key"] == "sk-mimo-secret"
+    assert headers["x-custom"] == "fixed"

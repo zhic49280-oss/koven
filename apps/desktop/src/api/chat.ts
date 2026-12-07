@@ -105,9 +105,28 @@ export async function patchSessionModel(
 export async function sendTurn(
   sessionId: string,
   body: TurnBody,
-  post: PostJson = postJson
+  post: PostJson = postJson,
+  signal?: AbortSignal
 ): Promise<unknown> {
-  return post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/turns`, body)
+  return post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/turns`, body, signal)
+}
+
+export interface SessionCancelResult {
+  ok: boolean
+  cancelled: boolean
+}
+
+/** `POST /sessions/{id}/cancel`：取消正在进行的普通 chat 对话轮次。 */
+export async function cancelSessionTurn(
+  sessionId: string,
+  post: PostJson = postJson
+): Promise<SessionCancelResult> {
+  const raw = await post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/cancel`, {})
+  const record = isRecord(raw) ? raw : {}
+  return {
+    ok: record.ok === true,
+    cancelled: record.cancelled === true,
+  }
 }
 
 /* ------------------------------ 供应商 / 模型 ----------------------------- */
@@ -331,13 +350,20 @@ export interface SessionUsageSpeed {
   tokens_per_second: number | null
 }
 
+export type UsageWindowSource = 'model_catalog' | 'builtin' | 'unavailable'
+
+export interface SessionUsageSources {
+  window: UsageWindowSource
+  usage: string
+}
+
 export interface SessionUsage {
   context: SessionUsageContext
   cache: SessionUsageCache
   speed: SessionUsageSpeed
   model: { provider: string; model: string }
   updated_at: string | null
-  sources: { window: string; usage: string }
+  sources: SessionUsageSources
   by_role?: RoleUsageSummary[]
 }
 
@@ -406,7 +432,10 @@ export function parseSessionUsage(payload: unknown): SessionUsage {
     },
     updated_at: stringOrNull(root.updated_at),
     sources: {
-      window: typeof sources.window === 'string' ? sources.window : 'unavailable',
+      window:
+        sources.window === 'model_catalog' || sources.window === 'builtin'
+          ? sources.window
+          : 'unavailable',
       usage: typeof sources.usage === 'string' ? sources.usage : 'llm_requests',
     },
     by_role: parseByRole(root.by_role),

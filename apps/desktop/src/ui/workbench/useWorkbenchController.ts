@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { listApprovals, type ApprovalItem } from '@/api/approvals'
 import {
+  cancelSessionTurn,
   fetchProviders,
   fetchSessionUsage,
+  sendTurn,
   type ProviderSummary,
   type SessionUsage,
+  type TurnBody,
 } from '@/api/chat'
 import { fetchSessionSnapshot, listProjects, type MemberState } from '@/api/client'
 import {
@@ -53,6 +56,10 @@ export interface UseWorkbenchControllerResult {
   showArchived: boolean
   setShowArchived: (next: boolean) => void
   streamingText: string
+  streamingReasoning: string
+  activeToolName: string | null
+  pendingResponse: boolean
+  optimisticUserMessage: { id: string; content: string; created_at: number } | null
   terminalEntries: TerminalCommandEntry[]
   sidebarCollapsed: boolean
   toggleSidebar: () => void
@@ -76,6 +83,7 @@ export interface UseWorkbenchControllerResult {
   totalCardCount: number | null
   leadModelLabel: string | null
   refreshProjects: () => Promise<void>
+  refreshProviders: () => Promise<void>
   refreshSessions: () => Promise<void>
   refreshSnapshot: () => Promise<void>
   refreshUsage: () => Promise<void>
@@ -89,6 +97,8 @@ export interface UseWorkbenchControllerResult {
   handleOpenFile: (path: string, line?: number) => void
   handleOpenPreview: (url: string) => void
   handleStopRun: (runId?: string) => Promise<void>
+  handleCancelChat: () => Promise<void>
+  handleSubmitTurn: (body: TurnBody) => Promise<void>
   handleSteerRun: (text: string, cardId?: string) => Promise<void>
   handleAfterTurn: () => Promise<void>
 }
@@ -115,7 +125,16 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
   const [gitStatusByProject, setGitStatusByProject] = useState<Record<string, ProjectGitStatus>>({})
   const [showArchived, setShowArchived] = useState(false)
   const [streamingText, setStreamingText] = useState('')
+  const [streamingReasoning, setStreamingReasoning] = useState('')
+  const [activeToolName, setActiveToolName] = useState<string | null>(null)
+  const [pendingResponse, setPendingResponse] = useState(false)
+  const [optimisticUserMessage, setOptimisticUserMessage] = useState<{
+    id: string
+    content: string
+    created_at: number
+  } | null>(null)
   const [liveTerminalEntries, setLiveTerminalEntries] = useState<TerminalCommandEntry[]>([])
+  const chatAbortRef = useRef<AbortController | null>(null)
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [rightDockOpen, setRightDockOpen] = useState(true)
@@ -179,6 +198,11 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
     }
   }, [refreshSessionsFor, showArchived])
 
+  const refreshProviders = useCallback(async () => {
+    const list = await fetchProviders()
+    setProviders(list)
+  }, [])
+
   const refreshUsage = useCallback(async () => {
     const sid = workspaceStore.getState().activeSessionId
     if (!sid) {
@@ -234,14 +258,26 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
 
   useEffect(() => {
     if (!enabled || !activeSessionId) {
+      chatAbortRef.current?.abort()
+      chatAbortRef.current = null
       setStreamingText('')
+      setStreamingReasoning('')
+      setActiveToolName(null)
+      setPendingResponse(false)
+      setOptimisticUserMessage(null)
       setLiveTerminalEntries([])
       setApprovals([])
       setUsage(null)
       setMembers([])
       return
     }
+    chatAbortRef.current?.abort()
+    chatAbortRef.current = null
     setStreamingText('')
+    setStreamingReasoning('')
+    setActiveToolName(null)
+    setPendingResponse(false)
+    setOptimisticUserMessage(null)
     setLiveTerminalEntries([])
     void refreshSnapshot()
     void refreshUsage()
@@ -287,6 +323,11 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
       sessionId: activeSessionId,
       onEvent: (event: WsEventEnvelope) => {
         if (event.type === 'llm.delta') {
+          const reasoning =
+            typeof event.payload.reasoning === 'string' ? event.payload.reasoning : ''
+          if (reasoning) {
+            setStreamingReasoning((prev) => prev + reasoning)
+          }
           const delta =
             typeof event.payload.delta === 'string'
               ? event.payload.delta
@@ -295,11 +336,15 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
                 : ''
           if (delta) {
             setStreamingText((prev) => prev + delta)
+            setActiveToolName(null)
           }
           return
         }
         if (event.type === 'llm.done') {
           setStreamingText('')
+          setStreamingReasoning('')
+          setActiveToolName(null)
+          setPendingResponse(false)
           void reloadSnapshot(activeSessionId)
           void refreshUsage()
           return
@@ -310,7 +355,16 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
         }
         if (event.type === 'tool.started' || event.type === 'tool.completed') {
           const toolName =
-            typeof event.payload.tool_name === 'string' ? event.payload.tool_name : ''
+            typeof event.payload.tool_name === 'string'
+              ? event.payload.tool_name
+              : typeof event.payload.tool === 'string'
+                ? event.payload.tool
+                : ''
+          if (event.type === 'tool.started') {
+            setActiveToolName(toolName || null)
+          } else {
+            setActiveToolName(null)
+          }
           if (canonicalToolName(toolName) === 'run_command') {
             const cmd =
               typeof event.payload.command === 'string'
@@ -523,6 +577,65 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
     await refreshApprovals()
   }, [refreshUsage, refreshApprovals])
 
+  const handleSubmitTurn = useCallback(
+    async (body: TurnBody) => {
+      const sid = workspaceStore.getState().activeSessionId
+      if (!sid) {
+        return
+      }
+      chatAbortRef.current?.abort()
+      const abort = new AbortController()
+      chatAbortRef.current = abort
+      setStreamingText('')
+      setStreamingReasoning('')
+      setActiveToolName(null)
+      setOptimisticUserMessage({
+        id: `optimistic-${Date.now()}`,
+        content: body.content,
+        created_at: Math.floor(Date.now() / 1000),
+      })
+      setPendingResponse(true)
+      try {
+        await sendTurn(sid, body, undefined, abort.signal)
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return
+        }
+        throw err
+      } finally {
+        if (chatAbortRef.current === abort) {
+          chatAbortRef.current = null
+        }
+        await afterUserTurn(sid)
+        await refreshUsage()
+        await refreshApprovals()
+        setPendingResponse(false)
+        setStreamingText('')
+        setStreamingReasoning('')
+        setActiveToolName(null)
+        setOptimisticUserMessage(null)
+      }
+    },
+    [refreshUsage, refreshApprovals]
+  )
+
+  const handleCancelChat = useCallback(async () => {
+    const sid = workspaceStore.getState().activeSessionId
+    if (!sid) {
+      return
+    }
+    try {
+      await cancelSessionTurn(sid)
+    } finally {
+      chatAbortRef.current?.abort()
+      chatAbortRef.current = null
+      setPendingResponse(false)
+      setActiveToolName(null)
+      setStreamingText('')
+      setStreamingReasoning('')
+    }
+  }, [])
+
   const activeWorkerCount = useMemo(() => {
     if (runs.length === 0) {
       return null
@@ -584,6 +697,10 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
       }
     },
     streamingText,
+    streamingReasoning,
+    activeToolName,
+    pendingResponse,
+    optimisticUserMessage,
     terminalEntries,
     sidebarCollapsed,
     toggleSidebar: () => setSidebarCollapsed((c) => !c),
@@ -607,6 +724,7 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
     totalCardCount,
     leadModelLabel,
     refreshProjects,
+    refreshProviders,
     refreshSessions,
     refreshSnapshot,
     refreshUsage,
@@ -623,6 +741,8 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
     handleOpenFile,
     handleOpenPreview,
     handleStopRun,
+    handleCancelChat,
+    handleSubmitTurn,
     handleSteerRun,
     handleAfterTurn,
   }

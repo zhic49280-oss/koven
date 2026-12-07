@@ -1,5 +1,6 @@
 export { ChatPane, type ChatPaneProps } from './ChatPane'
 export { Composer, type ComposerProps } from './Composer'
+export { ModelPickerPopover, type ModelPickerPopoverProps } from './ModelPickerPopover'
 export { DiffTabPane, type DiffTabPaneProps } from './DiffTabPane'
 export { FilesTabPane, type FilesTabPaneProps } from './FilesTabPane'
 export { MergesTabPane, type MergesTabPaneProps } from './MergesTabPane'
