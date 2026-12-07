@@ -3191,4 +3191,10 @@ export const zhCN = {
   'v5.update.cliHint': '在终端运行以下命令一键平滑升级（保留所有配置与数据）：',
   'v5.update.copyCmd': '复制升级命令',
   'v5.update.openRelease': '下载 / 查看 Release',
+  'v5.cfg.oauthOpenBrowser': '打开登录页',
+  'v5.cfg.oauthCopyCode': '复制验证码',
+  'v5.cfg.oauthCodeLabel': '设备验证码',
+  'v5.cfg.oauthPending': '等待浏览器完成授权…',
+  'v5.cfg.oauthAuthorized': '授权成功，已保存账号凭证',
+  'v5.cfg.oauthFailed': '授权未完成',
 } as const

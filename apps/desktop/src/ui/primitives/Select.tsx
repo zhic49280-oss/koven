@@ -312,7 +312,11 @@ export function Select({
                         <span className="kv-select__option-label">{opt.label}</span>
                       </span>
                       <span className="kv-select__option-meta">
-                        {opt.meta ? <span>{opt.meta}</span> : null}
+                        {opt.meta ? (
+                          <span className="kv-select__option-meta-text" title={opt.meta}>
+                            {opt.meta}
+                          </span>
+                        ) : null}
                         {selected ? (
                           <span className="kv-select__check">
                             <KvIcon name="check" size={13} />

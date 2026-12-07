@@ -3182,4 +3182,10 @@ export const enUS: Record<MessageKey, string> = {
   'v5.update.cliHint': 'Run this command in your terminal to upgrade seamlessly:',
   'v5.update.copyCmd': 'Copy command',
   'v5.update.openRelease': 'Open Release / Setup',
+  'v5.cfg.oauthOpenBrowser': 'Open login page',
+  'v5.cfg.oauthCopyCode': 'Copy code',
+  'v5.cfg.oauthCodeLabel': 'Device code',
+  'v5.cfg.oauthPending': 'Waiting for browser authorization…',
+  'v5.cfg.oauthAuthorized': 'Authorized and credentials saved',
+  'v5.cfg.oauthFailed': 'Authorization failed',
 }

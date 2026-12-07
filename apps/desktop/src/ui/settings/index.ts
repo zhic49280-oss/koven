@@ -1,4 +1,11 @@
-export { ComputeProvidersPage } from './ComputeProvidersPage'
+export {
+  ComputeProvidersPage,
+  OauthSessionBanner,
+  formatPresetHost,
+  openOauthLoginWindow,
+  resolveOauthLoginUrl,
+  type OauthSessionBannerProps,
+} from './ComputeProvidersPage'
 export { ExtensionsMemoryPage } from './ExtensionsMemoryPage'
 export { GeneralSystemPage } from './GeneralSystemPage'
 export {

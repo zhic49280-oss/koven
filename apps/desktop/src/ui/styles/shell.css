@@ -641,7 +641,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   min-height: 38px;
   padding: 6px 12px;
   background: var(--surface);
@@ -697,8 +698,9 @@ body {
   min-height: 84px;
   padding: 8px 10px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-recessed);
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  box-shadow: var(--control-shadow);
   color: var(--fg);
   font-family: var(--font-sans);
   font-size: var(--text-sm);

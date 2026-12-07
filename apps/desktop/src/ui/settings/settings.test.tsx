@@ -6,10 +6,13 @@ import {
   ComputeProvidersPage,
   ExtensionsMemoryPage,
   GeneralSystemPage,
+  OauthSessionBanner,
   SettingsSidebarSlot,
   SettingsStageSlot,
   TeamRolesPage,
   commitSetting,
+  formatPresetHost,
+  openOauthLoginWindow,
 } from '@/ui/settings'
 
 function wrap(ui: React.ReactElement): string {
@@ -65,5 +68,59 @@ describe('Precision Foundry v5 Settings', () => {
     expect(generalHtml).toContain('Reduced motion')
     expect(generalHtml).toContain('Reduce')
     expect(generalHtml).toContain('Standard')
+  })
+
+  it('opens OAuth login URL in external browser, renders clickable link + code, and shortens preset hosts', () => {
+    expect(formatPresetHost('https://api.siliconflow.cn/v1', 'cloud')).toBe('api.siliconflow.cn')
+
+    const opened: unknown[][] = []
+    vi.stubGlobal('window', {
+      open: (...args: unknown[]) => {
+        opened.push(args)
+        return null
+      },
+    })
+    try {
+      const url = openOauthLoginWindow({
+        provider: 'nous',
+        label: 'Nous Portal',
+        flow: 'device_code',
+        state: 'pending',
+        supported: true,
+        provider_ready: false,
+        browser_opened: false,
+        user_code: '5GYC-TFA8',
+        verification_uri: 'https://portal.nousresearch.com/device',
+        verification_uri_complete: 'https://portal.nousresearch.com/device?user_code=5GYC-TFA8',
+      })
+      expect(url).toBe('https://portal.nousresearch.com/device?user_code=5GYC-TFA8')
+      expect(opened).toEqual([
+        ['https://portal.nousresearch.com/device?user_code=5GYC-TFA8', '_blank', 'noopener,noreferrer'],
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+
+    const bannerHtml = wrap(
+      <OauthSessionBanner
+        session={{
+          provider: 'nous',
+          label: 'Nous Portal',
+          flow: 'device_code',
+          state: 'pending',
+          supported: true,
+          provider_ready: false,
+          user_code: '5GYC-TFA8',
+          verification_uri: 'https://portal.nousresearch.com/device',
+          verification_uri_complete: 'https://portal.nousresearch.com/device?user_code=5GYC-TFA8',
+        }}
+        onCopyCode={() => {}}
+        onOpenBrowser={() => {}}
+        onDismiss={() => {}}
+      />
+    )
+    expect(bannerHtml).toContain('5GYC-TFA8')
+    expect(bannerHtml).toContain('href="https://portal.nousresearch.com/device?user_code=5GYC-TFA8"')
+    expect(bannerHtml).toContain('Open login page')
   })
 })

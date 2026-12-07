@@ -16,6 +16,9 @@
   --surface-active: oklch(0.275 0.010 255);
   --surface-popover: oklch(0.215 0.009 255);
   --surface-recessed: oklch(0.128 0.006 255);
+  --control-bg: var(--surface-recessed);
+  --control-border: var(--border-strong);
+  --control-shadow: none;
 
   --fg: oklch(0.935 0.004 250);
   --fg-secondary: oklch(0.760 0.008 250);
@@ -157,6 +160,9 @@
   --surface-active: oklch(0.878 0.008 250);
   --surface-popover: oklch(0.998 0.001 250);
   --surface-recessed: oklch(0.928 0.005 250);
+  --control-bg: oklch(0.998 0.001 250);
+  --control-border: oklch(0.18 0.01 255 / 0.14);
+  --control-shadow: inset 0 1px 2px oklch(0.18 0.01 255 / 0.035);
 
   --fg: oklch(0.185 0.008 255);
   --fg-secondary: oklch(0.365 0.010 255);
@@ -495,8 +501,9 @@ kbd {
   display: flex;
   align-items: center;
   height: var(--h-ctrl-md);
-  background: var(--surface-recessed);
-  border: 1px solid var(--border-strong);
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  box-shadow: var(--control-shadow);
   border-radius: var(--r-sm);
   transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease;
 }
@@ -606,8 +613,9 @@ kbd {
   width: 100%;
   height: var(--h-ctrl-md);
   padding: 0 9px 0 10px;
-  background: var(--surface-recessed);
-  border: 1px solid var(--border-strong);
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  box-shadow: var(--control-shadow);
   border-radius: var(--r-sm);
   color: var(--fg);
   font-size: var(--text-base);
@@ -784,13 +792,19 @@ kbd {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.kv-select__option-main > :first-child {
+  flex-shrink: 0;
 }
 
 .kv-select__option-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .kv-select__option-meta {
@@ -800,7 +814,17 @@ kbd {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--muted);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+}
+
+.kv-select__option-meta-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .kv-select__option.is-active,

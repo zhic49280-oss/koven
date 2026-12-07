@@ -9,6 +9,7 @@ import {
   fetchImageConfig,
   fetchImportSources,
   fetchOauthProviders,
+  fetchOauthStatus,
   fetchProviderModels,
   fetchProviderPresets,
   fetchProviders,
@@ -29,6 +30,8 @@ import {
   type ImageConfigState,
   type ImportSource,
   type OAuthProviderRecord,
+  type OAuthStartRecord,
+  type OAuthStatusRecord,
   type PresetCatalogRecord,
   type ProviderRecord,
   type SearchBackendsState,
@@ -62,6 +65,135 @@ function isLocalProvider(p: ProviderRecord): boolean {
   )
 }
 
+export function formatPresetHost(url: string, fallback: string): string {
+  if (!url) {
+    return fallback
+  }
+  try {
+    return new URL(url).host || fallback
+  } catch {
+    return url.replace(/^https?:\/\//, '').split('/')[0] || fallback
+  }
+}
+
+export function resolveOauthLoginUrl(
+  rec: Pick<OAuthStartRecord, 'verification_uri_complete' | 'verification_uri' | 'authorization_url'>
+): string {
+  return rec.verification_uri_complete || rec.verification_uri || rec.authorization_url || ''
+}
+
+export function openOauthLoginWindow(rec: OAuthStartRecord): string {
+  const loginUrl = resolveOauthLoginUrl(rec)
+  if (loginUrl && !rec.browser_opened && typeof window !== 'undefined') {
+    window.open(loginUrl, '_blank', 'noopener,noreferrer')
+  }
+  return loginUrl
+}
+
+function isOauthSuccess(rec: OAuthStatusRecord): boolean {
+  return rec.state === 'authorized' || rec.state === 'completed' || Boolean(rec.provider_ready)
+}
+
+function isOauthFailure(rec: OAuthStatusRecord): boolean {
+  return rec.state === 'expired' || rec.state === 'denied' || rec.state === 'error'
+}
+
+export interface OauthSessionBannerProps {
+  session: OAuthStartRecord
+  onCopyCode: (code: string) => void
+  onOpenBrowser: (url: string) => void
+  onDismiss: () => void
+}
+
+export function OauthSessionBanner({
+  session,
+  onCopyCode,
+  onOpenBrowser,
+  onDismiss,
+}: OauthSessionBannerProps): JSX.Element {
+  const t = useT()
+  const loginUrl = resolveOauthLoginUrl(session)
+  const ok = isOauthSuccess(session)
+  const failed = isOauthFailure(session)
+  const tone = ok ? 'ok' : failed ? 'danger' : 'info'
+  const statusText = ok
+    ? t('v5.cfg.oauthAuthorized')
+    : failed
+      ? session.message || session.reason || t('v5.cfg.oauthFailed')
+      : t('v5.cfg.oauthPending')
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        padding: '8px 12px 10px',
+        background: 'var(--surface)',
+        borderTop: '1px solid var(--border-subtle)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <Badge tone={tone}>{statusText}</Badge>
+          {session.user_code ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'var(--text-sm)' }}>
+              <span className="kv-muted">{t('v5.cfg.oauthCodeLabel')}</span>
+              <code
+                className="kv-mono"
+                style={{
+                  fontWeight: 600,
+                  padding: '1px 6px',
+                  borderRadius: 'var(--r-xs)',
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-strong)',
+                  color: 'var(--fg)',
+                }}
+              >
+                {session.user_code}
+              </code>
+              <Button size="xs" variant="secondary" onClick={() => onCopyCode(session.user_code!)}>
+                <KvIcon name="copy" size={12} />
+                <span>{t('v5.cfg.oauthCopyCode')}</span>
+              </Button>
+            </span>
+          ) : null}
+        </div>
+        <Button
+          size="xs"
+          variant="ghost"
+          aria-label={t('v5.common.close')}
+          onClick={onDismiss}
+        >
+          <KvIcon name="x" size={12} />
+        </Button>
+      </div>
+      {loginUrl ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <a
+            href={loginUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="kv-mono"
+            style={{
+              fontSize: 'var(--text-xs)',
+              color: 'var(--accent-text)',
+              wordBreak: 'break-all',
+              textDecoration: 'underline',
+            }}
+          >
+            {loginUrl}
+          </a>
+          <Button size="xs" variant="secondary" onClick={() => onOpenBrowser(loginUrl)}>
+            <KvIcon name="export" size={12} />
+            <span>{t('v5.cfg.oauthOpenBrowser')}</span>
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export function ComputeProvidersPage(): JSX.Element {
   const t = useT()
   const { toast } = useToast()
@@ -80,6 +212,7 @@ export function ComputeProvidersPage(): JSX.Element {
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
   const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({})
   const [oauthRiskAck, setOauthRiskAck] = useState(false)
+  const [activeOauth, setActiveOauth] = useState<Record<string, OAuthStartRecord>>({})
   const [modelsModalProvider, setModelsModalProvider] = useState<ProviderRecord | null>(null)
   const [availableModels, setAvailableModels] = useState<string[]>([])
   const [checkedModels, setCheckedModels] = useState<Record<string, boolean>>({})
@@ -121,6 +254,69 @@ export function ComputeProvidersPage(): JSX.Element {
     void loadAll()
   }, [loadAll])
 
+  useEffect(() => {
+    const pendingEntries = Object.entries(activeOauth).filter(
+      ([, st]) => st.state === 'pending' && !st.provider_ready
+    )
+    if (pendingEntries.length === 0) {
+      return
+    }
+    const minIntervalSec = pendingEntries.reduce((min, [, st]) => {
+      const iv = st.interval && st.interval > 0 ? st.interval : 5
+      return Math.min(min, iv)
+    }, 5)
+    const timer = window.setTimeout(() => {
+      void Promise.all(
+        pendingEntries.map(async ([provider, prev]) => {
+          try {
+            const next = await fetchOauthStatus(provider)
+            return [provider, prev, next] as const
+          } catch {
+            return null
+          }
+        })
+      ).then((results) => {
+        let shouldReload = false
+        setActiveOauth((prevMap) => {
+          const nextMap = { ...prevMap }
+          for (const item of results) {
+            if (!item) {
+              continue
+            }
+            const [provider, prev, next] = item
+            const merged: OAuthStartRecord = {
+              ...prev,
+              ...next,
+              user_code: next.user_code || prev.user_code,
+              verification_uri: next.verification_uri || prev.verification_uri,
+              verification_uri_complete: next.verification_uri_complete || prev.verification_uri_complete,
+            }
+            nextMap[provider] = merged
+            if (isOauthSuccess(merged) && !isOauthSuccess(prev)) {
+              shouldReload = true
+              toast({
+                tone: 'ok',
+                title: merged.label,
+                description: t('v5.cfg.oauthAuthorized'),
+              })
+            } else if (isOauthFailure(merged) && !isOauthFailure(prev)) {
+              toast({
+                tone: 'danger',
+                title: merged.label,
+                description: merged.message || merged.reason || t('v5.cfg.oauthFailed'),
+              })
+            }
+          }
+          return nextMap
+        })
+        if (shouldReload) {
+          void loadAll()
+        }
+      })
+    }, Math.max(3, minIntervalSec) * 1000)
+    return () => window.clearTimeout(timer)
+  }, [activeOauth, loadAll, t, toast])
+
   const cloudProviders = useMemo(
     () => providers.filter((p) => !isLocalProvider(p)),
     [providers]
@@ -143,10 +339,10 @@ export function ComputeProvidersPage(): JSX.Element {
         options: presetCatalog.presets.map((p) => ({
           value: p.id,
           label: p.name,
-          meta: p.base_url,
+          meta: formatPresetHost(p.base_url, p.group),
           vendor: p.id,
           vendorName: p.name,
-          keywords: `${p.name} ${p.id} ${p.group}`,
+          keywords: `${p.name} ${p.id} ${p.group} ${p.base_url}`,
         })),
       },
     ]
@@ -248,7 +444,7 @@ export function ComputeProvidersPage(): JSX.Element {
         <div className="kv-config-row__ctrl" style={{ flexWrap: 'wrap' }}>
           {showKeyInput ? (
             <>
-              <div style={{ width: 200 }}>
+              <div style={{ width: 224 }}>
                 <SecretInput
                   size="sm"
                   value={draft}
@@ -259,7 +455,7 @@ export function ComputeProvidersPage(): JSX.Element {
                 />
               </div>
               <Button
-                size="xs"
+                size="sm"
                 variant="secondary"
                 disabled={!draft.trim() || busyId === provider.id}
                 onClick={async () => {
@@ -272,7 +468,7 @@ export function ComputeProvidersPage(): JSX.Element {
               </Button>
               {provider.has_key ? (
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="ghost"
                   onClick={async () => {
                     await clearProviderKey(provider.id)
@@ -286,7 +482,7 @@ export function ComputeProvidersPage(): JSX.Element {
           ) : null}
 
           <Button
-            size="xs"
+            size="sm"
             variant="secondary"
             disabled={isTesting}
             onClick={async () => {
@@ -397,11 +593,12 @@ export function ComputeProvidersPage(): JSX.Element {
           <p className="cfg-intro__desc">{t('v5.cfg.computeDesc')}</p>
         </div>
         {presetGroups.length > 0 ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 260 }}>
-            <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 340, flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 230 }}>
               <Select
                 size="sm"
                 searchable
+                searchPlaceholder={t('v5.common.searchOptions')}
                 groups={presetGroups}
                 value={selectedPresetId}
                 onChange={setSelectedPresetId}
@@ -448,7 +645,7 @@ export function ComputeProvidersPage(): JSX.Element {
             <KvIcon name="desktop" size={14} />
             <span>{t('v5.cfg.tierLocal')}</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {localPresets.map((lp) => (
               <Button
                 key={lp.id}
@@ -491,32 +688,69 @@ export function ComputeProvidersPage(): JSX.Element {
               onChange={setOauthRiskAck}
             />
           </div>
-          {oauthProviders.map((oa) => (
-            <div key={oa.provider} className="kv-config-row">
-              <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ProviderLogo id={oa.provider} name={oa.label} size="sm" />
-                <div>
-                  <div className="kv-config-row__label">{oa.label}</div>
-                  <div className="kv-config-row__desc">{oa.risk_note || oa.reason}</div>
+          {oauthProviders.map((oa) => {
+            const activeSession = activeOauth[oa.provider]
+            return (
+              <div key={oa.provider} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                <div className="kv-config-row" style={{ borderBottom: 0 }}>
+                  <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <ProviderLogo id={oa.provider} name={oa.label} size="sm" />
+                    <div>
+                      <div className="kv-config-row__label">{oa.label}</div>
+                      <div className="kv-config-row__desc">{oa.risk_note || oa.reason}</div>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={!oa.supported || !oauthRiskAck || busyId === `oauth-${oa.provider}`}
+                    onClick={async () => {
+                      setBusyId(`oauth-${oa.provider}`)
+                      try {
+                        const res = await startOauth(oa.provider, oauthRiskAck)
+                        const loginUrl = openOauthLoginWindow(res)
+                        setActiveOauth((prev) => ({ ...prev, [oa.provider]: res }))
+                        toast({
+                          tone: 'info',
+                          title: oa.label,
+                          description: res.user_code || loginUrl || res.flow,
+                        })
+                      } catch (err) {
+                        toast({
+                          tone: 'danger',
+                          title: oa.label,
+                          description: err instanceof Error ? err.message : String(err),
+                        })
+                      } finally {
+                        setBusyId(null)
+                      }
+                    }}
+                  >
+                    {t('v5.cfg.oauthStart')}
+                  </Button>
                 </div>
+                {activeSession ? (
+                  <OauthSessionBanner
+                    session={activeSession}
+                    onCopyCode={(code) => {
+                      void navigator.clipboard.writeText(code).then(
+                        () => toast({ tone: 'ok', title: t('v5.common.copied'), description: code }),
+                        () => toast({ tone: 'info', title: code })
+                      )
+                    }}
+                    onOpenBrowser={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
+                    onDismiss={() =>
+                      setActiveOauth((prev) => {
+                        const next = { ...prev }
+                        delete next[oa.provider]
+                        return next
+                      })
+                    }
+                  />
+                ) : null}
               </div>
-              <Button
-                size="xs"
-                variant="secondary"
-                disabled={!oa.supported || !oauthRiskAck}
-                onClick={async () => {
-                  const res = await startOauth(oa.provider, oauthRiskAck)
-                  toast({
-                    tone: 'info',
-                    title: oa.label,
-                    description: res.user_code || res.verification_uri || res.flow,
-                  })
-                }}
-              >
-                {t('v5.cfg.oauthStart')}
-              </Button>
-            </div>
-          ))}
+            )
+          })}
           {cliSources?.sources
             .filter((src) => src.detected && src.supported)
             .map((src) => (
@@ -642,7 +876,7 @@ export function ComputeProvidersPage(): JSX.Element {
                 <div className="kv-config-row__desc">{item.note}</div>
               </div>
               <div className="kv-config-row__ctrl">
-                <div style={{ width: 180 }}>
+                <div style={{ width: 224 }}>
                   <SecretInput
                     size="sm"
                     value={draft}
@@ -653,7 +887,7 @@ export function ComputeProvidersPage(): JSX.Element {
                   />
                 </div>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="secondary"
                   disabled={!draft.trim()}
                   onClick={async () => {
@@ -665,7 +899,7 @@ export function ComputeProvidersPage(): JSX.Element {
                   {t('v5.cfg.saveKey')}
                 </Button>
                 <Button
-                  size="xs"
+                  size="sm"
                   variant="ghost"
                   onClick={async () => {
                     const res = await testSecret(item.id)
