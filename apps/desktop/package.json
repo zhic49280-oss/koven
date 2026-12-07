@@ -1,6 +1,6 @@
 {
   "name": "koven-desktop",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "private": true,
   "description": "Koven Desktop — Electron 壳 + React 渲染层",
   "author": "Koven",

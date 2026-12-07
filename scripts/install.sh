@@ -78,13 +78,13 @@ run_step_cmd() {
         "$@"
         return $?
     fi
-    local tmp_log
+    local tmp_log rc=0
     tmp_log="$(mktemp "${TMPDIR:-/tmp}/koven-step.XXXXXX")"
-    if "$@" >"$tmp_log" 2>&1; then
+    "$@" >"$tmp_log" 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then
         rm -f "$tmp_log"
         return 0
     fi
-    local rc=$?
     if [ -s "$tmp_log" ]; then
         tail -n 30 "$tmp_log" >&2 || true
     fi
@@ -366,11 +366,11 @@ download_release_wheel() {
         asset_url="$(curl -fsSL -H "Authorization: Bearer ${token}" -H 'Accept: application/vnd.github+json' \
             -H 'User-Agent: koven-install-sh' "$api" \
             | tr ',' '\n' | grep 'browser_download_url' | grep 'koven_agent-' | head -n 1 \
-            | sed 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//; s/"$//' || true)"
+            | sed -n 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)"
     else
         asset_url="$(curl -fsSL -H 'User-Agent: koven-install-sh' "$api" \
             | tr ',' '\n' | grep 'browser_download_url' | grep 'koven_agent-' | head -n 1 \
-            | sed 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"//; s/"$//' || true)"
+            | sed -n 's/.*"browser_download_url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)"
     fi
     if [ -z "$asset_url" ]; then
         return 1

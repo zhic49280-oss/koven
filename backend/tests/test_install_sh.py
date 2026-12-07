@@ -75,3 +75,49 @@ def test_install_sh_uses_lf_line_endings() -> None:
     raw = SCRIPT_PATH.read_bytes()
     assert b"\r\n" not in raw
 
+
+def test_install_sh_extracts_clean_wheel_url_and_propagates_step_failure() -> None:
+    """Compact GitHub JSON ending in `"}]` must yield clean URL, and failed commands propagate rc."""
+
+    bash = _bash()
+    script_posix = SCRIPT_PATH.as_posix()
+
+    json_probe = subprocess.run(
+        [
+            bash,
+            "-c",
+            (
+                'payload=\'{"assets":[{"name":"other.zip","browser_download_url":"https://x/other.zip"},'
+                '{"name":"koven_agent-0.2.28-py3-none-any.whl","browser_download_url":"https://github.com/zhic49280-oss/koven/releases/download/v0.2.28/koven_agent-0.2.28-py3-none-any.whl"}]}\'\n'
+                'printf "%s" "$payload" | tr "," "\\n" | grep "browser_download_url" | grep "koven_agent-" | head -n 1 '
+                '| sed -n \'s/.*"browser_download_url"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\''
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert json_probe.returncode == 0, json_probe.stderr
+    assert json_probe.stdout.strip() == (
+        "https://github.com/zhic49280-oss/koven/releases/download/v0.2.28/koven_agent-0.2.28-py3-none-any.whl"
+    )
+
+    step_probe = subprocess.run(
+        [
+            bash,
+            "-c",
+            (
+                f'set -euo pipefail; VERBOSE=0; show_cmd() {{ :; }}; '
+                f'eval "$(sed -n \'/^run_step_cmd()/,/^}}/p\' "{script_posix}")"; '
+                'rc=0; run_step_cmd false || rc=$?; exit "$rc"'
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert step_probe.returncode != 0, "run_step_cmd masked non-zero exit status"
+
+
