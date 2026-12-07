@@ -911,3 +911,35 @@ def test_desktop_shortcut_remove_and_create(
     assert cli.main(["desktop", "shortcut", "--create"]) == 0
     assert lnk.is_file()
     assert _manifest(home)["shortcut"] == {"requested": True, "path": str(lnk)}
+
+
+def test_desktop_install_refuses_non_windows(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Non-Windows hosts must refuse downloading Windows desktop bundles."""
+
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+    code = cli.main(["desktop", "install"])
+
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "Windows-only" in err and "koven serve" in err
+    assert not (home / "desktop").exists()
+
+
+def test_setup_skips_desktop_on_non_windows(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """On Linux/macOS, ``koven setup`` automatically skips the Windows desktop step."""
+
+    monkeypatch.setattr(cli, "_cmd_setup_browser", lambda _args: 0)
+    monkeypatch.setattr(cli, "_cmd_setup_node", lambda _args: 0)
+    monkeypatch.setattr(cli.sys, "platform", "linux")
+
+    code = cli.main(["setup"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Windows-only" in out
+    assert not (home / "desktop").exists()
+

@@ -68,6 +68,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          .tmp/build-venv/Scripts/python.exe -c "from pathlib import Path; p = Path('scripts/install.sh'); p.write_bytes(p.read_bytes().replace(b'\r\n', b'\n'))"
           $assets = @(Get-ChildItem .tmp/release -Filter *.zip -File) +
                     @(Get-ChildItem .tmp/release/wheel -Filter *.whl -File) +
                     @(Get-Item scripts/install.ps1, scripts/install.sh)

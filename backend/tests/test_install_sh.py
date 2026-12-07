@@ -67,3 +67,11 @@ def test_install_sh_dry_run_plans_uv_download_into_home(tmp_path: Path) -> None:
     # 不再借 astral 安装脚本（那会写 ~/.local/bin）。
     assert "astral.sh/uv/install" not in output
     assert not home.exists()
+
+
+def test_install_sh_uses_lf_line_endings() -> None:
+    """POSIX shells reject CRLF (`$'\r': command not found`); install.sh must stay LF-only."""
+
+    raw = SCRIPT_PATH.read_bytes()
+    assert b"\r\n" not in raw
+

@@ -2345,6 +2345,9 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     if getattr(args, "no_desktop", False):
         console.skip("desktop", "--no-desktop")
         desktop_state = "skipped"
+    elif sys.platform != "win32":
+        console.skip("desktop", "Windows-only (use `koven serve` for Web UI)")
+        desktop_state = "skipped"
     else:
         t_desk = console.start_timer()
         desk_ok = _setup_desktop(home, args)
@@ -3738,6 +3741,10 @@ def _desktop_method_label(method: str) -> str:
 
 
 def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating: bool) -> int:
+    if sys.platform != "win32":
+        raise CliUsageError(
+            "Koven desktop shell is currently Windows-only; on Linux/macOS run `koven serve` to open the built-in Web UI"
+        )
     root = _desktop_root(home)
     app_dir = _desktop_app_dir(home)
     manifest, manifest_error = _read_desktop_manifest(root)
