@@ -145,6 +145,9 @@ DESKTOP_MANIFEST_NAME = "desktop.json"
 DESKTOP_VERSION_FILE_NAME = "koven-version.json"
 #: 版本无法确定时统一用这个字面量（不补 0、不假装某个版本）。
 DESKTOP_VERSION_UNKNOWN = "未知"
+#: Plan A: Electron shell >= this version loads the UI served by the local engine (`web_ui`),
+#: so subsequent UI/backend updates only download the CLI wheel unless `--desktop` is requested.
+MIN_DESKTOP_SHELL_VERSION = "0.2.30"
 #: 主程序候选名：electron-builder 的 ``executableName`` 是 Koven，历史产物是 Hermes。
 DESKTOP_EXE_NAMES = ("Koven.exe", "Hermes.exe")
 #: 桌面快捷方式显示名（.lnk 文件名去掉后缀）。
@@ -405,6 +408,11 @@ def build_parser() -> argparse.ArgumentParser:
         "update", help="统一更新：CLI 自动升级（pipx/uv）+ 桌面壳换版 + 数据备份说明"
     )
     update.add_argument("--check", action="store_true", help="只检查版本与安装方式，不执行任何更新")
+    update.add_argument(
+        "--desktop",
+        action="store_true",
+        help="同时更新桌面壳（默认壳版本兼容时仅更新 CLI 与内置 UI）",
+    )
     update.add_argument(
         "--desktop-only", action="store_true", help="跳过 CLI 升级，只处理桌面壳"
     )
@@ -4273,6 +4281,13 @@ def _compare_versions(latest: object, current: object) -> Optional[int]:
     return 0
 
 
+def _desktop_shell_needs_update(installed_version: object) -> bool:
+    """Return True if the installed desktop shell is missing, unknown, or older than Plan A minimum."""
+
+    order = _compare_versions(installed_version, MIN_DESKTOP_SHELL_VERSION)
+    return order is None or order < 0
+
+
 def _same_cli_version(left: str, right: str) -> bool:
     """版本比较：忽略大小写与 ``v`` 前缀；任一侧为空/「未知」都不算相同（不硬比）。"""
 
@@ -5663,6 +5678,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
                 failures.append(f"CLI: {reason}")
 
     # ---- Desktop ----
+    desktop_code = 0
     app_dir = _desktop_app_dir(home)
     if check:
         if app_dir.is_dir():
@@ -5676,32 +5692,42 @@ def _cmd_update(args: argparse.Namespace) -> int:
         manifest, _ = _read_desktop_manifest(_desktop_root(home))
         before = _installed_desktop_version(app_dir, manifest)
         print(f"→ Desktop: {before}")
-        buffer = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(buffer):
-                desktop_code = _install_or_update_desktop(args, home, updating=True)
-        except CliUsageError as exc:
-            print(f"  ✗ {exc}")
-            failures.append(f"Desktop: {exc}")
-            desktop_code = 2
-        except KeyboardInterrupt:
-            raise
-        except (OSError, RuntimeError, ValueError) as exc:
-            print(f"  ✗ {type(exc).__name__}: {exc}")
-            failures.append(f"Desktop: {type(exc).__name__}")
-            desktop_code = 1
+        explicit_desktop = bool(
+            getattr(args, "desktop", False)
+            or desktop_only
+            or getattr(args, "force", False)
+            or str(getattr(args, "from_source", "") or "").strip()
+            or str(getattr(args, "build_from", "") or "").strip()
+        )
+        if not explicit_desktop and not _desktop_shell_needs_update(before):
+            print("  ✓ shell compatible (UI served from engine; pass --desktop to reinstall shell)")
         else:
-            manifest, _ = _read_desktop_manifest(_desktop_root(home))
-            after = _installed_desktop_version(app_dir, manifest)
-            if desktop_code != 0:
-                tail = buffer.getvalue().strip().splitlines()[-3:]
-                for line in tail:
-                    print(f"  {line}")
-                failures.append(f"Desktop: exit {desktop_code}")
-            elif after and after != before:
-                print(f"  ✓ updated {before} → {after}")
+            buffer = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buffer):
+                    desktop_code = _install_or_update_desktop(args, home, updating=True)
+            except CliUsageError as exc:
+                print(f"  ✗ {exc}")
+                failures.append(f"Desktop: {exc}")
+                desktop_code = 2
+            except KeyboardInterrupt:
+                raise
+            except (OSError, RuntimeError, ValueError) as exc:
+                print(f"  ✗ {type(exc).__name__}: {exc}")
+                failures.append(f"Desktop: {type(exc).__name__}")
+                desktop_code = 1
             else:
-                print("  ✓ up to date")
+                manifest, _ = _read_desktop_manifest(_desktop_root(home))
+                after = _installed_desktop_version(app_dir, manifest)
+                if desktop_code != 0:
+                    tail = buffer.getvalue().strip().splitlines()[-3:]
+                    for line in tail:
+                        print(f"  {line}")
+                    failures.append(f"Desktop: exit {desktop_code}")
+                elif after and after != before:
+                    print(f"  ✓ updated {before} → {after}")
+                else:
+                    print("  ✓ up to date")
 
     if check:
         return 0

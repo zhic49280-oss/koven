@@ -3220,4 +3220,9 @@ export const zhCN = {
   'v5.model.editTitle': '编辑可用模型',
   'v5.model.selectProvider': '选择来源',
   'v5.model.emptyMatch': '没有匹配的模型',
+  'v5.cfg.scanLocal': '扫描本地服务',
+  'v5.cfg.scanLocalDone': '已发现 {count} 个本地服务',
+  'v5.cfg.scanLocalNone': '未检测到运行中的本地服务',
+  'v5.cfg.oauthDeviceFlow': 'OAuth 设备码登录',
+  'v5.cfg.oauthBrowserFlow': 'OAuth 浏览器登录',
 } as const

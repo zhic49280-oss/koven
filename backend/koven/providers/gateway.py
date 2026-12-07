@@ -591,7 +591,10 @@ class LLMGateway:
         base = str(cfg.get("base_url") or "").rstrip("/")
         try:
             if kind in ("openai", "openai_compat", "openai_compatible"):
-                response = await client.get(base + "/models", headers={**headers, "Authorization": f"Bearer {key}"}, timeout=provider.timeout_s)
+                req_headers = dict(headers)
+                if key:
+                    req_headers["Authorization"] = f"Bearer {key}"
+                response = await client.get(base + "/models", headers=req_headers, timeout=provider.timeout_s)
             elif kind == "anthropic":
                 response = await client.get(base + "/v1/models", headers={**headers, "x-api-key": key, "anthropic-version": "2023-06-01"}, timeout=provider.timeout_s)
             elif kind == "gemini":

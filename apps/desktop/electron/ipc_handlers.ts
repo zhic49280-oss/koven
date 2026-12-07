@@ -27,8 +27,9 @@ import { appendRendererCrashLog } from './crash_log'
 import { IPC, LEGACY_IPC } from '../shared/ipc'
 import type { ThemeSource } from '../shared/ipc'
 import { TITLEBAR_HEIGHT, themePalette } from '../shared/titlebar'
+import { isTrustedUrl, normalizeLoopbackEngineOrigin } from '../shared/trusted_origin'
 
-export { IPC, LEGACY_IPC }
+export { IPC, LEGACY_IPC, isTrustedUrl }
 
 /** 冒烟自检用：模块实际注册的通道全集。 */
 export const P1_03_CHANNELS: readonly string[] = [
@@ -40,17 +41,22 @@ export const P1_03_CHANNELS: readonly string[] = [
   LEGACY_IPC.openInExplorer
 ]
 
+let trustedEngineOrigin: string | null = null
+
+/** Record or clear the active loopback engine HTTP origin allowed to invoke native IPC. */
+export function setTrustedEngineOrigin(baseUrl: string | null): void {
+  trustedEngineOrigin = normalizeLoopbackEngineOrigin(baseUrl)
+}
+
 /**
- * 只允许本地 ``file://`` 页面或 electron-vite dev server 调用 IPC。
- * 与 P1-02 的判定逐字一致（此处是唯一实现，main.ts 也 import 它）。
+ * Only allow local `file://` pages, Electron-Vite dev server, or the active local engine HTTP origin.
  */
 export function isTrustedSender(event: IpcMainInvokeEvent): boolean {
-  const url = event.senderFrame?.url ?? ''
-  if (url.startsWith('file://')) {
-    return true
-  }
   const devServerUrl = process.env.VITE_DEV_SERVER_URL ?? process.env.ELECTRON_RENDERER_URL
-  return Boolean(devServerUrl && url.startsWith(devServerUrl))
+  return isTrustedUrl(event.senderFrame?.url ?? '', {
+    devServerUrl,
+    engineOrigin: trustedEngineOrigin
+  })
 }
 
 /** 不受信任的 frame 直接抛错（渲染层 Promise reject），不静默忽略。 */

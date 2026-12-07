@@ -1075,5 +1075,85 @@ def test_upgrade_worker_refuses_while_desktop_running(
     assert "桌面" in payload["reason"]
 
 
+def test_update_skips_desktop_download_when_shell_compatible(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Plan A: shell >= MIN_DESKTOP_SHELL_VERSION skips desktop re-download during plain `koven update`."""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("source", "source"))
+    app_dir = home / "desktop" / "app"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    (app_dir / "Koven.exe").write_bytes(b"MZ stub")
+    (app_dir / "koven-version.json").write_text(
+        json.dumps({"version": cli.MIN_DESKTOP_SHELL_VERSION}), encoding="utf-8"
+    )
+
+    def _forbid_desktop(*_a: object, **_k: object) -> int:  # pragma: no cover
+        raise AssertionError("compatible shell must skip _install_or_update_desktop")
+
+    monkeypatch.setattr(cli, "_install_or_update_desktop", _forbid_desktop)
+
+    code = cli.main(["update", "--no-shortcut"])
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "shell compatible" in out
+    assert "✓ Update complete" in out
+
+
+def test_update_desktop_flag_forces_shell_reinstall(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Passing `--desktop` still invokes `_install_or_update_desktop` on a compatible shell."""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("source", "source"))
+    app_dir = home / "desktop" / "app"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    (app_dir / "Koven.exe").write_bytes(b"MZ stub")
+    (app_dir / "koven-version.json").write_text(
+        json.dumps({"version": cli.MIN_DESKTOP_SHELL_VERSION}), encoding="utf-8"
+    )
+
+    called: list[bool] = []
+
+    def _fake_desktop(_args: object, _home: Path, *, updating: bool = False) -> int:
+        called.append(updating)
+        return 0
+
+    monkeypatch.setattr(cli, "_install_or_update_desktop", _fake_desktop)
+
+    code = cli.main(["update", "--desktop", "--no-shortcut"])
+    out = capsys.readouterr().out
+
+    assert code == 0, out
+    assert called == [True]
+
+
+def test_update_upgrades_legacy_pre_plan_a_shell(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Pre-Plan-A shells (< 0.2.30) must still run `_install_or_update_desktop` without `--desktop`."""
+
+    monkeypatch.setattr(cli, "_detect_cli_install", lambda *a, **k: ("source", "source"))
+    app_dir = home / "desktop" / "app"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    (app_dir / "Koven.exe").write_bytes(b"MZ stub")
+    (app_dir / "koven-version.json").write_text('{"version": "0.2.29"}', encoding="utf-8")
+
+    called: list[bool] = []
+
+    def _fake_desktop(_args: object, _home: Path, *, updating: bool = False) -> int:
+        called.append(updating)
+        return 0
+
+    monkeypatch.setattr(cli, "_install_or_update_desktop", _fake_desktop)
+
+    code = cli.main(["update", "--no-shortcut"])
+    out = capsys.readouterr().out
+
+    assert code == 0, out
+    assert called == [True]
+
+
 class _Done:
     returncode = 0

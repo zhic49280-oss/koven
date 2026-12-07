@@ -5,6 +5,7 @@ import {
   clearProviderKey,
   createProviderFromPreset,
   deleteProvider,
+  discoverLocalProviders,
   fetchCliSources,
   fetchImageConfig,
   fetchImportSources,
@@ -379,6 +380,30 @@ export function ComputeProvidersPage({
     }
   }
 
+  const handleScanLocal = async (): Promise<void> => {
+    setBusyId('scan-local')
+    try {
+      const discovered = await discoverLocalProviders()
+      toast({
+        tone: discovered.length > 0 ? 'ok' : 'neutral',
+        title: t('v5.cfg.tierLocal'),
+        description:
+          discovered.length > 0
+            ? t('v5.cfg.scanLocalDone', { count: discovered.length })
+            : t('v5.cfg.scanLocalNone'),
+      })
+      await loadAll()
+    } catch (err) {
+      toast({
+        tone: 'danger',
+        title: t('v5.cfg.tierLocal'),
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const handleOpenModelsModal = async (provider: ProviderRecord): Promise<void> => {
     setModelsModalProvider(provider)
     setModelSearch('')
@@ -688,6 +713,15 @@ export function ComputeProvidersPage({
                 <KvIcon name="desktop" size={14} />
                 <span>{t('v5.cfg.tierLocal')}</span>
               </div>
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={busyId !== null}
+                onClick={() => void handleScanLocal()}
+              >
+                <KvIcon name="refresh" size={12} />
+                <span>{t('v5.cfg.scanLocal')}</span>
+              </Button>
             </div>
             {localPresets.length > 0 ? (
               <div
@@ -752,6 +786,12 @@ export function ComputeProvidersPage({
             ) : (
               supportedOauth.map((oa) => {
                 const activeSession = activeOauth[oa.provider]
+                const authorized = activeSession ? isOauthSuccess(activeSession) : false
+                const subtitle = authorized
+                  ? t('v5.cfg.oauthAuthorized')
+                  : oa.flow === 'device_code'
+                    ? t('v5.cfg.oauthDeviceFlow')
+                    : t('v5.cfg.oauthBrowserFlow')
                 return (
                   <div key={oa.provider} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                     <div className="kv-config-row" style={{ borderBottom: 0 }}>
@@ -759,7 +799,7 @@ export function ComputeProvidersPage({
                         <ProviderLogo id={oa.provider} name={oa.label} size="sm" />
                         <div>
                           <div className="kv-config-row__label">{oa.label}</div>
-                          <div className="kv-config-row__desc">{oa.risk_note || oa.reason}</div>
+                          <div className="kv-config-row__desc">{subtitle}</div>
                         </div>
                       </div>
                       <Button

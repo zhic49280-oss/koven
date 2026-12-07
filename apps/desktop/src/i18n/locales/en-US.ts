@@ -3211,4 +3211,9 @@ export const enUS: Record<MessageKey, string> = {
   'v5.model.editTitle': 'Edit enabled models',
   'v5.model.selectProvider': 'Provider',
   'v5.model.emptyMatch': 'No matching models',
+  'v5.cfg.scanLocal': 'Scan Local',
+  'v5.cfg.scanLocalDone': 'Found {count} local server(s)',
+  'v5.cfg.scanLocalNone': 'No running local servers detected',
+  'v5.cfg.oauthDeviceFlow': 'OAuth device login',
+  'v5.cfg.oauthBrowserFlow': 'OAuth browser login',
 }

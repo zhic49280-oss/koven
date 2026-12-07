@@ -46,8 +46,10 @@ import {
   P1_03_CHANNELS,
   readImageAsPng,
   registerIpcHandlers,
-  requireTrusted
+  requireTrusted,
+  setTrustedEngineOrigin
 } from './ipc_handlers'
+import { isSameHttpOrigin } from '../shared/trusted_origin'
 import {
   MIN_VISIBLE_RATIO,
   centerIn,
@@ -198,7 +200,10 @@ function registerIpc(): string[] {
     if (host === null) {
       throw new Error('engine host is not ready')
     }
-    return host.save(input)
+    const result = await host.save(input)
+    const runtime = host.getRuntime()
+    setTrustedEngineOrigin(runtime?.mode === 'local' ? runtime.baseUrl : null)
+    return result
   })
 
   const channels = registerIpcHandlers({ getWindow: () => mainWindow })
@@ -240,23 +245,72 @@ function overlayOptions(): Electron.TitleBarOverlay {
   return { color: palette.titlebar, symbolColor: palette.symbol, height: TITLEBAR_HEIGHT }
 }
 
-function loadRenderer(
+async function probeEngineWebUi(baseUrl: string): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 1500)
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/api/v1/health`, {
+      signal: controller.signal
+    })
+    if (!response.ok) {
+      return false
+    }
+    const body = (await response.json()) as { web_ui?: unknown }
+    return body.web_ui === true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function loadRenderer(
   win: BrowserWindow,
   blank: boolean,
   query: Record<string, string>
 ): Promise<void> {
   if (blank) {
-    return win.loadURL('about:blank')
+    setTrustedEngineOrigin(null)
+    await win.loadURL('about:blank')
+    return
   }
   const devServerUrl = process.env.VITE_DEV_SERVER_URL ?? process.env.ELECTRON_RENDERER_URL
   const search = new URLSearchParams(query).toString()
   if (devServerUrl) {
-    return win.loadURL(search.length > 0 ? `${devServerUrl}?${search}` : devServerUrl)
+    setTrustedEngineOrigin(null)
+    await win.loadURL(search.length > 0 ? `${devServerUrl}?${search}` : devServerUrl)
+    return
   }
+
+  const runtime = engineHost?.getRuntime() ?? null
+  if (
+    process.env.KOVEN_DESKTOP_USE_LOCAL_UI !== '1' &&
+    runtime?.mode === 'local' &&
+    runtime.baseUrl &&
+    (await probeEngineWebUi(runtime.baseUrl))
+  ) {
+    const base = runtime.baseUrl.replace(/\/+$/, '')
+    const targetUrl = search.length > 0 ? `${base}/?${search}` : `${base}/`
+    setTrustedEngineOrigin(base)
+    try {
+      await win.loadURL(targetUrl)
+      return
+    } catch (error) {
+      console.error(
+        `[renderer] engine web_ui load failed, falling back to local bundle: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      )
+    }
+  }
+
+  setTrustedEngineOrigin(null)
   const file = join(__dirname, '../renderer/index.html')
-  return search.length > 0
-    ? win.loadFile(file, { query })
-    : win.loadFile(file)
+  if (search.length > 0) {
+    await win.loadFile(file, { query })
+  } else {
+    await win.loadFile(file)
+  }
 }
 
 interface WindowOverrides {
@@ -330,9 +384,9 @@ async function createWindow(
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event, url) => {
-    // 渲染层自己只该待在应用页面里；任何外部地址都改走系统浏览器。
+    // Allow same-origin navigation inside the app; open external http(s) URLs in the system browser.
     const current = win.webContents.getURL()
-    if (url !== current && /^https?:\/\//i.test(url)) {
+    if (url !== current && /^https?:\/\//i.test(url) && !isSameHttpOrigin(url, current)) {
       event.preventDefault()
       void shell.openExternal(url)
     }

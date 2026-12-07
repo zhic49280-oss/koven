@@ -129,5 +129,12 @@ describe('Precision Foundry v5 Settings', () => {
     expect(bannerHtml).toContain('5GYC-TFA8')
     expect(bannerHtml).toContain('href="https://portal.nousresearch.com/device?user_code=5GYC-TFA8"')
     expect(bannerHtml).toContain('Open login page')
+
+    const apiHtml = wrap(<ComputeProvidersPage initialTab="apikey" />)
+    expect(apiHtml).toContain('Scan Local')
+
+    const loginHtml = wrap(<ComputeProvidersPage initialTab="login" />)
+    expect(loginHtml).not.toContain('terms of service')
+    expect(loginHtml).not.toContain('合规提示')
   })
 })

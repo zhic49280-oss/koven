@@ -105,7 +105,14 @@ def _record_engine_error(request: Request, exc: Exception) -> Path:
 
 
 def _background_refresh_model_catalog() -> None:
-    """启动时后台刷新过期的 ``model_catalog.json``；失败静默忽略，不阻断启动。"""
+    """启动时先探测本机免密钥推理服务，再后台刷新过期的 ``model_catalog.json``；失败静默忽略。"""
+
+    try:
+        from koven.providers.local_discovery import discover_local_providers
+
+        discover_local_providers()
+    except Exception:  # noqa: BLE001 - 本机服务探测失败绝不影响服务可用性
+        pass
 
     try:
         from koven.providers import model_metadata
@@ -224,9 +231,14 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:
         """存活探针：返回健康状态、真实进程 PID 与 Sidecar 版本。"""
-        return {"status": "ok", "pid": os.getpid(), "version": APP_VERSION}
+        return {
+            "status": "ok",
+            "pid": os.getpid(),
+            "version": APP_VERSION,
+            "web_ui": bool(getattr(app.state, "web_ui_mounted", False)),
+        }
 
-    mount_web_ui(app)
+    app.state.web_ui_mounted = mount_web_ui(app)
 
     return app
 

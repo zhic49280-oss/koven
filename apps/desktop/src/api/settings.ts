@@ -1938,3 +1938,25 @@ export interface ImageConfigPatch {
 export async function putImageConfig(patch: ImageConfigPatch): Promise<ImageConfigState> {
   return toImageConfig(await putJson<unknown>('/image/config', patch))
 }
+
+export interface LocalDiscoveryEntry {
+  id: string
+  name: string
+  base_url: string
+  models: string[]
+  created: boolean
+}
+
+export async function discoverLocalProviders(): Promise<LocalDiscoveryEntry[]> {
+  const payload = await postJson<unknown>('/providers/local/discover', {})
+  if (!isRecord(payload) || !Array.isArray(payload.discovered)) {
+    return []
+  }
+  return payload.discovered.filter(isRecord).map((row) => ({
+    id: asString(row.id),
+    name: asString(row.name),
+    base_url: asString(row.base_url),
+    models: asStringList(row.models),
+    created: asBoolean(row.created),
+  }))
+}

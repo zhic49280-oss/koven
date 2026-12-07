@@ -28,14 +28,15 @@ DEFAULT_TIMEOUT_S = 120.0
 
 
 def _headers(model_cfg: Mapping[str, Any]) -> dict[str, str]:
+    api_key = str(model_cfg.get("api_key") or "").strip()
     headers = {
         "Content-Type": "application/json",
         "Accept": "text/event-stream",
-        "Authorization": f"Bearer {model_cfg.get('api_key') or ''}",
     }
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     extra = model_cfg.get("extra_headers") or {}
     if isinstance(extra, Mapping):
-        api_key = str(model_cfg.get("api_key") or "")
         for key, value in extra.items():
             text = str(value)
             # 占位符只在这里替换：明文 Key 永远不写进 providers.json。

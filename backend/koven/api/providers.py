@@ -31,6 +31,7 @@ from koven.providers.codex import (
 )
 from koven.providers.errors import LLMError
 from koven.providers.gateway import LLMGateway
+from koven.providers.local_discovery import discover_local_providers, fetch_local_models
 from koven.core.db import SwarmDB
 from koven.core.worktree import WorktreeManager
 from koven.runtime.cli_worker import CliWorkerRunner
@@ -681,9 +682,19 @@ async def create_provider_from_preset(payload: ProviderFromPresetIn) -> Provider
     if not base_url.startswith(("http://", "https://")):
         raise _error(400, "INVALID_BASE_URL", "base_url 必须是 http(s) 地址")
 
-    model = (payload.model or preset.default_model or "").strip()
-    if not model:
-        raise _error(400, "MODEL_REQUIRED", f"「{preset.name}」必须指定一个模型")
+    explicit_model = (payload.model or "").strip()
+    discovered_models: list[str] = []
+    if preset.local and not explicit_model:
+        discovered_models = await asyncio.to_thread(fetch_local_models, base_url, timeout=1.5)
+
+    if discovered_models:
+        model = discovered_models[0]
+        models = discovered_models
+    else:
+        model = (explicit_model or preset.default_model or "").strip()
+        if not model:
+            raise _error(400, "MODEL_REQUIRED", f"「{preset.name}」必须指定一个模型")
+        models = [model, *(item for item in preset.models if item != model)]
 
     api_key = (payload.api_key or "").strip()
     if not preset.local and not api_key:
@@ -702,7 +713,6 @@ async def create_provider_from_preset(payload: ProviderFromPresetIn) -> Provider
     elif provider_id in existing:
         raise _error(409, "PROVIDER_EXISTS", f"「{name}」已经添加过了")
 
-    models = [model, *(item for item in preset.models if item != model)]
     data: dict[str, Any] = {
         "id": provider_id,
         "name": name,
@@ -812,3 +822,11 @@ async def provider_models(provider_id: str) -> ProviderModelsOut:
     finally:
         await gateway.aclose()
     return ProviderModelsOut(provider_id=provider_id, models=models)
+
+
+@router.post("/providers/local/discover")
+async def discover_local() -> dict[str, Any]:
+    """探测本机常见免密钥推理服务（LM Studio / Ollama / vLLM 等）并自动登记。"""
+
+    discovered = await asyncio.to_thread(discover_local_providers)
+    return {"discovered": discovered}
