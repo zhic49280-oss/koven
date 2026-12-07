@@ -18,6 +18,8 @@ export interface AttachmentRef {
   height?: number | null
 }
 
+export type ReasoningEffort = 'low' | 'medium' | 'high'
+
 export interface TurnBody {
   content: string
   attachments: Array<Pick<AttachmentRef, 'id' | 'mime'>>
@@ -27,12 +29,15 @@ export interface TurnBody {
    */
   provider_id?: string
   model?: string
+  /** 本轮可选的思考程度覆盖（`low` | `medium` | `high`）。 */
+  reasoning_effort?: ReasoningEffort
 }
 
 /** 输入区选中的模型（本轮发送时随 turn 带上）。 */
 export interface TurnModelOverride {
   providerId: string
   model: string
+  reasoningEffort?: ReasoningEffort | null
 }
 
 export type PostJson = <T>(path: string, body: unknown, signal?: AbortSignal) => Promise<T>
@@ -65,7 +70,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function buildTurnBody(
   content: string,
   attachments: AttachmentRef[],
-  override: TurnModelOverride | null = null
+  override: TurnModelOverride | null = null,
+  reasoningEffort: ReasoningEffort | null = null
 ): TurnBody {
   const providerId = (override?.providerId ?? '').trim()
   const body: TurnBody = {
@@ -75,6 +81,10 @@ export function buildTurnBody(
   if (providerId.length > 0) {
     body.provider_id = providerId
     body.model = (override?.model ?? '').trim()
+  }
+  const effort = reasoningEffort ?? override?.reasoningEffort ?? null
+  if (effort === 'low' || effort === 'medium' || effort === 'high') {
+    body.reasoning_effort = effort
   }
   return body
 }

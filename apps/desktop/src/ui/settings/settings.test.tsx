@@ -54,11 +54,15 @@ describe('Precision Foundry v5 Settings', () => {
     }
   })
 
-  it('shows LM Studio local tier and keeps Roles free of cost/billing UI', () => {
+  it('shows unified Model Providers section with LM Studio/Ollama and keeps Roles free of cost/billing UI', () => {
     const computeHtml = wrap(<ComputeProvidersPage />)
     expect(computeHtml).toContain('API Keys')
     expect(computeHtml).toContain('Account Login')
     expect(computeHtml).toContain('Tools &amp; Services')
+    expect(computeHtml).toContain('Model Providers')
+    expect(computeHtml).toContain('Custom API')
+    expect(computeHtml).not.toContain('Tier 1')
+    expect(computeHtml).not.toContain('Tier 2')
     expect(computeHtml).toContain('LM Studio')
     expect(computeHtml).toContain('Ollama')
 

@@ -34,6 +34,7 @@ import {
   type OAuthStartRecord,
   type OAuthStatusRecord,
   type PresetCatalogRecord,
+  type ProviderPresetRecord,
   type ProviderRecord,
   type SearchBackendsState,
   type SecretCatalogItem,
@@ -45,6 +46,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  Input,
   Modal,
   SearchInput,
   SecretInput,
@@ -220,11 +222,19 @@ export function ComputeProvidersPage({
   const [secretStatuses, setSecretStatuses] = useState<SecretStatusItem[]>([])
 
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null)
+  const [addPresetTarget, setAddPresetTarget] = useState<ProviderPresetRecord | null>(null)
+  const [presetApiKey, setPresetApiKey] = useState('')
+  const [presetBaseUrl, setPresetBaseUrl] = useState('')
+  const [presetModel, setPresetModel] = useState('')
+  const [presetName, setPresetName] = useState('')
+  const [presetProtocol, setPresetProtocol] = useState('openai_compatible')
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({})
+  const [editingKeyId, setEditingKeyId] = useState<string | null>(null)
   const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({})
   const [oauthRiskAck, setOauthRiskAck] = useState(false)
   const [activeOauth, setActiveOauth] = useState<Record<string, OAuthStartRecord>>({})
   const [modelsModalProvider, setModelsModalProvider] = useState<ProviderRecord | null>(null)
+  const [modelsFetchError, setModelsFetchError] = useState<string | null>(null)
   const [availableModels, setAvailableModels] = useState<string[]>([])
   const [checkedModels, setCheckedModels] = useState<Record<string, boolean>>({})
   const [modelSearch, setModelSearch] = useState('')
@@ -328,14 +338,6 @@ export function ComputeProvidersPage({
     return () => window.clearTimeout(timer)
   }, [activeOauth, loadAll, t, toast])
 
-  const cloudProviders = useMemo(
-    () => providers.filter((p) => !isLocalProvider(p)),
-    [providers]
-  )
-  const localProviders = useMemo(
-    () => providers.filter((p) => isLocalProvider(p)),
-    [providers]
-  )
   const localPresets = useMemo(
     () => presetCatalog.presets.filter((p) => p.local),
     [presetCatalog.presets]
@@ -358,6 +360,76 @@ export function ComputeProvidersPage({
       },
     ]
   }, [presetCatalog.presets, t])
+
+  const openAddPresetModal = (presetId: string): void => {
+    const preset = presetCatalog.presets.find((p) => p.id === presetId)
+    if (!preset) {
+      return
+    }
+    setAddPresetTarget(preset)
+    setPresetApiKey('')
+    setPresetBaseUrl(preset.base_url)
+    setPresetModel(preset.models[0] ?? '')
+    setPresetName(preset.id === 'custom' ? '' : preset.name)
+    setPresetProtocol(preset.protocol || 'openai_compatible')
+  }
+
+  const openCustomApiModal = (): void => {
+    const customPreset: ProviderPresetRecord = presetCatalog.presets.find((p) => p.id === 'custom') ?? {
+      id: 'custom',
+      name: t('v5.cfg.addCustomApi'),
+      group: 'custom',
+      protocol: 'openai_compatible',
+      base_url: '',
+      models: [],
+      api_key_prefix: '',
+      docs_url: '',
+      key_label: 'API Key',
+      local: false,
+      notes: '',
+      requires_url: true,
+      key_header: '',
+      variants: [],
+    }
+    setAddPresetTarget(customPreset)
+    setPresetApiKey('')
+    setPresetBaseUrl(customPreset.base_url)
+    setPresetModel(customPreset.models[0] ?? '')
+    setPresetName('')
+    setPresetProtocol(customPreset.protocol || 'openai_compatible')
+  }
+
+  const handleConfirmAddPreset = async (): Promise<void> => {
+    if (!addPresetTarget) {
+      return
+    }
+    setBusyId(addPresetTarget.id)
+    try {
+      const res = await createProviderFromPreset({
+        preset_id: addPresetTarget.id,
+        api_key: presetApiKey.trim() || undefined,
+        base_url: presetBaseUrl.trim() || undefined,
+        model: presetModel.trim() || undefined,
+        name: presetName.trim() || undefined,
+        protocol: addPresetTarget.id === 'custom' ? presetProtocol : undefined,
+      })
+      toast({
+        tone: res.test.ok ? 'ok' : 'neutral',
+        title: res.provider.name,
+        description: res.test.message || res.provider.base_url,
+      })
+      setAddPresetTarget(null)
+      await loadAll()
+    } catch (err) {
+      toast({
+        tone: 'danger',
+        title: addPresetTarget.name,
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   const handleAddPreset = async (presetId: string): Promise<void> => {
     setBusyId(presetId)
@@ -406,6 +478,7 @@ export function ComputeProvidersPage({
 
   const handleOpenModelsModal = async (provider: ProviderRecord): Promise<void> => {
     setModelsModalProvider(provider)
+    setModelsFetchError(null)
     setModelSearch('')
     const enabledSet = new Set(provider.models)
     const initialChecked: Record<string, boolean> = {}
@@ -424,8 +497,8 @@ export function ComputeProvidersPage({
         }
       }
       setCheckedModels({ ...initialChecked })
-    } catch {
-      // Fallback to stored models if live catalog fetch fails
+    } catch (err) {
+      setModelsFetchError(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -450,7 +523,10 @@ export function ComputeProvidersPage({
     }
   }
 
-  const renderProviderRow = (provider: ProviderRecord, showKeyInput: boolean): JSX.Element => {
+  const renderProviderRow = (provider: ProviderRecord): JSX.Element => {
+    const isLocal = isLocalProvider(provider)
+    const isEditingKey = editingKeyId === provider.id
+    const showKeyEditor = isEditingKey || (!provider.has_key && !isLocal)
     const draft = keyDrafts[provider.id] ?? ''
     const isTesting = busyId === `test-${provider.id}`
     return (
@@ -461,8 +537,10 @@ export function ComputeProvidersPage({
         >
           <ProviderLogo id={provider.id} name={provider.name} size="md" />
           <div style={{ minWidth: 0 }}>
-            <div className="kv-config-row__label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div className="kv-config-row__label" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span>{provider.name}</span>
+              {isLocal ? <Badge tone="neutral">{t('v5.cfg.localTag')}</Badge> : null}
+              {provider.has_key ? <Badge tone="ok">{t('v5.cfg.keyConfigured')}</Badge> : null}
               <Badge tone={provider.enabled ? 'ok' : 'neutral'}>
                 {t('v5.cfg.modelsCount', { count: provider.models.length })}
               </Badge>
@@ -477,16 +555,24 @@ export function ComputeProvidersPage({
         </div>
 
         <div className="kv-config-row__ctrl" style={{ flexWrap: 'wrap' }}>
-          {showKeyInput ? (
+          {showKeyEditor ? (
             <>
               <div style={{ width: 224 }}>
                 <SecretInput
                   size="sm"
                   value={draft}
+                  revealLabel={t('v5.common.showSecret')}
+                  hideLabel={t('v5.common.hideSecret')}
                   onChange={(e) =>
                     setKeyDrafts((prev) => ({ ...prev, [provider.id]: e.target.value }))
                   }
-                  placeholder={t('v5.cfg.apiKeyPlaceholder')}
+                  placeholder={
+                    provider.has_key
+                      ? t('v5.cfg.newKeyPlaceholder')
+                      : isLocal
+                        ? t('v5.cfg.optionalKeyPlaceholder')
+                        : t('v5.cfg.apiKeyPlaceholder')
+                  }
                 />
               </div>
               <Button
@@ -496,25 +582,60 @@ export function ComputeProvidersPage({
                 onClick={async () => {
                   await saveProviderKey(provider, draft)
                   setKeyDrafts((prev) => ({ ...prev, [provider.id]: '' }))
+                  setEditingKeyId(null)
                   await loadAll()
                 }}
               >
                 {t('v5.cfg.saveKey')}
               </Button>
-              {provider.has_key ? (
+              {isEditingKey ? (
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={async () => {
-                    await clearProviderKey(provider.id)
-                    await loadAll()
+                  onClick={() => {
+                    setEditingKeyId(null)
+                    setKeyDrafts((prev) => ({ ...prev, [provider.id]: '' }))
                   }}
                 >
-                  {t('v5.cfg.clearKey')}
+                  {t('v5.common.cancel')}
                 </Button>
               ) : null}
             </>
-          ) : null}
+          ) : provider.has_key ? (
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setEditingKeyId(provider.id)
+                  setKeyDrafts((prev) => ({ ...prev, [provider.id]: '' }))
+                }}
+              >
+                {t('v5.cfg.replaceKey')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  await clearProviderKey(provider.id)
+                  await loadAll()
+                }}
+              >
+                {t('v5.cfg.clearKey')}
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setEditingKeyId(provider.id)
+                setKeyDrafts((prev) => ({ ...prev, [provider.id]: '' }))
+              }}
+            >
+              {t('v5.cfg.setKey')}
+            </Button>
+          )}
 
           <Button
             size="sm"
@@ -661,17 +782,16 @@ export function ComputeProvidersPage({
       </div>
 
       {activeTab === 'apikey' ? (
-        <>
-          {/* Tier 1: Cloud Model Providers */}
-          <div className="kv-section-block">
-            <div className="kv-section-block__head">
-              <div className="kv-section-block__title">
-                <KvIcon name="globe" size={14} />
-                <span>{t('v5.cfg.tierCloud')}</span>
-              </div>
+        <div className="kv-section-block">
+          <div className="kv-section-block__head" style={{ flexWrap: 'wrap', gap: 8 }}>
+            <div className="kv-section-block__title">
+              <KvIcon name="globe" size={14} />
+              <span>{t('v5.cfg.providersUnifiedTitle')}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               {presetGroups.length > 0 ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 340, flexWrap: 'wrap' }}>
-                  <div style={{ flex: 1, minWidth: 230 }}>
+                <>
+                  <div style={{ minWidth: 220 }}>
                     <Select
                       size="sm"
                       searchable
@@ -688,33 +808,25 @@ export function ComputeProvidersPage({
                     disabled={!selectedPresetId || busyId !== null}
                     onClick={() => {
                       if (selectedPresetId) {
-                        void handleAddPreset(selectedPresetId)
+                        openAddPresetModal(selectedPresetId)
                       }
                     }}
                   >
                     {t('v5.cfg.addPreset')}
                   </Button>
-                </div>
+                </>
               ) : null}
-            </div>
-            {cloudProviders.length === 0 ? (
-              <div className="kv-config-row">
-                <span className="kv-muted">{t('v5.ws.noSessions')}</span>
-              </div>
-            ) : (
-              cloudProviders.map((p) => renderProviderRow(p, true))
-            )}
-          </div>
-
-          {/* Tier 2: Local Model Servers (LM Studio / Ollama) */}
-          <div className="kv-section-block">
-            <div className="kv-section-block__head">
-              <div className="kv-section-block__title">
-                <KvIcon name="desktop" size={14} />
-                <span>{t('v5.cfg.tierLocal')}</span>
-              </div>
               <Button
-                size="xs"
+                size="sm"
+                variant="secondary"
+                disabled={busyId !== null}
+                onClick={openCustomApiModal}
+              >
+                <KvIcon name="plus" size={12} />
+                <span>{t('v5.cfg.addCustomApi')}</span>
+              </Button>
+              <Button
+                size="sm"
                 variant="secondary"
                 disabled={busyId !== null}
                 onClick={() => void handleScanLocal()}
@@ -723,46 +835,46 @@ export function ComputeProvidersPage({
                 <span>{t('v5.cfg.scanLocal')}</span>
               </Button>
             </div>
-            {localPresets.length > 0 ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 6,
-                  padding: '8px 12px',
-                  borderBottom: '1px solid var(--border-subtle)',
-                  background: 'var(--bg)',
-                }}
-              >
-                {localPresets.map((lp) => (
-                  <Button
-                    key={lp.id}
-                    size="xs"
-                    variant="secondary"
-                    disabled={busyId === lp.id}
-                    onClick={() => void handleAddPreset(lp.id)}
-                  >
-                    <ProviderLogo id={lp.id} name={lp.name} size="sm" />
-                    <span>{lp.name}</span>
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            {localProviders.length === 0 ? (
-              <div className="kv-config-row">
-                <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <ProviderLogo id="lmstudio" name="LM Studio" size="md" />
-                  <div className="kv-config-row__desc">
-                    {t('v5.cfg.localQuickConnect')}: LM Studio / Ollama
-                  </div>
+          </div>
+          {localPresets.length > 0 ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 6,
+                padding: '8px 12px',
+                borderBottom: '1px solid var(--border-subtle)',
+                background: 'var(--bg)',
+              }}
+            >
+              {localPresets.map((lp) => (
+                <Button
+                  key={lp.id}
+                  size="xs"
+                  variant="secondary"
+                  disabled={busyId === lp.id}
+                  onClick={() => void handleAddPreset(lp.id)}
+                >
+                  <ProviderLogo id={lp.id} name={lp.name} size="sm" />
+                  <span>{lp.name}</span>
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          {providers.length === 0 ? (
+            <div className="kv-config-row">
+              <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ProviderLogo id="lmstudio" name="LM Studio" size="md" />
+                <div className="kv-config-row__desc">
+                  {t('v5.cfg.localQuickConnect')}: LM Studio / Ollama
                 </div>
               </div>
-            ) : (
-              localProviders.map((p) => renderProviderRow(p, false))
-            )}
-          </div>
-        </>
+            </div>
+          ) : (
+            providers.map((p) => renderProviderRow(p))
+          )}
+        </div>
       ) : null}
 
       {activeTab === 'login' ? (
@@ -1044,6 +1156,119 @@ export function ComputeProvidersPage({
         </>
       ) : null}
 
+      {/* Add Provider Preset Modal */}
+      <Modal
+        open={addPresetTarget !== null}
+        onClose={() => setAddPresetTarget(null)}
+        title={`${t('v5.cfg.addPresetModalTitle')} · ${addPresetTarget?.name ?? ''}`}
+        icon="globe"
+        closeLabel={t('v5.common.close')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAddPresetTarget(null)}>
+              {t('v5.common.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={
+                !addPresetTarget ||
+                busyId !== null ||
+                (!addPresetTarget.local && !presetApiKey.trim()) ||
+                ((addPresetTarget.requires_url || addPresetTarget.id === 'custom') &&
+                  !presetBaseUrl.trim()) ||
+                (addPresetTarget.id === 'custom' && !presetModel.trim())
+              }
+              onClick={() => void handleConfirmAddPreset()}
+            >
+              {t('v5.cfg.addPresetConfirm')}
+            </Button>
+          </>
+        }
+      >
+        {addPresetTarget ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {addPresetTarget.notes ? (
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)' }}>
+                {addPresetTarget.notes}
+              </div>
+            ) : null}
+            {addPresetTarget.id === 'custom' ? (
+              <>
+                <div>
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                    {t('v5.cfg.presetNameLabel')}
+                  </label>
+                  <Input
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    placeholder={addPresetTarget.name}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                    {t('v5.cfg.presetProtocolLabel')}
+                  </label>
+                  <Select
+                    size="sm"
+                    value={presetProtocol}
+                    onChange={setPresetProtocol}
+                    groups={[
+                      {
+                        options: [
+                          { value: 'openai_compatible', label: t('v5.cfg.protocolOpenAi') },
+                          { value: 'anthropic', label: t('v5.cfg.protocolAnthropic') },
+                          { value: 'gemini', label: t('v5.cfg.protocolGemini') },
+                        ],
+                      },
+                    ]}
+                  />
+                </div>
+              </>
+            ) : null}
+            <div>
+              <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                {t('v5.cfg.baseUrl')}
+              </label>
+              <Input
+                mono
+                value={presetBaseUrl}
+                onChange={(e) => setPresetBaseUrl(e.target.value)}
+                placeholder={addPresetTarget.base_url || 'https://api.example.com/v1'}
+              />
+            </div>
+            {addPresetTarget.requires_url || addPresetTarget.id === 'custom' || addPresetTarget.models.length === 0 ? (
+              <div>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                  {t('v5.cfg.presetModelLabel')}
+                </label>
+                <Input
+                  mono
+                  value={presetModel}
+                  onChange={(e) => setPresetModel(e.target.value)}
+                  placeholder={t('v5.cfg.presetModelPlaceholder')}
+                />
+              </div>
+            ) : null}
+            <div>
+              <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                {addPresetTarget.key_label || 'API Key'}
+              </label>
+              <SecretInput
+                value={presetApiKey}
+                revealLabel={t('v5.common.showSecret')}
+                hideLabel={t('v5.common.hideSecret')}
+                onChange={(e) => setPresetApiKey(e.target.value)}
+                placeholder={
+                  addPresetTarget.local
+                    ? t('v5.cfg.optionalKeyPlaceholder')
+                    : t('v5.cfg.apiKeyPlaceholder')
+                }
+              />
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
       {/* Manage Models Modal (supports 100+ models cleanly) */}
       <Modal
         open={modelsModalProvider !== null}
@@ -1069,6 +1294,21 @@ export function ComputeProvidersPage({
             clearLabel={t('v5.common.clear')}
             placeholder={t('v5.cfg.searchModels')}
           />
+          {modelsFetchError ? (
+            <div
+              style={{
+                padding: '8px 10px',
+                borderRadius: 'var(--r-sm)',
+                background: 'var(--status-danger-bg)',
+                border: '1px solid var(--status-danger-border)',
+                color: 'var(--status-danger)',
+                fontSize: 'var(--text-xs)',
+                wordBreak: 'break-word',
+              }}
+            >
+              {t('v5.cfg.modelsFetchFailed', { error: modelsFetchError })}
+            </div>
+          ) : null}
           <div className="cfg-mm-list" style={{ maxHeight: 360 }}>
             {filteredModalModels.map((m) => (
               <div

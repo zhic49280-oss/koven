@@ -1495,7 +1495,13 @@ class SwarmService:
             )
         return self._brain
 
-    def controller_brain(self, provider_id: str, model: str) -> GatewayBrain:
+    def controller_brain(
+        self,
+        provider_id: str,
+        model: str,
+        *,
+        reasoning_effort: Optional[str] = None,
+    ) -> GatewayBrain:
         """为某个会话的模型选择临时构造总控 brain（不污染单例 ``self._brain``）。
 
         只有会话/turn 选择与 ``config.yaml`` 默认路由不同时才会被调用；失败路径
@@ -1507,7 +1513,7 @@ class SwarmService:
             provider_id=provider_id,
             model=model,
             max_tokens=self.max_controller_tokens,
-            reasoning_effort=self._configured_reasoning_effort(),
+            reasoning_effort=reasoning_effort or self._configured_reasoning_effort(),
         )
 
     def controller(self) -> ControllerLoop:
@@ -2092,6 +2098,7 @@ class SwarmService:
         *,
         provider_id: str = "",
         model: str = "",
+        reasoning_effort: Optional[str] = None,
     ) -> dict[str, Any]:
         """普通聊天一轮：harness.loop.run_turn 驱动，不建 Run。
 
@@ -2112,7 +2119,7 @@ class SwarmService:
             model=model,
             max_tokens=self.max_controller_tokens,
             session_id=session_id,
-            reasoning_effort=self._configured_reasoning_effort(),
+            reasoning_effort=reasoning_effort or self._configured_reasoning_effort(),
         )
         policy = self._chat_policy(session, model=model)
         guardrails = self._chat_guardrails(policy)
@@ -2238,6 +2245,7 @@ class SwarmService:
         attachments: Sequence[Mapping[str, Any]] | None = None,
         provider_id: Optional[str] = None,
         model: Optional[str] = None,
+        reasoning_effort: Optional[str] = None,
     ) -> dict[str, Any]:
         """落 user turn 并驱动一轮模型；返回本轮真实结果（不伪造 success）。
 
@@ -2274,6 +2282,8 @@ class SwarmService:
 
         attachment_rows = [dict(item) for item in (attachments or [])]
 
+        effort = str(reasoning_effort or "").strip().lower() or None
+
         if not use_controller:
             # 先装配网关（缺 Provider 时在落 turn 之前失败，不留半条记录）。
             self.gateway()
@@ -2290,6 +2300,7 @@ class SwarmService:
                 turn_user,
                 provider_id=route_provider,
                 model=route_model,
+                reasoning_effort=effort,
             )
 
         # ---- 旧协作路径（有 Run / 显式 collab 模式）：完全保持原行为 ----

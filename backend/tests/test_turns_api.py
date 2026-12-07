@@ -71,7 +71,12 @@ class ScriptedGateway:
         tools: Sequence[Mapping[str, Any]] | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[NormalizedChunk]:
-        self.requests.append({"messages": copy.deepcopy([dict(m) for m in messages])})
+        self.requests.append(
+            {
+                "messages": copy.deepcopy([dict(m) for m in messages]),
+                "reasoning_effort": kwargs.get("reasoning_effort"),
+            }
+        )
         step = self.steps.pop(0) if self.steps else {"text": "（脚本耗尽）"}
         for offset, call in enumerate(step.get("tool_calls") or []):
             yield NormalizedChunk(
@@ -539,3 +544,26 @@ async def test_cancel_chat_turn_returns_false_when_idle_and_cancels_active_turn(
 
     missing = await client.post("/api/v1/sessions/sess-nope/cancel")
     assert missing.status_code == 404
+
+
+async def test_turn_forwards_reasoning_effort_and_rejects_invalid(
+    client: httpx.AsyncClient, home: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, _project, session = _seed(home, workspace)
+    gateway = ScriptedGateway([{"text": "done"}])
+    service = SwarmService(AppPaths(str(home)), db=db, gateway=gateway)
+    _install(monkeypatch, service)
+
+    ok_resp = await client.post(
+        f"/api/v1/sessions/{session}/turns",
+        json={"content": "检查推理档位", "reasoning_effort": "high"},
+    )
+    assert ok_resp.status_code == 200, ok_resp.text
+    assert gateway.requests
+    assert gateway.requests[0]["reasoning_effort"] == "high"
+
+    bad_resp = await client.post(
+        f"/api/v1/sessions/{session}/turns",
+        json={"content": "非法档位", "reasoning_effort": "extreme"},
+    )
+    assert bad_resp.status_code == 422

@@ -13,6 +13,7 @@
  */
 
 import { useSyncExternalStore } from 'react'
+import type { ReasoningEffort } from '@/api/chat'
 
 export interface ComposerModelChoice {
   providerId: string
@@ -26,10 +27,13 @@ export interface ComposerModelState {
   recent: string[]
   /** 已收藏的模型键（`${providerId}:${model}`），持久化到 localStorage。 */
   favorites: string[]
+  /** 输入区选择的模型思考程度（null = 跟随默认/自动）。 */
+  reasoningEffort: ReasoningEffort | null
 }
 
 const RECENT_LIMIT = 10
 const FAVORITES_STORAGE_KEY = 'koven-model-favorites'
+const REASONING_EFFORT_STORAGE_KEY = 'koven-reasoning-effort'
 
 export function favoriteModelKey(providerId: string, model: string): string {
   return `${providerId}:${model}`
@@ -65,7 +69,39 @@ function writeStoredFavorites(favorites: readonly string[]): void {
   }
 }
 
-let state: ComposerModelState = { choice: null, recent: [], favorites: readStoredFavorites() }
+function readStoredReasoningEffort(): ReasoningEffort | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  try {
+    const raw = window.localStorage.getItem(REASONING_EFFORT_STORAGE_KEY)
+    return raw === 'low' || raw === 'medium' || raw === 'high' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredReasoningEffort(effort: ReasoningEffort | null): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    if (effort === null) {
+      window.localStorage.removeItem(REASONING_EFFORT_STORAGE_KEY)
+    } else {
+      window.localStorage.setItem(REASONING_EFFORT_STORAGE_KEY, effort)
+    }
+  } catch {
+    // Ignore quota / storage disabled errors
+  }
+}
+
+let state: ComposerModelState = {
+  choice: null,
+  recent: [],
+  favorites: readStoredFavorites(),
+  reasoningEffort: readStoredReasoningEffort(),
+}
 const listeners = new Set<() => void>()
 
 function emit(): void {
@@ -126,6 +162,14 @@ export const composerModelStore = {
       : [key, ...state.favorites]
     writeStoredFavorites(next)
     state = { ...state, favorites: next }
+    emit()
+  },
+  setReasoningEffort(effort: ReasoningEffort | null): void {
+    if (state.reasoningEffort === effort) {
+      return
+    }
+    writeStoredReasoningEffort(effort)
+    state = { ...state, reasoningEffort: effort }
     emit()
   },
   /** 测试 / 退出会话时复位。 */

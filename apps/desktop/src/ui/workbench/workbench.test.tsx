@@ -11,6 +11,7 @@ import {
   WorkspaceSidebar,
 } from '@/ui/workbench'
 import type { ProviderSummary, SessionUsage } from '@/api/chat'
+import { buildTurnBody } from '@/api/chat'
 import type { SnapshotRun } from '@/api/client'
 import type { BoardMessage, Project, SwarmSession } from '@/types/swarm'
 
@@ -148,8 +149,16 @@ describe('Precision Foundry v5 Workbench', () => {
     )
     expect(html).not.toContain('ws-composer-telemetry')
     expect(html).toContain('qwen2.5-coder-14b')
+    expect(html).toContain('Thinking: Auto')
     expect(html).not.toContain('API Key')
     expect(html).not.toMatch(/<select\b/i)
+    expect(buildTurnBody('hi', [], { providerId: 'lmstudio', model: 'qwen2.5-coder-14b' }, 'high')).toEqual({
+      content: 'hi',
+      attachments: [],
+      provider_id: 'lmstudio',
+      model: 'qwen2.5-coder-14b',
+      reasoning_effort: 'high',
+    })
   })
 
   it('shows Stop button in Composer when pendingResponse is active and draft is empty', () => {

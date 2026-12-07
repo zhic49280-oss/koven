@@ -13,10 +13,12 @@ import {
   uploadAttachment,
   type AttachmentRef,
   type ProviderSummary,
+  type ReasoningEffort,
   type SessionUsage,
   type TurnBody,
 } from '@/api/chat'
 import { commitAgentModeSwitch, type SessionAgentMode } from '@/api/sidebar'
+import { composerModelStore, useComposerModel } from '@/stores/composerModelStore'
 import {
   filterSlashCommands,
   moveSlashIndex,
@@ -33,6 +35,7 @@ import {
   Badge,
   Button,
   SegmentedControl,
+  Select,
   useToast,
 } from '@/ui/primitives'
 import { ModelPickerPopover } from './ModelPickerPopover'
@@ -96,6 +99,7 @@ export function Composer({
   const { toast } = useToast()
   const caps = getPlatformCapabilities()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const { reasoningEffort } = useComposerModel()
 
   const [draft, setDraft] = useState('')
   const [attachments, setAttachments] = useState<AttachmentRef[]>([])
@@ -307,7 +311,8 @@ export function Composer({
                     [],
                     selectedProviderId
                       ? { providerId: selectedProviderId, model: selectedModel }
-                      : null
+                      : null,
+                    reasoningEffort
                   )
                 )
                 await onAfterTurn()
@@ -348,7 +353,7 @@ export function Composer({
         selectedProviderId.trim().length > 0
           ? { providerId: selectedProviderId, model: selectedModel }
           : null
-      const body = buildTurnBody(text, sentAttachments, override)
+      const body = buildTurnBody(text, sentAttachments, override, reasoningEffort)
       if (onSendTurn) {
         await onSendTurn(body)
       } else {
@@ -525,6 +530,31 @@ export function Composer({
               onRefreshProviders={onRefreshProviders}
               onRefreshUsage={onRefreshUsage}
             />
+
+            <div style={{ minWidth: 108 }}>
+              <Select
+                size="sm"
+                openUpward
+                disabled={!sessionId}
+                ariaLabel={t('v5.cfg.reasoningEffort')}
+                value={reasoningEffort ?? 'auto'}
+                groups={[
+                  {
+                    options: [
+                      { value: 'auto', label: t('v5.chat.thinkingAuto') },
+                      { value: 'low', label: t('v5.chat.thinkingLow') },
+                      { value: 'medium', label: t('v5.chat.thinkingMedium') },
+                      { value: 'high', label: t('v5.chat.thinkingHigh') },
+                    ],
+                  },
+                ]}
+                onChange={(val) =>
+                  composerModelStore.setReasoningEffort(
+                    val === 'auto' ? null : (val as ReasoningEffort)
+                  )
+                }
+              />
+            </div>
 
             <SegmentedControl
               size="sm"
