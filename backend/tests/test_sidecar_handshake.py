@@ -230,7 +230,9 @@ def test_handshake_ready_then_health_matches_pid(sidecar_factory) -> None:
 
     response = httpx.get(HEALTH_URL.format(port=ready["port"]), timeout=5.0)
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "pid": ready["pid"], "version": __version__}
+    body = response.json()
+    assert body["status"] == "ok" and body["pid"] == ready["pid"] and body["version"] == __version__
+    assert isinstance(body["web_ui"], bool)
 
     # 服务仍在运行（没有因为健康检查而误停）。
     assert sidecar.proc.poll() is None
