@@ -15,6 +15,15 @@ import {
   setWebRuntimeConfig,
 } from '@/api/client'
 import type { SaveFileResult } from '../../electron/preload'
+export { TITLEBAR_HEIGHT, WINDOW_CONTROLS_RESERVED_PX } from '../../shared/titlebar'
+export type {
+  EngineApplyResult,
+  EngineConfig,
+  EngineMode,
+  EngineProbeOutcome,
+  EngineStatus,
+  EngineTestResult,
+} from '../../shared/engine'
 import {
   normalizeEngineUrl,
   probeEngine,

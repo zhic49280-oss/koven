@@ -1,0 +1,217 @@
+import { useEffect, useState } from 'react'
+import type { JSX } from 'react'
+import { resetRuntimeCache } from '@/api/client'
+import {
+  getEngineConfig,
+  getPlatformCapabilities,
+  saveEngineConfig,
+  testEngineConnection,
+  type EngineMode,
+  type EngineTestResult,
+} from '@/lib/platform'
+import { useT } from '@/i18n'
+import { KvIcon } from '@/ui/assets'
+import {
+  Badge,
+  Button,
+  Input,
+  Modal,
+  SecretInput,
+  SegmentedControl,
+  useToast,
+} from '@/ui/primitives'
+
+export interface GatewayModalProps {
+  open: boolean
+  onClose: () => void
+  onApplied?: () => void
+}
+
+export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): JSX.Element | null {
+  const t = useT()
+  const { toast } = useToast()
+  const caps = getPlatformCapabilities()
+
+  const [mode, setMode] = useState<EngineMode>(caps.canManageLocalEngine ? 'local' : 'remote')
+  const [url, setUrl] = useState('')
+  const [token, setToken] = useState('')
+  const [probing, setProbing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [probeResult, setProbeResult] = useState<EngineTestResult | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    setProbeResult(null)
+    void getEngineConfig().then((cfg) => {
+      setMode(caps.canManageLocalEngine ? cfg.mode : 'remote')
+      setUrl(cfg.url)
+      setToken(cfg.token)
+    })
+  }, [open, caps.canManageLocalEngine])
+
+  const handleProbe = async (): Promise<void> => {
+    setProbing(true)
+    try {
+      const result = await testEngineConnection({ url, token })
+      setProbeResult(result)
+    } finally {
+      setProbing(false)
+    }
+  }
+
+  const handleSave = async (): Promise<void> => {
+    setSaving(true)
+    try {
+      await saveEngineConfig({
+        mode: caps.canManageLocalEngine ? mode : 'remote',
+        url,
+        token,
+      })
+      resetRuntimeCache()
+      onApplied?.()
+      onClose()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleClearWeb = async (): Promise<void> => {
+    setSaving(true)
+    try {
+      await saveEngineConfig({ mode: 'remote', url: '', token: '' })
+      resetRuntimeCache()
+      setUrl('')
+      setToken('')
+      setProbeResult(null)
+      onApplied?.()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const probeBadge = (): JSX.Element | null => {
+    if (!probeResult) {
+      return null
+    }
+    if (probeResult.ok) {
+      return (
+        <Badge tone="ok">
+          {t('v5.gateway.probeOk', { ms: probeResult.latencyMs })}
+        </Badge>
+      )
+    }
+    if (probeResult.outcome === 'unauthorized' || probeResult.status === 401 || probeResult.status === 403) {
+      return (
+        <Badge tone="warn">
+          {t('v5.gateway.probeUnauthorized', { status: probeResult.status ?? 401 })}
+        </Badge>
+      )
+    }
+    if (probeResult.outcome === 'invalid_url') {
+      return <Badge tone="danger">{t('v5.gateway.probeInvalidUrl')}</Badge>
+    }
+    return <Badge tone="danger">{t('v5.gateway.probeUnreachable')}</Badge>
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t('v5.shell.gatewayTitle')}
+      icon="gateway"
+      closeLabel={t('v5.common.close')}
+      footer={
+        <>
+          {!caps.canManageLocalEngine && url ? (
+            <Button variant="ghost" onClick={() => void handleClearWeb()} disabled={saving}>
+              {t('v5.gateway.clearSession')}
+            </Button>
+          ) : null}
+          {mode === 'remote' ? (
+            <Button variant="secondary" onClick={() => void handleProbe()} disabled={probing || !url.trim()}>
+              <KvIcon name="pulse" size={14} />
+              <span>{t('v5.gateway.testConn')}</span>
+            </Button>
+          ) : null}
+          <Button variant="secondary" onClick={onClose}>
+            {t('v5.common.cancel')}
+          </Button>
+          <Button variant="primary" onClick={() => void handleSave()} disabled={saving}>
+            {t('v5.gateway.saveApply')}
+          </Button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {caps.canManageLocalEngine ? (
+          <div className="kv-section-block">
+            <div className="kv-config-row">
+              <div className="kv-config-row__info">
+                <div className="kv-config-row__label">{t('v5.shell.gatewayTitle')}</div>
+              </div>
+              <div className="kv-config-row__ctrl">
+                <SegmentedControl<EngineMode>
+                  size="sm"
+                  value={mode}
+                  onChange={setMode}
+                  options={[
+                    { value: 'local', label: t('v5.gateway.modeLocal'), icon: 'desktop' },
+                    { value: 'remote', label: t('v5.gateway.modeRemote'), icon: 'gateway' },
+                  ]}
+                />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="kv-section-block" style={{ padding: '10px 12px', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)' }}>
+            {t('v5.gateway.webNotice')}
+          </div>
+        )}
+
+        {mode === 'remote' ? (
+          <div className="kv-section-block" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                {t('v5.gateway.urlLabel')}
+              </label>
+              <Input
+                mono
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder={t('v5.gateway.urlPlaceholder')}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)', marginBottom: 6 }}>
+                {t('v5.gateway.tokenLabel')}
+              </label>
+              <SecretInput
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                placeholder={t('v5.gateway.tokenPlaceholder')}
+                revealLabel={t('v5.common.showSecret')}
+                hideLabel={t('v5.common.hideSecret')}
+                copyLabel={t('v5.common.copy')}
+                onCopy={() => toast({ tone: 'ok', title: t('v5.common.copied') })}
+              />
+            </div>
+
+            {probeResult ? (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                {probeBadge()}
+                {probeResult.message && !probeResult.ok ? (
+                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--muted)' }}>
+                    {probeResult.message}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  )
+}
