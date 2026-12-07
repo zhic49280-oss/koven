@@ -79,6 +79,20 @@ def default_home() -> Path:
     return home
 
 
+def _strip_extended_prefix(path: Path) -> Path:
+    r"""Drop the Windows ``\\?\`` prefix that ``resolve()`` sometimes returns.
+
+    Under concurrent ``mkdir`` on Windows, ``Path.resolve()`` can return the
+    extended-length form for the very same directory, which would make the
+    ``relative_to(root)`` containment check fail spuriously.
+    """
+
+    text = str(path)
+    if text.startswith("\\\\?\\") and not text.startswith("\\\\?\\UNC\\"):
+        return Path(text[4:])
+    return path
+
+
 def _validate_component(value: object, label: str) -> str:
     """校验单个路径段（project_id / session_id）。
 
@@ -184,7 +198,7 @@ class AppPaths:
         candidate = Path(path)
         if not candidate.is_absolute():
             candidate = self._root / candidate
-        resolved = candidate.resolve()
+        resolved = _strip_extended_prefix(candidate.resolve())
         try:
             resolved.relative_to(self._root)
         except ValueError as exc:
