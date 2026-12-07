@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEvent, JSX } from 'react'
-import { ApiError, listProjects } from '@/api/client'
+import { ApiError, listProjects, resetRuntimeCache } from '@/api/client'
 import { compactSession, fetchProviders } from '@/api/chat'
 import { deleteProject } from '@/api/sidebar'
+import { getPlatformCapabilities, restartEngine } from '@/lib/platform'
 import { settingsStore, useSettings, type SettingsTab } from '@/stores/settingsStore'
 import { useT } from '@/i18n'
 import { ToastProvider } from '@/ui/primitives'
@@ -69,6 +70,7 @@ function AppContent(): JSX.Element {
   const [connectivity, setConnectivity] = useState<EngineConnectivity>('connecting')
   const [bootError, setBootError] = useState<string | null>(null)
   const [bootNonce, setBootNonce] = useState(0)
+  const [retrying, setRetrying] = useState(false)
   const [mountTrigger, setMountTrigger] = useState(0)
   const [gatewayTrigger, setGatewayTrigger] = useState(0)
 
@@ -129,6 +131,22 @@ function AppContent(): JSX.Element {
     setActiveNav(target)
     if (target === 'workspace' && settingsStore.getSnapshot().open) {
       settingsStore.close()
+    }
+  }, [])
+
+  const handleRetryConnect = useCallback(async () => {
+    setRetrying(true)
+    try {
+      const caps = getPlatformCapabilities()
+      if (caps.canManageLocalEngine) {
+        await restartEngine()
+      }
+      resetRuntimeCache()
+      setBootNonce((n) => n + 1)
+    } catch (err) {
+      setBootError(errorMessageOf(err))
+    } finally {
+      setRetrying(false)
     }
   }, [])
 
@@ -245,7 +263,8 @@ function AppContent(): JSX.Element {
         {connectivity === 'offline' && isWorkspace ? (
           <OfflineStatusView
             errorMessage={bootError}
-            onRetry={() => setBootNonce((n) => n + 1)}
+            retrying={retrying}
+            onRetry={() => void handleRetryConnect()}
             onOpenGateway={() => setGatewayTrigger((n) => n + 1)}
           />
         ) : isWorkspace ? (

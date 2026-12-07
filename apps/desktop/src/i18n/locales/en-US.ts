@@ -3224,4 +3224,9 @@ export const enUS: Record<MessageKey, string> = {
   'v5.gateway.upToDate': 'Gateway is up to date ({version})',
   'v5.gateway.updateRestartHint': 'Update installed; restart the gateway process to apply',
   'v5.gateway.updateUnsupportedOld': 'This remote gateway version does not support 1-click update yet; run koven update on the server once',
+  'v5.gateway.restartLocal': 'Restart local engine',
+  'v5.gateway.restartLocalDesc': 'Stop and restart the local Koven engine process',
+  'v5.gateway.restartingLocal': 'Restarting local engine…',
+  'v5.gateway.restartOk': 'Local engine restarted',
+  'v5.gateway.restartFailed': 'Failed to restart local engine',
 }

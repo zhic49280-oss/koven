@@ -365,4 +365,40 @@ describe('Precision Foundry v5 Workbench', () => {
     expect(html).toContain('aria-valuenow="520"')
     expect(html).toContain('kv-browser-tabbar')
   })
+
+  it('keeps default workspace quick chats and New chat visible while a project is active', () => {
+    const defaultSessions: SwarmSession[] = [
+      {
+        id: 'sess-default-1',
+        project_id: 'default',
+        title: 'Quick question',
+        agent_mode: 'chat',
+        created_at: 900,
+        updated_at: 950,
+      },
+    ]
+    const html = wrap(
+      <WorkspaceSidebar
+        projects={sampleProjects}
+        activeProjectId="proj-1"
+        sessions={sampleSessions}
+        defaultSessions={defaultSessions}
+        activeSessionId="sess-1"
+        gitStatusByProject={{}}
+        showArchived={false}
+        onToggleShowArchived={() => {}}
+        onSelectProject={() => {}}
+        onSelectSession={() => {}}
+        onCreateSession={() => {}}
+        onOpenMountProject={() => {}}
+        onRefreshProjects={() => {}}
+        onRefreshSessions={() => {}}
+      />
+    )
+    expect(html).toContain('ws-quick-chats')
+    expect(html).toContain('Quick question')
+    expect(html).toContain('New chat')
+    expect(html).toContain('Implement v5 Workbench')
+    expect(html).not.toContain('Default workspace')
+  })
 })

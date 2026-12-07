@@ -5,12 +5,14 @@ import { Button } from '@/ui/primitives'
 
 export interface OfflineStatusViewProps {
   errorMessage?: string | null
+  retrying?: boolean
   onRetry: () => void
   onOpenGateway: () => void
 }
 
 export function OfflineStatusView({
   errorMessage,
+  retrying = false,
   onRetry,
   onOpenGateway,
 }: OfflineStatusViewProps): JSX.Element {
@@ -39,9 +41,9 @@ export function OfflineStatusView({
         </div>
       ) : null}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
-        <Button size="sm" variant="primary" onClick={onRetry}>
+        <Button size="sm" variant="primary" disabled={retrying} onClick={onRetry}>
           <KvIcon name="refresh" size={13} />
-          <span>{t('v5.state.retryConnect')}</span>
+          <span>{retrying ? t('v5.gateway.restartingLocal') : t('v5.state.retryConnect')}</span>
         </Button>
         <Button size="sm" variant="secondary" onClick={onOpenGateway}>
           <KvIcon name="gateway" size={13} />

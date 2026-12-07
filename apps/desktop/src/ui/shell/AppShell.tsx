@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { LOCALE_LABELS, useI18n } from '@/i18n'
-import { getPlatformCapabilities, WINDOW_CONTROLS_RESERVED_PX } from '@/lib/platform'
+import { getPlatformCapabilities, restartEngine, WINDOW_CONTROLS_RESERVED_PX } from '@/lib/platform'
+import { resetRuntimeCache } from '@/api/client'
 import { listNotifications } from '@/api/notifications'
 import { checkLatestUpdates, type UpdateCheckResult } from '@/api/updates'
 import type { SessionUsage } from '@/api/chat'
@@ -14,7 +15,7 @@ import {
 import type { Project, ProjectGitStatus } from '@/types/swarm'
 import { KovenAppIcon, KvIcon } from '@/ui/assets'
 import type { KvIconName } from '@/ui/assets'
-import { Badge, Button, Kbd, StatusDot, TooltipProvider, ToastProvider } from '@/ui/primitives'
+import { Badge, Button, Kbd, StatusDot, TooltipProvider, ToastProvider, useToast } from '@/ui/primitives'
 import { CommandPaletteModal, type CommandPaletteItem } from './CommandPaletteModal'
 import { GatewayModal } from './GatewayModal'
 import { MountProjectModal, projectColorCss } from './MountProjectModal'
@@ -94,6 +95,7 @@ function AppShellInner({
   children,
 }: AppShellProps): JSX.Element {
   const { locale, setLocale, t } = useI18n()
+  const { toast } = useToast()
   const theme = useTheme()
   const motion = useMotion()
   const caps = getPlatformCapabilities()
@@ -225,6 +227,29 @@ function AppShellInner({
     motionPreferenceStore.setPreference(motion.reduced ? 'full' : 'reduce')
   }, [motion.reduced])
 
+  const handleRestartLocalEngine = useCallback(async () => {
+    try {
+      const status = await restartEngine()
+      resetRuntimeCache()
+      if (status.connected) {
+        toast({ tone: 'ok', title: t('v5.gateway.restartOk') })
+        onGatewayApplied?.()
+      } else {
+        toast({
+          tone: 'danger',
+          title: t('v5.gateway.restartFailed'),
+          description: status.error ?? undefined,
+        })
+      }
+    } catch (err) {
+      toast({
+        tone: 'danger',
+        title: t('v5.gateway.restartFailed'),
+        description: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }, [onGatewayApplied, t, toast])
+
   const commandItems = useMemo<CommandPaletteItem[]>(() => {
     const list: CommandPaletteItem[] = [
       {
@@ -295,6 +320,17 @@ function AppShellInner({
         label: t('v5.shell.gatewayTitle'),
         run: () => setGatewayOpen(true),
       },
+      ...(caps.canManageLocalEngine
+        ? [
+            {
+              id: 'act-restart-engine',
+              group: t('v5.cmd.groupActions'),
+              icon: 'refresh' as const,
+              label: t('v5.gateway.restartLocal'),
+              run: () => void handleRestartLocalEngine(),
+            },
+          ]
+        : []),
       {
         id: 'pref-theme',
         group: t('v5.cmd.groupPrefs'),
@@ -341,7 +377,9 @@ function AppShellInner({
 
     return list
   }, [
+    caps.canManageLocalEngine,
     extraCommands,
+    handleRestartLocalEngine,
     motion.reduced,
     onNavigate,
     onOpenSwarm,

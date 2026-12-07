@@ -71,9 +71,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
+import csv
 import hashlib
 import ipaddress
-import contextlib
 import io
 import json
 import os
@@ -4663,6 +4664,7 @@ def _install_managed_uv(home: Path) -> str:
 
 
 _STANDALONE_WORKER_SOURCE = r'''import argparse
+import csv
 import json
 import os
 import shutil
@@ -4702,7 +4704,7 @@ def _desktop_running() -> bool:
     tl = shutil.which("tasklist") or str(Path(root) / "System32" / "tasklist.exe")
     try:
         proc = subprocess.run(
-            [tl, "/FI", "IMAGENAME eq Koven.exe", "/NH"],
+            [tl, "/FI", "IMAGENAME eq Koven.exe", "/FO", "CSV", "/NH"],
             capture_output=True,
             text=True,
             timeout=10,
@@ -4710,7 +4712,19 @@ def _desktop_running() -> bool:
         )
     except (OSError, subprocess.SubprocessError):
         return False
-    return "Koven.exe" in (proc.stdout or "")
+    own_pid = os.getpid()
+    for row in csv.reader((proc.stdout or "").splitlines()):
+        if len(row) < 2:
+            continue
+        if row[0].strip().lower() != "koven.exe":
+            continue
+        try:
+            pid = int(row[1].strip())
+        except ValueError:
+            return True
+        if pid != own_pid:
+            return True
+    return False
 
 
 def main() -> int:
@@ -5111,12 +5125,12 @@ def _run_upgrade_worker(args: argparse.Namespace) -> int:
 
 
 def _desktop_app_running() -> bool:
-    """桌面壳是否在运行。
+    """桌面壳或另一实例 koven.exe 是否在运行。
 
-    桌面壳拉起的引擎用的是**同一个** venv；`uv tool install --force` 要删这个 venv 的
-    ``Scripts``，进程在跑就报 ``os error 5 拒绝访问``（真机事故：升级失败后
-    ``koven.exe`` 变成 ``ModuleNotFoundError: No module named 'koven'``，
-    桌面就再也连不上本地服务）。
+    桌面壳拉起的引擎与 CLI 共用**同一个** venv；`uv tool install --force` 要删这个
+    venv 的 ``Scripts``，任意 ``Koven.exe`` 或其他 ``koven.exe``（如 ``koven serve``）
+    进程在跑就报 ``os error 5 拒绝访问``（真机事故：升级失败后 ``koven.exe`` 变成
+    ``ModuleNotFoundError: No module named 'koven'``，桌面就再也连不上本地服务）。
     """
 
     if os.name != "nt":
@@ -5125,7 +5139,7 @@ def _desktop_app_running() -> bool:
     tasklist = shutil.which("tasklist") or str(Path(system_root) / "System32" / "tasklist.exe")
     try:
         proc = subprocess.run(
-            [tasklist, "/FI", "IMAGENAME eq Koven.exe", "/NH"],
+            [tasklist, "/FI", "IMAGENAME eq Koven.exe", "/FO", "CSV", "/NH"],
             capture_output=True,
             text=True,
             timeout=10,
@@ -5133,7 +5147,26 @@ def _desktop_app_running() -> bool:
         )
     except (OSError, subprocess.SubprocessError):
         return False
-    return "Koven.exe" in (proc.stdout or "")
+    own_pid = os.getpid()
+    parent_pid = os.getppid()
+    for row in csv.reader((proc.stdout or "").splitlines()):
+        if len(row) < 2:
+            continue
+        raw_name = row[0].strip()
+        if raw_name.lower() != "koven.exe":
+            continue
+        try:
+            pid = int(row[1].strip())
+        except ValueError:
+            if raw_name == "Koven.exe":
+                return True
+            continue
+        if raw_name == "Koven.exe":
+            if pid != own_pid:
+                return True
+        elif pid not in {own_pid, parent_pid}:
+            return True
+    return False
 
 
 #: Windows 上文件被占用时 pip/uv 的典型输出（用户正开着 koven 或桌面壳）。

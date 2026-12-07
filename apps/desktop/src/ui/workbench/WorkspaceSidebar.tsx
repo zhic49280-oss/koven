@@ -31,6 +31,7 @@ export interface WorkspaceSidebarProps {
   projects: readonly Project[]
   activeProjectId: string | null
   sessions: readonly SwarmSession[]
+  defaultSessions?: readonly SwarmSession[]
   activeSessionId: string | null
   gitStatusByProject: Readonly<Record<string, ProjectGitStatus>>
   showArchived: boolean
@@ -62,6 +63,7 @@ export function WorkspaceSidebar({
   projects,
   activeProjectId,
   sessions,
+  defaultSessions: defaultSessionsProp,
   activeSessionId,
   gitStatusByProject,
   showArchived,
@@ -299,16 +301,33 @@ export function WorkspaceSidebar({
     setMenuState({ open: true, x: e.clientX, y: e.clientY, items })
   }
 
-  const defaultSessions = useMemo(() => {
-    const isDefaultActive = activeProjectId === 'default'
-    return isDefaultActive
-      ? visibleSessions.filter((s) => !s.project_id || s.project_id === 'default')
-      : visibleSessions.filter((s) => s.project_id === 'default')
-  }, [activeProjectId, visibleSessions])
+  const hasDefaultProject = useMemo(
+    () => projects.some((p) => p.id === 'default'),
+    [projects]
+  )
+
+  const resolvedDefaultSessions = useMemo(() => {
+    const source =
+      activeProjectId === 'default'
+        ? sessions.filter((s) => !s.project_id || s.project_id === 'default')
+        : defaultSessionsProp !== undefined
+          ? defaultSessionsProp
+          : sessions.filter((s) => s.project_id === 'default')
+    const q = filterQuery.trim().toLowerCase()
+    return source.filter((s) => {
+      if (!showArchived && s.archived_at !== null && s.archived_at !== undefined) {
+        return false
+      }
+      if (!q) {
+        return true
+      }
+      return (s.title || t('v5.ws.untitledSession')).toLowerCase().includes(q)
+    })
+  }, [activeProjectId, sessions, defaultSessionsProp, showArchived, filterQuery, t])
 
   const quickChatTargetId = useMemo(
-    () => (projects.some((p) => p.id === 'default') ? 'default' : visibleProjects[0]?.id ?? 'default'),
-    [projects, visibleProjects]
+    () => (hasDefaultProject ? 'default' : visibleProjects[0]?.id ?? 'default'),
+    [hasDefaultProject, visibleProjects]
   )
 
   const rawFooterPath =
@@ -471,16 +490,14 @@ export function WorkspaceSidebar({
           <KvIcon name="plus" size={13} />
           <span>{t('v5.ws.mountProject')}</span>
         </Button>
-        {visibleProjects.length === 0 ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void onCreateSession(quickChatTargetId)}
-          >
-            <KvIcon name="plus" size={13} />
-            <span>{t('v5.ws.newChat')}</span>
-          </Button>
-        ) : null}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void onCreateSession(quickChatTargetId)}
+        >
+          <KvIcon name="plus" size={13} />
+          <span>{t('v5.ws.newChat')}</span>
+        </Button>
       </div>
 
       <div className="ws-sidebar-controls">
@@ -524,7 +541,7 @@ export function WorkspaceSidebar({
       </div>
 
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 6px 10px' }}>
-        {defaultSessions.length > 0 ? (
+        {hasDefaultProject || resolvedDefaultSessions.length > 0 ? (
           <div className="ws-quick-chats">
             <div className="ws-quick-chats__head">
               <span>{t('v5.ws.quickChats')}</span>
@@ -540,12 +557,16 @@ export function WorkspaceSidebar({
               </Button>
             </div>
             <div className="ws-quick-chats__list">
-              {defaultSessions.map((session) => renderSessionRow('default', session))}
+              {resolvedDefaultSessions.length === 0 ? (
+                <div className="ws-tree-empty">{t('v5.ws.noSessions')}</div>
+              ) : (
+                resolvedDefaultSessions.map((session) => renderSessionRow('default', session))
+              )}
             </div>
           </div>
         ) : null}
 
-        {visibleProjects.length === 0 && defaultSessions.length === 0 ? (
+        {visibleProjects.length === 0 && resolvedDefaultSessions.length === 0 ? (
           <div className="ws-empty-state">
             <KvIcon name="projects" size={18} />
             <span>{t('v5.ws.noProjects')}</span>

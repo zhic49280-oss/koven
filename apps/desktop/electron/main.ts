@@ -49,7 +49,7 @@ import {
   requireTrusted,
   setTrustedEngineOrigin
 } from './ipc_handlers'
-import { isSameHttpOrigin } from '../shared/trusted_origin'
+import { isSameHttpOrigin, isTrustedUrl, normalizeLoopbackEngineOrigin } from '../shared/trusted_origin'
 import {
   MIN_VISIBLE_RATIO,
   centerIn,
@@ -201,9 +201,19 @@ function registerIpc(): string[] {
       throw new Error('engine host is not ready')
     }
     const result = await host.save(input)
-    const runtime = host.getRuntime()
-    setTrustedEngineOrigin(runtime?.mode === 'local' ? runtime.baseUrl : null)
+    syncTrustedEngineAndReloadIfNeeded(host.getRuntime())
     return result
+  })
+
+  ipcMain.handle(IPC.engineRestart, async (event: IpcMainInvokeEvent) => {
+    requireTrusted(event)
+    const host = engineHost
+    if (host === null) {
+      throw new Error('engine host is not ready')
+    }
+    const status = await host.reload()
+    syncTrustedEngineAndReloadIfNeeded(host.getRuntime())
+    return status
   })
 
   const channels = registerIpcHandlers({ getWindow: () => mainWindow })
@@ -213,8 +223,30 @@ function registerIpc(): string[] {
     IPC.engineStatus,
     IPC.engineTest,
     IPC.engineSave,
+    IPC.engineRestart,
     ...channels
   ]
+}
+
+function syncTrustedEngineAndReloadIfNeeded(runtime: { mode: string; baseUrl: string } | null): void {
+  const nextOrigin = runtime?.mode === 'local' ? normalizeLoopbackEngineOrigin(runtime.baseUrl) : null
+  setTrustedEngineOrigin(nextOrigin)
+  const win = mainWindow
+  if (win === null || win.isDestroyed()) {
+    return
+  }
+  const currentUrl = win.webContents.getURL()
+  const devServerUrl = process.env.VITE_DEV_SERVER_URL ?? process.env.ELECTRON_RENDERER_URL
+  if (
+    /^https?:\/\//i.test(currentUrl) &&
+    !isTrustedUrl(currentUrl, { devServerUrl, engineOrigin: nextOrigin })
+  ) {
+    setImmediate(() => {
+      if (!win.isDestroyed()) {
+        void loadRenderer(win, false, {})
+      }
+    })
+  }
 }
 
 /**

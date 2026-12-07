@@ -3233,4 +3233,9 @@ export const zhCN = {
   'v5.gateway.upToDate': '网关已是最新版本 ({version})',
   'v5.gateway.updateRestartHint': '更新已安装，请重启网关进程使其生效',
   'v5.gateway.updateUnsupportedOld': '当前远程网关版本暂不支持在线更新，请先在服务端运行一次 koven update',
+  'v5.gateway.restartLocal': '重启本地服务',
+  'v5.gateway.restartLocalDesc': '重新启动本机 Koven 服务并重连',
+  'v5.gateway.restartingLocal': '正在重启本地服务…',
+  'v5.gateway.restartOk': '本地服务已重启',
+  'v5.gateway.restartFailed': '重启本地服务失败',
 } as const

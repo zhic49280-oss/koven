@@ -29,6 +29,8 @@ import pytest
 
 from koven import cli
 
+_REAL_DESKTOP_APP_RUNNING = cli._desktop_app_running
+
 
 @pytest.fixture(autouse=True)
 def _desktop_not_running(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1157,3 +1159,92 @@ def test_update_upgrades_legacy_pre_plan_a_shell(
 
 class _Done:
     returncode = 0
+
+
+def test_desktop_app_running_detects_case_insensitive_and_ignores_self(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_desktop_app_running must catch both Koven.exe and other koven.exe processes without flagging self/parent."""
+
+    monkeypatch.setattr(cli, "_desktop_app_running", _REAL_DESKTOP_APP_RUNNING)
+    monkeypatch.setattr(cli.os, "name", "nt")
+    monkeypatch.setattr(cli.os, "getpid", lambda: 1000)
+    monkeypatch.setattr(cli.os, "getppid", lambda: 900)
+
+    class _Proc:
+        def __init__(self, stdout: str) -> None:
+            self.stdout = stdout
+
+    # Only self/parent koven.exe launcher -> not blocked.
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc('"koven.exe","900","Console","1","10,000 K"\n'),
+    )
+    assert cli._desktop_app_running() is False
+
+    # Lowercase koven.exe (e.g. koven serve) with another PID -> blocked.
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc('"koven.exe","900","Console","1","10,000 K"\n"koven.exe","2222","Console","1","15,000 K"\n'),
+    )
+    assert cli._desktop_app_running() is True
+
+    # Capitalized Koven.exe -> blocked even if not matching parent.
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc('"Koven.exe","3333","Console","1","90,000 K"\n'),
+    )
+    assert cli._desktop_app_running() is True
+
+    # Localized no-tasks message -> not blocked.
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc("INFO: No tasks are running which match the specified criteria.\n"),
+    )
+    assert cli._desktop_app_running() is False
+
+
+def test_standalone_worker_detects_lowercase_koven_exe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Standalone upgrade worker must detect lowercase koven.exe as well as Koven.exe."""
+
+    import importlib.util
+
+    worker = cli._write_standalone_upgrade_worker(tmp_path)
+    spec = importlib.util.spec_from_file_location("test_upgrade_worker", worker)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.setattr(mod.os, "name", "nt")
+    monkeypatch.setattr(mod.os, "getpid", lambda: 1000)
+
+    class _Proc:
+        def __init__(self, stdout: str) -> None:
+            self.stdout = stdout
+
+    monkeypatch.setattr(
+        mod.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc('"koven.exe","4444","Console","1","12,000 K"\n'),
+    )
+    assert mod._desktop_running() is True
+
+    monkeypatch.setattr(
+        mod.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc('"Koven.exe","5555","Console","1","80,000 K"\n'),
+    )
+    assert mod._desktop_running() is True
+
+    monkeypatch.setattr(
+        mod.subprocess,
+        "run",
+        lambda *_a, **_k: _Proc("INFO: No tasks are running which match the specified criteria.\n"),
+    )
+    assert mod._desktop_running() is False

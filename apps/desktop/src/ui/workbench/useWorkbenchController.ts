@@ -33,7 +33,7 @@ import {
   workspaceStore,
 } from '@/stores/workspaceStore'
 import { useT } from '@/i18n'
-import { canonicalToolName, type ProjectGitStatus, type WsEventEnvelope } from '@/types/swarm'
+import { canonicalToolName, type ProjectGitStatus, type SwarmSession, type WsEventEnvelope } from '@/types/swarm'
 import { useToast } from '@/ui/primitives'
 import type { OpenFileTarget, RightTabKind, TerminalCommandEntry } from './types'
 
@@ -41,6 +41,7 @@ export interface UseWorkbenchControllerResult {
   projects: ReturnType<typeof selectProjects>
   activeProjectId: string | null
   sessions: ReturnType<typeof selectSessions>
+  defaultSessions: SwarmSession[]
   activeSessionId: string | null
   activeSession: ReturnType<typeof selectActiveSession>
   messages: ReturnType<typeof selectMessages>
@@ -117,6 +118,7 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
   const board = useWorkspace(selectBoard)
 
   const [members, setMembers] = useState<MemberState[]>([])
+  const [defaultSessions, setDefaultSessions] = useState<SwarmSession[]>([])
   const [providers, setProviders] = useState<ProviderSummary[]>([])
   const [selectedProviderId, setSelectedProviderId] = useState('')
   const [selectedModel, setSelectedModel] = useState('')
@@ -155,12 +157,24 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
     }
   }, [])
 
+  const refreshDefaultSessions = useCallback(async (includeArchivedFlag: boolean) => {
+    try {
+      const list = await listSessions('default', { includeArchived: includeArchivedFlag })
+      setDefaultSessions(list)
+    } catch {
+      // Default workspace may not exist on older backends
+    }
+  }, [])
+
   const refreshSessionsFor = useCallback(
     async (projectId: string, includeArchivedFlag: boolean) => {
       workspaceStore.setLoading({ sessions: true })
       try {
         const list = await listSessions(projectId, { includeArchived: includeArchivedFlag })
         workspaceStore.setSessions(list)
+        if (projectId === 'default') {
+          setDefaultSessions(list)
+        }
         if (!workspaceStore.getState().activeSessionId && list.length > 0) {
           workspaceStore.setActiveSession(list[0].id)
         }
@@ -186,17 +200,28 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
         void refreshGitStatus(resolvedPid)
         await refreshSessionsFor(resolvedPid, showArchived)
       }
+      if (resolvedPid !== 'default') {
+        if (list.some((p) => p.id === 'default')) {
+          void refreshDefaultSessions(showArchived)
+        } else {
+          setDefaultSessions([])
+        }
+      }
     } finally {
       workspaceStore.setLoading({ projects: false })
     }
-  }, [refreshGitStatus, refreshSessionsFor, showArchived])
+  }, [refreshDefaultSessions, refreshGitStatus, refreshSessionsFor, showArchived])
 
   const refreshSessions = useCallback(async () => {
-    const pid = workspaceStore.getState().activeProjectId
+    const state = workspaceStore.getState()
+    const pid = state.activeProjectId
     if (pid) {
       await refreshSessionsFor(pid, showArchived)
     }
-  }, [refreshSessionsFor, showArchived])
+    if (pid !== 'default' && state.projects.some((p) => p.id === 'default')) {
+      await refreshDefaultSessions(showArchived)
+    }
+  }, [refreshDefaultSessions, refreshSessionsFor, showArchived])
 
   const refreshProviders = useCallback(async () => {
     const list = await fetchProviders()
@@ -248,6 +273,7 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
 
   useEffect(() => {
     if (!enabled) {
+      setDefaultSessions([])
       return
     }
     void refreshProjects()
@@ -522,6 +548,9 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
         projectId,
         buildQuickSessionInput(project, t('v5.ws.newSession'), mode)
       )
+      if (workspaceStore.getState().activeProjectId !== projectId) {
+        workspaceStore.setActiveProject(projectId)
+      }
       await refreshSessionsFor(projectId, showArchived)
       workspaceStore.setActiveSession(created.id)
     },
@@ -677,6 +706,7 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
     projects,
     activeProjectId,
     sessions,
+    defaultSessions,
     activeSessionId,
     activeSession,
     messages,
@@ -694,6 +724,9 @@ export function useWorkbenchController(enabled = true): UseWorkbenchControllerRe
       setShowArchived(next)
       if (activeProjectId) {
         void refreshSessionsFor(activeProjectId, next)
+      }
+      if (activeProjectId !== 'default' && projects.some((p) => p.id === 'default')) {
+        void refreshDefaultSessions(next)
       }
     },
     streamingText,

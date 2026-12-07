@@ -55,5 +55,16 @@ describe('Precision Foundry v5 States', () => {
     expect(offline).toContain('Service offline')
     expect(offline).toContain('ECONNREFUSED')
     expect(offline).toContain('Configure gateway')
+
+    const retryingOffline = wrap(
+      <OfflineStatusView
+        errorMessage="ECONNREFUSED"
+        retrying
+        onRetry={() => {}}
+        onOpenGateway={() => {}}
+      />
+    )
+    expect(retryingOffline).toContain('Restarting local engine…')
+    expect(retryingOffline).toContain('disabled=""')
   })
 })

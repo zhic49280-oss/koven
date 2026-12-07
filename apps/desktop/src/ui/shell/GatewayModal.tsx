@@ -5,6 +5,7 @@ import { triggerGatewaySelfUpdate, waitForGatewayReconnect } from '@/api/updates
 import {
   getEngineConfig,
   getPlatformCapabilities,
+  restartEngine,
   saveEngineConfig,
   testEngineConnection,
   type EngineMode,
@@ -38,6 +39,7 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
   const [token, setToken] = useState('')
   const [probing, setProbing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [restartingLocal, setRestartingLocal] = useState(false)
   const [selfUpdating, setSelfUpdating] = useState(false)
   const [updateStatusNote, setUpdateStatusNote] = useState<string | null>(null)
   const [probeResult, setProbeResult] = useState<EngineTestResult | null>(null)
@@ -78,6 +80,33 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
       onClose()
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleRestartLocal = async (): Promise<void> => {
+    setRestartingLocal(true)
+    try {
+      const status = await restartEngine()
+      resetRuntimeCache()
+      if (status.connected) {
+        toast({ tone: 'ok', title: t('v5.gateway.restartOk') })
+        onApplied?.()
+        onClose()
+      } else {
+        toast({
+          tone: 'danger',
+          title: t('v5.gateway.restartFailed'),
+          description: status.error ?? undefined,
+        })
+      }
+    } catch (err) {
+      toast({
+        tone: 'danger',
+        title: t('v5.gateway.restartFailed'),
+        description: err instanceof Error ? err.message : String(err),
+      })
+    } finally {
+      setRestartingLocal(false)
     }
   }
 
@@ -187,7 +216,33 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
               {t('v5.gateway.clearSession')}
             </Button>
           ) : null}
-          {mode === 'remote' ? (
+          {caps.canManageLocalEngine && mode === 'local' ? (
+          <div className="kv-section-block" style={{ padding: 12 }}>
+            <div className="kv-config-row">
+              <div className="kv-config-row__info">
+                <div className="kv-config-row__label">{t('v5.gateway.restartLocal')}</div>
+                <div className="kv-config-row__desc">{t('v5.gateway.restartLocalDesc')}</div>
+              </div>
+              <div className="kv-config-row__ctrl">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={restartingLocal || saving}
+                  onClick={() => void handleRestartLocal()}
+                >
+                  <KvIcon name="refresh" size={13} />
+                  <span>
+                    {restartingLocal
+                      ? t('v5.gateway.restartingLocal')
+                      : t('v5.gateway.restartLocal')}
+                  </span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {mode === 'remote' ? (
             <Button variant="secondary" onClick={() => void handleProbe()} disabled={probing || !url.trim()}>
               <KvIcon name="pulse" size={14} />
               <span>{t('v5.gateway.testConn')}</span>
@@ -227,6 +282,32 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
             {t('v5.gateway.webNotice')}
           </div>
         )}
+
+        {caps.canManageLocalEngine && mode === 'local' ? (
+          <div className="kv-section-block" style={{ padding: 12 }}>
+            <div className="kv-config-row">
+              <div className="kv-config-row__info">
+                <div className="kv-config-row__label">{t('v5.gateway.restartLocal')}</div>
+                <div className="kv-config-row__desc">{t('v5.gateway.restartLocalDesc')}</div>
+              </div>
+              <div className="kv-config-row__ctrl">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={restartingLocal || saving}
+                  onClick={() => void handleRestartLocal()}
+                >
+                  <KvIcon name="refresh" size={13} />
+                  <span>
+                    {restartingLocal
+                      ? t('v5.gateway.restartingLocal')
+                      : t('v5.gateway.restartLocal')}
+                  </span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {mode === 'remote' ? (
           <div className="kv-section-block" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>

@@ -23,6 +23,7 @@ export function WorkbenchSidebarSlot({
       projects={controller.projects}
       activeProjectId={controller.activeProjectId}
       sessions={controller.sessions}
+      defaultSessions={controller.defaultSessions}
       activeSessionId={controller.activeSessionId}
       gitStatusByProject={controller.gitStatusByProject}
       showArchived={controller.showArchived}

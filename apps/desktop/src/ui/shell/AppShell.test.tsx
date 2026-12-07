@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '@/i18n'
 import { ToastProvider } from '@/ui/primitives'
 import { AppShell } from './AppShell'
@@ -83,5 +83,27 @@ describe('AppShell', () => {
     )
     expect(html).toContain('Gateway')
     expect(html).toContain('Update gateway')
+  })
+
+  it('renders local engine restart button in GatewayModal when local engine management is available', () => {
+    vi.stubGlobal('window', {
+      ds: {
+        saveEngineConfig: vi.fn(),
+        restartEngine: vi.fn(),
+        getEngineConfig: vi.fn().mockResolvedValue({ mode: 'local', url: '', token: '' }),
+      },
+    })
+    try {
+      const html = renderToStaticMarkup(
+        <I18nProvider initialLocale="en-US">
+          <ToastProvider>
+            <GatewayModal open onClose={() => undefined} />
+          </ToastProvider>
+        </I18nProvider>
+      )
+      expect(html).toContain('Restart local engine')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

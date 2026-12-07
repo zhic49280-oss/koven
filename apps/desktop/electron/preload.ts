@@ -46,6 +46,7 @@ export interface DsBridge {
   getEngineConfig: () => Promise<EngineConfig>
   getEngineStatus: () => Promise<EngineStatus>
   saveEngineConfig: (config: EngineConfig) => Promise<EngineApplyResult>
+  restartEngine: () => Promise<EngineStatus>
   testEngineConnection: (input: { url: string; token: string }) => Promise<EngineTestResult>
   /** Sync the appearance preference to nativeTheme (native window chrome). */
   setThemeSource: (preference: ThemeSource) => Promise<ThemeSource>
@@ -78,6 +79,7 @@ const bridge: DsBridge = {
   getEngineStatus: () => ipcRenderer.invoke(IPC.engineStatus) as Promise<EngineStatus>,
   saveEngineConfig: (config: EngineConfig) =>
     ipcRenderer.invoke(IPC.engineSave, config) as Promise<EngineApplyResult>,
+  restartEngine: () => ipcRenderer.invoke(IPC.engineRestart) as Promise<EngineStatus>,
   testEngineConnection: (input: { url: string; token: string }) =>
     ipcRenderer.invoke(IPC.engineTest, input) as Promise<EngineTestResult>,
   setThemeSource: (preference: ThemeSource) =>

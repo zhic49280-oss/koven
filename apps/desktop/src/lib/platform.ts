@@ -199,3 +199,11 @@ export async function saveEngineConfig(config: EngineConfig): Promise<EngineAppl
     status,
   }
 }
+
+export async function restartEngine(): Promise<EngineStatus> {
+  const bridge = typeof window === 'undefined' ? undefined : window.ds
+  if (bridge !== undefined && typeof bridge.restartEngine === 'function') {
+    return bridge.restartEngine()
+  }
+  return getEngineStatus()
+}
