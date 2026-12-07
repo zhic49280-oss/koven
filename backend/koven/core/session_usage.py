@@ -114,6 +114,7 @@ def _empty_usage() -> dict[str, Any]:
         "model": {"provider": "", "model": ""},
         "updated_at": None,
         "sources": {"window": WINDOW_SOURCE_UNAVAILABLE, "usage": USAGE_SOURCE},
+        "by_role": [],
     }
 
 
@@ -159,6 +160,7 @@ def build_session_usage(
     )
 
     if latest is None:
+        payload["by_role"] = db.llm_request_usage_by_role(sid)
         return payload
 
     # ---- cache：最近一次成功调用上报的 prompt / cached -----------------
@@ -181,4 +183,5 @@ def build_session_usage(
         "latency_ms": latency_ms,
         "tokens_per_second": tokens_per_second,
     }
+    payload["by_role"] = db.llm_request_usage_by_role(sid)
     return payload

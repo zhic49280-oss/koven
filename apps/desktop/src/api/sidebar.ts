@@ -10,6 +10,8 @@ import { apiRequest, deleteJson, getJson, patchJson, postJson } from '@/api/clie
 import type {
   Project,
   ProjectDeleteResult,
+  ProjectFileContent,
+  ProjectFileTreeNode,
   ProjectGitStatus,
   SessionReference,
   SwarmSession,
@@ -318,6 +320,50 @@ export function patchProject(
   signal?: AbortSignal
 ): Promise<Project> {
   return patchJson<Project>(`/projects/${encodeURIComponent(projectId)}`, patch, signal)
+}
+
+export interface ProjectTreeResponse {
+  project_id: string
+  root_path: string
+  nodes: ProjectFileTreeNode[]
+  truncated: boolean
+}
+
+export function fetchProjectTree(
+  projectId: string,
+  options: { subPath?: string; maxDepth?: number; limit?: number; signal?: AbortSignal } = {}
+): Promise<ProjectTreeResponse> {
+  const params = new URLSearchParams()
+  if (options.subPath !== undefined && options.subPath.length > 0) {
+    params.set('sub_path', options.subPath)
+  }
+  if (options.maxDepth !== undefined) {
+    params.set('max_depth', String(options.maxDepth))
+  }
+  if (options.limit !== undefined) {
+    params.set('limit', String(options.limit))
+  }
+  const query = params.toString()
+  return getJson<ProjectTreeResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tree${query ? `?${query}` : ''}`,
+    options.signal
+  )
+}
+
+export function fetchProjectFile(
+  projectId: string,
+  relPath: string,
+  maxBytes?: number,
+  signal?: AbortSignal
+): Promise<ProjectFileContent> {
+  const params = new URLSearchParams({ path: relPath })
+  if (maxBytes !== undefined) {
+    params.set('max_bytes', String(maxBytes))
+  }
+  return getJson<ProjectFileContent>(
+    `/projects/${encodeURIComponent(projectId)}/file?${params.toString()}`,
+    signal
+  )
 }
 
 export function deleteProject(

@@ -39,6 +39,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from koven.core.db import SwarmDB
+from koven.core.guard_errors import GuardBlocked
+from koven.core.path_guard import PathGuard
 from koven.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
@@ -646,6 +648,231 @@ class ProjectManager:
             "root_path": root_path,
             "files": ordered[:max_results],
             "truncated": truncated,
+        }
+
+    def update_project(
+        self,
+        project_id: str,
+        *,
+        name: str | None = None,
+        icon: str | None = None,
+        color: str | None = None,
+    ) -> dict[str, Any]:
+        """Update editable project display metadata (`name`, `icon`, `color`)."""
+        project = self.require_project(project_id)
+        fields: dict[str, Any] = {}
+        if name is not None:
+            cleaned_name = str(name).strip()
+            if not cleaned_name:
+                raise ProjectError(
+                    "PROJECT_NAME_EMPTY",
+                    "Project name cannot be empty",
+                    "Provide a non-empty project display name.",
+                    status_code=400,
+                )
+            fields["name"] = cleaned_name
+        if icon is not None:
+            fields["icon"] = str(icon).strip()[:64]
+        if color is not None:
+            fields["color"] = str(color).strip()[:32]
+        if not fields:
+            return project
+        updated = self._db.update_project(project_id, **fields)
+        if updated is None:
+            raise ProjectError(
+                "PROJECT_NOT_FOUND",
+                f"项目不存在：{project_id}",
+                "请刷新左侧项目列表后再试。",
+                status_code=404,
+            )
+        return updated
+
+    def list_tree(
+        self,
+        project_id: str,
+        *,
+        sub_path: str = "",
+        max_depth: int = 3,
+        limit: int = 500,
+    ) -> dict[str, Any]:
+        """Return a bounded, path-confined directory tree under project root."""
+        project = self.require_project(project_id)
+        root_path = str(project["root_path"])
+        if not os.path.isdir(root_path):
+            raise ProjectError(
+                "PATH_NOT_FOUND",
+                f"项目目录已不存在：{root_path}",
+                "该文件夹可能被移动或删除；请在文件管理器中恢复路径，或从列表移除后重新添加项目。",
+                path=root_path,
+            )
+        guard = PathGuard(root_path)
+        target_rel = str(sub_path or "").strip()
+        try:
+            start_dir, _ = guard.resolve(target_rel or ".")
+        except GuardBlocked as exc:
+            raise ProjectError(exc.code, exc.message, exc.hint, status_code=400) from exc
+        if not start_dir.is_dir():
+            raise ProjectError(
+                "NOT_A_DIRECTORY",
+                f"Not a directory: {target_rel or '.'}",
+                "Provide a valid relative directory path inside the project root.",
+                status_code=400,
+            )
+
+        depth_limit = max(1, min(int(max_depth), 8))
+        count_limit = max(1, min(int(limit), 2000))
+        counter = [0]
+        truncated = [False]
+
+        def walk_dir(directory: Path, depth: int) -> list[dict[str, Any]]:
+            if depth > depth_limit or counter[0] >= count_limit:
+                if counter[0] >= count_limit:
+                    truncated[0] = True
+                return []
+            try:
+                entries = sorted(
+                    directory.iterdir(),
+                    key=lambda p: (not p.is_dir(), p.name.lower()),
+                )
+            except OSError:
+                return []
+            nodes: list[dict[str, Any]] = []
+            for entry in entries:
+                name = entry.name
+                if name in COMPLETION_IGNORED_DIRS or name == ".git":
+                    continue
+                if counter[0] >= count_limit:
+                    truncated[0] = True
+                    break
+                # Resolve via PathGuard to guard against external symlinks/junctions.
+                try:
+                    resolved_entry, rel_posix = guard.resolve(str(entry))
+                except GuardBlocked:
+                    continue
+                counter[0] += 1
+                if resolved_entry.is_dir():
+                    children = walk_dir(resolved_entry, depth + 1) if depth < depth_limit else []
+                    nodes.append(
+                        {
+                            "name": name,
+                            "path": rel_posix,
+                            "kind": "dir",
+                            "size": None,
+                            "children": children,
+                        }
+                    )
+                elif resolved_entry.is_file():
+                    try:
+                        size = int(resolved_entry.stat().st_size)
+                    except OSError:
+                        size = None
+                    nodes.append(
+                        {
+                            "name": name,
+                            "path": rel_posix,
+                            "kind": "file",
+                            "size": size,
+                            "children": [],
+                        }
+                    )
+            return nodes
+
+        return {
+            "project_id": str(project["id"]),
+            "root_path": root_path,
+            "nodes": walk_dir(start_dir, 1),
+            "truncated": truncated[0],
+        }
+
+    def read_file(
+        self,
+        project_id: str,
+        *,
+        rel_path: str,
+        max_bytes: int = 512_000,
+    ) -> dict[str, Any]:
+        """Read a UTF-8 file safely within project root (no path escapes / .git access)."""
+        project = self.require_project(project_id)
+        root_path = str(project["root_path"])
+        if not os.path.isdir(root_path):
+            raise ProjectError(
+                "PATH_NOT_FOUND",
+                f"项目目录已不存在：{root_path}",
+                "该文件夹可能被移动或删除；请在文件管理器中恢复路径，或从列表移除后重新添加项目。",
+                path=root_path,
+            )
+
+        raw = str(rel_path or "").strip()
+        if not raw:
+            raise ProjectError(
+                "INVALID_ARGUMENT",
+                "File path is required",
+                "Provide a relative path inside the project root.",
+                status_code=400,
+            )
+        guard = PathGuard(root_path)
+        try:
+            resolved, rel_posix = guard.resolve(raw)
+        except GuardBlocked as exc:
+            raise ProjectError(exc.code, exc.message, exc.hint, status_code=400) from exc
+
+        parts = [part for part in rel_posix.split("/") if part and part != "."]
+        if rel_posix == "." or ".git" in parts:
+            raise ProjectError(
+                "PATH_FORBIDDEN",
+                f"Access denied for protected path: {rel_posix}",
+                "Repository internal files cannot be previewed directly.",
+                status_code=403,
+            )
+        if not resolved.exists():
+            raise ProjectError(
+                "FILE_NOT_FOUND",
+                f"File not found: {rel_posix}",
+                "Refresh the file tree and select an existing file.",
+                status_code=404,
+                path=rel_posix,
+            )
+        if resolved.is_dir():
+            raise ProjectError(
+                "PATH_IS_DIRECTORY",
+                f"Cannot read directory as file: {rel_posix}",
+                "Select a file instead of a folder.",
+                status_code=400,
+                path=rel_posix,
+            )
+
+        cap = max(1024, min(int(max_bytes), 2_000_000))
+        try:
+            total_size = int(resolved.stat().st_size)
+            with resolved.open("rb") as fh:
+                raw_bytes = fh.read(cap + 1)
+        except OSError as exc:
+            raise ProjectError(
+                "PERMISSION_DENIED",
+                f"Unable to read file {rel_posix}: {exc}",
+                "Check read permissions on this file.",
+                status_code=403,
+                path=rel_posix,
+            ) from exc
+
+        truncated = len(raw_bytes) > cap
+        sample = raw_bytes[:cap]
+        if b"\x00" in sample:
+            return {
+                "project_id": str(project["id"]),
+                "path": rel_posix,
+                "content": "",
+                "size": total_size,
+                "truncated": False,
+                "binary": True,
+            }
+        return {
+            "project_id": str(project["id"]),
+            "path": rel_posix,
+            "content": sample.decode("utf-8", errors="replace"),
+            "size": total_size,
+            "truncated": truncated,
+            "binary": False,
         }
 
     # ---- 写入 ---------------------------------------------------------

@@ -50,6 +50,8 @@ class ProjectOut(BaseModel):
     default_base_branch: str
     default_dod_commands_json: list[str] = Field(default_factory=list)
     agents_md_sha256: str = ""
+    icon: str = ""
+    color: str = ""
     created_at: float
     updated_at: float
 
@@ -63,9 +65,54 @@ class ProjectOut(BaseModel):
             default_base_branch=str(record.get("default_base_branch") or ""),
             default_dod_commands_json=list(record.get("default_dod_commands") or []),  # type: ignore[arg-type]
             agents_md_sha256=str(record.get("agents_md_sha256") or ""),
+            icon=str(record.get("icon") or ""),
+            color=str(record.get("color") or ""),
             created_at=float(record["created_at"]),  # type: ignore[arg-type]
             updated_at=float(record["updated_at"]),  # type: ignore[arg-type]
         )
+
+
+class ProjectPatchIn(BaseModel):
+    """``PATCH /projects/{id}`` editable project display metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    icon: str | None = Field(default=None, max_length=64)
+    color: str | None = Field(default=None, max_length=32)
+
+
+class ProjectFileTreeNodeOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    path: str
+    kind: str
+    size: int | None = None
+    children: list["ProjectFileTreeNodeOut"] = Field(default_factory=list)
+
+
+ProjectFileTreeNodeOut.model_rebuild()
+
+
+class ProjectTreeOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str
+    root_path: str
+    nodes: list[ProjectFileTreeNodeOut] = Field(default_factory=list)
+    truncated: bool = False
+
+
+class ProjectFileContentOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: str
+    path: str
+    content: str
+    size: int
+    truncated: bool = False
+    binary: bool = False
 
 
 class ProjectCreate(BaseModel):
@@ -227,6 +274,20 @@ async def get_project(project_id: str) -> ProjectOut:
     return ProjectOut.from_record(record)
 
 
+@router.patch("/projects/{project_id}", response_model=ProjectOut)
+async def patch_project(project_id: str, payload: ProjectPatchIn) -> ProjectOut:
+    """Update project display metadata (`name`, `icon`, `color`)."""
+    try:
+        record = await _call(
+            lambda manager: manager.update_project(
+                project_id, name=payload.name, icon=payload.icon, color=payload.color
+            )
+        )
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectOut.from_record(record)
+
+
 @router.delete("/projects/{project_id}", response_model=ProjectDeleteOut)
 async def delete_project(project_id: str) -> ProjectDeleteOut:
     """从列表中移除项目：**只删 DB 记录，绝不删除磁盘源码**。
@@ -260,6 +321,41 @@ async def list_project_files(
     except ProjectError as exc:
         raise _http_error(exc) from exc
     return ProjectFilesOut(**result)
+
+
+@router.get("/projects/{project_id}/tree", response_model=ProjectTreeOut)
+async def get_project_tree(
+    project_id: str,
+    sub_path: str = Query(default="", max_length=512, description="Relative subdirectory under project root"),
+    max_depth: int = Query(default=3, ge=1, le=8),
+    limit: int = Query(default=500, ge=1, le=2000),
+) -> ProjectTreeOut:
+    """Read-only project directory tree constrained inside project root."""
+    try:
+        result = await _call(
+            lambda manager: manager.list_tree(
+                project_id, sub_path=sub_path, max_depth=max_depth, limit=limit
+            )
+        )
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectTreeOut(**result)
+
+
+@router.get("/projects/{project_id}/file", response_model=ProjectFileContentOut)
+async def read_project_file(
+    project_id: str,
+    path: str = Query(..., min_length=1, max_length=1024, description="Relative path inside project root"),
+    max_bytes: int = Query(default=512_000, ge=1024, le=2_000_000),
+) -> ProjectFileContentOut:
+    """Read-only UTF-8 file preview constrained inside project root."""
+    try:
+        result = await _call(
+            lambda manager: manager.read_file(project_id, rel_path=path, max_bytes=max_bytes)
+        )
+    except ProjectError as exc:
+        raise _http_error(exc) from exc
+    return ProjectFileContentOut(**result)
 
 
 @router.get("/projects/{project_id}/git-status", response_model=ProjectGitStatusOut)

@@ -118,6 +118,8 @@ class WsEventType(str, Enum):
     evolution_proposal_applied = "evolution.proposal.applied"
     evolution_proposal_rolled_back = "evolution.proposal.rolled_back"
     sync_snapshot_required = "sync.snapshot_required"
+    approval_requested = "approval.requested"
+    approval_decided = "approval.decided"
 
 
 class CardStatus(str, Enum):
@@ -180,6 +182,8 @@ class Project(BaseModel):
     default_base_branch: str = "main"
     default_dod_commands_json: list[str] = Field(default_factory=list)
     agents_md_sha256: str = ""
+    icon: str = ""
+    color: str = ""
     created_at: float
     updated_at: float
 
@@ -527,6 +531,50 @@ class EvolutionProposal(BaseModel):
     rolled_back_at: float | None = None
 
 
+class ProjectFileTreeNode(BaseModel):
+    """Project directory tree node (`GET /projects/{id}/tree`)."""
+
+    name: str
+    path: str
+    kind: str  # 'file' | 'dir'
+    size: int | None = None
+    children: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ProjectFileContent(BaseModel):
+    """Project read-only file preview (`GET /projects/{id}/file`)."""
+
+    project_id: str
+    path: str
+    content: str
+    size: int
+    truncated: bool = False
+    binary: bool = False
+
+
+class DiffComment(BaseModel):
+    """Inline comment on a session diff file (`diff_comments`, v17)."""
+
+    id: str
+    session_id: str
+    file_path: str
+    line_number: int
+    author: str = "user"
+    body: str
+    created_at: float
+
+
+class RoleUsageSummary(BaseModel):
+    """Measured per-role token breakdown (`llm_requests` joined to `cards`, no billing)."""
+
+    role: str
+    requests: int
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    cached_tokens: int | None = None
+    total_tokens: int | None = None
+
+
 class WsEventEnvelope(BaseModel):
     """统一 WS 信封（字段严格冻结；seq/ts/project_id/session_id/actor/type/payload 必填）。"""
 
@@ -599,6 +647,10 @@ MODEL_NAMES: tuple[str, ...] = (
     "RoleProfile",
     "TeamPreset",
     "EvolutionProposal",
+    "ProjectFileTreeNode",
+    "ProjectFileContent",
+    "DiffComment",
+    "RoleUsageSummary",
     "WsEventEnvelope",
 )
 

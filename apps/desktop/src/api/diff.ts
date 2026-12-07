@@ -1,14 +1,7 @@
 import { getJson, postJson } from '@/api/client'
+import type { DiffComment } from '@/types/swarm'
 
-export interface DiffComment {
-  id: string
-  session_id: string
-  file_path: string
-  line_number: number
-  author: string
-  body: string
-  created_at: number
-}
+export type { DiffComment }
 
 export interface DiffLine {
   kind: 'context' | 'add' | 'delete'

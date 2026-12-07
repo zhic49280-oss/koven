@@ -296,6 +296,8 @@ _MERGE_JSON_COLUMNS = {
 # 只有「探测结果」类字段可改；id / root_path / created_at 一旦注册就不再变。
 _PROJECT_WRITABLE = {
     "name",
+    "icon",
+    "color",
     "vcs_type",
     "default_base_branch",
     "default_dod_commands_json",
@@ -2839,6 +2841,45 @@ class SwarmDB:
             "latency_ms": 0,
         }
 
+    def llm_request_usage_by_role(self, session_id: str) -> list[dict[str, Any]]:
+        """Measured token breakdown per actor role (successful rows only, no cost fields)."""
+        sid = require_session_id(session_id)
+        with self._lock:
+            rows = self._get_conn().execute(
+                """
+                SELECT COALESCE(
+                           NULLIF(c.role, ''),
+                           CASE WHEN r.purpose = 'chat' THEN 'architect' ELSE r.purpose END
+                       ) AS role,
+                       COUNT(*) AS requests,
+                       SUM(r.prompt_tokens) AS prompt_tokens,
+                       SUM(r.completion_tokens) AS completion_tokens,
+                       SUM(r.cached_tokens) AS cached_tokens
+                FROM llm_requests r
+                LEFT JOIN cards c ON c.id = r.card_id AND r.card_id != ''
+                WHERE r.session_id = ? AND r.error_code = ''
+                GROUP BY role
+                ORDER BY (SUM(r.prompt_tokens) + SUM(r.completion_tokens)) DESC, role ASC
+                """,
+                (sid,),
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            prompt = int(row["prompt_tokens"] or 0)
+            completion = int(row["completion_tokens"] or 0)
+            cached = int(row["cached_tokens"] or 0)
+            out.append(
+                {
+                    "role": str(row["role"] or "architect"),
+                    "requests": int(row["requests"] or 0),
+                    "prompt_tokens": prompt,
+                    "completion_tokens": completion,
+                    "cached_tokens": cached,
+                    "total_tokens": prompt + completion,
+                }
+            )
+        return out
+
     # ---- Workspace locks ---------------------------------------------
 
     def acquire_lock(
@@ -3781,6 +3822,63 @@ class SwarmDB:
                 .fetchone()
             )
         return row is not None
+
+    # ---- Diff comments (v17) ----------------------------------------
+
+    def list_diff_comments(
+        self, session_id: str, file_path: str = ""
+    ) -> list[dict[str, Any]]:
+        sid = require_session_id(session_id)
+        rel = str(file_path or "").strip()
+        with self._lock:
+            conn = self._get_conn()
+            if rel:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM diff_comments
+                    WHERE session_id = ? AND file_path = ?
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (sid, rel),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM diff_comments
+                    WHERE session_id = ?
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (sid,),
+                ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_diff_comment(
+        self,
+        *,
+        session_id: str,
+        file_path: str,
+        line_number: int,
+        body: str,
+        author: str = "user",
+    ) -> dict[str, Any]:
+        sid = require_session_id(session_id)
+        rel = str(file_path or "").strip()
+        text = str(body or "").strip()
+        if not rel or not text:
+            raise ValueError("file_path and body are required")
+        cid = _new_id("cmt")
+        ts = _now()
+        with self.tx() as conn:
+            conn.execute(
+                """
+                INSERT INTO diff_comments (
+                    id, session_id, file_path, line_number, author, body, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (cid, sid, rel, int(line_number), str(author or "user").strip() or "user", text, ts),
+            )
+            row = conn.execute("SELECT * FROM diff_comments WHERE id = ?", (cid,)).fetchone()
+        return dict(row) if row else {}
 
 
 # ---------------------------------------------------------------------------

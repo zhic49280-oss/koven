@@ -117,6 +117,31 @@ class ReviewOut(BaseModel):
     detail: str = ""
 
 
+class DiffCommentIn(BaseModel):
+    """``POST /sessions/{id}/diff/comments`` inline review note."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    file_path: str = Field(min_length=1, max_length=1024)
+    line_number: int = Field(ge=1, le=1_000_000)
+    body: str = Field(min_length=1, max_length=4000)
+    author: str = Field(default="user", max_length=128)
+
+
+class DiffCommentOut(BaseModel):
+    """Inline comment stored in ``diff_comments``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    session_id: str
+    file_path: str
+    line_number: int
+    author: str = "user"
+    body: str
+    created_at: float
+
+
 # ---------------------------------------------------------------------------
 # 线程隔离与错误映射
 # ---------------------------------------------------------------------------
@@ -172,3 +197,44 @@ async def review_session_diff(session_id: str, payload: ReviewIn) -> ReviewOut:
     except (SessionError, DiffError) as exc:
         raise _http_error(exc) from exc
     return ReviewOut(**result)
+
+
+@router.get("/sessions/{session_id}/diff/comments", response_model=list[DiffCommentOut])
+async def list_diff_comments(
+    session_id: str,
+    file_path: str = Query(default="", max_length=1024),
+) -> list[DiffCommentOut]:
+    """List persisted inline review comments on session diff files."""
+
+    try:
+        records = await _call(
+            lambda manager: manager.list_diff_comments(session_id, file_path=file_path)
+        )
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    return [DiffCommentOut(**item) for item in records]
+
+
+@router.post(
+    "/sessions/{session_id}/diff/comments",
+    response_model=DiffCommentOut,
+    status_code=201,
+)
+async def create_diff_comment(
+    session_id: str, payload: DiffCommentIn
+) -> DiffCommentOut:
+    """Create an inline review comment anchored to a diff file and line number."""
+
+    try:
+        record = await _call(
+            lambda manager: manager.add_diff_comment(
+                session_id,
+                file_path=payload.file_path,
+                line_number=payload.line_number,
+                body=payload.body,
+                author=payload.author,
+            )
+        )
+    except SessionError as exc:
+        raise _http_error(exc) from exc
+    return DiffCommentOut(**record)

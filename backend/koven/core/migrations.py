@@ -39,6 +39,7 @@ __all__ = [
     "SCHEMA_V14",
     "SCHEMA_V15",
     "SCHEMA_V16",
+    "SCHEMA_V17",
     "SCHEMA_V7",
     "SCHEMA_V8",
     "SCHEMA_V9",
@@ -840,6 +841,25 @@ CREATE INDEX IF NOT EXISTS idx_team_members_archived
     ON team_members(archived, created_at);
 """
 
+#: v17：项目外观元数据（icon / color）与会话 diff 行内批注表。
+SCHEMA_V17: Final = """
+ALTER TABLE projects ADD COLUMN icon TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN color TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS diff_comments (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES swarm_sessions(id) ON DELETE CASCADE,
+    file_path TEXT NOT NULL,
+    line_number INTEGER NOT NULL,
+    author TEXT NOT NULL DEFAULT 'user',
+    body TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_diff_comments_session
+    ON diff_comments(session_id, file_path, created_at);
+"""
+
 #: 有序迁移列表：``(version, sql, description)``。只允许追加，禁止修改已发布版本。
 MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (1, SCHEMA_V1, "layered v1: 21 tables incl. A-002 board_messages and A-005 role_profiles"),
@@ -858,6 +878,7 @@ MIGRATIONS: Final[list[tuple[int, str, str]]] = [
     (14, SCHEMA_V14, "v14: swarm_sessions provider_id/model for session-level model selection"),
     (15, SCHEMA_V15, "v15: notifications inbox + tool_approvals command approval queue"),
     (16, SCHEMA_V16, "v16: team_members custom members with archived soft delete"),
+    (17, SCHEMA_V17, "v17: projects icon/color metadata and diff_comments"),
 ]
 
 

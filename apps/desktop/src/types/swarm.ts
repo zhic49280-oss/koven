@@ -59,6 +59,8 @@ export const WS_EVENT_TYPES = [
   'evolution.proposal.applied',
   'evolution.proposal.rolled_back',
   'sync.snapshot_required',
+  'approval.requested',
+  'approval.decided',
 ] as const
 export type WsEventType = (typeof WS_EVENT_TYPES)[number]
 
@@ -133,6 +135,8 @@ export interface Project {
   default_base_branch?: string
   default_dod_commands_json?: string[]
   agents_md_sha256?: string
+  icon?: string
+  color?: string
   created_at: number
   updated_at: number
 }
@@ -499,6 +503,42 @@ export interface EvolutionProposal {
   created_at: number
   applied_at?: number | null
   rolled_back_at?: number | null
+}
+
+export interface ProjectFileTreeNode {
+  name: string
+  path: string
+  kind: 'file' | 'dir'
+  size?: number | null
+  children?: ProjectFileTreeNode[]
+}
+
+export interface ProjectFileContent {
+  project_id: string
+  path: string
+  content: string
+  size: number
+  truncated?: boolean
+  binary?: boolean
+}
+
+export interface DiffComment {
+  id: string
+  session_id: string
+  file_path: string
+  line_number: number
+  author?: string
+  body: string
+  created_at: number
+}
+
+export interface RoleUsageSummary {
+  role: string
+  requests: number
+  prompt_tokens?: number | null
+  completion_tokens?: number | null
+  cached_tokens?: number | null
+  total_tokens?: number | null
 }
 
 /** 统一 WS 信封；run_id / card_id 可缺省或显式 null。 */

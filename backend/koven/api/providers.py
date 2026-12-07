@@ -789,62 +789,6 @@ async def test_provider(provider_id: str, model: str = "") -> ProviderTestOut:
     return ProviderTestOut(**result)
 
 
-@router.get("/providers/presets", response_model=ProviderPresetsOut)
-async def list_provider_presets() -> ProviderPresetsOut:
-    """返回预设目录（含分组），供「添加提供方」列表直接渲染。"""
-
-    catalog = await asyncio.to_thread(load_presets)
-    return ProviderPresetsOut(
-        presets=[ProviderPresetOut(**preset.to_dict()) for preset in catalog.presets],
-        groups=[dict(group) if isinstance(group, dict) else {"id": str(group), "label": str(group)} for group in catalog.groups],
-    )
-
-
-class FromPresetIn(BaseModel):
-    """按预设创建提供方：用户只需给 preset_id + key（本地端点可不给）。"""
-
-    preset_id: str
-    api_key: str | None = None
-    base_url: str | None = None
-    model: str | None = None
-    name: str | None = None
-
-
-@router.post("/providers/from-preset", response_model=ProviderOut, status_code=201)
-async def create_provider_from_preset(payload: FromPresetIn) -> ProviderOut:
-    try:
-        preset = await asyncio.to_thread(get_preset, payload.preset_id)
-    except PresetError as exc:
-        raise HTTPException(status_code=404, detail={"code": "PRESET_NOT_FOUND", "message": str(exc)}) from exc
-
-    base_url = (payload.base_url or preset.base_url or "").strip()
-    if not base_url:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "BASE_URL_REQUIRED", "message": "该预设需要填写 base_url"},
-        )
-    model = (payload.model or preset.default_model or "").strip()
-    if not model:
-        raise HTTPException(
-            status_code=400,
-            detail={"code": "MODEL_REQUIRED", "message": "该预设需要填写模型名"},
-        )
-
-    data: dict[str, Any] = {
-        "id": payload.preset_id,
-        "name": (payload.name or preset.name).strip(),
-        "type": preset.protocol,
-        "base_url": base_url.rstrip("/"),
-        "models": [model],
-        "enabled": True,
-    }
-    try:
-        record = await _with_store(lambda store: store.create(data, payload.api_key or None))
-    except ProviderStoreError as exc:
-        raise _fail(exc) from exc
-    return ProviderOut(**record)
-
-
 @router.get("/providers/{provider_id}/models", response_model=ProviderModelsOut)
 async def provider_models(provider_id: str) -> ProviderModelsOut:
     store = await _with_store(lambda item: item)

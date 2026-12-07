@@ -14,7 +14,7 @@
  */
 
 import { createWsTicket, resolveRuntime, type RuntimeInfo } from './client'
-import type { WsEventEnvelope, WsEventType } from '@/types/swarm'
+import { WS_EVENT_TYPES, type WsEventEnvelope, type WsEventType } from '@/types/swarm'
 
 export type WsConnectionState = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'
 
@@ -112,33 +112,7 @@ export function isKnownEventType(type: string): type is WsEventType {
   return EVENT_TYPE_SET.has(type as WsEventType)
 }
 
-const EVENT_TYPE_SET = new Set<WsEventType>([
-  'llm.delta',
-  'llm.done',
-  'llm.fallback.used',
-  'session.created',
-  'session.updated',
-  'session.forked',
-  'session.archived',
-  'git.status.changed',
-  'context.health.updated',
-  'context.stale.detected',
-  'context.grounded',
-  'memory.updated',
-  'run.updated',
-  'wave.updated',
-  'card.updated',
-  'board.message.created',
-  'board.thread.updated',
-  'board.question.overdue',
-  'tool.started',
-  'tool.completed',
-  'merge.updated',
-  'evolution.proposal.ready',
-  'evolution.proposal.applied',
-  'evolution.proposal.rolled_back',
-  'sync.snapshot_required',
-])
+const EVENT_TYPE_SET = new Set<WsEventType>(WS_EVENT_TYPES)
 
 export class WsClient {
   private readonly options: ResolvedOptions

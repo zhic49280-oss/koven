@@ -972,6 +972,48 @@ class SessionManager:
             )
         return partitions
 
+    def list_diff_comments(
+        self, session_id: str, file_path: str = ""
+    ) -> list[dict[str, Any]]:
+        """List inline review comments on session diff files."""
+        self.get_session(session_id)
+        return self._db.list_diff_comments(session_id, file_path=file_path)
+
+    def add_diff_comment(
+        self,
+        session_id: str,
+        *,
+        file_path: str,
+        line_number: int,
+        body: str,
+        author: str = "user",
+    ) -> dict[str, Any]:
+        """Persist an inline review comment anchored to file_path and line_number."""
+        self.get_session(session_id)
+        cleaned_path = str(file_path or "").strip().replace("\\", "/")
+        if not cleaned_path or cleaned_path.startswith("/") or ".." in cleaned_path.split("/"):
+            raise SessionError(
+                "INVALID_DIFF_PATH",
+                f"Invalid diff file path: {file_path!r}",
+                "Use a relative path within the session workspace.",
+                status_code=400,
+            )
+        cleaned_body = str(body or "").strip()
+        if not cleaned_body:
+            raise SessionError(
+                "COMMENT_BODY_REQUIRED",
+                "Comment body cannot be empty",
+                "Enter review comment text before submitting.",
+                status_code=400,
+            )
+        return self._db.create_diff_comment(
+            session_id=session_id,
+            file_path=cleaned_path,
+            line_number=int(line_number),
+            body=cleaned_body,
+            author=str(author or "user").strip() or "user",
+        )
+
     # ---- 内部 ---------------------------------------------------------
 
     def _normalize_agent_mode(self, value: object) -> str:

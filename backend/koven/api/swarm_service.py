@@ -1130,6 +1130,9 @@ class SwarmService:
         approvals, _block, note = self._destructive_policy()
         return Guardrails(policy, approvals=approvals, approvals_label=note)
 
+    def _publish_approval_event(self, envelope: dict[str, Any]) -> None:
+        self._bus.publish(envelope)
+
     def approval_gate(self) -> ApprovalGate:
         """进程内命令审批闸门（v15，惰性单例）。
 
@@ -1150,6 +1153,7 @@ class SwarmService:
                 enabled=bool(getattr(cfg, "enabled", False)),
                 timeout_s=float(getattr(cfg, "timeout_seconds", 300) or 300),
                 tools=tools,
+                on_event=self._publish_approval_event,
             )
         return self._approval_gate
 

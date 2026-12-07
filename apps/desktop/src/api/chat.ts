@@ -8,6 +8,7 @@
 
 import { apiRequest, deleteJson, getJson, postJson, resolveRuntime } from '@/api/client'
 import type { RuntimeInfo } from '@/api/client'
+import type { RoleUsageSummary } from '@/types/swarm'
 
 export interface AttachmentRef {
   id: string
@@ -337,6 +338,7 @@ export interface SessionUsage {
   model: { provider: string; model: string }
   updated_at: string | null
   sources: { window: string; usage: string }
+  by_role?: RoleUsageSummary[]
 }
 
 function numberOrNull(value: unknown): number | null {
@@ -345,6 +347,31 @@ function numberOrNull(value: unknown): number | null {
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null
+}
+
+function parseByRole(value: unknown): RoleUsageSummary[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const out: RoleUsageSummary[] = []
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.role !== 'string') {
+      continue
+    }
+    const requests = numberOrNull(entry.requests)
+    if (requests === null) {
+      continue
+    }
+    out.push({
+      role: entry.role,
+      requests,
+      prompt_tokens: numberOrNull(entry.prompt_tokens),
+      completion_tokens: numberOrNull(entry.completion_tokens),
+      cached_tokens: numberOrNull(entry.cached_tokens),
+      total_tokens: numberOrNull(entry.total_tokens),
+    })
+  }
+  return out
 }
 
 /** 坏条目 / 缺字段一律落成 `null`，交给界面显示「未知」，不编数字。 */
@@ -382,6 +409,7 @@ export function parseSessionUsage(payload: unknown): SessionUsage {
       window: typeof sources.window === 'string' ? sources.window : 'unavailable',
       usage: typeof sources.usage === 'string' ? sources.usage : 'llm_requests',
     },
+    by_role: parseByRole(root.by_role),
   }
 }
 

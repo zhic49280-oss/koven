@@ -31,7 +31,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from koven.core import notifications as notifications_module
 from koven.core.db import SwarmDB
@@ -84,6 +84,7 @@ class ApprovalGate:
         enabled: bool = False,
         timeout_s: float = 300.0,
         tools: Iterable[str] = APPROVAL_DEFAULT_TOOLS,
+        on_event: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
         self._db = db
         self._enabled = bool(enabled)
@@ -93,8 +94,37 @@ class ApprovalGate:
             self._timeout_s = 300.0
         cleaned = tuple(str(item).strip() for item in tools or () if str(item).strip())
         self._tools = frozenset(cleaned) if cleaned else frozenset(APPROVAL_DEFAULT_TOOLS)
+        self._on_event = on_event
         #: ``id -> (event_loop, future)``。只在事件循环线程里创建，决定方可能来自别的线程。
         self._waiters: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Future[Any]]] = {}
+
+    def _emit(self, event_type: str, row: Mapping[str, Any]) -> None:
+        if self._on_event is None:
+            return
+        sid = str(row.get("session_id") or "")
+        pid = ""
+        if sid:
+            try:
+                session = self._db.get_session(sid)
+                if session:
+                    pid = str(session.get("project_id") or "")
+            except Exception:  # noqa: BLE001 - best-effort project lookup for WS envelope
+                pid = ""
+        envelope = {
+            "type": event_type,
+            "project_id": pid,
+            "session_id": sid,
+            "run_id": str(row.get("run_id") or "") or None,
+            "card_id": str(row.get("card_id") or "") or None,
+            "actor": str(row.get("decided_by") or row.get("role") or "system")
+            if event_type == "approval.decided"
+            else (str(row.get("role") or "system")),
+            "payload": dict(row),
+        }
+        try:
+            self._on_event(envelope)
+        except Exception:  # noqa: BLE001 - WS broadcast failure must not block approvals
+            _LOGGER.debug("failed to emit approval event %s", event_type, exc_info=True)
 
     # ---- 只读属性 -----------------------------------------------------
     @property
@@ -157,6 +187,7 @@ class ApprovalGate:
         )
         approval_id = str(row.get("id") or "")
         await asyncio.to_thread(notifications_module.notify_approval_requested, self._db, row)
+        self._emit("approval.requested", row)
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future[Any] = loop.create_future()
@@ -184,6 +215,7 @@ class ApprovalGate:
             await asyncio.to_thread(
                 notifications_module.notify_approval_timeout, self._db, timed_out or row
             )
+            self._emit("approval.decided", timed_out or row)
             return ApprovalOutcome(
                 allowed=False,
                 status="timeout",
@@ -197,13 +229,15 @@ class ApprovalGate:
             )
         except asyncio.CancelledError:
             # Run 被取消：把审批收口成 cancelled，别留一个永远 pending 的幽灵。
-            await asyncio.to_thread(
+            cancelled = await asyncio.to_thread(
                 self._db.decide_tool_approval,
                 approval_id,
                 status="cancelled",
                 decided_by="system",
                 note="等待审批期间调用被取消",
             )
+            if cancelled is not None:
+                self._emit("approval.decided", cancelled)
             raise
         finally:
             self._waiters.pop(approval_id, None)
@@ -263,6 +297,8 @@ class ApprovalGate:
         )
         if row is None:
             raise KeyError(aid)
+        if str(row.get("status") or "") == target_status:
+            self._emit("approval.decided", row)
         self._wake(aid, row)
         return row
 

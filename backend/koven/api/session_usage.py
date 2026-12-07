@@ -22,7 +22,7 @@ import asyncio
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from koven.core.db import SwarmDB
 from koven.core.session_usage import build_session_usage
@@ -86,6 +86,19 @@ class UsageSourcesOut(BaseModel):
     usage: Literal["llm_requests"] = "llm_requests"
 
 
+class RoleUsageSummaryOut(BaseModel):
+    """Measured per-role token aggregation (no synthetic cost/billing fields)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: str
+    requests: int
+    prompt_tokens: Optional[int] = None
+    completion_tokens: Optional[int] = None
+    cached_tokens: Optional[int] = None
+    total_tokens: Optional[int] = None
+
+
 class SessionUsageOut(BaseModel):
     """``GET /sessions/{session_id}/usage`` 的响应体。"""
 
@@ -97,6 +110,7 @@ class SessionUsageOut(BaseModel):
     model: UsageModelOut
     updated_at: Optional[str] = None
     sources: UsageSourcesOut
+    by_role: list[RoleUsageSummaryOut] = Field(default_factory=list)
 
 
 def _load_usage(session_id: str, lookback: int) -> Optional[dict[str, Any]]:
