@@ -115,15 +115,15 @@ apps/desktop/src/api/       (client.ts, wsClient.ts)      ← 唯一允许 fetch
    ▼
 apps/desktop/src/stores/    (workspaceStore.ts, …)        ← 唯一允许保存跨组件 UI 状态的地方
    ▼
-apps/desktop/src/components/ (shell, sidebar, chat, team, settings, sprites, evolution, onboarding)
+apps/desktop/src/ui/         (shell, workspace, settings, states, assets, primitives)
    ▼
-apps/desktop/src/theme/ + apps/desktop/src/types/ + apps/desktop/src/i18n/
+apps/desktop/src/ui/tokens.css + apps/desktop/src/types/ + apps/desktop/src/i18n/
 ```
 
 - 组件**不得**直接 `fetch` 或 `new WebSocket`；一律通过 `apps/desktop/src/api/client.ts` 与 `apps/desktop/src/api/wsClient.ts`。
-- 组件**不得**跨 feature 直接 import 内部子组件（`components/team/*` 不能被 `components/sidebar/*` 引用）；共享件提升到上一层或复用已有组件，不复制一份。
-- 服务端状态归 TanStack Query，UI 状态归 Zustand；**同一份数据不得两处缓存**。
-- 颜色/字号/间距只允许设计稿导出的变量（`apps/desktop/src/ui/design/*.css`）；新 UI 不得引用退役的 `--ds-*`。
+- 组件**不得**跨 feature 直接 import 内部子组件；共享件提升到 ui/primitives 或 ui/shell，不复制一份。
+- 服务端状态归 TanStack Query / store，UI 状态归 external store；**同一份数据不得两处缓存**。
+- 颜色/字号/间距只允许 `docs/design-system-v5/DESIGN.md` 与 `docs/design-system-v5/tokens.css` 导出的变量；新 UI 不得引用退役的 `--ds-*`。
 - 桌面表现层唯一入口是 `apps/desktop/src/ui/`；它只能依赖 `src/api`（REST/WS 适配）、`src/lib`（纯逻辑）、`src/stores`、`src/types`、`src/i18n`，禁止 `src/components`、`electron/`、`backend/`，禁止直接 `fetch`/`new WebSocket`。`scripts/check_ui_layers.py` 守这条线。
 - 所有角色肖像通过 `apps/desktop/src/ui/workspace/Portrait.tsx` 渲染（符号来自设计稿 assets），禁止在视图里手绘 SVG。
 - 提供方图标**不得**在前端手写 id → 图片映射：`providerIcons.ts` 由 `providers/catalog.py` 的 `logo_id` 生成，

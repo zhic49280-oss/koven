@@ -17,5 +17,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["electron", "electron.vite.config.ts"]
+  "include": ["electron", "electron.vite.config.ts", "vite.web.config.ts"]
 }

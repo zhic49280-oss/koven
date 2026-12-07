@@ -1,0 +1,2161 @@
+/* ==========================================================================
+   Koven Design System — Shared Tokens, Unified Density Ruler & Base Controls
+   Version: 1.0.0 Foundation
+   Direction: Precision Foundry (Architectural Neutral + Signal Forge Copper)
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* --- 1. Core Surface & Ink Tokens (OKLch) --- */
+  --bg: oklch(0.145 0.006 255);
+  --bg-elevated: oklch(0.172 0.007 255);
+  --surface: oklch(0.205 0.008 255);
+  --surface-hover: oklch(0.245 0.009 255);
+  --surface-active: oklch(0.275 0.010 255);
+  --surface-popover: oklch(0.215 0.009 255);
+  --surface-recessed: oklch(0.128 0.006 255);
+
+  --fg: oklch(0.935 0.004 250);
+  --fg-secondary: oklch(0.760 0.008 250);
+  --muted: oklch(0.605 0.010 250);
+  --muted-weak: oklch(0.490 0.009 250);
+
+  --border: oklch(1 0 0 / 0.085);
+  --border-strong: oklch(1 0 0 / 0.165);
+  --border-subtle: oklch(1 0 0 / 0.045);
+
+  /* --- 2. Brand Accent (Signal Forge Copper) --- */
+  --accent: oklch(0.680 0.165 40);
+  --accent-hover: oklch(0.735 0.160 40);
+  --accent-active: oklch(0.625 0.165 40);
+  --accent-fg: oklch(0.135 0.012 40);
+  --accent-text: oklch(0.745 0.155 42);
+  --accent-subtle: oklch(0.680 0.165 40 / 0.14);
+  --accent-border: oklch(0.680 0.165 40 / 0.38);
+
+  /* --- 3. Semantic Status Colors --- */
+  --status-ok: oklch(0.710 0.145 155);
+  --status-ok-bg: oklch(0.710 0.145 155 / 0.13);
+  --status-ok-border: oklch(0.710 0.145 155 / 0.34);
+
+  --status-warn: oklch(0.775 0.145 80);
+  --status-warn-bg: oklch(0.775 0.145 80 / 0.13);
+  --status-warn-border: oklch(0.775 0.145 80 / 0.34);
+
+  --status-danger: oklch(0.655 0.190 22);
+  --status-danger-hover: oklch(0.715 0.185 22);
+  --status-danger-fg: oklch(0.140 0.015 22);
+  --status-danger-bg: oklch(0.655 0.190 22 / 0.14);
+  --status-danger-border: oklch(0.655 0.190 22 / 0.38);
+
+  --status-info: oklch(0.710 0.115 225);
+  --status-info-bg: oklch(0.710 0.115 225 / 0.13);
+  --status-info-border: oklch(0.710 0.115 225 / 0.34);
+
+  /* --- 4. Project Identifier Swatches (8 Harmonized Hues) --- */
+  --swatch-copper: oklch(0.68 0.155 40);
+  --swatch-jade: oklch(0.69 0.135 162);
+  --swatch-steel: oklch(0.68 0.105 228);
+  --swatch-ochre: oklch(0.76 0.135 84);
+  --swatch-cobalt: oklch(0.64 0.135 262);
+  --swatch-plum: oklch(0.66 0.125 316);
+  --swatch-coral: oklch(0.67 0.155 18);
+  --swatch-slate: oklch(0.64 0.020 250);
+
+  /* --- 5. Team Role Accents (7 Bespoke Personas) --- */
+  --role-architect: oklch(0.69 0.160 40);
+  --role-researcher: oklch(0.70 0.120 218);
+  --role-frontend: oklch(0.70 0.145 14);
+  --role-backend: oklch(0.66 0.125 256);
+  --role-security: oklch(0.66 0.175 24);
+  --role-docs: oklch(0.76 0.130 82);
+  --role-qa: oklch(0.71 0.140 156);
+
+  /* --- 6. Vendor Logo Anti-Blend Plate --- */
+  --plate-light-bg: oklch(0.942 0.004 250);
+  --plate-light-border: oklch(0 0 0 / 0.14);
+  --plate-dark-bg: oklch(0.220 0.008 255);
+
+  /* --- 7. Shadows (Overlays Only) --- */
+  --shadow-popover: 0 10px 28px -6px oklch(0 0 0 / 0.56), 0 0 0 1px var(--border-strong);
+  --shadow-modal: 0 24px 64px -12px oklch(0 0 0 / 0.72), 0 0 0 1px var(--border-strong);
+  --shadow-toast: 0 12px 32px -8px oklch(0 0 0 / 0.62), 0 0 0 1px var(--border-strong);
+  --focus-ring: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--accent);
+
+  /* --- 8. Typography --- */
+  --font-display: 'Space Grotesk', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-sans: 'IBM Plex Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-display: 28px;
+  --text-xl: 18px;
+  --text-lg: 15px;
+  --text-base: 13px;
+  --text-sm: 12px;
+  --text-xs: 11px;
+
+  /* --- 9. Unified Desktop Density Ruler (Mandatory Across All Views) --- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --h-ctrl-xs: 24px;
+  --h-ctrl-sm: 28px;
+  --h-ctrl-md: 32px;
+  --h-ctrl-lg: 36px;
+
+  --h-titlebar: 38px;
+  --h-statusbar: 26px;
+  --h-tabbar: 34px;
+  --w-rail: 48px;
+  --w-sidebar: 248px;
+  --w-splitter: 5px;
+  --h-nav-item: 30px;
+  --h-row: 38px;
+  --max-config-w: 840px;
+
+  /* --- 10. Radii & Motion System (3-Tier Precision Instrument Motion) --- */
+  --r-xs: 3px;
+  --r-sm: 5px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-full: 999px;
+
+  /* Canonical Duration Scale */
+  --dur-instant: 0ms;
+  --dur-fast: 110ms;
+  --dur-base: 180ms;
+  --dur-slow: 280ms;
+
+  /* Canonical Easing Curves */
+  --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.34, 1.42, 0.64, 1);
+  --ease-flow: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Backward-Compatible Aliases */
+  --ease-out: var(--ease-out-expo);
+  --ease-std: cubic-bezier(0.2, 0, 0, 1);
+  --dur-press: var(--dur-fast);
+  --dur-hover: 140ms;
+  --dur-enter: var(--dur-base);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: oklch(0.968 0.003 250);
+  --bg-elevated: oklch(0.994 0.002 250);
+  --surface: oklch(0.942 0.004 250);
+  --surface-hover: oklch(0.908 0.006 250);
+  --surface-active: oklch(0.878 0.008 250);
+  --surface-popover: oklch(0.998 0.001 250);
+  --surface-recessed: oklch(0.928 0.005 250);
+
+  --fg: oklch(0.185 0.008 255);
+  --fg-secondary: oklch(0.365 0.010 255);
+  --muted: oklch(0.495 0.010 255);
+  --muted-weak: oklch(0.610 0.009 255);
+
+  --border: oklch(0.18 0.01 255 / 0.11);
+  --border-strong: oklch(0.18 0.01 255 / 0.21);
+  --border-subtle: oklch(0.18 0.01 255 / 0.055);
+
+  --accent: oklch(0.545 0.175 38);
+  --accent-hover: oklch(0.485 0.175 38);
+  --accent-active: oklch(0.435 0.170 38);
+  --accent-fg: oklch(0.992 0.002 40);
+  --accent-text: oklch(0.505 0.175 36);
+  --accent-subtle: oklch(0.545 0.175 38 / 0.10);
+  --accent-border: oklch(0.545 0.175 38 / 0.34);
+
+  --status-ok: oklch(0.490 0.145 155);
+  --status-ok-bg: oklch(0.490 0.145 155 / 0.10);
+  --status-ok-border: oklch(0.490 0.145 155 / 0.30);
+
+  --status-warn: oklch(0.540 0.150 75);
+  --status-warn-bg: oklch(0.580 0.150 78 / 0.12);
+  --status-warn-border: oklch(0.540 0.150 75 / 0.34);
+
+  --status-danger: oklch(0.515 0.195 22);
+  --status-danger-hover: oklch(0.455 0.195 22);
+  --status-danger-fg: oklch(0.992 0.002 22);
+  --status-danger-bg: oklch(0.515 0.195 22 / 0.10);
+  --status-danger-border: oklch(0.515 0.195 22 / 0.32);
+
+  --status-info: oklch(0.495 0.125 225);
+  --status-info-bg: oklch(0.495 0.125 225 / 0.10);
+  --status-info-border: oklch(0.495 0.125 225 / 0.30);
+
+  --swatch-copper: oklch(0.55 0.165 38);
+  --swatch-jade: oklch(0.50 0.135 162);
+  --swatch-steel: oklch(0.50 0.115 228);
+  --swatch-ochre: oklch(0.56 0.140 80);
+  --swatch-cobalt: oklch(0.49 0.145 262);
+  --swatch-plum: oklch(0.50 0.130 316);
+  --swatch-coral: oklch(0.53 0.165 18);
+  --swatch-slate: oklch(0.48 0.020 250);
+
+  --role-architect: oklch(0.54 0.170 38);
+  --role-researcher: oklch(0.50 0.125 218);
+  --role-frontend: oklch(0.53 0.155 14);
+  --role-backend: oklch(0.49 0.135 256);
+  --role-security: oklch(0.51 0.180 24);
+  --role-docs: oklch(0.54 0.140 80);
+  --role-qa: oklch(0.49 0.140 156);
+
+  --plate-light-bg: oklch(0.995 0.001 250);
+  --plate-light-border: oklch(0.18 0.01 255 / 0.14);
+  --plate-dark-bg: oklch(0.205 0.008 255);
+
+  --shadow-popover: 0 10px 26px -6px oklch(0.15 0.01 255 / 0.15), 0 0 0 1px var(--border-strong);
+  --shadow-modal: 0 24px 56px -12px oklch(0.15 0.01 255 / 0.22), 0 0 0 1px var(--border-strong);
+  --shadow-toast: 0 12px 28px -8px oklch(0.15 0.01 255 / 0.18), 0 0 0 1px var(--border-strong);
+  --focus-ring: 0 0 0 2px var(--bg-elevated), 0 0 0 4px var(--accent);
+}
+
+/* ==========================================================================
+   Base Reset & Unified Scrollbars
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+.kv-mono,
+code,
+pre,
+kbd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.kv-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar unification */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Global keyboard focus ring */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ==========================================================================
+   Typography Helpers
+   ========================================================================== */
+
+.kv-overline {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.kv-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--fg-secondary);
+  line-height: 1;
+}
+
+/* ==========================================================================
+   Buttons (Unified Height Scale + Tactile Press)
+   ========================================================================== */
+
+.kv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--h-ctrl-md);
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  font-size: var(--text-base);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  background: transparent;
+  color: var(--fg);
+  transition:
+    background-color var(--dur-hover) ease,
+    border-color var(--dur-hover) ease,
+    color var(--dur-hover) ease,
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.kv-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.kv-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.kv-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+/* Size modifiers */
+.kv-btn--xs {
+  height: var(--h-ctrl-xs);
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  gap: 4px;
+}
+.kv-btn--xs svg { width: 13px; height: 13px; }
+
+.kv-btn--sm {
+  height: var(--h-ctrl-sm);
+  padding: 0 10px;
+  font-size: var(--text-sm);
+  gap: 5px;
+}
+.kv-btn--sm svg { width: 14px; height: 14px; }
+
+.kv-btn--lg {
+  height: var(--h-ctrl-lg);
+  padding: 0 16px;
+  font-size: var(--text-base);
+}
+
+/* Variants */
+.kv-btn--primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-btn--primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    color: var(--accent-fg);
+  }
+}
+
+.kv-btn--secondary {
+  background: var(--surface);
+  color: var(--fg);
+  border-color: var(--border-strong);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-btn--secondary:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--muted-weak);
+    color: var(--fg);
+  }
+}
+
+.kv-btn--ghost {
+  background: transparent;
+  color: var(--fg-secondary);
+  border-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-btn--ghost:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--fg);
+  }
+}
+
+.kv-btn--danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  border-color: var(--status-danger-border);
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-btn--danger:hover:not(:disabled) {
+    background: var(--status-danger);
+    color: var(--status-danger-fg);
+    border-color: var(--status-danger);
+  }
+}
+
+.kv-btn--icon {
+  width: var(--h-ctrl-md);
+  padding: 0;
+}
+.kv-btn--icon.kv-btn--sm {
+  width: var(--h-ctrl-sm);
+}
+.kv-btn--icon.kv-btn--xs {
+  width: var(--h-ctrl-xs);
+}
+
+/* ==========================================================================
+   Text Inputs (Standard / Search / Masked Secret / Validation)
+   ========================================================================== */
+
+.kv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kv-field__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.kv-field__hint {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.kv-field__error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--status-danger);
+  line-height: 1.4;
+}
+
+.kv-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--h-ctrl-md);
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease;
+}
+
+.kv-input-wrap--sm {
+  height: var(--h-ctrl-sm);
+}
+
+.kv-input-wrap:hover:not(.is-disabled) {
+  border-color: var(--muted-weak);
+}
+
+.kv-input-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+  background: var(--bg-elevated);
+}
+
+.kv-input-wrap.is-invalid {
+  border-color: var(--status-danger);
+}
+.kv-input-wrap.is-invalid:focus-within {
+  box-shadow: 0 0 0 2px var(--status-danger-bg);
+}
+
+.kv-input-wrap.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.kv-input {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-base);
+  outline: none;
+  box-shadow: none !important;
+}
+
+.kv-input::placeholder {
+  color: var(--muted);
+}
+
+.kv-input--mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.kv-input-prefix,
+.kv-input-suffix {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.kv-input-prefix {
+  padding-left: 9px;
+}
+.kv-input-prefix + .kv-input {
+  padding-left: 6px;
+}
+.kv-input-suffix {
+  padding-right: 4px;
+}
+
+.kv-input-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.kv-input-action:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.kv-input-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ==========================================================================
+   Custom Select / Combobox (Zero Native <select>)
+   ========================================================================== */
+
+.kv-select {
+  position: relative;
+  width: 100%;
+}
+
+.kv-select__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: var(--h-ctrl-md);
+  padding: 0 9px 0 10px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  color: var(--fg);
+  font-size: var(--text-base);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-hover) ease,
+    background-color var(--dur-hover) ease;
+}
+
+.kv-select--sm .kv-select__trigger {
+  height: var(--h-ctrl-sm);
+  font-size: var(--text-sm);
+  padding: 0 8px;
+}
+
+.kv-select__trigger:hover:not(:disabled) {
+  border-color: var(--muted-weak);
+  background: var(--surface);
+}
+
+.kv-select.is-open .kv-select__trigger {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-subtle);
+  background: var(--bg-elevated);
+}
+
+.kv-select__trigger:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.kv-select__value {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.kv-select__value-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-select__value-meta {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.kv-select__placeholder {
+  color: var(--muted);
+}
+
+.kv-select__chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform var(--dur-base) var(--ease-out-expo), color var(--dur-fast) ease;
+}
+.kv-select.is-open .kv-select__chevron {
+  transform: rotate(180deg);
+  color: var(--fg);
+}
+
+.kv-select__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  z-index: 400;
+  background: var(--surface-popover);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-popover);
+  padding: 4px;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  transform-origin: top center;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-base) var(--ease-out-expo),
+    transform var(--dur-base) var(--ease-out-expo),
+    visibility 0s linear var(--dur-base);
+}
+
+.kv-select.is-open .kv-select__menu {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    opacity var(--dur-base) var(--ease-out-expo),
+    transform var(--dur-base) var(--ease-out-expo),
+    visibility 0s linear 0s;
+}
+
+.kv-select__search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.kv-select__search-box svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.kv-select__search {
+  width: 100%;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: var(--text-sm);
+  outline: none;
+  box-shadow: none !important;
+}
+.kv-select__search::placeholder {
+  color: var(--muted);
+}
+
+.kv-select__list {
+  max-height: 256px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.kv-select__group-label {
+  padding: 7px 8px 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+}
+.kv-select__group-label:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+
+.kv-select__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 90ms ease;
+}
+
+.kv-select__option-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.kv-select__option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-select__option-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.kv-select__option.is-active,
+.kv-select__option:hover {
+  background: var(--surface-hover);
+}
+
+.kv-select__option.is-selected {
+  background: var(--accent-subtle);
+  color: var(--fg);
+}
+
+.kv-select__option.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.kv-select__check {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.kv-select__empty {
+  padding: 14px 10px;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   Custom Checkbox, Radio & Toggle Switch (Zero Native Inputs)
+   ========================================================================== */
+
+.kv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  font-size: var(--text-base);
+  color: var(--fg);
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  text-align: left;
+}
+.kv-check[aria-disabled="true"] {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.kv-check__box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-recessed);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent-fg);
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kv-check:hover:not([aria-disabled="true"]) .kv-check__box {
+    border-color: var(--muted);
+  }
+}
+
+.kv-check:active:not([aria-disabled="true"]) .kv-check__box {
+  transform: scale(0.92);
+}
+
+.kv-check[aria-checked="true"] .kv-check__box,
+.kv-check[aria-checked="mixed"] .kv-check__box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.kv-check__box svg {
+  width: 11px;
+  height: 11px;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity var(--dur-fast) ease, transform var(--dur-base) var(--ease-out-expo);
+}
+
+.kv-check__box svg path {
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  transition: stroke-dashoffset var(--dur-base) var(--ease-out-expo);
+}
+
+.kv-check[aria-checked="true"] .kv-check__box svg,
+.kv-check[aria-checked="mixed"] .kv-check__box svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.kv-check[aria-checked="true"] .kv-check__box svg path,
+.kv-check[aria-checked="mixed"] .kv-check__box svg path {
+  stroke-dashoffset: 0;
+}
+
+/* Custom Radio */
+.kv-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kv-radio-group--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.kv-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  font-size: var(--text-base);
+  color: var(--fg);
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+}
+.kv-radio[aria-disabled="true"] {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.kv-radio__dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-recessed);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.kv-radio:active:not([aria-disabled="true"]) .kv-radio__dot {
+  transform: scale(0.92);
+}
+
+.kv-radio__dot::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-fg);
+  opacity: 0;
+  transform: scale(0.45);
+  transition: transform var(--dur-base) var(--ease-spring), opacity var(--dur-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kv-radio:hover:not([aria-disabled="true"]) .kv-radio__dot {
+    border-color: var(--muted);
+  }
+}
+
+.kv-radio[aria-checked="true"] .kv-radio__dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.kv-radio[aria-checked="true"] .kv-radio__dot::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Custom Switch */
+.kv-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: var(--text-base);
+  color: var(--fg);
+}
+.kv-switch[aria-disabled="true"] {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.kv-switch__track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--surface-active);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.kv-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fg-secondary);
+  transition: transform var(--dur-base) var(--ease-spring), background-color 150ms ease;
+}
+
+.kv-switch:active:not([aria-disabled="true"]) .kv-switch__thumb {
+  transform: scale(0.92);
+}
+
+.kv-switch[aria-checked="true"] .kv-switch__track {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.kv-switch[aria-checked="true"] .kv-switch__thumb {
+  transform: translateX(14px);
+  background: var(--accent-fg);
+}
+
+.kv-switch[aria-checked="true"]:active:not([aria-disabled="true"]) .kv-switch__thumb {
+  transform: translateX(14px) scale(0.92);
+}
+
+/* ==========================================================================
+   Segmented Control (With Sliding Active Indicator)
+   ========================================================================== */
+
+.kv-segmented {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: var(--h-ctrl-md);
+  padding: 2px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  gap: 2px;
+}
+
+.kv-segmented--sm {
+  height: var(--h-ctrl-sm);
+}
+
+.kv-segmented__indicator {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  border-radius: calc(var(--r-sm) - 2px);
+  background: var(--surface-hover);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.16), inset 0 0 0 1px var(--border);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: transform var(--dur-base) var(--ease-out-expo), opacity var(--dur-fast) ease;
+}
+.kv-segmented__indicator.is-ready {
+  opacity: 1;
+}
+
+.kv-segmented__item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--r-sm) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kv-segmented__item:hover:not(.is-active) {
+    color: var(--fg);
+  }
+}
+
+.kv-segmented__item.is-active {
+  background: var(--surface-hover);
+  color: var(--fg);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.16), inset 0 0 0 1px var(--border);
+}
+
+.kv-segmented--sliding .kv-segmented__item.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ==========================================================================
+   Badges, Status Dots & Vendor Logo Container
+   ========================================================================== */
+
+.kv-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+}
+.kv-dot--ok { background: var(--status-ok); }
+.kv-dot--warn { background: var(--status-warn); }
+.kv-dot--danger { background: var(--status-danger); }
+.kv-dot--info { background: var(--status-info); }
+.kv-dot--accent { background: var(--accent); }
+
+.kv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-xs);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--surface);
+  color: var(--fg-secondary);
+  border: 1px solid var(--border);
+}
+
+.kv-badge--ok {
+  background: var(--status-ok-bg);
+  color: var(--status-ok);
+  border-color: var(--status-ok-border);
+}
+.kv-badge--warn {
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+  border-color: var(--status-warn-border);
+}
+.kv-badge--danger {
+  background: var(--status-danger-bg);
+  color: var(--status-danger);
+  border-color: var(--status-danger-border);
+}
+.kv-badge--info {
+  background: var(--status-info-bg);
+  color: var(--status-info);
+  border-color: var(--status-info-border);
+}
+.kv-badge--accent {
+  background: var(--accent-subtle);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+}
+
+/* Vendor Logo Anti-Blend Container */
+.kv-vendor-plate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg);
+}
+.kv-vendor-plate--sm { width: 20px; height: 20px; border-radius: 4px; }
+.kv-vendor-plate--lg { width: 32px; height: 32px; border-radius: 7px; }
+
+.kv-vendor-plate--light-plate {
+  background: var(--plate-light-bg);
+  border-color: var(--plate-light-border);
+  color: oklch(0.18 0.01 255);
+}
+
+.kv-vendor-plate--mono {
+  filter: grayscale(1);
+  transition: filter var(--dur-hover) ease;
+}
+.kv-vendor-plate--mono:hover {
+  filter: grayscale(0);
+}
+
+.kv-vendor-plate svg {
+  width: 62%;
+  height: 62%;
+  display: block;
+}
+
+/* ==========================================================================
+   Compact Engineering Data Table (Unified Row Density)
+   ========================================================================== */
+
+.kv-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+}
+
+.kv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.kv-table th {
+  height: 32px;
+  padding: 0 12px;
+  text-align: left;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.kv-table td {
+  height: var(--h-row);
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--fg);
+  vertical-align: middle;
+}
+
+.kv-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.kv-table tbody tr {
+  transition: background-color 100ms ease;
+}
+
+.kv-table tbody tr:hover {
+  background: var(--surface);
+}
+
+.kv-table .is-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Tooltip & Lightweight Toast Stack
+   ========================================================================== */
+
+.kv-tooltip {
+  position: fixed;
+  z-index: 900;
+  max-width: 260px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-popover);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+.kv-tooltip.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+.kv-tooltip.is-instant {
+  transition-duration: 0ms;
+}
+
+.kv-toast-region {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  max-width: 340px;
+}
+
+.kv-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-popover);
+  color: var(--fg);
+  box-shadow: var(--shadow-toast);
+  font-size: var(--text-sm);
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition: opacity var(--dur-base) var(--ease-out-expo), transform var(--dur-base) var(--ease-out-expo);
+}
+.kv-toast.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.kv-toast__icon {
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+.kv-toast__body {
+  flex: 1;
+  min-width: 0;
+}
+.kv-toast__title {
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.35;
+}
+.kv-toast__desc {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--fg-secondary);
+  line-height: 1.45;
+}
+.kv-toast__close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: var(--r-xs);
+  display: inline-flex;
+}
+.kv-toast__close:hover {
+  color: var(--fg);
+  background: var(--surface-hover);
+}
+
+/* ==========================================================================
+   Character Avatar Shell & Status Variants
+   ========================================================================== */
+
+.kv-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 22%;
+  background: var(--surface);
+  user-select: none;
+}
+
+.kv-avatar svg.kv-avatar__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+}
+
+.kv-avatar__status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 30%;
+  height: 30%;
+  min-width: 8px;
+  min-height: 8px;
+  max-width: 14px;
+  max-height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-elevated);
+  background: var(--muted);
+}
+
+.kv-avatar[data-status="idle"] .kv-avatar__status { background: var(--muted); }
+.kv-avatar[data-status="working"] .kv-avatar__status { background: var(--status-ok); }
+.kv-avatar[data-status="communicating"] .kv-avatar__status { background: var(--status-info); }
+.kv-avatar[data-status="waiting"] .kv-avatar__status { background: var(--status-warn); }
+.kv-avatar[data-status="error"] .kv-avatar__status { background: var(--status-danger); border-radius: 3px; }
+
+.kv-avatar[data-status="working"]::after,
+.kv-avatar[data-status="communicating"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 26%;
+  border: 1.5px solid var(--status-ok);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: kv-avatar-pulse 2.2s var(--ease-out) infinite;
+}
+.kv-avatar[data-status="communicating"]::after {
+  border-color: var(--status-info);
+}
+
+@keyframes kv-avatar-pulse {
+  0% { opacity: 0.6; transform: scale(1); }
+  70% { opacity: 0; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+
+/* ==========================================================================
+   Unified Application Shell (Shared by Main Workbench & Config Center)
+   ========================================================================== */
+
+.kv-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 620px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.kv-shell__titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--h-titlebar);
+  padding: 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.kv-shell__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.kv-shell__rail {
+  width: var(--w-rail);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+}
+
+.kv-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.kv-rail-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease;
+}
+.kv-rail-btn:hover {
+  background: var(--surface);
+  color: var(--fg);
+}
+.kv-rail-btn.is-active {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.kv-rail-btn.is-active::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+.kv-rail-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.kv-shell__sidebar {
+  width: var(--w-sidebar);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border-right: 1px solid var(--border);
+  min-height: 0;
+}
+
+.kv-shell__sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.kv-shell__sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.kv-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: var(--h-nav-item);
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  border: 0;
+  background: transparent;
+  color: var(--fg-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+.kv-nav-item:hover {
+  background: var(--surface);
+  color: var(--fg);
+}
+.kv-nav-item.is-active {
+  background: var(--surface-hover);
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.kv-shell__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  position: relative;
+}
+
+.kv-shell__inspector {
+  width: 284px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  min-height: 0;
+}
+
+.kv-shell__statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--h-statusbar);
+  padding: 0 10px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--fg-secondary);
+  flex-shrink: 0;
+}
+
+.kv-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-xs);
+  border: 0;
+  background: transparent;
+  color: var(--fg-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+.kv-status-pill:hover {
+  background: var(--surface);
+  color: var(--fg);
+}
+
+/* ==========================================================================
+   Motion System Reusable Classes & Keyframes (Tiers 1, 2 & 3)
+   ========================================================================== */
+
+/* --- Tier 1: Draggable Splitter & Docked Browser-Style Multi-Tab Bar --- */
+
+.kv-splitter {
+  position: relative;
+  width: var(--w-splitter);
+  flex-shrink: 0;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  background: transparent;
+  z-index: 15;
+}
+
+.kv-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--border);
+  transition: background-color var(--dur-fast) ease, width var(--dur-fast) var(--ease-out-expo), opacity var(--dur-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kv-splitter:hover::after {
+    width: 2px;
+    background: var(--accent);
+  }
+}
+
+.kv-splitter.is-dragging::after,
+.kv-splitter:focus-visible::after {
+  width: 2px;
+  background: var(--accent);
+}
+
+.kv-browser-tabbar {
+  display: flex;
+  align-items: stretch;
+  height: var(--h-tabbar);
+  padding: 0 4px;
+  gap: 2px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.kv-browser-tabbar::-webkit-scrollbar {
+  display: none;
+}
+
+.kv-browser-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  max-width: 168px;
+  padding: 0 8px 0 9px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.kv-browser-tab::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.6);
+  transition: opacity var(--dur-base) var(--ease-out-expo), transform var(--dur-base) var(--ease-out-expo);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kv-browser-tab:hover:not(.is-active) {
+    background: var(--surface);
+    color: var(--fg-secondary);
+  }
+}
+
+.kv-browser-tab.is-active {
+  background: var(--bg-elevated);
+  color: var(--fg);
+}
+.kv-browser-tab.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.kv-browser-tab__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kv-browser-tab__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.65;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, opacity var(--dur-fast) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-browser-tab__close:hover {
+    background: var(--surface-hover);
+    color: var(--fg);
+    opacity: 1;
+  }
+}
+
+/* --- Tier 2: State & Overlay Feedback Assets --- */
+
+@keyframes kv-modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kv-modal-enter {
+  transform-origin: center;
+  animation: kv-modal-enter 220ms var(--ease-out-expo) both;
+}
+
+@keyframes kv-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.kv-drawer-enter {
+  animation: kv-drawer-enter 260ms var(--ease-drawer) both;
+}
+
+@keyframes kv-pulse-ring {
+  0% {
+    opacity: 0.68;
+    transform: scale(1);
+  }
+  75% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.kv-pulse-ring {
+  --pulse-color: var(--status-ok);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pulse-color);
+  flex-shrink: 0;
+}
+
+.kv-pulse-ring::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid var(--pulse-color);
+  pointer-events: none;
+  animation: kv-pulse-ring 2.2s var(--ease-flow) infinite;
+}
+
+.kv-pulse-ring--ok { --pulse-color: var(--status-ok); }
+.kv-pulse-ring--info { --pulse-color: var(--status-info); }
+.kv-pulse-ring--warn { --pulse-color: var(--status-warn); }
+.kv-pulse-ring--danger { --pulse-color: var(--status-danger); }
+.kv-pulse-ring--accent { --pulse-color: var(--accent); }
+
+.kv-pulse-ring.is-static::after {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes kv-stream-caret {
+  0%, 48% { opacity: 1; }
+  52%, 100% { opacity: 0.16; }
+}
+
+.kv-stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 13px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: kv-stream-caret 900ms steps(2, end) infinite;
+}
+
+@keyframes kv-skeleton-shimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+.kv-skeleton-shimmer {
+  border-radius: var(--r-xs);
+  background: linear-gradient(
+    90deg,
+    var(--surface) 20%,
+    var(--surface-hover) 50%,
+    var(--surface) 80%
+  );
+  background-size: 220% 100%;
+  animation: kv-skeleton-shimmer 1.6s linear infinite;
+}
+
+/* Tool-call collapsible accordion */
+.kv-collapse {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.kv-collapse__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 0;
+  background: var(--surface-recessed);
+  color: var(--fg-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-collapse__trigger:hover {
+    background: var(--surface);
+    color: var(--fg);
+  }
+}
+
+.kv-collapse__chev {
+  display: inline-flex;
+  color: var(--muted);
+  transition: transform var(--dur-base) var(--ease-out-expo);
+}
+.kv-collapse.is-open .kv-collapse__chev {
+  transform: rotate(180deg);
+}
+
+.kv-collapse__body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 200ms var(--ease-out-expo), opacity 180ms ease;
+}
+.kv-collapse.is-open .kv-collapse__body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.kv-collapse__inner {
+  overflow: hidden;
+}
+
+/* File drag-in magnetic dropzone */
+.kv-dropzone {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-recessed);
+  transition:
+    border-color var(--dur-base) var(--ease-out-expo),
+    background-color var(--dur-base) var(--ease-out-expo),
+    transform var(--dur-base) var(--ease-out-expo);
+}
+.kv-dropzone.is-dragover {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  transform: scale(1.006);
+}
+
+/* --- Tier 3: Swarm Narrative & Collaboration Motion Assets --- */
+
+@keyframes kv-signal-dash {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+.kv-signal-dash {
+  stroke-dasharray: 5 5;
+  animation: kv-signal-dash var(--flow-dur, 1.2s) linear infinite;
+}
+
+@keyframes kv-travel-dot {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+.kv-travel-dot {
+  offset-rotate: 0deg;
+  animation: kv-travel-dot var(--travel-dur, 1.8s) var(--ease-flow) infinite;
+}
+
+@keyframes kv-handoff-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kv-handoff-pop {
+  transform-origin: center bottom;
+  animation: kv-handoff-pop 240ms var(--ease-out-expo) both;
+}
+
+@keyframes kv-kanban-card-land {
+  from {
+    opacity: 0.45;
+    transform: translateX(-12px);
+    border-color: var(--accent);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+    border-color: var(--border-strong);
+  }
+}
+
+.kv-kanban-card-land {
+  animation: kv-kanban-card-land 240ms var(--ease-out-expo) both;
+}
+
+/* Timeline pause state freezes Tier 3 animations cleanly */
+[data-paused="true"] .kv-pulse-ring::after,
+[data-paused="true"] .kv-avatar::after,
+[data-paused="true"] .kv-signal-dash,
+[data-paused="true"] .kv-travel-dot {
+  animation-play-state: paused !important;
+}
+
+/* ==========================================================================
+   Reduced Motion Degradation Contract (OS Preference + Manual Toggle)
+   Preserves clear color/border/opacity feedback; strips spatial & loop motion.
+   ========================================================================== */
+
+html[data-motion="reduced"] .kv-pulse-ring::after,
+html[data-motion="reduced"] .kv-avatar::after {
+  animation: none !important;
+  opacity: 0.36;
+  transform: scale(1.32);
+}
+
+html[data-motion="reduced"] .kv-signal-dash {
+  animation: none !important;
+  stroke-dasharray: none;
+}
+
+html[data-motion="reduced"] .kv-travel-dot {
+  animation: none !important;
+  offset-distance: 50%;
+  opacity: 0.9;
+}
+
+html[data-motion="reduced"] .kv-skeleton-shimmer {
+  animation: none !important;
+  background: var(--surface);
+}
+
+html[data-motion="reduced"] .kv-stream-caret {
+  animation: none !important;
+  opacity: 0.85;
+}
+
+html[data-motion="reduced"] .kv-modal-enter,
+html[data-motion="reduced"] .kv-drawer-enter,
+html[data-motion="reduced"] .kv-handoff-pop,
+html[data-motion="reduced"] .kv-kanban-card-land {
+  animation: none !important;
+  transform: none !important;
+  opacity: 1;
+}
+
+html[data-motion="reduced"] .kv-select__menu,
+html[data-motion="reduced"] .kv-toast,
+html[data-motion="reduced"] .kv-tooltip,
+html[data-motion="reduced"] .kv-popover,
+html[data-motion="reduced"] .kv-modal {
+  transform: none !important;
+  transition: opacity 90ms ease, visibility 0s linear 0s !important;
+}
+
+html[data-motion="reduced"] .kv-btn:active:not(:disabled),
+html[data-motion="reduced"] .kv-check:active .kv-check__box,
+html[data-motion="reduced"] .kv-radio:active .kv-radio__dot,
+html[data-motion="reduced"] .kv-dropzone.is-dragover {
+  transform: none !important;
+}
+
+html[data-motion="reduced"] .kv-switch__thumb,
+html[data-motion="reduced"] .kv-segmented__indicator,
+html[data-motion="reduced"] .kv-check__box svg,
+html[data-motion="reduced"] .kv-check__box svg path,
+html[data-motion="reduced"] .kv-radio__dot::after,
+html[data-motion="reduced"] .kv-select__chevron,
+html[data-motion="reduced"] .kv-collapse__chev,
+html[data-motion="reduced"] .kv-collapse__body,
+html[data-motion="reduced"] .kv-browser-tab::after {
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="standard"]) .kv-pulse-ring::after,
+  html:not([data-motion="standard"]) .kv-avatar::after {
+    animation: none !important;
+    opacity: 0.36;
+    transform: scale(1.32);
+  }
+  html:not([data-motion="standard"]) .kv-signal-dash {
+    animation: none !important;
+    stroke-dasharray: none;
+  }
+  html:not([data-motion="standard"]) .kv-travel-dot {
+    animation: none !important;
+    offset-distance: 50%;
+    opacity: 0.9;
+  }
+  html:not([data-motion="standard"]) .kv-skeleton-shimmer {
+    animation: none !important;
+    background: var(--surface);
+  }
+  html:not([data-motion="standard"]) .kv-stream-caret {
+    animation: none !important;
+    opacity: 0.85;
+  }
+  html:not([data-motion="standard"]) .kv-modal-enter,
+  html:not([data-motion="standard"]) .kv-drawer-enter,
+  html:not([data-motion="standard"]) .kv-handoff-pop,
+  html:not([data-motion="standard"]) .kv-kanban-card-land {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1;
+  }
+  html:not([data-motion="standard"]) .kv-select__menu,
+  html:not([data-motion="standard"]) .kv-toast,
+  html:not([data-motion="standard"]) .kv-tooltip,
+  html:not([data-motion="standard"]) .kv-popover,
+  html:not([data-motion="standard"]) .kv-modal {
+    transform: none !important;
+    transition: opacity 90ms ease, visibility 0s linear 0s !important;
+  }
+  html:not([data-motion="standard"]) .kv-btn:active:not(:disabled),
+  html:not([data-motion="standard"]) .kv-check:active .kv-check__box,
+  html:not([data-motion="standard"]) .kv-radio:active .kv-radio__dot,
+  html:not([data-motion="standard"]) .kv-dropzone.is-dragover {
+    transform: none !important;
+  }
+  html:not([data-motion="standard"]) .kv-switch__thumb,
+  html:not([data-motion="standard"]) .kv-segmented__indicator,
+  html:not([data-motion="standard"]) .kv-check__box svg,
+  html:not([data-motion="standard"]) .kv-check__box svg path,
+  html:not([data-motion="standard"]) .kv-radio__dot::after,
+  html:not([data-motion="standard"]) .kv-select__chevron,
+  html:not([data-motion="standard"]) .kv-collapse__chev,
+  html:not([data-motion="standard"]) .kv-collapse__body,
+  html:not([data-motion="standard"]) .kv-browser-tab::after {
+    transition-duration: 0.01ms !important;
+  }
+}

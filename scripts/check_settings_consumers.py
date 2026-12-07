@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend" / "koven"
-UI_SETTINGS = ROOT / "apps" / "desktop" / "src" / "components" / "settings"
+UI_SETTINGS = ROOT / "apps" / "desktop" / "src" / "ui" / "settings"
 
 #: 这些文件只负责“定义/校验/模板”，不能算消费点。
 _NOT_CONSUMERS = {

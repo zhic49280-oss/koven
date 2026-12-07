@@ -6,8 +6,15 @@
  * 依赖以参数注入（默认用真实 client），便于 node 单测断言「点了到底发了什么」。
  */
 
-import { apiRequest, getJson, postJson } from '@/api/client'
-import type { Project, ProjectGitStatus, SwarmSession, WorkspaceMode } from '@/types/swarm'
+import { apiRequest, deleteJson, getJson, patchJson, postJson } from '@/api/client'
+import type {
+  Project,
+  ProjectDeleteResult,
+  ProjectGitStatus,
+  SessionReference,
+  SwarmSession,
+  WorkspaceMode,
+} from '@/types/swarm'
 
 /** 与 `postJson` 同签名；单测可注入记录器。 */
 export type PostJson = <T>(path: string, body: unknown, signal?: AbortSignal) => Promise<T>
@@ -235,7 +242,7 @@ export type AgentModeSession = SwarmSession & { agent_mode?: SessionAgentMode }
 /** PATCH 便捷函数的签名；`client.ts` 只导出 GET/POST，这里按需补一条。 */
 export type PatchJson = <T>(path: string, body: unknown, signal?: AbortSignal) => Promise<T>
 
-const patchJson: PatchJson = <T,>(path: string, body: unknown, signal?: AbortSignal) =>
+const localPatchJson: PatchJson = <T,>(path: string, body: unknown, signal?: AbortSignal) =>
   apiRequest<T>({ method: 'PATCH', path, body, signal })
 
 /** 读会话模式：缺字段 / 未知值一律按 `chat`，不擅自把会话当团队模式。 */
@@ -259,7 +266,7 @@ export function toggleAgentMode(mode: SessionAgentMode): SessionAgentMode {
 export async function setSessionAgentMode(
   sessionId: string,
   mode: SessionAgentMode,
-  patch: PatchJson = patchJson
+  patch: PatchJson = localPatchJson
 ): Promise<SwarmSession> {
   return patch<SwarmSession>(`/sessions/${encodeURIComponent(sessionId)}`, { agent_mode: mode })
 }
@@ -297,4 +304,135 @@ export async function commitAgentModeSwitch(
     handlers.onRollback()
     return { ok: false, error }
   }
+}
+
+export interface ProjectPatchInput {
+  name?: string
+  icon?: string
+  color?: string
+}
+
+export function patchProject(
+  projectId: string,
+  patch: ProjectPatchInput,
+  signal?: AbortSignal
+): Promise<Project> {
+  return patchJson<Project>(`/projects/${encodeURIComponent(projectId)}`, patch, signal)
+}
+
+export function deleteProject(
+  projectId: string,
+  signal?: AbortSignal
+): Promise<ProjectDeleteResult> {
+  return deleteJson<ProjectDeleteResult>(
+    `/projects/${encodeURIComponent(projectId)}`,
+    undefined,
+    signal
+  )
+}
+
+export interface SessionDeleteResult {
+  id: string
+  deleted: boolean
+  locks_released: number
+  worktree_removed: boolean
+  worktree_path: string
+}
+
+export function deleteSession(
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<SessionDeleteResult> {
+  return deleteJson<SessionDeleteResult>(
+    `/sessions/${encodeURIComponent(sessionId)}`,
+    undefined,
+    signal
+  )
+}
+
+export interface SessionBatchItemResult {
+  id: string
+  ok: boolean
+  error: string | null
+  code: string
+}
+
+export interface SessionBatchResponse {
+  results: SessionBatchItemResult[]
+}
+
+export function batchSessions(
+  ids: string[],
+  action: 'delete' | 'archive',
+  signal?: AbortSignal
+): Promise<SessionBatchResponse> {
+  return postJson<SessionBatchResponse>('/sessions/batch', { ids, action }, signal)
+}
+
+export function patchSessionTitle(
+  sessionId: string,
+  title: string,
+  signal?: AbortSignal
+): Promise<SwarmSession> {
+  return patchJson<SwarmSession>(`/sessions/${encodeURIComponent(sessionId)}`, { title }, signal)
+}
+
+export function archiveSession(
+  sessionId: string,
+  archived = true,
+  signal?: AbortSignal
+): Promise<SwarmSession> {
+  return patchJson<SwarmSession>(`/sessions/${encodeURIComponent(sessionId)}`, { archived }, signal)
+}
+
+export interface SessionReferencePayload {
+  target_session_id: string
+  paths: string[]
+  title?: string
+}
+
+export function listSessionReferences(
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<SessionReference[]> {
+  return getJson<SessionReference[]>(
+    `/sessions/${encodeURIComponent(sessionId)}/references`,
+    signal
+  )
+}
+
+export function addSessionReference(
+  sessionId: string,
+  body: SessionReferencePayload,
+  signal?: AbortSignal
+): Promise<SessionReference> {
+  return postJson<SessionReference>(
+    `/sessions/${encodeURIComponent(sessionId)}/references`,
+    body,
+    signal
+  )
+}
+
+export interface ExternalTurnSummary {
+  seq: number
+  role: string
+  excerpt: string
+}
+
+export interface ExternalTurnsResponse {
+  target_session_id: string
+  reference_id: string
+  reference_status: string
+  turns: ExternalTurnSummary[]
+}
+
+export function getReferenceTurns(
+  sessionId: string,
+  targetSessionId: string,
+  signal?: AbortSignal
+): Promise<ExternalTurnsResponse> {
+  return getJson<ExternalTurnsResponse>(
+    `/sessions/${encodeURIComponent(sessionId)}/references/${encodeURIComponent(targetSessionId)}/turns`,
+    signal
+  )
 }

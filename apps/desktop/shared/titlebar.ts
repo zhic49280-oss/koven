@@ -11,8 +11,8 @@
  */
 
 /** 自定义标题栏高度（CSS px）。Windows 原生 overlay 高度必须与之一致。
- * UI 重写（2026-12）：52px，与 tokens.css 的 `--titlebar-h` 对齐。 */
-export const TITLEBAR_HEIGHT = 52
+ * UI v5（Precision Foundry）：38px，与 tokens.css 的 `--h-titlebar` 对齐。 */
+export const TITLEBAR_HEIGHT = 38
 
 /** Windows 标题栏按钮在 96dpi 下的默认宽度（- / □ / × 各一颗）。 */
 export const WINDOW_CONTROL_BUTTON_WIDTH = 46
@@ -31,16 +31,16 @@ export const WINDOW_CONTROLS_RESERVED_PX =
 /** 应用主题调色板：主进程画窗口底色/overlay，渲染层用同值 CSS 令牌。 */
 export const APP_THEME = {
   light: {
-    canvas: '#f2f5f9',
-    titlebar: '#f7f9fc',
-    symbol: '#3f4c60',
-    text: '#0f172a'
+    canvas: '#f3f5f6',
+    titlebar: '#f3f5f6',
+    symbol: '#3b3f44',
+    text: '#101316'
   },
   dark: {
-    canvas: '#0b0f16',
-    titlebar: '#121a26',
-    symbol: '#8a97ab',
-    text: '#e6edf7'
+    canvas: '#090a0d',
+    titlebar: '#090a0d',
+    symbol: '#adb1b6',
+    text: '#e7eaec'
   }
 } as const
 

@@ -5,7 +5,7 @@ import type { DsBridge } from '../electron/preload'
 
 declare global {
   interface Window {
-    ds: DsBridge
+    ds?: DsBridge
   }
   /** 构建期注入的产品版本（唯一来源：apps/desktop/package.json）。 */
   const __APP_VERSION__: string

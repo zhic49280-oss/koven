@@ -120,6 +120,65 @@ export function resetRuntimeCache(): void {
   cachedRuntime = null
 }
 
+export const WEB_GATEWAY_STORAGE_KEY = 'koven-web-gateway'
+
+export interface WebRuntimeConfig {
+  baseUrl: string
+  token: string
+}
+
+function readEnvGateway(): WebRuntimeConfig | null {
+  const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+  if (!env) {
+    return null
+  }
+  const baseUrl = typeof env.VITE_KOVEN_API_URL === 'string' ? env.VITE_KOVEN_API_URL.trim() : ''
+  const token = typeof env.VITE_KOVEN_TOKEN === 'string' ? env.VITE_KOVEN_TOKEN.trim() : ''
+  if (!baseUrl) {
+    return null
+  }
+  return { baseUrl: baseUrl.replace(/\/+$/, ''), token }
+}
+
+/** Read Web gateway credentials from sessionStorage (explicit session) or Vite env. */
+export function getWebRuntimeConfig(): WebRuntimeConfig | null {
+  if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem(WEB_GATEWAY_STORAGE_KEY)
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw)
+        if (isRecord(parsed) && typeof parsed.baseUrl === 'string' && parsed.baseUrl.trim().length > 0) {
+          return {
+            baseUrl: parsed.baseUrl.trim().replace(/\/+$/, ''),
+            token: typeof parsed.token === 'string' ? parsed.token.trim() : '',
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed sessionStorage payload and fall through to env / unavailable.
+    }
+  }
+  return readEnvGateway()
+}
+
+export function setWebRuntimeConfig(config: WebRuntimeConfig): void {
+  const normalized: WebRuntimeConfig = {
+    baseUrl: config.baseUrl.trim().replace(/\/+$/, ''),
+    token: config.token.trim(),
+  }
+  if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+    window.sessionStorage.setItem(WEB_GATEWAY_STORAGE_KEY, JSON.stringify(normalized))
+  }
+  resetRuntimeCache()
+}
+
+export function clearWebRuntimeConfig(): void {
+  if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
+    window.sessionStorage.removeItem(WEB_GATEWAY_STORAGE_KEY)
+  }
+  resetRuntimeCache()
+}
+
 export function resolveRuntime(): Promise<RuntimeInfo> {
   if (cachedRuntime !== null) {
     return cachedRuntime
@@ -130,20 +189,31 @@ export function resolveRuntime(): Promise<RuntimeInfo> {
       throw runtimeUnavailable(path, '当前不在渲染进程')
     }
     const bridge = window.ds
-    if (bridge === undefined || typeof bridge.getRuntime !== 'function') {
-      throw runtimeUnavailable(path, 'preload 桥未注入（window.ds.getRuntime 缺失）')
+    if (bridge !== undefined) {
+      if (typeof bridge.getRuntime !== 'function') {
+        throw runtimeUnavailable(path, 'preload 桥未注入（window.ds.getRuntime 缺失）')
+      }
+      const runtime = await bridge.getRuntime()
+      if (runtime !== null && typeof runtime.error === 'string' && runtime.error.length > 0) {
+        throw engineUnavailable(path, runtime)
+      }
+      if (runtime === null || typeof runtime.baseUrl !== 'string' || runtime.baseUrl.length === 0) {
+        throw runtimeUnavailable(path, 'getRuntime() 返回空 baseUrl')
+      }
+      return {
+        baseUrl: runtime.baseUrl.replace(/\/+$/, ''),
+        token: runtime.token,
+        mode: runtime.mode,
+      }
     }
-    const runtime = await bridge.getRuntime()
-    if (runtime !== null && typeof runtime.error === 'string' && runtime.error.length > 0) {
-      throw engineUnavailable(path, runtime)
+    const web = getWebRuntimeConfig()
+    if (web !== null) {
+      return { baseUrl: web.baseUrl, token: web.token, mode: 'remote' }
     }
-    if (runtime === null || typeof runtime.baseUrl !== 'string' || runtime.baseUrl.length === 0) {
-      throw runtimeUnavailable(path, 'getRuntime() 返回空 baseUrl')
-    }
-    return { baseUrl: runtime.baseUrl.replace(/\/+$/, ''), token: runtime.token }
+    throw runtimeUnavailable(path, 'Web gateway is not configured')
   })()
   cachedRuntime = started
-  // 失败不缓存，下一次调用允许重试。
+  // Clear cached promise on rejection so callers can retry.
   started.catch(() => {
     if (cachedRuntime === started) {
       cachedRuntime = null
@@ -320,6 +390,10 @@ export function putJson<T>(path: string, body: unknown, signal?: AbortSignal): P
 
 export function patchJson<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return apiRequest<T>({ method: 'PATCH', path, body, signal })
+}
+
+export function deleteJson<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  return apiRequest<T>({ method: 'DELETE', path, ...(body !== undefined ? { body } : {}), signal })
 }
 
 /* ---------------------------------------------------------------------------

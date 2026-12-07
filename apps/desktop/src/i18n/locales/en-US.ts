@@ -2800,4 +2800,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.v2.wiring.image.reason.providerUnsupported': 'This source is not wired yet; use the Nous subscription.',
   'settings.v2.wiring.image.reason.backendUnsupported': 'This model needs a channel that is not wired yet; pick a FAL model from the catalog.',
   'settings.v2.wiring.image.reason.unknown': 'Status unknown',
+  'composer.slash.swarm': 'Switch to Swarm multi-agent collaboration mode.',
+  'composer.slash.swarmStarted': 'Switched to Swarm collaboration mode.',
+  'composer.slash.swarmUnavailable': 'Select a session before switching to Swarm mode.',
 }

@@ -142,7 +142,7 @@ async function run(id: SlashCommandId, ctx: SlashContext): Promise<SlashResult> 
 }
 
 describe('注册表结构', () => {
-  it('九条命令都带 run()，菜单顺序固定', () => {
+  it('十条命令都带 run()，菜单顺序固定', () => {
     expect(SLASH_COMMANDS.map((item) => item.id)).toEqual([
       'new',
       'model',
@@ -153,11 +153,19 @@ describe('注册表结构', () => {
       'export',
       'compact',
       'prune',
+      'swarm',
     ])
     for (const command of SLASH_COMMANDS) {
       expect(typeof command.run).toBe('function')
       expect(command.summaryKey.startsWith('composer.slash.')).toBe(true)
     }
+  })
+
+  it('/swarm invokes startSwarm handler with goal argument', async () => {
+    const startSwarm = vi.fn().mockResolvedValue(true)
+    const result = await run('swarm', makeCtx({ arg: 'ship feature', startSwarm }))
+    expect(startSwarm).toHaveBeenCalledWith('ship feature')
+    expect(result.ok).toBe(true)
   })
 
   it('不认识的 /xxx 仍然按普通消息发送（不吞输入）', () => {

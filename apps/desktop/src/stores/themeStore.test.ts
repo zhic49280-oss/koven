@@ -8,16 +8,23 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import {
+  MOTION_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyResolvedTheme,
+  createMotionStore,
+  createThemeStore,
   isThemePreference,
   readThemePreference,
   resolveTheme,
   writeThemePreference,
-} from '@/theme/themeMode'
-import type { ThemePreference, ThemeRoot, ThemeStorage } from '@/theme/themeMode'
-import { createThemeStore } from '@/stores/themeStore'
-import type { ThemeMediaQuery } from '@/stores/themeStore'
+} from '@/stores/themeStore'
+import type {
+  MotionPreference,
+  ThemeMediaQuery,
+  ThemePreference,
+  ThemeRoot,
+  ThemeStorage,
+} from '@/stores/themeStore'
 
 class FakeStorage implements ThemeStorage {
   readonly values = new Map<string, string>()
@@ -210,5 +217,28 @@ describe('theme store', () => {
     store.dispose()
     store.setPreference('dark')
     expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('motion store', () => {
+  it('follows system reduced-motion by default and flips data-motion="reduced"', () => {
+    const storage = new FakeStorage()
+    const root = fakeRoot()
+    const media = new FakeMediaQuery(false)
+    const store = createMotionStore({ storage, root, mediaQuery: media })
+    expect(store.getSnapshot()).toEqual({ preference: 'system', reduced: false })
+    expect(root.dataset.motion).toBeUndefined()
+
+    media.set(true)
+    expect(store.getSnapshot()).toEqual({ preference: 'system', reduced: true })
+    expect(root.dataset.motion).toBe('reduced')
+
+    store.setPreference('full')
+    expect(storage.getItem(MOTION_STORAGE_KEY)).toBe('full')
+    expect(root.dataset.motion).toBeUndefined()
+
+    store.setPreference('reduce' as MotionPreference)
+    expect(storage.getItem(MOTION_STORAGE_KEY)).toBe('reduce')
+    expect(root.dataset.motion).toBe('reduced')
   })
 })

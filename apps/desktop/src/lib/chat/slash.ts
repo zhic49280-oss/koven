@@ -31,6 +31,7 @@ export type SlashCommandId =
   | 'export'
   | 'compact'
   | 'prune'
+  | 'swarm'
 
 export type SlashTranslate = (key: MessageKey, vars?: Record<string, string | number>) => string
 
@@ -85,6 +86,8 @@ export interface SlashContext {
   newChat: () => boolean
   /** `/clear`：清空草稿与待发附件。 */
   clearComposer: () => void
+  /** `/swarm`: switch session to collab mode and open the Swarm right tab. */
+  startSwarm?: (goal: string) => Promise<boolean> | boolean
   api: SlashApi
 }
 
@@ -364,6 +367,17 @@ async function runModel(ctx: SlashContext): Promise<SlashResult> {
   return { ok: true, message: ctx.t('composer.slash.modelSwitched', { model: resolved.option.model }) }
 }
 
+async function runSwarm(ctx: SlashContext): Promise<SlashResult> {
+  if (typeof ctx.startSwarm !== 'function') {
+    return { ok: false, message: ctx.t('composer.slash.swarmUnavailable') }
+  }
+  const ok = await ctx.startSwarm(ctx.arg.trim())
+  if (!ok) {
+    return { ok: false, message: ctx.t('composer.slash.swarmUnavailable') }
+  }
+  return { ok: true, message: ctx.t('composer.slash.swarmStarted') }
+}
+
 /** 命令结果的去向：结构化数据不打印成文字行。 */
 export type SlashChannel =
   /** `/usage`：更新状态行并打开详情（结果里的 message 不再展示）。 */
@@ -423,6 +437,7 @@ export const SLASH_COMMANDS: readonly SlashCommandSpec[] = [
   { id: 'export', name: 'export', needsArg: true, summaryKey: 'composer.slash.export', run: runExport },
   { id: 'compact', name: 'compact', needsArg: false, summaryKey: 'composer.slash.compact', run: runCompact },
   { id: 'prune', name: 'prune', needsArg: false, summaryKey: 'composer.slash.prune', run: runPrune },
+  { id: 'swarm', name: 'swarm', needsArg: false, summaryKey: 'composer.slash.swarm', run: runSwarm },
 ]
 
 /** id → 命令；找不到返回 null（`Composer` 只走注册表，不再手写分支）。 */

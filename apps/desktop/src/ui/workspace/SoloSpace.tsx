@@ -7,7 +7,7 @@
  *
  * - 新对话 → `sidebarApi.createSwarmSession` + snapshot reload;
  * - 历史 → the real session list, read from the store (no fake entries);
- * - 记忆 → `snapshot.memory`, pin / supersede through `chatApi.patchMemory`;
+ * - Memory rows -> `snapshot.memory` (read-only ledger);
  * - 最近文件 → `snapshot.anchors.items` (status is the backend's own);
  * - composer → `chat/drafts.ts` per session, `Composer` for send / stop / steer.
  *
@@ -21,7 +21,7 @@ import type { JSX } from 'react'
 import { useI18n } from '@/i18n'
 import { useModals } from '@/ui/states'
 import type { MessageKey } from '@/i18n/types'
-import { fetchSessionUsage, patchMemory, patchSessionModel } from '@/api/chat'
+import { fetchSessionUsage, patchSessionModel } from '@/api/chat'
 import type { SessionUsage } from '@/api/chat'
 import { draftOf, setDraft } from '@/lib/chat/drafts'
 import type { DraftMap } from '@/lib/chat/drafts'
@@ -115,7 +115,6 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
   const [historyOpen, setHistoryOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [addingProject, setAddingProject] = useState(false)
-  const [memoryBusyId, setMemoryBusyId] = useState<string | null>(null)
   const [usage, setUsage] = useState<SessionUsage | null>(null)
   const memoryRef = useRef<HTMLElement | null>(null)
 
@@ -282,26 +281,6 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
       })()
     },
     [report, reportError, t]
-  )
-
-  const handleMemoryPatch = useCallback(
-    (item: MemoryItem, patch: { status?: 'active' | 'superseded'; pinned_by_user?: boolean }): void => {
-      if (activeSessionId === null) {
-        return
-      }
-      setMemoryBusyId(item.id)
-      void (async () => {
-        try {
-          await patchMemory(activeSessionId, item.id, patch)
-          await reloadSnapshot(activeSessionId)
-        } catch (error) {
-          report(error)
-        } finally {
-          setMemoryBusyId(null)
-        }
-      })()
-    },
-    [activeSessionId, report]
   )
 
   const prefill = useCallback(
@@ -655,28 +634,6 @@ export default function SoloSpace({ active, reportError, onOpenStudio }: SoloSpa
                 <time>
                   {clockLabel(row.item.created_at)} · {t(row.label)}
                 </time>
-                <span className="acts">
-                  <button
-                    type="button"
-                    className="linkbtn"
-                    disabled={memoryBusyId === row.item.id || row.item.pinned_by_user}
-                    onClick={() => {
-                      handleMemoryPatch(row.item, { pinned_by_user: true })
-                    }}
-                  >
-                    {row.item.pinned_by_user ? t('solo.mem.pinned') : t('solo.mem.pin')}
-                  </button>
-                  <button
-                    type="button"
-                    className="linkbtn"
-                    disabled={memoryBusyId === row.item.id}
-                    onClick={() => {
-                      handleMemoryPatch(row.item, { status: 'superseded' })
-                    }}
-                  >
-                    {t('solo.mem.supersede')}
-                  </button>
-                </span>
               </div>
             ))
           )}

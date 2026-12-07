@@ -2809,4 +2809,7 @@ export const zhCN = {
   'settings.v2.wiring.image.reason.providerUnsupported': '这个来源还没接线，换 Nous 订阅。',
   'settings.v2.wiring.image.reason.backendUnsupported': '这个模型要的通道还没接线，换目录里的 FAL 模型。',
   'settings.v2.wiring.image.reason.unknown': '状态未知',
+  'composer.slash.swarm': '切换并进入 Swarm 多智能体协作模式。',
+  'composer.slash.swarmStarted': '已进入 Swarm 协作模式。',
+  'composer.slash.swarmUnavailable': '当前未选中对话，无法切换到 Swarm 模式。',
 } as const

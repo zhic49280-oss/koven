@@ -4,16 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Koven</title>
-    <!-- Theme bootstrap: runs in <head>, before the stylesheet paints, so a light-theme
-         user never sees the dark default (`:root` in ui/design/tokens.css). Mirrors
-         src/ui/theme.ts: same key `koven-theme`, same dark|light|system resolve rule. -->
+    <!-- Theme & motion bootstrap: runs in <head> before first paint. -->
     <script>
       ;(function () {
-        var KEY = 'koven-theme'
+        var THEME_KEY = 'koven-theme'
+        var MOTION_KEY = 'koven-motion'
         var root = document.documentElement
         var pref = 'dark'
         try {
-          var saved = window.localStorage.getItem(KEY)
+          var saved = window.localStorage.getItem(THEME_KEY)
           if (saved === 'light' || saved === 'dark' || saved === 'system') pref = saved
         } catch (e) {}
         var theme = pref
@@ -28,6 +27,28 @@
         root.setAttribute('data-theme-pref', pref)
         root.setAttribute('data-theme', theme)
         root.style.colorScheme = theme
+
+        var motionPref = 'system'
+        try {
+          var savedMotion = window.localStorage.getItem(MOTION_KEY)
+          if (savedMotion === 'reduce' || savedMotion === 'full' || savedMotion === 'system') {
+            motionPref = savedMotion
+          }
+        } catch (e) {}
+        var reduced = motionPref === 'reduce'
+        if (motionPref === 'system') {
+          try {
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              reduced = true
+            }
+          } catch (e) {}
+        }
+        root.setAttribute('data-motion-pref', motionPref)
+        if (reduced) {
+          root.setAttribute('data-motion', 'reduced')
+        } else {
+          root.removeAttribute('data-motion')
+        }
       })()
     </script>
   </head>

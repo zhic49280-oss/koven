@@ -41,6 +41,7 @@ describe('filterSlashCommands', () => {
       'export',
       'compact',
       'prune',
+      'swarm',
     ])
     expect(filterSlashCommands('cl').map((item) => item.name)).toEqual(['clear'])
     expect(filterSlashCommands('zzz')).toEqual([])
@@ -57,6 +58,7 @@ describe('filterSlashCommands', () => {
       '/export',
       '/compact',
       '/prune',
+      '/swarm',
     ])
     expect(SLASH_COMMANDS.find((item) => item.id === 'model')?.needsArg).toBe(true)
     expect(SLASH_COMMANDS.find((item) => item.id === 'export')?.needsArg).toBe(true)

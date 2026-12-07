@@ -8,6 +8,7 @@
   "main": "./out/main/main.js",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:web": "vite --config vite.web.config.ts",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

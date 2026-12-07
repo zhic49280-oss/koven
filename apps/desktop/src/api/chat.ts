@@ -6,7 +6,7 @@
  * 保存附件引用（id/mime/size），**绝不把 Base64 塞进 turn 文本**。
  */
 
-import { apiRequest, getJson, postJson, resolveRuntime } from '@/api/client'
+import { apiRequest, deleteJson, getJson, postJson, resolveRuntime } from '@/api/client'
 import type { RuntimeInfo } from '@/api/client'
 
 export interface AttachmentRef {
@@ -277,33 +277,6 @@ export async function fetchModelMeta(
 ): Promise<ModelMeta> {
   const params = new URLSearchParams({ provider: providerId, model })
   return parseModelMeta(await get<unknown>(`/models/meta?${params.toString()}`, signal))
-}
-
-/** `POST /sessions/{id}/reground`：重读锚点、重算哈希（主线陈旧提示的一键校准）。 */
-export async function regroundSession(
-  sessionId: string,
-  post: PostJson = postJson
-): Promise<unknown> {
-  return post<unknown>(`/sessions/${encodeURIComponent(sessionId)}/reground`, {})
-}
-
-export interface MemoryPatch {
-  status?: 'active' | 'superseded'
-  pinned_by_user?: boolean
-}
-
-/** `PATCH /sessions/{id}/memory`：人工废止 / 置顶 / 重验（03 §2.3-1）。 */
-export async function patchMemory(
-  sessionId: string,
-  memoryId: string,
-  patch: MemoryPatch,
-  request: RequestFn = defaultRequest
-): Promise<unknown> {
-  return request({
-    method: 'PATCH',
-    path: `/sessions/${encodeURIComponent(sessionId)}/memory`,
-    body: { memory_id: memoryId, ...patch },
-  })
 }
 
 export interface ForkCheckpoint {
@@ -697,4 +670,20 @@ export async function uploadAttachment(file: File, context: UploadContext): Prom
     throw new Error(`附件上传失败（HTTP ${String(response.status)}）`)
   }
   return toAttachmentRef(payload)
+}
+
+export interface AttachmentDeleteResult {
+  id: string
+  deleted: boolean
+}
+
+export function deleteAttachment(
+  attachmentId: string,
+  signal?: AbortSignal
+): Promise<AttachmentDeleteResult> {
+  return deleteJson<AttachmentDeleteResult>(
+    `/attachments/${encodeURIComponent(attachmentId)}`,
+    undefined,
+    signal
+  )
 }
