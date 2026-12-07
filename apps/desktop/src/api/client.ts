@@ -263,6 +263,8 @@ export interface RequestOptions {
   path: string
   body?: unknown
   signal?: AbortSignal
+  /** Explicit gateway target (used by GatewayModal before saving to engine.json). */
+  runtimeOverride?: RuntimeInfo
 }
 
 function extractErrorDetail(payload: unknown): {
@@ -307,9 +309,15 @@ async function readJson(response: Response): Promise<unknown> {
  * `T` 由调用方按后端契约声明；不做运行时 schema 校验（P4-03 范围）。
  */
 export async function apiRequest<T>(options: RequestOptions): Promise<T> {
-  const { method = 'GET', path, body, signal } = options
+  const { method = 'GET', path, body, signal, runtimeOverride } = options
   const fullPath = `${API_PREFIX}${path}`
-  const runtime = await resolveRuntime()
+  const runtime = runtimeOverride
+    ? {
+        baseUrl: runtimeOverride.baseUrl.trim().replace(/\/+$/, ''),
+        token: runtimeOverride.token.trim(),
+        mode: runtimeOverride.mode,
+      }
+    : await resolveRuntime()
 
   const headers: Record<string, string> = {
     Accept: 'application/json',

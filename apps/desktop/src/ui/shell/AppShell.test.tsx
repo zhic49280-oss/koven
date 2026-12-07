@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { I18nProvider } from '@/i18n'
+import { ToastProvider } from '@/ui/primitives'
 import { AppShell } from './AppShell'
+import { GatewayModal } from './GatewayModal'
 import { UpdateModal } from './UpdateModal'
 
 describe('AppShell', () => {
@@ -69,5 +71,17 @@ describe('AppShell', () => {
     expect(html).toContain('0.2.26')
     expect(html).toContain('Web UI bundled into wheel')
     expect(html).toContain('koven update')
+  })
+
+  it('renders GatewayModal with remote update control cleanly', () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider initialLocale="en-US">
+        <ToastProvider>
+          <GatewayModal open onClose={() => undefined} />
+        </ToastProvider>
+      </I18nProvider>
+    )
+    expect(html).toContain('Gateway')
+    expect(html).toContain('Update gateway')
   })
 })

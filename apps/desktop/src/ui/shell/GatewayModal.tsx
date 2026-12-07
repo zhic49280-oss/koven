@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
-import { resetRuntimeCache } from '@/api/client'
+import { ApiError, resetRuntimeCache } from '@/api/client'
+import { triggerGatewaySelfUpdate, waitForGatewayReconnect } from '@/api/updates'
 import {
   getEngineConfig,
   getPlatformCapabilities,
@@ -37,6 +38,8 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
   const [token, setToken] = useState('')
   const [probing, setProbing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [selfUpdating, setSelfUpdating] = useState(false)
+  const [updateStatusNote, setUpdateStatusNote] = useState<string | null>(null)
   const [probeResult, setProbeResult] = useState<EngineTestResult | null>(null)
 
   useEffect(() => {
@@ -44,6 +47,7 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
       return
     }
     setProbeResult(null)
+    setUpdateStatusNote(null)
     void getEngineConfig().then((cfg) => {
       setMode(caps.canManageLocalEngine ? cfg.mode : 'remote')
       setUrl(cfg.url)
@@ -88,6 +92,60 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
       onApplied?.()
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handleRemoteUpdate = async (): Promise<void> => {
+    const target = { baseUrl: url.trim(), token: token.trim(), mode: 'remote' as const }
+    if (!target.baseUrl || !target.token) {
+      return
+    }
+    setSelfUpdating(true)
+    setUpdateStatusNote(t('v5.gateway.updating'))
+    try {
+      const res = await triggerGatewaySelfUpdate({ restart: true, runtimeOverride: target })
+      if (res.status === 'up_to_date') {
+        const msg = t('v5.gateway.upToDate', { version: res.current_version })
+        setUpdateStatusNote(msg)
+        toast({ tone: 'ok', title: t('v5.gateway.updateTitle'), description: msg })
+        return
+      }
+      if (res.restarting) {
+        setUpdateStatusNote(t('v5.gateway.restarting'))
+        toast({
+          tone: 'info',
+          title: t('v5.gateway.updateTitle'),
+          description: t('v5.gateway.restarting'),
+        })
+        const health = await waitForGatewayReconnect(res.target_version ?? undefined, target)
+        if (health) {
+          const doneMsg = t('v5.gateway.updated', {
+            version: health.version || res.target_version || res.current_version,
+          })
+          setUpdateStatusNote(doneMsg)
+          toast({ tone: 'ok', title: t('v5.gateway.updateTitle'), description: doneMsg })
+          onApplied?.()
+        } else {
+          const hintMsg = t('v5.gateway.updateRestartHint')
+          setUpdateStatusNote(hintMsg)
+          toast({ tone: 'danger', title: t('v5.gateway.updateTitle'), description: hintMsg })
+        }
+        return
+      }
+      const doneMsg = t('v5.gateway.updateRestartHint')
+      setUpdateStatusNote(doneMsg)
+      toast({ tone: 'ok', title: t('v5.gateway.updateTitle'), description: doneMsg })
+    } catch (err) {
+      const msg =
+        err instanceof ApiError && err.status === 404
+          ? t('v5.gateway.updateUnsupportedOld')
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      setUpdateStatusNote(msg)
+      toast({ tone: 'danger', title: t('v5.gateway.updateTitle'), description: msg })
+    } finally {
+      setSelfUpdating(false)
     }
   }
 
@@ -209,6 +267,37 @@ export function GatewayModal({ open, onClose, onApplied }: GatewayModalProps): J
                 ) : null}
               </div>
             ) : null}
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                paddingTop: 10,
+                borderTop: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}>
+                  {t('v5.gateway.updateTitle')}
+                </div>
+                {updateStatusNote ? (
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--fg-secondary)' }}>
+                    {updateStatusNote}
+                  </div>
+                ) : null}
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={selfUpdating || saving || probing || !url.trim() || !token.trim()}
+                onClick={() => void handleRemoteUpdate()}
+              >
+                <KvIcon name="refresh" size={13} />
+                <span>{selfUpdating ? t('v5.gateway.updating') : t('v5.gateway.updateBtn')}</span>
+              </Button>
+            </div>
           </div>
         ) : null}
       </div>

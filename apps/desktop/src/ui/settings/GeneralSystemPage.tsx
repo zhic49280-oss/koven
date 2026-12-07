@@ -6,12 +6,12 @@ import {
   openSystemDir,
   type SystemPathsRecord,
 } from '@/api/settings'
+import { ApiError } from '@/api/client'
 import {
   checkLatestUpdates,
-  downloadUpdate,
-  installUpdate,
+  triggerGatewaySelfUpdate,
+  waitForGatewayReconnect,
   type UpdateCheckResult,
-  type UpdateDownloadResult,
 } from '@/api/updates'
 import { LOCALE_LABELS, SUPPORTED_LOCALES, useI18n } from '@/i18n'
 import { saveFile } from '@/lib/platform'
@@ -40,7 +40,6 @@ export function GeneralSystemPage(): JSX.Element {
 
   const [paths, setPaths] = useState<SystemPathsRecord | null>(null)
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
-  const [downloaded, setDownloaded] = useState<UpdateDownloadResult | null>(null)
   const [updateBusy, setUpdateBusy] = useState(false)
 
   const [hostDraft, setHostDraft] = useState('')
@@ -431,7 +430,7 @@ export function GeneralSystemPage(): JSX.Element {
               <Badge tone={updateInfo.update_available ? 'accent' : 'ok'}>
                 {updateInfo.update_available ? 'update' : 'latest'}
               </Badge>
-              {updateInfo.update_available && !downloaded ? (
+              {updateInfo.update_available ? (
                 <Button
                   size="xs"
                   variant="primary"
@@ -439,30 +438,62 @@ export function GeneralSystemPage(): JSX.Element {
                   onClick={async () => {
                     setUpdateBusy(true)
                     try {
-                      setDownloaded(await downloadUpdate(updateInfo.sha256))
+                      const res = await triggerGatewaySelfUpdate({ restart: true })
+                      if (res.status === 'up_to_date') {
+                        toast({
+                          tone: 'ok',
+                          title: t('v5.gateway.updateTitle'),
+                          description: t('v5.gateway.upToDate', { version: res.current_version }),
+                        })
+                        setUpdateInfo(await checkLatestUpdates(true))
+                      } else if (res.restarting) {
+                        toast({
+                          tone: 'info',
+                          title: t('v5.gateway.updateTitle'),
+                          description: t('v5.gateway.restarting'),
+                        })
+                        const health = await waitForGatewayReconnect(res.target_version ?? undefined)
+                        if (health) {
+                          toast({
+                            tone: 'ok',
+                            title: t('v5.gateway.updateTitle'),
+                            description: t('v5.gateway.updated', {
+                              version: health.version || res.target_version || res.current_version,
+                            }),
+                          })
+                          setUpdateInfo(await checkLatestUpdates(true))
+                        } else {
+                          toast({
+                            tone: 'danger',
+                            title: t('v5.gateway.updateTitle'),
+                            description: t('v5.gateway.updateRestartHint'),
+                          })
+                        }
+                      } else {
+                        toast({
+                          tone: 'ok',
+                          title: t('v5.gateway.updateTitle'),
+                          description: t('v5.gateway.updateRestartHint'),
+                        })
+                      }
+                    } catch (err) {
+                      const msg =
+                        err instanceof ApiError && err.status === 404
+                          ? t('v5.gateway.updateUnsupportedOld')
+                          : err instanceof Error
+                            ? err.message
+                            : String(err)
+                      toast({
+                        tone: 'danger',
+                        title: t('v5.gateway.updateTitle'),
+                        description: msg,
+                      })
                     } finally {
                       setUpdateBusy(false)
                     }
                   }}
                 >
-                  {t('v5.cfg.downloadUpdate')}
-                </Button>
-              ) : null}
-              {downloaded ? (
-                <Button
-                  size="xs"
-                  variant="primary"
-                  disabled={updateBusy}
-                  onClick={async () => {
-                    setUpdateBusy(true)
-                    try {
-                      await installUpdate(downloaded.path)
-                    } finally {
-                      setUpdateBusy(false)
-                    }
-                  }}
-                >
-                  {t('v5.cfg.installUpdate')}
+                  {updateBusy ? t('v5.gateway.updating') : t('v5.gateway.updateBtn')}
                 </Button>
               ) : null}
             </div>

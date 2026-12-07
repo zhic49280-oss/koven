@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -41,6 +42,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from koven import __version__
+from koven.runtime.self_update import SelfUpdateError, get_self_update_status, run_self_update
 from koven.storage.app_config import ConfigError, is_https_url, load_config
 from koven.storage.paths import AppPaths, PathEscapeError
 
@@ -541,6 +543,34 @@ def _pick_release_url(payload: dict[str, Any]) -> str | None:
                 return dl
     html = str(payload.get("html_url") or "").strip()
     return html if html and is_https_url(html) else None
+
+
+class SelfUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    force: bool = False
+    restart: bool = True
+
+
+@router.get("/self-update/status")
+async def self_update_status() -> dict[str, Any]:
+    """Return current or most recent self-update status of this gateway."""
+
+    return get_self_update_status()
+
+
+@router.post("/self-update")
+async def self_update(payload: SelfUpdateIn | None = None) -> dict[str, Any]:
+    """Upgrade this gateway to the latest wheel release and restart on POSIX when enabled."""
+
+    body = payload or SelfUpdateIn()
+    try:
+        return await asyncio.to_thread(
+            run_self_update,
+            force=body.force,
+            restart=body.restart,
+        )
+    except SelfUpdateError as exc:
+        raise _fail(exc.status_code, exc.code, exc.message, **exc.extra) from exc
 
 
 @router.get("/latest", response_model=UpdateCheckOut)

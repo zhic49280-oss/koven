@@ -3225,4 +3225,12 @@ export const zhCN = {
   'v5.cfg.scanLocalNone': '未检测到运行中的本地服务',
   'v5.cfg.oauthDeviceFlow': 'OAuth 设备码登录',
   'v5.cfg.oauthBrowserFlow': 'OAuth 浏览器登录',
+  'v5.gateway.updateTitle': '远程网关更新',
+  'v5.gateway.updateBtn': '一键更新网关',
+  'v5.gateway.updating': '正在更新网关…',
+  'v5.gateway.restarting': '网关重启中，等待重连…',
+  'v5.gateway.updated': '网关已更新至 {version}',
+  'v5.gateway.upToDate': '网关已是最新版本 ({version})',
+  'v5.gateway.updateRestartHint': '更新已安装，请重启网关进程使其生效',
+  'v5.gateway.updateUnsupportedOld': '当前远程网关版本暂不支持在线更新，请先在服务端运行一次 koven update',
 } as const

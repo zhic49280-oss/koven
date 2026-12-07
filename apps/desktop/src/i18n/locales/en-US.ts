@@ -3216,4 +3216,12 @@ export const enUS: Record<MessageKey, string> = {
   'v5.cfg.scanLocalNone': 'No running local servers detected',
   'v5.cfg.oauthDeviceFlow': 'OAuth device login',
   'v5.cfg.oauthBrowserFlow': 'OAuth browser login',
+  'v5.gateway.updateTitle': 'Remote gateway update',
+  'v5.gateway.updateBtn': 'Update gateway',
+  'v5.gateway.updating': 'Updating gateway…',
+  'v5.gateway.restarting': 'Gateway restarting, reconnecting…',
+  'v5.gateway.updated': 'Gateway updated to {version}',
+  'v5.gateway.upToDate': 'Gateway is up to date ({version})',
+  'v5.gateway.updateRestartHint': 'Update installed; restart the gateway process to apply',
+  'v5.gateway.updateUnsupportedOld': 'This remote gateway version does not support 1-click update yet; run koven update on the server once',
 }
