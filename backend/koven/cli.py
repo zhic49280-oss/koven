@@ -3627,6 +3627,14 @@ def _create_desktop_shortcut(exe: Path) -> Path:
         "$sc.IconLocation=$env:KOVEN_EXE;"
         "$sc.Description='Koven';"
         "$sc.Save();"
+        "try{"
+        "Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;"
+        "public static class KovenSh{[DllImport(\"shell32.dll\")]public static extern void SHChangeNotify(int wEventId,int uFlags,IntPtr dwItem1,IntPtr dwItem2);}' "
+        "-ErrorAction SilentlyContinue;"
+        "[KovenSh]::SHChangeNotify(0x08000000,0,[IntPtr]::Zero,[IntPtr]::Zero);"
+        "$ie=Join-Path $env:SystemRoot 'System32\\ie4uinit.exe';"
+        "if(Test-Path $ie){& $ie -show 2>$null}"
+        "}catch{}"
     )
     env = dict(
         os.environ,

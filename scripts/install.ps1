@@ -88,6 +88,7 @@ param(
   [switch]$SkipSetup,
   [switch]$Desktop,
   [switch]$Prebuilt,
+  [switch]$NoShortcut,
   [switch]$Force,
   [switch]$Verbose,
   [switch]$DryRun
@@ -845,7 +846,7 @@ if (-not $Desktop -and -not $Prebuilt) {
 } else {
   $desktopArgv = @($kovenExe, 'desktop', 'install', '--force')
   if ($HomeDir) { $desktopArgv += @('--home', $HomeDir) }
-  $desktopArgv += '--no-shortcut'
+  if ($NoShortcut) { $desktopArgv += '--no-shortcut' }
   if (-not $Prebuilt) { $desktopArgv += '--build' }
   if ($Verbose) {
     Write-Cmd (Format-Command $desktopArgv)
