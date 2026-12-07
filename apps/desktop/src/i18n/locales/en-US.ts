@@ -3188,4 +3188,10 @@ export const enUS: Record<MessageKey, string> = {
   'v5.cfg.oauthPending': 'Waiting for browser authorization…',
   'v5.cfg.oauthAuthorized': 'Authorized and credentials saved',
   'v5.cfg.oauthFailed': 'Authorization failed',
+  'v5.cfg.subTabApiKeys': 'API Keys',
+  'v5.cfg.subTabLogin': 'Account Login',
+  'v5.cfg.subTabTools': 'Tools & Services',
+  'v5.cfg.toolsChannelsTitle': 'Search, Extract & Image Channels',
+  'v5.cfg.toolsSecretsTitle': 'Tool Service Keys',
+  'v5.cfg.oauthEmpty': 'No supported OAuth providers available',
 }

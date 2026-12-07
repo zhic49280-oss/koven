@@ -4,6 +4,8 @@ export {
   formatPresetHost,
   openOauthLoginWindow,
   resolveOauthLoginUrl,
+  type ComputeProvidersPageProps,
+  type ComputeTab,
   type OauthSessionBannerProps,
 } from './ComputeProvidersPage'
 export { ExtensionsMemoryPage } from './ExtensionsMemoryPage'

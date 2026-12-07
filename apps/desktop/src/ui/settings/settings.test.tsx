@@ -56,8 +56,15 @@ describe('Precision Foundry v5 Settings', () => {
 
   it('shows LM Studio local tier and keeps Roles free of cost/billing UI', () => {
     const computeHtml = wrap(<ComputeProvidersPage />)
+    expect(computeHtml).toContain('API Keys')
+    expect(computeHtml).toContain('Account Login')
+    expect(computeHtml).toContain('Tools &amp; Services')
     expect(computeHtml).toContain('LM Studio')
     expect(computeHtml).toContain('Ollama')
+
+    const toolsHtml = wrap(<ComputeProvidersPage initialTab="tools" />)
+    expect(toolsHtml).toContain('Search, Extract &amp; Image Channels')
+    expect(toolsHtml).toContain('Tool Service Keys')
 
     const teamHtml = wrap(<TeamRolesPage />)
     expect(teamHtml).not.toMatch(/USD|\$/)

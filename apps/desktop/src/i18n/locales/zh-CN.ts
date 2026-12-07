@@ -3197,4 +3197,10 @@ export const zhCN = {
   'v5.cfg.oauthPending': '等待浏览器完成授权…',
   'v5.cfg.oauthAuthorized': '授权成功，已保存账号凭证',
   'v5.cfg.oauthFailed': '授权未完成',
+  'v5.cfg.subTabApiKeys': 'API 密钥',
+  'v5.cfg.subTabLogin': '账号登录',
+  'v5.cfg.subTabTools': '工具服务',
+  'v5.cfg.toolsChannelsTitle': '搜索、提取与生图通道',
+  'v5.cfg.toolsSecretsTitle': '工具服务密钥',
+  'v5.cfg.oauthEmpty': '当前暂无可授权的第三方平台',
 } as const

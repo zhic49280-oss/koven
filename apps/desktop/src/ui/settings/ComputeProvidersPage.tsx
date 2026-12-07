@@ -47,6 +47,7 @@ import {
   Modal,
   SearchInput,
   SecretInput,
+  SegmentedControl,
   Select,
   type SelectGroup,
   Switch,
@@ -194,10 +195,19 @@ export function OauthSessionBanner({
   )
 }
 
-export function ComputeProvidersPage(): JSX.Element {
+export type ComputeTab = 'apikey' | 'login' | 'tools'
+
+export interface ComputeProvidersPageProps {
+  initialTab?: ComputeTab
+}
+
+export function ComputeProvidersPage({
+  initialTab = 'apikey',
+}: ComputeProvidersPageProps = {}): JSX.Element {
   const t = useT()
   const { toast } = useToast()
 
+  const [activeTab, setActiveTab] = useState<ComputeTab>(initialTab)
   const [providers, setProviders] = useState<ProviderRecord[]>([])
   const [presetCatalog, setPresetCatalog] = useState<PresetCatalogRecord>({ groups: [], presets: [] })
   const [oauthProviders, setOauthProviders] = useState<OAuthProviderRecord[]>([])
@@ -570,6 +580,23 @@ export function ComputeProvidersPage(): JSX.Element {
     ]
   }, [searchState])
 
+  const supportedOauth = useMemo(
+    () => oauthProviders.filter((oa) => oa.supported),
+    [oauthProviders]
+  )
+  const detectedCliSources = useMemo(
+    () => cliSources?.sources.filter((src) => src.detected && src.supported) ?? [],
+    [cliSources]
+  )
+  const detectedImports = useMemo(
+    () => importSources.filter((s) => s.detected && s.items.length > 0),
+    [importSources]
+  )
+  const toolSecrets = useMemo(
+    () => secretCatalog.filter((item) => item.category !== 'model'),
+    [secretCatalog]
+  )
+
   const imageModelGroups = useMemo<SelectGroup[]>(() => {
     if (!imageState) {
       return []
@@ -592,331 +619,390 @@ export function ComputeProvidersPage(): JSX.Element {
           <h1 className="cfg-intro__h1">{t('v5.cfg.tabCompute')}</h1>
           <p className="cfg-intro__desc">{t('v5.cfg.computeDesc')}</p>
         </div>
-        {presetGroups.length > 0 ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 340, flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 230 }}>
-              <Select
-                size="sm"
-                searchable
-                searchPlaceholder={t('v5.common.searchOptions')}
-                groups={presetGroups}
-                value={selectedPresetId}
-                onChange={setSelectedPresetId}
-                placeholder={t('v5.cfg.addPreset')}
-              />
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+        <SegmentedControl<ComputeTab>
+          size="sm"
+          ariaLabel={t('v5.cfg.tabCompute')}
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: 'apikey', label: t('v5.cfg.subTabApiKeys'), icon: 'globe' },
+            { value: 'login', label: t('v5.cfg.subTabLogin'), icon: 'key' },
+            { value: 'tools', label: t('v5.cfg.subTabTools'), icon: 'search' },
+          ]}
+        />
+      </div>
+
+      {activeTab === 'apikey' ? (
+        <>
+          {/* Tier 1: Cloud Model Providers */}
+          <div className="kv-section-block">
+            <div className="kv-section-block__head">
+              <div className="kv-section-block__title">
+                <KvIcon name="globe" size={14} />
+                <span>{t('v5.cfg.tierCloud')}</span>
+              </div>
+              {presetGroups.length > 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 340, flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 230 }}>
+                    <Select
+                      size="sm"
+                      searchable
+                      searchPlaceholder={t('v5.common.searchOptions')}
+                      groups={presetGroups}
+                      value={selectedPresetId}
+                      onChange={setSelectedPresetId}
+                      placeholder={t('v5.cfg.addPreset')}
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={!selectedPresetId || busyId !== null}
+                    onClick={() => {
+                      if (selectedPresetId) {
+                        void handleAddPreset(selectedPresetId)
+                      }
+                    }}
+                  >
+                    {t('v5.cfg.addPreset')}
+                  </Button>
+                </div>
+              ) : null}
             </div>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!selectedPresetId || busyId !== null}
-              onClick={() => {
-                if (selectedPresetId) {
-                  void handleAddPreset(selectedPresetId)
-                }
-              }}
-            >
-              {t('v5.cfg.addPreset')}
-            </Button>
+            {cloudProviders.length === 0 ? (
+              <div className="kv-config-row">
+                <span className="kv-muted">{t('v5.ws.noSessions')}</span>
+              </div>
+            ) : (
+              cloudProviders.map((p) => renderProviderRow(p, true))
+            )}
           </div>
-        ) : null}
-      </div>
 
-      {/* Tier 1: Cloud Model Providers */}
-      <div className="kv-section-block">
-        <div className="kv-section-block__head">
-          <div className="kv-section-block__title">
-            <KvIcon name="globe" size={14} />
-            <span>{t('v5.cfg.tierCloud')}</span>
-          </div>
-        </div>
-        {cloudProviders.length === 0 ? (
-          <div className="kv-config-row">
-            <span className="kv-muted">{t('v5.ws.noSessions')}</span>
-          </div>
-        ) : (
-          cloudProviders.map((p) => renderProviderRow(p, true))
-        )}
-      </div>
-
-      {/* Tier 2: Local Model Servers (LM Studio / Ollama) */}
-      <div className="kv-section-block">
-        <div className="kv-section-block__head">
-          <div className="kv-section-block__title">
-            <KvIcon name="desktop" size={14} />
-            <span>{t('v5.cfg.tierLocal')}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {localPresets.map((lp) => (
-              <Button
-                key={lp.id}
-                size="xs"
-                variant="secondary"
-                disabled={busyId === lp.id}
-                onClick={() => void handleAddPreset(lp.id)}
-              >
-                <ProviderLogo id={lp.id} name={lp.name} size="sm" />
-                <span>{lp.name}</span>
-              </Button>
-            ))}
-          </div>
-        </div>
-        {localProviders.length === 0 ? (
-          <div className="kv-config-row">
-            <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <ProviderLogo id="lmstudio" name="LM Studio" size="md" />
-              <div className="kv-config-row__desc">
-                {t('v5.cfg.localQuickConnect')}: LM Studio / Ollama
+          {/* Tier 2: Local Model Servers (LM Studio / Ollama) */}
+          <div className="kv-section-block">
+            <div className="kv-section-block__head">
+              <div className="kv-section-block__title">
+                <KvIcon name="desktop" size={14} />
+                <span>{t('v5.cfg.tierLocal')}</span>
               </div>
             </div>
+            {localPresets.length > 0 ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                  padding: '8px 12px',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  background: 'var(--bg)',
+                }}
+              >
+                {localPresets.map((lp) => (
+                  <Button
+                    key={lp.id}
+                    size="xs"
+                    variant="secondary"
+                    disabled={busyId === lp.id}
+                    onClick={() => void handleAddPreset(lp.id)}
+                  >
+                    <ProviderLogo id={lp.id} name={lp.name} size="sm" />
+                    <span>{lp.name}</span>
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+            {localProviders.length === 0 ? (
+              <div className="kv-config-row">
+                <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <ProviderLogo id="lmstudio" name="LM Studio" size="md" />
+                  <div className="kv-config-row__desc">
+                    {t('v5.cfg.localQuickConnect')}: LM Studio / Ollama
+                  </div>
+                </div>
+              </div>
+            ) : (
+              localProviders.map((p) => renderProviderRow(p, false))
+            )}
           </div>
-        ) : (
-          localProviders.map((p) => renderProviderRow(p, false))
-        )}
-      </div>
+        </>
+      ) : null}
 
-      {/* OAuth & Local CLI Imports */}
-      {(oauthProviders.length > 0 || (cliSources && cliSources.sources.length > 0) || importSources.length > 0) ? (
-        <div className="kv-section-block">
-          <div className="kv-section-block__head">
-            <div className="kv-section-block__title">
-              <KvIcon name="key" size={14} />
-              <span>{t('v5.cfg.oauthTitle')}</span>
+      {activeTab === 'login' ? (
+        <>
+          <div className="kv-section-block">
+            <div className="kv-section-block__head">
+              <div className="kv-section-block__title">
+                <KvIcon name="key" size={14} />
+                <span>{t('v5.cfg.oauthTitle')}</span>
+              </div>
+              <Checkbox
+                checked={oauthRiskAck}
+                label={t('v5.cfg.oauthRiskConfirm')}
+                onChange={setOauthRiskAck}
+              />
             </div>
-            <Checkbox
-              checked={oauthRiskAck}
-              label={t('v5.cfg.oauthRiskConfirm')}
-              onChange={setOauthRiskAck}
-            />
-          </div>
-          {oauthProviders.map((oa) => {
-            const activeSession = activeOauth[oa.provider]
-            return (
-              <div key={oa.provider} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                <div className="kv-config-row" style={{ borderBottom: 0 }}>
-                  <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <ProviderLogo id={oa.provider} name={oa.label} size="sm" />
-                    <div>
-                      <div className="kv-config-row__label">{oa.label}</div>
-                      <div className="kv-config-row__desc">{oa.risk_note || oa.reason}</div>
+            {supportedOauth.length === 0 ? (
+              <div className="kv-config-row">
+                <span className="kv-muted">{t('v5.cfg.oauthEmpty')}</span>
+              </div>
+            ) : (
+              supportedOauth.map((oa) => {
+                const activeSession = activeOauth[oa.provider]
+                return (
+                  <div key={oa.provider} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                    <div className="kv-config-row" style={{ borderBottom: 0 }}>
+                      <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ProviderLogo id={oa.provider} name={oa.label} size="sm" />
+                        <div>
+                          <div className="kv-config-row__label">{oa.label}</div>
+                          <div className="kv-config-row__desc">{oa.risk_note || oa.reason}</div>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={!oauthRiskAck || busyId === `oauth-${oa.provider}`}
+                        onClick={async () => {
+                          setBusyId(`oauth-${oa.provider}`)
+                          try {
+                            const res = await startOauth(oa.provider, oauthRiskAck)
+                            const loginUrl = openOauthLoginWindow(res)
+                            setActiveOauth((prev) => ({ ...prev, [oa.provider]: res }))
+                            toast({
+                              tone: 'info',
+                              title: oa.label,
+                              description: res.user_code || loginUrl || res.flow,
+                            })
+                          } catch (err) {
+                            toast({
+                              tone: 'danger',
+                              title: oa.label,
+                              description: err instanceof Error ? err.message : String(err),
+                            })
+                          } finally {
+                            setBusyId(null)
+                          }
+                        }}
+                      >
+                        {t('v5.cfg.oauthStart')}
+                      </Button>
                     </div>
+                    {activeSession ? (
+                      <OauthSessionBanner
+                        session={activeSession}
+                        onCopyCode={(code) => {
+                          void navigator.clipboard.writeText(code).then(
+                            () => toast({ tone: 'ok', title: t('v5.common.copied'), description: code }),
+                            () => toast({ tone: 'info', title: code })
+                          )
+                        }}
+                        onOpenBrowser={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
+                        onDismiss={() =>
+                          setActiveOauth((prev) => {
+                            const next = { ...prev }
+                            delete next[oa.provider]
+                            return next
+                          })
+                        }
+                      />
+                    ) : null}
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          {detectedCliSources.length > 0 || detectedImports.length > 0 ? (
+            <div className="kv-section-block">
+              <div className="kv-section-block__head">
+                <div className="kv-section-block__title">
+                  <KvIcon name="terminal" size={14} />
+                  <span>{t('v5.cfg.importsTitle')}</span>
+                </div>
+              </div>
+              {detectedCliSources.map((src) => (
+                <div key={src.source} className="kv-config-row">
+                  <div className="kv-config-row__info">
+                    <div className="kv-config-row__label">{src.label}</div>
+                    <div className="kv-config-row__desc">{src.how_to}</div>
                   </div>
                   <Button
                     size="sm"
                     variant="secondary"
-                    disabled={!oa.supported || !oauthRiskAck || busyId === `oauth-${oa.provider}`}
+                    disabled={!oauthRiskAck}
                     onClick={async () => {
-                      setBusyId(`oauth-${oa.provider}`)
-                      try {
-                        const res = await startOauth(oa.provider, oauthRiskAck)
-                        const loginUrl = openOauthLoginWindow(res)
-                        setActiveOauth((prev) => ({ ...prev, [oa.provider]: res }))
-                        toast({
-                          tone: 'info',
-                          title: oa.label,
-                          description: res.user_code || loginUrl || res.flow,
-                        })
-                      } catch (err) {
-                        toast({
-                          tone: 'danger',
-                          title: oa.label,
-                          description: err instanceof Error ? err.message : String(err),
-                        })
-                      } finally {
-                        setBusyId(null)
-                      }
+                      await importCliSource(src.source, oauthRiskAck)
+                      await loadAll()
                     }}
                   >
-                    {t('v5.cfg.oauthStart')}
+                    {src.action_label || t('v5.cfg.importSelected')}
                   </Button>
                 </div>
-                {activeSession ? (
-                  <OauthSessionBanner
-                    session={activeSession}
-                    onCopyCode={(code) => {
-                      void navigator.clipboard.writeText(code).then(
-                        () => toast({ tone: 'ok', title: t('v5.common.copied'), description: code }),
-                        () => toast({ tone: 'info', title: code })
+              ))}
+              {detectedImports.map((src) => (
+                <div key={src.id} className="kv-config-row">
+                  <div className="kv-config-row__info">
+                    <div className="kv-config-row__label">{src.label}</div>
+                    <div className="kv-config-row__desc">{src.paths.join(', ')}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={async () => {
+                      await applyImport(
+                        src.id,
+                        src.items.map((i) => i.id)
                       )
+                      await loadAll()
                     }}
-                    onOpenBrowser={(url) => window.open(url, '_blank', 'noopener,noreferrer')}
-                    onDismiss={() =>
-                      setActiveOauth((prev) => {
-                        const next = { ...prev }
-                        delete next[oa.provider]
-                        return next
-                      })
-                    }
-                  />
-                ) : null}
-              </div>
-            )
-          })}
-          {cliSources?.sources
-            .filter((src) => src.detected && src.supported)
-            .map((src) => (
-              <div key={src.source} className="kv-config-row">
-                <div className="kv-config-row__info">
-                  <div className="kv-config-row__label">{src.label}</div>
-                  <div className="kv-config-row__desc">{src.how_to}</div>
+                  >
+                    {t('v5.cfg.importSelected')} ({src.items.length})
+                  </Button>
                 </div>
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  disabled={!oauthRiskAck}
-                  onClick={async () => {
-                    await importCliSource(src.source, oauthRiskAck)
-                    await loadAll()
-                  }}
-                >
-                  {src.action_label || t('v5.cfg.importSelected')}
-                </Button>
-              </div>
-            ))}
-          {importSources
-            .filter((s) => s.detected && s.items.length > 0)
-            .map((src) => (
-              <div key={src.id} className="kv-config-row">
-                <div className="kv-config-row__info">
-                  <div className="kv-config-row__label">{src.label}</div>
-                  <div className="kv-config-row__desc">{src.paths.join(', ')}</div>
-                </div>
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  onClick={async () => {
-                    await applyImport(
-                      src.id,
-                      src.items.map((i) => i.id)
-                    )
-                    await loadAll()
-                  }}
-                >
-                  {t('v5.cfg.importSelected')} ({src.items.length})
-                </Button>
-              </div>
-            ))}
-        </div>
+              ))}
+            </div>
+          ) : null}
+        </>
       ) : null}
 
-      {/* Tier 3: Search, Extract, Image & Service Secrets */}
-      <div className="kv-section-block">
-        <div className="kv-section-block__head">
-          <div className="kv-section-block__title">
-            <KvIcon name="search" size={14} />
-            <span>{t('v5.cfg.tierTools')}</span>
-          </div>
-        </div>
-        {searchState ? (
-          <>
-            <div className="kv-config-row">
-              <div className="kv-config-row__info">
-                <div className="kv-config-row__label">{t('v5.cfg.searchBackend')}</div>
-              </div>
-              <div className="kv-config-row__ctrl" style={{ width: 220 }}>
-                <Select
-                  size="sm"
-                  groups={searchOptionGroups}
-                  value={searchState.search.selected || null}
-                  onChange={async (val) => {
-                    const next = await putSearchBackends({ search: val })
-                    setSearchState(next)
-                  }}
-                />
+      {activeTab === 'tools' ? (
+        <>
+          <div className="kv-section-block">
+            <div className="kv-section-block__head">
+              <div className="kv-section-block__title">
+                <KvIcon name="search" size={14} />
+                <span>{t('v5.cfg.toolsChannelsTitle')}</span>
               </div>
             </div>
-            <div className="kv-config-row">
-              <div className="kv-config-row__info">
-                <div className="kv-config-row__label">{t('v5.cfg.extractBackend')}</div>
-              </div>
-              <div className="kv-config-row__ctrl" style={{ width: 220 }}>
-                <Select
-                  size="sm"
-                  groups={extractOptionGroups}
-                  value={searchState.extract.selected || null}
-                  onChange={async (val) => {
-                    const next = await putSearchBackends({ extract: val })
-                    setSearchState(next)
-                  }}
-                />
-              </div>
-            </div>
-          </>
-        ) : null}
-        {imageState ? (
-          <div className="kv-config-row">
-            <div className="kv-config-row__info">
-              <div className="kv-config-row__label">{t('v5.cfg.imageBackend')}</div>
-              {imageState.hint ? <div className="kv-config-row__desc">{imageState.hint}</div> : null}
-            </div>
-            <div className="kv-config-row__ctrl" style={{ width: 220 }}>
-              <Select
-                size="sm"
-                groups={imageModelGroups}
-                value={imageState.model || null}
-                onChange={async (val) => {
-                  const next = await putImageConfig({ model: val })
-                  setImageState(next)
-                }}
-              />
-            </div>
-          </div>
-        ) : null}
-        {secretCatalog.map((item) => {
-          const st = secretStatuses.find((s) => s.id === item.id)
-          const draft = secretDrafts[item.id] ?? ''
-          return (
-            <div key={item.id} className="kv-config-row">
-              <div className="kv-config-row__info">
-                <div className="kv-config-row__label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>{item.name}</span>
-                  <Badge tone={st?.configured ? 'ok' : 'neutral'}>
-                    {st?.configured ? st.masked : item.category}
-                  </Badge>
+            {searchState ? (
+              <>
+                <div className="kv-config-row">
+                  <div className="kv-config-row__info">
+                    <div className="kv-config-row__label">{t('v5.cfg.searchBackend')}</div>
+                  </div>
+                  <div className="kv-config-row__ctrl" style={{ width: 240 }}>
+                    <Select
+                      size="sm"
+                      groups={searchOptionGroups}
+                      value={searchState.search.selected || null}
+                      onChange={async (val) => {
+                        const next = await putSearchBackends({ search: val })
+                        setSearchState(next)
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="kv-config-row__desc">{item.note}</div>
-              </div>
-              <div className="kv-config-row__ctrl">
-                <div style={{ width: 224 }}>
-                  <SecretInput
+                <div className="kv-config-row">
+                  <div className="kv-config-row__info">
+                    <div className="kv-config-row__label">{t('v5.cfg.extractBackend')}</div>
+                  </div>
+                  <div className="kv-config-row__ctrl" style={{ width: 240 }}>
+                    <Select
+                      size="sm"
+                      groups={extractOptionGroups}
+                      value={searchState.extract.selected || null}
+                      onChange={async (val) => {
+                        const next = await putSearchBackends({ extract: val })
+                        setSearchState(next)
+                      }}
+                    />
+                  </div>
+                </div>
+              </>
+            ) : null}
+            {imageState ? (
+              <div className="kv-config-row">
+                <div className="kv-config-row__info">
+                  <div className="kv-config-row__label">{t('v5.cfg.imageBackend')}</div>
+                  {imageState.hint ? <div className="kv-config-row__desc">{imageState.hint}</div> : null}
+                </div>
+                <div className="kv-config-row__ctrl" style={{ width: 240 }}>
+                  <Select
                     size="sm"
-                    value={draft}
-                    onChange={(e) =>
-                      setSecretDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
-                    }
-                    placeholder={t('v5.cfg.apiKeyPlaceholder')}
+                    groups={imageModelGroups}
+                    value={imageState.model || null}
+                    onChange={async (val) => {
+                      const next = await putImageConfig({ model: val })
+                      setImageState(next)
+                    }}
                   />
                 </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!draft.trim()}
-                  onClick={async () => {
-                    await saveSecret(item.id, draft)
-                    setSecretDrafts((prev) => ({ ...prev, [item.id]: '' }))
-                    await loadAll()
-                  }}
-                >
-                  {t('v5.cfg.saveKey')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    const res = await testSecret(item.id)
-                    toast({
-                      tone: res.ok ? 'ok' : 'danger',
-                      title: item.name,
-                      description: res.message || res.error_code,
-                    })
-                  }}
-                >
-                  {t('v5.cfg.testConn')}
-                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="kv-section-block">
+            <div className="kv-section-block__head">
+              <div className="kv-section-block__title">
+                <KvIcon name="key" size={14} />
+                <span>{t('v5.cfg.toolsSecretsTitle')}</span>
               </div>
             </div>
-          )
-        })}
-      </div>
+            {toolSecrets.map((item) => {
+              const st = secretStatuses.find((s) => s.id === item.id)
+              const draft = secretDrafts[item.id] ?? ''
+              return (
+                <div key={item.id} className="kv-config-row">
+                  <div className="kv-config-row__info" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <ProviderLogo id={item.id} name={item.name} size="sm" />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="kv-config-row__label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span>{item.name}</span>
+                        <Badge tone={st?.configured ? 'ok' : 'neutral'}>
+                          {st?.configured ? st.masked : item.category}
+                        </Badge>
+                      </div>
+                      <div className="kv-config-row__desc">{item.note}</div>
+                    </div>
+                  </div>
+                  <div className="kv-config-row__ctrl">
+                    <div style={{ width: 224 }}>
+                      <SecretInput
+                        size="sm"
+                        value={draft}
+                        onChange={(e) =>
+                          setSecretDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
+                        }
+                        placeholder={t('v5.cfg.apiKeyPlaceholder')}
+                      />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!draft.trim()}
+                      onClick={async () => {
+                        await saveSecret(item.id, draft)
+                        setSecretDrafts((prev) => ({ ...prev, [item.id]: '' }))
+                        await loadAll()
+                      }}
+                    >
+                      {t('v5.cfg.saveKey')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        const res = await testSecret(item.id)
+                        toast({
+                          tone: res.ok ? 'ok' : 'danger',
+                          title: item.name,
+                          description: res.message || res.error_code,
+                        })
+                      }}
+                    >
+                      {t('v5.cfg.testConn')}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      ) : null}
 
       {/* Manage Models Modal (supports 100+ models cleanly) */}
       <Modal
