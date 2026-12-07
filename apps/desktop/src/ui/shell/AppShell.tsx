@@ -44,6 +44,8 @@ export interface AppShellProps {
   onToggleRightPane?: () => void
   onOpenSwarm?: () => void
   onGatewayApplied?: () => void
+  mountTrigger?: number
+  gatewayTrigger?: number
   extraCommands?: readonly CommandPaletteItem[]
   children: ReactNode
 }
@@ -80,6 +82,8 @@ function AppShellInner({
   onToggleRightPane,
   onOpenSwarm,
   onGatewayApplied,
+  mountTrigger,
+  gatewayTrigger,
   extraCommands = [],
   children,
 }: AppShellProps): JSX.Element {
@@ -94,6 +98,18 @@ function AppShellInner({
   const [mountOpen, setMountOpen] = useState(false)
   const [projPopoverOpen, setProjPopoverOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    if (mountTrigger && mountTrigger > 0) {
+      setMountOpen(true)
+    }
+  }, [mountTrigger])
+
+  useEffect(() => {
+    if (gatewayTrigger && gatewayTrigger > 0) {
+      setGatewayOpen(true)
+    }
+  }, [gatewayTrigger])
 
   const projWrapRef = useRef<HTMLDivElement | null>(null)
 

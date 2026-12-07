@@ -24,9 +24,12 @@ export {
   type StandaloneWorkbenchViewProps,
 } from './WorkbenchView'
 export { WorkspaceSidebar, type WorkspaceSidebarProps } from './WorkspaceSidebar'
-export type {
-  OpenFileTarget,
-  RightTabKind,
-  SwarmSubView,
-  TerminalCommandEntry,
+export {
+  formatUnixTime,
+  normalizeRoleId,
+  resolveRoleLabel,
+  type OpenFileTarget,
+  type RightTabKind,
+  type SwarmSubView,
+  type TerminalCommandEntry,
 } from './types'

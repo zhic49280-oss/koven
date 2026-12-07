@@ -121,6 +121,11 @@ export function ToastProvider({ children }: { children: ReactNode }): JSX.Elemen
 
   const api = useMemo<ToastApi>(() => ({ toast, dismiss }), [toast, dismiss])
 
+  const existing = useContext(ToastContext)
+  if (existing !== null) {
+    return <>{children}</>
+  }
+
   return (
     <ToastContext.Provider value={api}>
       {children}

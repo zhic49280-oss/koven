@@ -10,6 +10,8 @@ import type { UseWorkbenchControllerResult } from './useWorkbenchController'
 export interface WorkbenchStageProps {
   controller: UseWorkbenchControllerResult
   onOpenMountProject?: () => void
+  pendingFiles?: File[]
+  onConsumedPendingFiles?: () => void
 }
 
 export function WorkbenchSidebarSlot({
@@ -36,7 +38,11 @@ export function WorkbenchSidebarSlot({
   )
 }
 
-export function WorkbenchStageSlot({ controller }: WorkbenchStageProps): JSX.Element {
+export function WorkbenchStageSlot({
+  controller,
+  pendingFiles,
+  onConsumedPendingFiles,
+}: WorkbenchStageProps): JSX.Element {
   const activeRun =
     controller.runs.find(
       (r) => r.phase !== 'done' && r.phase !== 'failed' && r.phase !== 'interrupted'
@@ -86,6 +92,8 @@ export function WorkbenchStageSlot({ controller }: WorkbenchStageProps): JSX.Ele
         }}
         onSteer={(text) => controller.handleSteerRun(text)}
         onStopRun={() => controller.handleStopRun(activeRun?.id)}
+        pendingFiles={pendingFiles}
+        onConsumedPendingFiles={onConsumedPendingFiles}
       />
 
       <ReferencesModal
