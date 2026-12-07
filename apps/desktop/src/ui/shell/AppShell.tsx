@@ -3,6 +3,7 @@ import type { JSX, ReactNode } from 'react'
 import { LOCALE_LABELS, useI18n } from '@/i18n'
 import { getPlatformCapabilities, WINDOW_CONTROLS_RESERVED_PX } from '@/lib/platform'
 import { listNotifications } from '@/api/notifications'
+import { checkLatestUpdates, type UpdateCheckResult } from '@/api/updates'
 import type { SessionUsage } from '@/api/chat'
 import {
   motionPreferenceStore,
@@ -18,6 +19,7 @@ import { CommandPaletteModal, type CommandPaletteItem } from './CommandPaletteMo
 import { GatewayModal } from './GatewayModal'
 import { MountProjectModal, projectColorCss } from './MountProjectModal'
 import { NotificationDrawer } from './NotificationDrawer'
+import { UpdateModal } from './UpdateModal'
 
 export type ShellNavTarget = 'workspace' | 'team' | 'compute' | 'extensions' | 'settings'
 export type EngineConnectivity = 'connected' | 'connecting' | 'offline'
@@ -98,6 +100,8 @@ function AppShellInner({
   const [mountOpen, setMountOpen] = useState(false)
   const [projPopoverOpen, setProjPopoverOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const [updateOpen, setUpdateOpen] = useState(false)
 
   useEffect(() => {
     if (mountTrigger && mountTrigger > 0) {
@@ -165,6 +169,24 @@ function AppShellInner({
     return () => {
       cancelled = true
       clearInterval(timer)
+    }
+  }, [connectivity])
+
+  // Passive GitHub Release check on connect (best effort, 1h backend cache)
+  useEffect(() => {
+    if (connectivity !== 'connected') {
+      return
+    }
+    let cancelled = false
+    void checkLatestUpdates(false)
+      .then((res) => {
+        if (!cancelled) {
+          setUpdateInfo(res)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
     }
   }, [connectivity])
 
@@ -687,6 +709,21 @@ function AppShellInner({
               <KvIcon name="pulse" size={12} />
               <span>{motion.reduced ? t('v5.shell.motionReduced') : t('v5.shell.motionStandard')}</span>
             </button>
+
+            {updateInfo?.update_available && updateInfo.latest ? (
+              <>
+                <span className="kv-statusbar__sep" />
+                <button
+                  type="button"
+                  className="kv-status-pill"
+                  style={{ color: 'var(--accent-text)', fontWeight: 600 }}
+                  onClick={() => setUpdateOpen(true)}
+                >
+                  <KvIcon name="refresh" size={12} />
+                  <span>{t('v5.update.availablePill', { version: updateInfo.latest })}</span>
+                </button>
+              </>
+            ) : null}
           </div>
         </footer>
 
@@ -715,6 +752,12 @@ function AppShellInner({
           onCreated={(proj) => {
             onProjectCreated?.(proj)
           }}
+        />
+
+        <UpdateModal
+          open={updateOpen}
+          info={updateInfo}
+          onClose={() => setUpdateOpen(false)}
         />
       </div>
     </TooltipProvider>

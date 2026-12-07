@@ -140,8 +140,43 @@ function readEnvGateway(): WebRuntimeConfig | null {
   return { baseUrl: baseUrl.replace(/\/+$/, ''), token }
 }
 
-/** Read Web gateway credentials from sessionStorage (explicit session) or Vite env. */
+function consumeHashGatewayToken(): WebRuntimeConfig | null {
+  if (typeof window === 'undefined' || !window.location) {
+    return null
+  }
+  const hash = typeof window.location.hash === 'string' ? window.location.hash : ''
+  if (!hash.startsWith('#') || hash.length <= 1) {
+    return null
+  }
+  const params = new URLSearchParams(hash.slice(1))
+  const token = (params.get('gateway_token') ?? '').trim()
+  const origin = (window.location.origin ?? '').trim()
+  if (!token || !origin || origin === 'null') {
+    return null
+  }
+  const config: WebRuntimeConfig = { baseUrl: origin.replace(/\/+$/, ''), token }
+  if (typeof window.sessionStorage !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(WEB_GATEWAY_STORAGE_KEY, JSON.stringify(config))
+    } catch {
+      // Ignore storage failures and still return the active config.
+    }
+  }
+  try {
+    const cleanUrl = `${window.location.pathname ?? '/'}${window.location.search ?? ''}`
+    window.history?.replaceState?.(null, '', cleanUrl)
+  } catch {
+    // Ignore history API errors in restricted environments.
+  }
+  return config
+}
+
+/** Read Web gateway credentials from URL hash bootstrap, sessionStorage, or Vite env. */
 export function getWebRuntimeConfig(): WebRuntimeConfig | null {
+  const fromHash = consumeHashGatewayToken()
+  if (fromHash !== null) {
+    return fromHash
+  }
   if (typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined') {
     try {
       const raw = window.sessionStorage.getItem(WEB_GATEWAY_STORAGE_KEY)

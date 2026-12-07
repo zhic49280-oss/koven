@@ -10,3 +10,5 @@ export { MountProjectModal, PROJECT_ICON_OPTIONS, PROJECT_SWATCH_OPTIONS, projec
 export type { MountProjectModalProps } from './MountProjectModal'
 export { CrashBoundary } from './CrashScreen'
 export { AttachDropOverlay } from './AttachDropOverlay'
+export { UpdateModal } from './UpdateModal'
+export type { UpdateModalProps } from './UpdateModal'

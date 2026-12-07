@@ -7,7 +7,7 @@ import {
   type SystemPathsRecord,
 } from '@/api/settings'
 import {
-  checkUpdates,
+  checkLatestUpdates,
   downloadUpdate,
   installUpdate,
   type UpdateCheckResult,
@@ -388,7 +388,7 @@ export function GeneralSystemPage(): JSX.Element {
               onClick={async () => {
                 setUpdateBusy(true)
                 try {
-                  const res = await checkUpdates()
+                  const res = await checkLatestUpdates(true)
                   setUpdateInfo(res)
                 } finally {
                   setUpdateBusy(false)

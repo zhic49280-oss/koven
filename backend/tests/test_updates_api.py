@@ -575,3 +575,55 @@ def test_settings_whitelist_rejects_non_https_manifest_url(client: Any, value: A
 
     assert response.status_code == 422, response.text
     assert response.json()["detail"]["field"] == "updates.manifest_url"
+
+
+def test_latest_updates_queries_github_release_and_caches(client: Any) -> None:
+    updates_api.clear_latest_cache()
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(
+            200,
+            json={
+                "tag_name": "v99.1.0",
+                "body": "Release notes preview",
+                "html_url": "https://github.com/zhic49280-oss/koven/releases/tag/v99.1.0",
+                "assets": [
+                    {
+                        "name": "koven-setup.exe",
+                        "browser_download_url": "https://github.com/zhic49280-oss/koven/releases/download/v99.1.0/koven-setup.exe",
+                    }
+                ],
+            },
+        )
+
+    _use_transport(handler)
+    first = client.get("/api/v1/updates/latest", headers=AUTH)
+    assert first.status_code == 200
+    body = first.json()
+    assert body["configured"] is True
+    assert body["latest"] == "99.1.0"
+    assert body["update_available"] is True
+    assert body["url"].endswith("/koven-setup.exe")
+    assert body["notes"] == "Release notes preview"
+    assert len(seen) == 1
+
+    second = client.get("/api/v1/updates/latest", headers=AUTH)
+    assert second.status_code == 200
+    assert len(seen) == 1
+
+
+def test_latest_updates_handles_offline_gracefully(client: Any) -> None:
+    updates_api.clear_latest_cache()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=request)
+
+    _use_transport(handler)
+    resp = client.get("/api/v1/updates/latest?refresh=true", headers=AUTH)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["configured"] is True
+    assert body["latest"] is None
+    assert body["update_available"] is None

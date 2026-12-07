@@ -100,6 +100,7 @@ from koven.core.batch_runner import BatchRunner
 from koven.core.db import SwarmDB
 from koven.core.mode_policy import policy_for
 from koven.core.orchestrator import KovenOrchestrator
+from koven.runtime.console import StepConsole
 from koven.schemas import RunMode
 from koven.storage import node_runtime
 from koven.storage.paths import AppPaths, default_home
@@ -1711,7 +1712,7 @@ def _cmd_setup_browser(args: argparse.Namespace) -> int:
 
     version = _playwright_version(python, env)
     if version:
-        print(f"==> 安装 playwright：已安装（{version}），跳过", flush=True)
+        print(f"-> playwright {version} already installed, skipped", flush=True)
     else:
         installed, failures = _install_playwright(python, env)
         if not installed:
@@ -2259,140 +2260,104 @@ def _setup_desktop_install_args(args: argparse.Namespace) -> argparse.Namespace:
 
 
 def _print_desktop_setup_failure(exc: Exception, *, home: Path, updating: bool) -> None:
-    """桌面壳失败的可重试提示：说清「哪些步骤已完成」+ 两条可直接复制的命令。"""
+    """Print actionable English retry commands when desktop setup fails."""
 
     retry = "koven desktop update" if updating else "koven desktop install"
-    print(f"警告：桌面壳安装失败：{type(exc).__name__}: {exc}", file=sys.stderr)
+    print(f"warn: desktop install failed: {type(exc).__name__}: {exc}", file=sys.stderr)
     print(
-        "警告：家目录 / .env / 浏览器运行时已完成，不回滚；桌面壳可稍后单独安装（setup 仍算成功）",
+        "warn: workspace, secrets, and browser are kept intact (no rollback); retry desktop later:",
         file=sys.stderr,
     )
-    print(f'  重试整链：koven setup --home "{home}"', file=sys.stderr)
-    print(
-        f"  只装桌面壳：{retry}（省略来源则从 GitHub 下载；本地包用 --from；版本不明加 --force）",
-        file=sys.stderr,
-    )
+    print(f'  koven setup --home "{home}"', file=sys.stderr)
+    print(f"  {retry}", file=sys.stderr)
 
 
 def _setup_desktop(home: Path, args: argparse.Namespace) -> bool:
-    """第 4 步：安装/换新桌面壳；返回是否就绪，**任何失败都不抛出**。
-
-    - 已装同版本：``_install_or_update_desktop`` 自己跳过并打印提示（幂等，不覆盖）；
-    - 已装旧版：按 ``update`` 语义直接换新，不需要交互确认；
-    - 网络/来源/解包失败：只告警 + 打印重试命令，setup 继续按成功收尾。
-    """
+    """Install/update desktop shell; never aborts setup on failure."""
 
     desktop_args = _setup_desktop_install_args(args)
     root = _desktop_root(home)
     app_dir = _desktop_app_dir(home)
-    updating = app_dir.is_dir()  # 已装过（哪怕版本未知）就走 update 语义，允许直接换新
-    print("桌面壳（复用 desktop install/update）：")
+    updating = app_dir.is_dir()
     try:
         _install_or_update_desktop(desktop_args, home, updating=updating)
     except KeyboardInterrupt:
         raise
-    except Exception as exc:  # noqa: BLE001 - 桌面壳失败绝不能回滚已完成的步骤，也不能中断 setup
+    except Exception as exc:  # noqa: BLE001 - desktop failures never roll back completed steps
         _print_desktop_setup_failure(exc, home=home, updating=updating)
         return False
     manifest, _error = _read_desktop_manifest(root)
     version = _installed_desktop_version(app_dir, manifest)
-    print(f"桌面壳：就绪（版本 {version}，路径 {app_dir}）")
+    print(f"  -> desktop {version} ready ({app_dir})")
     return True
 
 
 def _cmd_setup(args: argparse.Namespace) -> int:
-    """``koven setup``：一次装完，不要让用户到首次用工具时才发现缺东西。
-
-    顺序固定：启动装配（家目录布局 → ``.env`` 白名单注入 → 旧密钥迁移 → ``config.yaml``）
-    → 浏览器运行时 → Node 运行时（npx 型 MCP 的硬依赖，默认装）→ 桌面壳。装配每步
-    失败只警告（都能重跑），``config.yaml`` 语法错与浏览器安装失败才中止；Node 与
-    桌面壳失败**只告警**（前面的家目录/.env/浏览器已完成，不回滚），setup 仍 exit 0，
-    并打印可重试命令。``--no-node`` / ``--no-desktop`` 可分别跳过后两步。
-    """
+    """``koven setup``: idempotent environment provisioning in BuildKit console style."""
 
     home = _home(args)
-    print(f"Koven 初始化（home={home}）")
+    console = StepConsole(total=4)
+    console.header(f"Koven setup (home={home})")
+
+    t_home = console.start_timer()
     boot = _bootstrap_cli(home, label="setup")
     if boot is None:
-        print("初始化中止：config.yaml 语法错误，修正后重跑 koven setup", file=sys.stderr)
+        console.fail("home", "config.yaml syntax error; fix and rerun koven setup", started_at=t_home)
         return 1
-    if boot.created:
-        print(f"家目录：新建 {len(boot.created)} 项（{', '.join(boot.created)}）")
-    else:
-        print("家目录：已是最新（幂等，不覆盖用户改动）")
-    print(f"家目录：{home}")
-    # 工具链四条路径（uv 本体 / 托管解释器 / uv tool 环境 / koven 命令目录）全部
-    # 落在 home 下；装完即可核对，不靠猜（`koven doctor` 会逐条再验一次）。
-    uv_paths = managed_uv_paths(home)
-    print("工具链（全部收在 home 下）：")
-    print(f"  uv:         {uv_paths['uv']}")
-    print(f"  Python:     {uv_paths['python']}（UV_PYTHON_INSTALL_DIR）")
-    print(f"  tool venv:  {uv_paths['tools']}（UV_TOOL_DIR）")
-    print(f"  koven 命令: {uv_paths['bin']}（UV_TOOL_BIN_DIR）")
+    home_action = (
+        f"created {len(boot.created)} entries" if boot.created else "workspace layout ready"
+    )
+    console.done("home", home_action, started_at=t_home)
 
-    # ``.env`` 只报键名，绝不打印值。
+    if getattr(args, "verbose", False):
+        uv_paths = managed_uv_paths(home)
+        console.detail(f"uv: {uv_paths['uv']}")
+        console.detail(f"python: {uv_paths['python']}")
+        console.detail(f"bin: {uv_paths['bin']}")
+
     injected = list(boot.env.get("injected") or [])
     kept = list(boot.env.get("kept") or [])
-    ignored = list(boot.env.get("ignored") or [])
     if injected or kept:
-        print(f".env：注入 {len(injected)} 项，沿用已有环境变量 {len(kept)} 项")
-    else:
-        print(".env：未发现可注入的键（可稍后编辑 .env 后重跑）")
-    if ignored:
-        print(f".env：{len(ignored)} 项不在白名单内，未注入（{', '.join(ignored)}）")
-
-    migration = boot.migration or {}
-    if migration.get("ok"):
-        print(f"密钥迁移：{migration.get('migrated')} 条已写入 .env（旧库备份：{migration.get('backup')}）")
-    else:
-        skipped = str(migration.get("skipped") or migration.get("error") or "unknown")
-        print(f"密钥迁移：跳过（{_MIGRATION_SKIP_REASONS.get(skipped, skipped)}）")
-
+        console.detail(f".env: {len(injected)} injected, {len(kept)} kept")
     if boot.config_error:
-        print(f"警告：config.yaml {boot.config_error}（已用默认配置继续）", file=sys.stderr)
+        console.detail(f"warn: config.yaml {boot.config_error}", err=True)
 
-    print("浏览器运行时：")
+    t_browser = console.start_timer()
     code = _cmd_setup_browser(args)
     if code != 0:
-        print("初始化未完成：浏览器安装失败（可复制上面的命令手动执行后重跑 koven setup）", file=sys.stderr)
+        console.fail("runtime/browser", f"exit {code}", started_at=t_browser)
+        console.finish_fail("Koven setup incomplete")
         return 1
+    console.done("runtime/browser", "chromium runtime ready", started_at=t_browser)
 
-    # Node 是 npx 型 MCP 的硬依赖：**默认就装**（不靠用户机器上有没有）。
-    # 失败只告警、不回滚也不中止——家目录/.env/浏览器已经装好，而 Node 可随时用
-    # `koven setup-node` 补装；失败时旧运行时一点没动（替换在 staging 校验之后）。
     if getattr(args, "no_node", False):
-        print("Node 运行时：已跳过（--no-node；npx 型 MCP 将不可用，可用 koven setup-node 补装）")
+        console.skip("runtime/node", "--no-node")
         node_state = "skipped"
     else:
-        node_state = "ok" if _cmd_setup_node(args) == 0 else "failed"
-        if node_state == "failed":
-            print(
-                "警告：Node 运行时未装上（npx 型 MCP 暂不可用）；"
-                "修好网络后重试 koven setup-node",
-                file=sys.stderr,
-            )
+        t_node = console.start_timer()
+        node_ok = _cmd_setup_node(args) == 0
+        node_state = "ok" if node_ok else "failed"
+        if node_ok:
+            console.done("runtime/node", "node LTS ready", started_at=t_node)
+        else:
+            console.fail("runtime/node", "install failed (run `koven setup-node` to retry)", started_at=t_node)
 
-    # 桌面壳复用 desktop install/update；失败只告警，不回滚已完成的步骤，setup 仍 exit 0。
     if getattr(args, "no_desktop", False):
-        print("桌面壳：已跳过（--no-desktop）")
+        console.skip("desktop", "--no-desktop")
         desktop_state = "skipped"
     else:
-        desktop_state = "ok" if _setup_desktop(home, args) else "failed"
+        t_desk = console.start_timer()
+        desk_ok = _setup_desktop(home, args)
+        desktop_state = "ok" if desk_ok else "failed"
+        if desk_ok:
+            console.done("desktop", "desktop shell ready", started_at=t_desk)
+        else:
+            console.fail("desktop", "install skipped after warning", started_at=t_desk)
 
-    node_note = {
-        "ok": "Node 运行时已就绪",
-        "skipped": "Node 运行时按 --no-node 跳过",
-        "failed": "Node 运行时未完成（可重试 koven setup-node）",
-    }[node_state]
-    if desktop_state == "ok":
-        print(f"初始化完成：家目录、密钥、浏览器运行时、{node_note}与桌面壳均已就绪。")
-    elif desktop_state == "skipped":
-        print(f"初始化完成：家目录、密钥与浏览器运行时均已就绪；{node_note}；桌面壳按 --no-desktop 跳过。")
+    if desktop_state == "failed" or node_state == "failed":
+        console.finish_partial("Koven setup complete")
     else:
-        print(
-            "初始化完成（部分）：家目录、密钥与浏览器运行时已就绪；"
-            f"{node_note}；桌面壳未完成（见上面的警告，可重试 koven setup 或 koven desktop install）。"
-        )
+        console.finish_ok("Koven setup complete")
     return 0
 
 
@@ -3009,7 +2974,7 @@ def _locate_unpacked_root(base: Path, *, label: str) -> Path:
             found.append((depth, current))
     if not found:
         raise CliUsageError(
-            f"{label} 里找不到桌面主程序（{' / '.join(DESKTOP_EXE_NAMES)}）；请确认这是 electron 的 win-unpacked 产物"
+            f"missing desktop executable in {label} ({' / '.join(DESKTOP_EXE_NAMES)}); expected Electron win-unpacked output"
         )
     found.sort(key=lambda item: item[0])
     shallowest = found[0][0]
@@ -3572,7 +3537,7 @@ def _prepare_desktop_payload(args: argparse.Namespace, work: Path) -> tuple[Path
     exe = _find_desktop_exe(payload)
     if exe is None:
         raise CliUsageError(
-            f"来源里找不到桌面主程序（{' / '.join(DESKTOP_EXE_NAMES)}）：{label}；不是可用的 win-unpacked 产物"
+            f"missing desktop executable ({' / '.join(DESKTOP_EXE_NAMES)}) in {label}"
         )
     return payload, version, kind, label, method
 
@@ -3728,16 +3693,16 @@ def _desktop_status_payload(home: Path) -> dict[str, Any]:
 def _format_desktop_status(payload: dict[str, Any]) -> str:
     if not payload.get("installed"):
         lines = [
-            f"Koven 桌面壳未安装（安装目录：{payload.get('path')}）",
-            "  安装：koven desktop install（默认匿名下载；private 仓库用本机 gh 登录或 GITHUB_TOKEN；也可 --from <zip|win-unpacked 目录>）",
+            f"Koven desktop not installed (dir: {payload.get('path')})",
+            "  install: koven desktop install",
         ]
     else:
         lines = [
-            f"Koven 桌面壳已安装（版本 {payload.get('version') or DESKTOP_VERSION_UNKNOWN}）",
-            f"  路径: {payload.get('path')}",
-            f"  主程序: {payload.get('exe') or DESKTOP_VERSION_UNKNOWN}",
-            f"  来源: {payload.get('source') or DESKTOP_VERSION_UNKNOWN}",
-            f"  安装时间: {payload.get('installed_at') or DESKTOP_VERSION_UNKNOWN}",
+            f"Koven desktop {payload.get('version') or DESKTOP_VERSION_UNKNOWN}",
+            f"  path: {payload.get('path')}",
+            f"  exe: {payload.get('exe') or DESKTOP_VERSION_UNKNOWN}",
+            f"  source: {payload.get('source') or DESKTOP_VERSION_UNKNOWN}",
+            f"  installed_at: {payload.get('installed_at') or DESKTOP_VERSION_UNKNOWN}",
         ]
         build_detail = " · ".join(
             part
@@ -3748,28 +3713,28 @@ def _format_desktop_status(payload: dict[str, Any]) -> str:
             if part
         )
         if build_detail:
-            lines.append(f"  构建: {build_detail}")
+            lines.append(f"  build: {build_detail}")
         if payload.get("download_method"):
-            lines.append(f"  下载方式: {_desktop_method_label(str(payload['download_method']))}")
+            lines.append(f"  method: {_desktop_method_label(str(payload['download_method']))}")
         if payload.get("previous_version"):
-            lines.append(f"  上一版本: {payload['previous_version']}")
-        lines.append(f"  快捷方式: {payload.get('shortcut') or '无'}")
+            lines.append(f"  previous: {payload['previous_version']}")
+        lines.append(f"  shortcut: {payload.get('shortcut') or 'none'}")
     if payload.get("error"):
-        lines.append(f"  注意: {payload['error']}")
+        lines.append(f"  note: {payload['error']}")
     return "\n".join(lines)
 
 
-#: 下载方式的人类可读名（JSON 里保留原始 code）。
+#: Human-readable download method labels (JSON preserves raw code).
 _DESKTOP_METHOD_LABELS = {
-    "local": "local（--from 本地产物）",
-    "anonymous": "anonymous（匿名直连 GitHub，无需登录）",
-    "gh": "gh（复用本机 gh 登录）",
-    "token": "token（GITHUB_TOKEN / GitHub API）",
+    "local": "local (--from local artifact)",
+    "anonymous": "anonymous (public GitHub Release)",
+    "gh": "gh (gh release download)",
+    "token": "token (GITHUB_TOKEN / GitHub API)",
 }
 
 
 def _desktop_method_label(method: str) -> str:
-    return _DESKTOP_METHOD_LABELS.get(method, method or "未知")
+    return _DESKTOP_METHOD_LABELS.get(method, method or "unknown")
 
 
 def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating: bool) -> int:
@@ -3800,8 +3765,8 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
         except (CliUsageError, OSError, RuntimeError, ValueError):
             target_tag = ""
         if target_tag and _versions_equal(current_version, target_tag):
-            print(f"✓ Desktop {current_version} 已是最新，跳过下载与替换（--force 可强制重装）")
-            print(f"  路径: {app_dir}")
+            print(f"✓ Desktop {current_version} up to date, skipped (--force to reinstall)")
+            print(f"  path: {app_dir}")
             return 0
 
     root_existed = root.is_dir()
@@ -3817,7 +3782,7 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                 "ok": True,
                 "skipped": True,
                 "reason": "same_version",
-                "message": f"已安装同一版本 {version}，跳过替换（幂等；--force 可强制重装）",
+                "message": f"already at {version}, skipped (--force to reinstall)",
                 "version": version,
                 "download_method": method,
                 "path": str(app_dir),
@@ -3827,16 +3792,16 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
                 print(json.dumps(skip_payload, ensure_ascii=False, indent=2))
             else:
                 print(skip_payload["message"])
-                print(f"  路径: {app_dir}")
-                print(f"  下载方式: {_desktop_method_label(method)}")
+                print(f"  path: {app_dir}")
+                print(f"  method: {_desktop_method_label(method)}")
             return 0
         if current_version and not force and method != "local":
             order = _compare_versions(version, current_version)
             if order is not None and order < 0:
                 print(
-                    f"已安装 {current_version}，GitHub Release 只有 {version}（不降级，跳过替换）"
+                    f"already installed {current_version}, GitHub Release only has {version} (no downgrade, skipped)"
                 )
-                print(f"  路径: {app_dir}")
+                print(f"  path: {app_dir}")
                 return 0
         if current_version and not force and not _version_is_known(version):
             # 版本不可比时绝不当作「同版本」跳过，也不静默覆盖：让用户显式 --force。
@@ -3927,19 +3892,19 @@ def _install_or_update_desktop(args: argparse.Namespace, home: Path, *, updating
             )
         )
         return 0
-    verb = "已更新" if updating else "已安装"
-    print(f"{verb} Koven 桌面壳 {version}")
-    print(f"  路径: {app_dir}")
-    print(f"  主程序: {exe}")
-    print(f"  来源: {source_label}")
-    print(f"  下载方式: {_desktop_method_label(method)}")
-    print(f"  记录: {manifest_path}")
+    verb = "updated" if updating else "installed"
+    print(f"✓ Desktop {verb}: {version}")
+    print(f"  path: {app_dir}")
+    print(f"  exe: {exe}")
+    print(f"  source: {source_label}")
+    print(f"  method: {method}")
+    print(f"  manifest: {manifest_path}")
     if shortcut_path:
-        print(f"  快捷方式: {shortcut_path}")
+        print(f"  shortcut: {shortcut_path}")
     elif wants_shortcut:
-        print("  快捷方式: 未创建（见上面的警告）")
+        print("  shortcut: not created (see warning above)")
     else:
-        print("  快捷方式: 无（用户要求不建；需要时用 koven desktop shortcut --create）")
+        print("  shortcut: none (--no-shortcut; run `koven desktop shortcut --create` to add)")
     return 0
 
 
@@ -4692,8 +4657,8 @@ def _queue_cli_upgrade_after_exit(
     # 已经排过一个还活着的 worker：再排第二个就是自己踩自己（两个 uv 同时改同一个 venv）。
     pending = _read_upgrade_lock(home)
     if pending is not None:
-        print(f"  = 已有升级在进行（pid {pending}），本次不重复排队")
-        print(f"  日志: {log}")
+        print(f"  = upgrade already in progress (pid {pending})")
+        print(f"  log: {log}")
         return True, ""
 
     tool_name = "uv" if kind == "uv" else "pipx"

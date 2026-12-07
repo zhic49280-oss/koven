@@ -69,6 +69,8 @@ RELEASE_DIR: Final[Path] = TMP_DIR / "release"
 #: CLI wheel 落点（Release 单独发这个 asset，不再进桌面包）。
 WHEEL_DIR: Final[Path] = RELEASE_DIR / "wheel"
 WHEEL_MANIFEST: Final[Path] = WHEEL_DIR / "cli-manifest.json"
+WEB_OUT_DIR: Final[Path] = APPS_DESKTOP / "out" / "web"
+BACKEND_WEB_DIST: Final[Path] = BACKEND_DIR / "koven" / "web_dist"
 
 BUILD_VENV: Final[Path] = TMP_DIR / "build-venv"
 VENV_PYTHON: Final[Path] = BUILD_VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
@@ -272,6 +274,28 @@ def _inspect_wheel(wheel: Path, version: str) -> dict[str, Any]:
     return info
 
 
+def build_web_bundle(*, skip_web: bool = False) -> bool:
+    """Build browser SPA assets (``out/web``) and stage into ``backend/koven/web_dist``."""
+    if skip_web:
+        log("skipping web SPA build (--skip-web)")
+        if BACKEND_WEB_DIST.exists():
+            shutil.rmtree(BACKEND_WEB_DIST, ignore_errors=True)
+        return False
+
+    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if not npm:
+        raise SystemExit("[package] npm not found in PATH")
+    run([npm, "run", "build:web"], cwd=APPS_DESKTOP, label="vite build web")
+    if not (WEB_OUT_DIR / "index.html").is_file():
+        raise SystemExit(f"[package] web build missing index.html: {WEB_OUT_DIR}")
+
+    if BACKEND_WEB_DIST.exists():
+        shutil.rmtree(BACKEND_WEB_DIST, ignore_errors=True)
+    shutil.copytree(WEB_OUT_DIR, BACKEND_WEB_DIST)
+    log(f"staged web_dist -> {BACKEND_WEB_DIST}")
+    return True
+
+
 def build_backend_wheel() -> Path:
     """构建后端 wheel，作为 Release 的 CLI asset（用户 pipx 安装用）。
 
@@ -287,32 +311,36 @@ def build_backend_wheel() -> Path:
         shutil.rmtree(WHEEL_DIR, ignore_errors=True)
     WHEEL_DIR.mkdir(parents=True, exist_ok=True)
     uv = shutil.which("uv")
-    if uv:
-        run(
-            [uv, "build", "--wheel", "--out-dir", str(WHEEL_DIR), str(BACKEND_DIR)],
-            cwd=REPO_ROOT,
-            label="uv build --wheel（backend）",
-        )
-    else:
-        if not VENV_PYTHON.exists():
-            raise SystemExit(
-                "[package] 既没有 uv 也没有构建 venv，无法产出 CLI wheel；"
-                "先跑 scripts/ensure（uv venv .tmp/build-venv）"
+    try:
+        if uv:
+            run(
+                [uv, "build", "--wheel", "--out-dir", str(WHEEL_DIR), str(BACKEND_DIR)],
+                cwd=REPO_ROOT,
+                label="uv build --wheel（backend）",
             )
-        run(
-            [
-                str(VENV_PYTHON),
-                "-m",
-                "pip",
-                "wheel",
-                "--no-deps",
-                "--wheel-dir",
-                str(WHEEL_DIR),
-                str(BACKEND_DIR),
-            ],
-            cwd=REPO_ROOT,
-            label="pip wheel --no-deps（backend）",
-        )
+        else:
+            if not VENV_PYTHON.exists():
+                raise SystemExit(
+                    "[package] 既没有 uv 也没有构建 venv，无法产出 CLI wheel；"
+                    "先跑 scripts/ensure（uv venv .tmp/build-venv）"
+                )
+            run(
+                [
+                    str(VENV_PYTHON),
+                    "-m",
+                    "pip",
+                    "wheel",
+                    "--no-deps",
+                    "--wheel-dir",
+                    str(WHEEL_DIR),
+                    str(BACKEND_DIR),
+                ],
+                cwd=REPO_ROOT,
+                label="pip wheel --no-deps（backend）",
+            )
+    finally:
+        if BACKEND_WEB_DIST.exists():
+            shutil.rmtree(BACKEND_WEB_DIST, ignore_errors=True)
 
     wheels = sorted(WHEEL_DIR.glob("*.whl"))
     if len(wheels) != 1:
@@ -581,6 +609,7 @@ def write_manifest(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="构建 Windows 桌面包（win-unpacked 目录 + zip）")
     parser.add_argument("--skip-renderer", action="store_true", help="复用 apps/desktop/out")
+    parser.add_argument("--skip-web", action="store_true", help="skip bundling Web SPA into wheel")
     parser.add_argument("--skip-wheel", action="store_true", help="复用 .tmp/release/wheel 里的 CLI wheel")
     parser.add_argument("--no-clean", action="store_true", help="不清空 .tmp/release")
     parser.add_argument("--skip-node-install", action="store_true", help="不自动 npm ci")
@@ -602,6 +631,7 @@ def main(argv: list[str] | None = None) -> int:
         log("跳过 wheel 构建（--skip-wheel）")
         wheel: Path | None = assert_cli_wheel_ready()
     else:
+        build_web_bundle(skip_web=args.skip_web)
         wheel = build_backend_wheel()
 
     if args.skip_renderer:

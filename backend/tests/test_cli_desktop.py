@@ -212,7 +212,7 @@ def test_install_from_directory(home: Path, tmp_path: Path, capsys: pytest.Captu
 
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert "已安装" in captured.out and "1.2.3" in captured.out
+    assert "Desktop installed" in captured.out and "1.2.3" in captured.out
 
     app_dir = home / "desktop" / "app"
     assert (app_dir / "Koven.exe").is_file()
@@ -254,7 +254,7 @@ def test_repeat_install_same_version_is_idempotent(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "同一版本" in captured.out and "幂等" in captured.out
+    assert "already at" in captured.out and "skipped" in captured.out
     second = _manifest(home)
     assert second["installed_at"] == first["installed_at"]  # 没有重装/重写
     assert sorted(p.name for p in (home / "desktop").iterdir()) == ["app", "desktop.json"]
@@ -275,7 +275,7 @@ def test_update_failure_keeps_old_version(home: Path, tmp_path: Path, capsys: py
 
     captured = capsys.readouterr()
     assert code == 2
-    assert "主程序" in captured.err
+    assert "missing desktop executable" in captured.err
     assert _manifest(home) == before
     assert (app_dir / "Koven.exe").read_bytes() == b"MZ fake electron main old"
     assert sorted(p.name for p in (home / "desktop").iterdir()) == ["app", "desktop.json"]
@@ -284,7 +284,7 @@ def test_update_failure_keeps_old_version(home: Path, tmp_path: Path, capsys: py
 def test_status_and_path_when_not_installed(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["desktop", "status"]) == 0
     out = capsys.readouterr().out
-    assert "未安装" in out
+    assert "not installed" in out
     assert str(home / "desktop" / "app") in out
     assert not home.exists()  # status 只读
 
@@ -308,7 +308,7 @@ def test_status_reports_installed_version_and_source(
 
     assert cli.main(["desktop", "status"]) == 0
     out = capsys.readouterr().out
-    assert "已安装" in out and "4.2.0" in out
+    assert "Koven desktop" in out and "4.2.0" in out
     assert str(home / "desktop" / "app") in out
 
     assert cli.main(["desktop", "status", "--json"]) == 0
@@ -339,7 +339,7 @@ def test_anonymous_download_works_for_public_release(
 
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert "下载方式: anonymous" in captured.out
+    assert "method: anonymous" in captured.out
     assert requests and all(req.get_header("Authorization") is None for req in requests)
     record = _manifest(home)
     assert record["version"] == "2.5.0"
@@ -373,7 +373,7 @@ def test_anonymous_failure_falls_back_to_gh_login(
 
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert "下载方式: gh" in captured.out
+    assert "method: gh" in captured.out
     assert any(call[1:3] == ["release", "download"] for call in gh_calls)
     assert anonymous_requests and all(r.get_header("Authorization") is None for r in anonymous_requests)
     record = _manifest(home)
@@ -406,7 +406,7 @@ def test_gh_explicit_version_resolves_tag_and_downloads(
     kinds = [call[1:3] for call in gh_calls]
     assert ["release", "list"] in kinds and ["release", "download"] in kinds
     assert _manifest(home)["version"] == "6.0.0"
-    assert "下载方式: gh" in captured.out
+    assert "method: gh" in captured.out
 
 
 def test_gh_not_logged_in_falls_back_to_token(
@@ -438,7 +438,7 @@ def test_gh_not_logged_in_falls_back_to_token(
 
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert "下载方式: token" in captured.out
+    assert "method: token" in captured.out
     assert "gh 未登录" in captured.err
     assert any(r.get_header("Authorization") == "Bearer test-token-not-real" for r in requests)
     assert "test-token-not-real" not in captured.out
@@ -473,7 +473,7 @@ def test_gh_download_failure_falls_back_to_token(
 
     captured = capsys.readouterr()
     assert code == 0, captured.err
-    assert "下载方式: token" in captured.out
+    assert "method: token" in captured.out
     assert "HTTP 502" in captured.err
     assert _manifest(home)["download_method"] == "token"
 
@@ -528,7 +528,7 @@ def test_install_refuses_to_replace_other_version_then_update(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "已更新" in captured.out and "2.0.0" in captured.out
+    assert "Desktop updated" in captured.out and "2.0.0" in captured.out
     record = _manifest(home)
     assert record["version"] == "2.0.0"
     assert record["previous_version"] == "1.0.0"
@@ -726,7 +726,7 @@ def test_status_recovers_unknown_manifest_version_from_installed_artifact(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "同一版本" in captured.out
+    assert "already at" in captured.out and "skipped" in captured.out
     assert _manifest(home)["version"] == cli.DESKTOP_VERSION_UNKNOWN  # 跳过时不重写记录
 
 
@@ -825,7 +825,7 @@ def test_requested_shortcut_created_on_install_and_refreshed_on_update(
     record = _manifest(home)
     assert record["shortcut"] == {"requested": True, "path": str(lnk)}
     out = capsys.readouterr().out
-    assert f"快捷方式: {lnk}" in out
+    assert f"shortcut: {lnk}" in out
 
     assert cli.main(["desktop", "update", "--from", str(v2)]) == 0
 
@@ -868,7 +868,7 @@ def test_status_reports_shortcut_only_when_file_really_exists(
 
     assert cli.main(["desktop", "status"]) == 0
     out = capsys.readouterr().out
-    assert "快捷方式: 无" in out
+    assert "shortcut: none" in out
 
     assert cli.main(["desktop", "status", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)

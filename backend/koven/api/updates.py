@@ -30,6 +30,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Final
@@ -44,12 +45,26 @@ from koven.storage.app_config import ConfigError, is_https_url, load_config
 from koven.storage.paths import AppPaths, PathEscapeError
 
 __all__ = [
+    "DEFAULT_GITHUB_REPO",
     "DEFAULT_TIMEOUT_S",
     "MAX_ARTIFACT_BYTES",
     "MANIFEST_KEYS",
+    "clear_latest_cache",
     "router",
     "set_client_factory",
 ]
+
+DEFAULT_GITHUB_REPO: Final = "zhic49280-oss/koven"
+_LATEST_CACHE_TTL_S: Final = 3600.0
+_LATEST_CACHE_LOCK: Final = threading.Lock()
+_LATEST_CACHE: tuple[float, str, "UpdateCheckOut"] | None = None
+
+
+def clear_latest_cache() -> None:
+    """Clear in-process cached GitHub release metadata (used by tests)."""
+    global _LATEST_CACHE
+    with _LATEST_CACHE_LOCK:
+        _LATEST_CACHE = None
 
 router = APIRouter(prefix="/api/v1/updates", tags=["updates"])
 
@@ -505,3 +520,128 @@ async def install_update(payload: InstallIn | None = None) -> dict[str, Any]:
         artifact=located,
         hint="更新请运行 `koven update`（或重新安装官方安装包）。",
     )
+
+
+def _github_repo_slug() -> str:
+    override = os.environ.get("KOVEN_GITHUB_REPO", "").strip()
+    if override and "/" in override and not override.startswith("/"):
+        return override
+    return DEFAULT_GITHUB_REPO
+
+
+def _pick_release_url(payload: dict[str, Any]) -> str | None:
+    assets = payload.get("assets")
+    if isinstance(assets, list):
+        for item in assets:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").lower()
+            dl = str(item.get("browser_download_url") or "").strip()
+            if name == "koven-setup.exe" and dl and is_https_url(dl):
+                return dl
+    html = str(payload.get("html_url") or "").strip()
+    return html if html and is_https_url(html) else None
+
+
+@router.get("/latest", response_model=UpdateCheckOut)
+async def check_latest_updates(refresh: bool = False) -> UpdateCheckOut:
+    """Best-effort release check via configured manifest or GitHub Releases (1h cache)."""
+    global _LATEST_CACHE
+    manifest_url = ""
+    try:
+        manifest_url = _manifest_url_checked()
+    except HTTPException:
+        manifest_url = ""
+
+    repo_slug = _github_repo_slug()
+    cache_key = manifest_url or f"github:{repo_slug}"
+    now_mono = time.monotonic()
+    if not refresh:
+        with _LATEST_CACHE_LOCK:
+            if (
+                _LATEST_CACHE is not None
+                and _LATEST_CACHE[1] == cache_key
+                and (now_mono - _LATEST_CACHE[0]) < _LATEST_CACHE_TTL_S
+            ):
+                return _LATEST_CACHE[2]
+
+    result: UpdateCheckOut
+    if manifest_url:
+        try:
+            async with _client() as client:
+                manifest = await _fetch_manifest(client, manifest_url)
+            current = _version_tuple(__version__)
+            latest_key = _version_tuple(manifest["version"])
+            result = UpdateCheckOut(
+                configured=True,
+                current_version=__version__,
+                latest=manifest["version"],
+                notes=manifest["notes"] or None,
+                url=manifest["url"] or None,
+                sha256=manifest["sha256"] or None,
+                update_available=None if current is None or latest_key is None else latest_key > current,
+                manifest_url=manifest_url,
+                checked_at=_now(),
+            )
+        except Exception:
+            return UpdateCheckOut(
+                configured=True,
+                current_version=__version__,
+                manifest_url=manifest_url,
+                checked_at=_now(),
+            )
+    else:
+        api_url = f"https://api.github.com/repos/{repo_slug}/releases/latest"
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"koven/{__version__}",
+        }
+        try:
+            async with _client() as client:
+                response = await client.get(api_url, headers=headers)
+            if response.status_code != 200:
+                return UpdateCheckOut(
+                    configured=True,
+                    current_version=__version__,
+                    checked_at=_now(),
+                )
+            payload = response.json()
+            if not isinstance(payload, dict):
+                return UpdateCheckOut(
+                    configured=True,
+                    current_version=__version__,
+                    checked_at=_now(),
+                )
+            raw_tag = str(payload.get("tag_name") or "").strip()
+            latest_clean = raw_tag.lstrip("v")
+            current = _version_tuple(__version__)
+            latest_key = _version_tuple(raw_tag)
+            if not latest_clean or latest_key is None:
+                return UpdateCheckOut(
+                    configured=True,
+                    current_version=__version__,
+                    checked_at=_now(),
+                )
+            body = payload.get("body")
+            notes = body[:4000] if isinstance(body, str) and body.strip() else None
+            result = UpdateCheckOut(
+                configured=True,
+                current_version=__version__,
+                latest=latest_clean,
+                notes=notes,
+                url=_pick_release_url(payload),
+                sha256=None,
+                update_available=None if current is None else latest_key > current,
+                manifest_url=None,
+                checked_at=_now(),
+            )
+        except Exception:
+            return UpdateCheckOut(
+                configured=True,
+                current_version=__version__,
+                checked_at=_now(),
+            )
+
+    with _LATEST_CACHE_LOCK:
+        _LATEST_CACHE = (now_mono, cache_key, result)
+    return result

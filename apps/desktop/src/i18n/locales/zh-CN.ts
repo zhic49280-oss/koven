@@ -3183,4 +3183,12 @@ export const zhCN = {
   'v5.state.offlineDesc': '无法连接 Koven 服务，请重试或通过网关设置切换远程地址。',
   'v5.state.openGateway': '配置网关',
   'v5.state.retryConnect': '重试连接',
+  'v5.update.availablePill': '发现新版本 v{version}',
+  'v5.update.modalTitle': '软件更新',
+  'v5.update.versionCompare': '当前版本 {current} → 最新版本 {latest}',
+  'v5.update.notesTitle': '更新说明',
+  'v5.update.noNotes': '该版本未附带更新说明。',
+  'v5.update.cliHint': '在终端运行以下命令一键平滑升级（保留所有配置与数据）：',
+  'v5.update.copyCmd': '复制升级命令',
+  'v5.update.openRelease': '下载 / 查看 Release',
 } as const

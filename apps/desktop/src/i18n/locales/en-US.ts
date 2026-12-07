@@ -3174,4 +3174,12 @@ export const enUS: Record<MessageKey, string> = {
   'v5.state.offlineDesc': 'Cannot reach the Koven service. Retry locally or configure a remote gateway URL.',
   'v5.state.openGateway': 'Configure gateway',
   'v5.state.retryConnect': 'Retry',
+  'v5.update.availablePill': 'Update v{version}',
+  'v5.update.modalTitle': 'Software Update',
+  'v5.update.versionCompare': 'Current {current} -> Latest {latest}',
+  'v5.update.notesTitle': 'Release notes',
+  'v5.update.noNotes': 'No release notes published for this tag.',
+  'v5.update.cliHint': 'Run this command in your terminal to upgrade seamlessly:',
+  'v5.update.copyCmd': 'Copy command',
+  'v5.update.openRelease': 'Open Release / Setup',
 }

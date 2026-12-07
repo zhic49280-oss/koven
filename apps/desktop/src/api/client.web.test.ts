@@ -90,4 +90,27 @@ describe('Web gateway runtime fallback', () => {
       mode: 'local',
     })
   })
+
+  it('bootstraps same-origin gateway config from #gateway_token hash and cleans URL', async () => {
+    const storage = createSessionStorageMock()
+    const replaceState = vi.fn()
+    vi.stubGlobal('window', {
+      sessionStorage: storage,
+      location: {
+        origin: 'http://127.0.0.1:8766',
+        pathname: '/',
+        search: '',
+        hash: '#gateway_token=boot-token-123',
+      },
+      history: { replaceState },
+    })
+
+    const runtime = await resolveRuntime()
+    expect(runtime).toEqual({
+      baseUrl: 'http://127.0.0.1:8766',
+      token: 'boot-token-123',
+      mode: 'remote',
+    })
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/')
+  })
 })

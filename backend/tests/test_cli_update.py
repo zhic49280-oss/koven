@@ -358,7 +358,7 @@ def test_update_failure_keeps_old_desktop_and_other_sections(
 
     out = capsys.readouterr().out
     assert code == 2
-    assert "✗" in out and "主程序" in out
+    assert "✗" in out and "missing desktop executable" in out
     assert _manifest(home) == before
     assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == b"MZ fake electron main old"
 
@@ -873,7 +873,7 @@ def test_queue_is_idempotent_while_worker_alive(
 
     out = capsys.readouterr().out
     assert ok is True and reason == ""
-    assert "已有升级在进行" in out
+    assert "upgrade already in progress" in out
 
 
 def test_stale_lock_is_dropped(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -965,7 +965,7 @@ def test_desktop_update_skips_download_when_release_is_same_version(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "已是最新" in out
+    assert "up to date" in out
 
 
 def test_upgrade_refused_while_desktop_is_running(

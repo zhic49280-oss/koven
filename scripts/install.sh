@@ -40,55 +40,99 @@ FORCE=0
 VERBOSE=0
 DRY_RUN=0
 
+STEP_TOTAL=5
+
+format_elapsed() {
+  local start_ts="$1"
+  local now_ts elapsed
+  now_ts=$(date +%s)
+  elapsed=$((now_ts - start_ts))
+  printf '%ss' "$elapsed"
+}
+
 log() { printf '%s\n' "$*"; }
-step() { printf '\n=== %s ===\n' "$*" >&2; }
-ok() { printf '[OK] %s\n' "$*" >&2; }
-warn() { printf '[警告] %s\n' "$*" >&2; }
-err() { printf '[失败] %s\n' "$*" >&2; }
-plan() { printf '  [DryRun] %s\n' "$*" >&2; }
+step() {
+  local label="$1"
+  local detail="${2:-}"
+  if [[ -n "$detail" ]]; then
+    printf '%-22s %s\n' "$label" "$detail" >&2
+  else
+    printf '%s\n' "$label" >&2
+  fi
+}
+step_done() {
+  local label="$1"
+  local summary="$2"
+  local start_ts="$3"
+  printf '%-22s %-36s done (%s)\n' "$label" "$summary" "$(format_elapsed "$start_ts")" >&2
+}
+ok() { printf '  ✓ %s\n' "$*" >&2; }
+warn() { printf '  ! %s\n' "$*" >&2; }
+err() { printf '  ✗ %s\n' "$*" >&2; }
+plan() { printf '  [dry-run] %s\n' "$*" >&2; }
 show_cmd() { printf '    $ %s\n' "$*" >&2; }
+
+run_step_cmd() {
+    if [ "$VERBOSE" -eq 1 ]; then
+        show_cmd "$*"
+        "$@"
+        return $?
+    fi
+    local tmp_log
+    tmp_log="$(mktemp "${TMPDIR:-/tmp}/koven-step.XXXXXX")"
+    if "$@" >"$tmp_log" 2>&1; then
+        rm -f "$tmp_log"
+        return 0
+    fi
+    local rc=$?
+    if [ -s "$tmp_log" ]; then
+        tail -n 30 "$tmp_log" >&2 || true
+    fi
+    rm -f "$tmp_log"
+    return "$rc"
+}
 
 usage() {
     cat >&2 <<'EOF'
-用法：scripts/install.sh [选项]
+Usage: scripts/install.sh [options]
 
-  --home <目录>       数据根，透传给 koven setup --home
-  --version <标签>    指定 Release 版本（如 0.2.4 或 v0.2.4，默认最新）
-  --wheel <文件>      本地 wheel 全路径（离线/内网/内测）
-  --source <来源>     auto（默认）| release | git
-  --python <版本>     uv 托管的解释器版本（默认 3.12；或 python 可执行文件全路径）
-  --no-desktop        koven setup 跳过桌面壳
-  --skip-setup        只装 CLI，不跑 koven setup
-  --force             已装同版本也重装
-  --verbose           额外打印工具链落点（uv / Python / tool venv / koven 路径）
-  --dry-run           只探测并打印计划，不动系统
-  -h, --help          显示本帮助
+  --home <dir>        Data root, forwarded to koven setup --home
+  --version <tag>     GitHub Release version (e.g. 0.2.4 or v0.2.4; default: latest)
+  --wheel <file>      Local wheel path (offline/air-gapped/prerelease install)
+  --source <source>   auto (default) | release | git
+  --python <ver>      uv-managed Python version (default: 3.12) or full python path
+  --no-desktop        Skip desktop shell during koven setup
+  --skip-setup        Install CLI only; skip koven setup
+  --force             Reinstall even if the same version is already installed
+  --verbose           Print toolchain paths (uv / Python / tool venv / koven bin) and command output
+  --dry-run           Inspect environment and print plan without modifying files
+  -h, --help          Show this help message
 
-示例：
+Examples:
   scripts/install.sh --home ~/.koven --no-desktop
   scripts/install.sh --wheel ./koven_agent-0.2.4-py3-none-any.whl
   scripts/install.sh --dry-run
 EOF
 }
 
-#: 某一步失败：打印原因 + 可复制命令，统一 exit 1。
+#: Print actionable failure diagnostics and exit 1.
 fail_step() {
     local step_name="$1"
     local reason="$2"
     shift 2
-    err "${step_name}失败：${reason}"
+    err "${step_name} failed: ${reason}"
     if [ "$#" -gt 0 ]; then
-        log '  可以手动执行（复制即用）：' >&2
+        log '  Run manually to retry:' >&2
         local line
         for line in "$@"; do
             printf '    %s\n' "$line" >&2
         done
     fi
-    log '  修好后重跑同一条安装命令即可（已完成的步骤会跳过）。' >&2
+    log '  Fix the error above and re-run the installer (completed steps will be skipped).' >&2
     exit 1
 }
 
-#: 参数错误统一 exit 2。
+#: Invalid argument handling -> exit 2.
 arg_error() {
     err "$*"
     exit 2
@@ -96,15 +140,15 @@ arg_error() {
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --home) [ "$#" -ge 2 ] || arg_error '--home 需要一个目录参数'; HOME_DIR="$2"; shift 2 ;;
+        --home) [ "$#" -ge 2 ] || arg_error '--home requires a directory argument'; HOME_DIR="$2"; shift 2 ;;
         --home=*) HOME_DIR="${1#*=}"; shift ;;
-        --version) [ "$#" -ge 2 ] || arg_error '--version 需要一个版本参数'; VERSION="$2"; shift 2 ;;
+        --version) [ "$#" -ge 2 ] || arg_error '--version requires a version argument'; VERSION="$2"; shift 2 ;;
         --version=*) VERSION="${1#*=}"; shift ;;
-        --wheel) [ "$#" -ge 2 ] || arg_error '--wheel 需要一个文件参数'; WHEEL_PATH="$2"; shift 2 ;;
+        --wheel) [ "$#" -ge 2 ] || arg_error '--wheel requires a file path'; WHEEL_PATH="$2"; shift 2 ;;
         --wheel=*) WHEEL_PATH="${1#*=}"; shift ;;
-        --source) [ "$#" -ge 2 ] || arg_error '--source 需要一个值'; SOURCE="$2"; shift 2 ;;
+        --source) [ "$#" -ge 2 ] || arg_error '--source requires a value'; SOURCE="$2"; shift 2 ;;
         --source=*) SOURCE="${1#*=}"; shift ;;
-        --python) [ "$#" -ge 2 ] || arg_error '--python 需要一个值'; PYTHON_SPEC="$2"; shift 2 ;;
+        --python) [ "$#" -ge 2 ] || arg_error '--python requires a value'; PYTHON_SPEC="$2"; shift 2 ;;
         --python=*) PYTHON_SPEC="${1#*=}"; shift ;;
         --no-desktop) NO_DESKTOP=1; shift ;;
         --skip-setup) SKIP_SETUP=1; shift ;;
@@ -112,18 +156,16 @@ while [ "$#" -gt 0 ]; do
         --verbose) VERBOSE=1; shift ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) usage; exit 0 ;;
-        *) arg_error "未知参数：$1（--help 看用法）" ;;
+        *) arg_error "unknown option: $1 (--help for usage)" ;;
     esac
 done
 
 case "$SOURCE" in
     auto|release|git) ;;
-    *) arg_error "--source 只接受 auto / release / git，收到：${SOURCE}" ;;
+    *) arg_error "--source must be auto / release / git, got: ${SOURCE}" ;;
 esac
 
-# 工具链全部收进数据根（与 Node/浏览器同一套语义）：uv 本体、托管解释器、
-# uv tool venv、koven 命令目录、缓存，一个都不借用户环境（~/.local/bin、
-# ~/.local/share/uv）。必须放在参数解析之后：--home 会改变落点。
+# All managed toolchain artifacts stay under RUNTIME_ROOT (self-contained).
 RUNTIME_ROOT="${HOME_DIR:-${KOVEN_HOME:-$HOME/.koven}}"
 UV_DIR="$RUNTIME_ROOT/runtime/uv"
 UV_EXE_PATH="$UV_DIR/uv"
@@ -131,7 +173,7 @@ PYTHON_DIR="$RUNTIME_ROOT/runtime/python"
 TOOL_DIR="$RUNTIME_ROOT/runtime/uv-tools"
 BIN_DIR="$RUNTIME_ROOT/bin"
 UV_CACHE_DIR_PATH="$RUNTIME_ROOT/cache/uv"
-#: 每条 uv 命令都必须带着这一套；少一个就会写回用户级目录。
+#: Export all uv environment variables on every invocation so uv never writes outside RUNTIME_ROOT.
 export UV_PYTHON_INSTALL_DIR="$PYTHON_DIR"
 export UV_TOOL_DIR="$TOOL_DIR"
 export UV_TOOL_BIN_DIR="$BIN_DIR"
@@ -141,17 +183,17 @@ WHEEL_FULL=""
 TARGET_VERSION=""
 if [ -n "$WHEEL_PATH" ]; then
     if [ ! -f "$WHEEL_PATH" ]; then
-        arg_error "--wheel 不存在：${WHEEL_PATH}"
+        arg_error "--wheel not found: ${WHEEL_PATH}"
     fi
     case "$WHEEL_PATH" in
         *.whl|*.WHL) ;;
-        *) arg_error "--wheel 不是 .whl：${WHEEL_PATH}" ;;
+        *) arg_error "--wheel must be .whl: ${WHEEL_PATH}" ;;
     esac
     WHEEL_FULL="$(cd "$(dirname "$WHEEL_PATH")" && pwd)/$(basename "$WHEEL_PATH")"
     TARGET_VERSION="$(basename "$WHEEL_FULL" | sed -n 's/^koven_agent-\([0-9][^-]*\)-.*\.whl$/\1/p')"
 fi
 
-#: python_supported 3.12 → true；只认 3.11–3.13（与 requires-python 一致）。
+#: python_supported 3.12 -> true; accepts 3.11–3.13 (matches requires-python).
 python_supported() {
     local major minor
     major="$(printf '%s' "$1" | cut -d. -f1)"
@@ -164,27 +206,28 @@ if [ -n "$PYTHON_SPEC" ]; then
     case "$PYTHON_SPEC" in
         */*|*.exe)
             if [ ! -f "$PYTHON_SPEC" ]; then
-                arg_error "--python 路径不存在：${PYTHON_SPEC}"
+                arg_error "--python path not found: ${PYTHON_SPEC}"
             fi
             PYTHON_EXE="$PYTHON_SPEC"
             ;;
         *)
             if ! printf '%s' "$PYTHON_SPEC" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
-                arg_error "--python 只接受版本号（如 3.12）或解释器全路径，收到：${PYTHON_SPEC}"
+                arg_error "--python accepts a version (e.g. 3.12) or full interpreter path, got: ${PYTHON_SPEC}"
             fi
             if ! python_supported "$PYTHON_SPEC"; then
-                arg_error "--python ${PYTHON_SPEC} 不在 3.11–3.13 内（backend/pyproject.toml 的 requires-python = '>=3.11,<3.14'）"
+                arg_error "--python ${PYTHON_SPEC} is outside 3.11–3.13 (backend/pyproject.toml requires-python = '>=3.11,<3.14')"
             fi
             ;;
     esac
 fi
 
-log 'Koven 一键安装（uv 自带 Python 3.12 + uv tool install + koven setup）'
-if [ "$DRY_RUN" -eq 1 ]; then log '模式：DryRun（只探测与打印计划，不修改系统）'; fi
+log 'koven-agent installer (self-managed uv + Python 3.12 + koven setup)'
+log "  home: ${RUNTIME_ROOT}"
+if [ "$DRY_RUN" -eq 1 ]; then log '  dry-run: inspection & plan only (no files modified)'; fi
 if [ -n "$VERSION" ]; then
     case "$VERSION" in
-        v*) log "目标版本：${VERSION}" ;;
-        *) log "目标版本：v${VERSION}" ;;
+        v*) log "  target: ${VERSION}" ;;
+        *) log "  target: v${VERSION}" ;;
     esac
 fi
 
@@ -220,7 +263,7 @@ uv_standalone_url() {
 #: 把 uv 官方独立版下载并解到 <home>/runtime/uv；不跑 astral 安装脚本。
 install_uv() {
     if ! command -v curl >/dev/null 2>&1; then
-        warn '没有 curl：请自行下载 uv 后放到 '"$UV_DIR"
+        warn 'curl not found; download uv manually into '"$UV_DIR"
         return 1
     fi
     local url cache archive staging binary
@@ -229,21 +272,21 @@ install_uv() {
     archive="$cache/$(basename "$url")"
     staging="$cache/.uv-staging-$$"
     mkdir -p "$UV_DIR" "$cache" "$staging" || return 1
-    log "==> $url" >&2
+    if [ "$VERBOSE" -eq 1 ]; then show_cmd "curl -fsSL -o $archive $url"; fi
     if ! curl -fsSL -o "$archive" "$url"; then
-        warn "下载 uv 失败：$url"
+        warn "failed to download uv: $url"
         rm -rf "$staging"
         return 1
     fi
     if ! tar -xzf "$archive" -C "$staging"; then
-        warn "解压 uv 失败：$archive"
+        warn "failed to extract uv archive: $archive"
         rm -f "$archive"
         rm -rf "$staging"
         return 1
     fi
     binary="$(find "$staging" -type f -name uv -perm -u+x | head -n 1 || true)"
     if [ -z "$binary" ]; then
-        warn "解压后找不到 uv 可执行文件（$staging）"
+        warn "uv binary not found after extracting archive ($staging)"
         rm -f "$archive"
         rm -rf "$staging"
         return 1
@@ -347,55 +390,56 @@ download_release_wheel() {
 
 
 # === 1. uv ===
-step '1. 就绪 uv（下载到 <home>/runtime/uv；不调用全局安装器）'
+STEP_TS=$(date +%s)
+step '[1/5] runtime/uv' 'checking managed uv'
 UV_EXE="$(find_uv || true)"
 UV_USABLE=0
 if uv_usable "$UV_EXE"; then
     UV_USABLE=1
-    ok "uv：$("$UV_EXE" --version)（${UV_EXE}）"
+    step_done '[1/5] runtime/uv' "$("$UV_EXE" --version) (cached)" "$STEP_TS"
 else
     if [ -n "$UV_EXE" ]; then
-        warn "${UV_EXE} 跑不起来；按未安装处理，重新下载"
+        warn "${UV_EXE} failed to run; reinstalling standalone uv"
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
-        log '==> uv 未安装：实跑时下载官方独立版' >&2
-        plan "下载 $(uv_standalone_url)"
-        plan "解压 uv 到 ${UV_DIR}/uv"
+        log '==> uv not installed: would download standalone archive' >&2
+        plan "download $(uv_standalone_url)"
+        plan "extract uv -> ${UV_DIR}/uv"
         UV_EXE="$UV_EXE_PATH"
     else
-        log '==> uv 未安装，下载到 <home>' >&2
         if ! install_uv; then
-            fail_step 'uv 安装' "下载 uv 官方独立包失败（$(uv_standalone_url)）" \
+            fail_step '[1/5] runtime/uv' "failed to download standalone uv ($(uv_standalone_url))" \
                 "curl -fsSL -o uv.tar.gz \"$(uv_standalone_url)\"" \
                 "mkdir -p \"$UV_DIR\" && tar -xzf uv.tar.gz -C \"$UV_DIR\" --strip-components=1" \
-                "# 解压出的 uv 放到 ${UV_EXE_PATH} 后重跑本脚本"
+                "# Re-run this installer after placing uv at ${UV_EXE_PATH}"
         fi
         UV_EXE="$UV_EXE_PATH"
         if ! uv_usable "$UV_EXE"; then
-            fail_step 'uv 安装' "装完 ${UV_EXE} 仍然跑不起来" \
+            fail_step '[1/5] runtime/uv' "${UV_EXE} failed self-check after install" \
                 "\"$UV_EXE\" --version"
         fi
         UV_USABLE=1
-        ok "uv 已就绪：${UV_EXE}"
+        step_done '[1/5] runtime/uv' "installed -> ${UV_EXE}" "$STEP_TS"
     fi
 fi
-#: koven 命令目录排在 PATH 最前：本次安装里裸 `koven` 命中我们装的那份。
+#: Prepend BIN_DIR to PATH for this session so bare `koven` resolves to the managed binary.
 export PATH="$BIN_DIR:$PATH"
 
 
-# === 2. uv 托管的 Python ===
-step '2. 拿 uv 托管的 Python（不依赖系统 Python）'
+# === 2. uv managed Python ===
+STEP_TS=$(date +%s)
+step '[2/5] runtime/python' "checking Python ${PYTHON_SPEC}"
 if [ -n "$PYTHON_EXE" ]; then
     if ! "$PYTHON_EXE" -c 'import sys' >/dev/null 2>&1; then
-        fail_step 'Python 检查' "--python 指定的解释器跑不起来：${PYTHON_EXE}" \
+        fail_step '[2/5] runtime/python' "--python interpreter failed to run: ${PYTHON_EXE}" \
             "${PYTHON_EXE} --version" \
             'uv python install 3.12'
     fi
     PY_VERSION="$("$PYTHON_EXE" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
     if ! python_supported "$PY_VERSION"; then
-        fail_step 'Python 检查' "--python 是 ${PY_VERSION}，需要 3.11–3.13" 'uv python install 3.12'
+        fail_step '[2/5] runtime/python' "--python is ${PY_VERSION}, requires 3.11–3.13" 'uv python install 3.12'
     fi
-    ok "Python：${PY_VERSION}（${PYTHON_EXE}，显式指定）"
+    step_done '[2/5] runtime/python' "Python ${PY_VERSION} (explicit)" "$STEP_TS"
 else
     MANAGED=""
     if [ "$UV_USABLE" -eq 1 ] || [ "$DRY_RUN" -eq 0 ]; then
@@ -403,89 +447,87 @@ else
     fi
     if [ -z "$MANAGED" ]; then
         if [ "$DRY_RUN" -eq 1 ]; then
-            log "==> DryRun：未安装 Python ${PYTHON_SPEC}，实跑时由 uv 下载" >&2
+            log "==> dry-run: Python ${PYTHON_SPEC} missing, would install via uv" >&2
             plan "$UV_EXE python install --no-bin $PYTHON_SPEC"
             MANAGED="$(resolve_managed_python "$UV_EXE" "$PYTHON_SPEC" || true)"
         else
-            log "==> uv python install --no-bin ${PYTHON_SPEC}（uv 自己下载 CPython，不碰系统 Python）" >&2
             PY_INSTALL_CODE=0
-            "$UV_EXE" python install --no-bin "$PYTHON_SPEC" || PY_INSTALL_CODE=$?
+            run_step_cmd "$UV_EXE" python install --no-bin "$PYTHON_SPEC" || PY_INSTALL_CODE=$?
             if [ "$PY_INSTALL_CODE" -ne 0 ]; then
-                fail_step 'Python 安装' "uv python install 退出码 ${PY_INSTALL_CODE}" \
+                fail_step '[2/5] runtime/python' "uv python install exited ${PY_INSTALL_CODE}" \
                     "$UV_EXE python install --no-bin $PYTHON_SPEC" \
                     "find \"$PYTHON_DIR\" -name 'python3*' -type f" \
-                    '# 网络受限时检查代理（HTTPS_PROXY）'
+                    '# If behind a proxy/mirror, check HTTPS_PROXY'
             fi
             MANAGED="$(resolve_managed_python "$UV_EXE" "$PYTHON_SPEC" || true)"
         fi
         if [ -z "$MANAGED" ]; then
             if [ "$DRY_RUN" -eq 1 ]; then
-                MANAGED="<uv 托管的 ${PYTHON_SPEC} 解释器>"
+                MANAGED="<uv-managed Python ${PYTHON_SPEC}>"
             else
-                fail_step 'Python 安装' "装完 ${PYTHON_DIR} 里仍没有解释器" \
+                fail_step '[2/5] runtime/python' "python interpreter missing under ${PYTHON_DIR} after install" \
                     "$UV_EXE python install --no-bin $PYTHON_SPEC" \
                     "find \"$PYTHON_DIR\" -name 'python3*' -type f"
             fi
         elif [ "$DRY_RUN" -eq 0 ]; then
-            ok "Python：uv 托管 ${PYTHON_SPEC}（${MANAGED}）"
+            step_done '[2/5] runtime/python' "installed Python ${PYTHON_SPEC}" "$STEP_TS"
         fi
     else
-        ok "Python：uv 托管 ${PYTHON_SPEC}（${MANAGED}）"
+        step_done '[2/5] runtime/python' "Python ${PYTHON_SPEC} (cached)" "$STEP_TS"
     fi
     PYTHON_EXE="$MANAGED"
 fi
 
-# === 3. 安装 CLI ===
-step '3. 安装 CLI（uv tool install：koven-agent → koven）'
+# === 3. koven-agent CLI ===
+STEP_TS=$(date +%s)
+step '[3/5] koven-agent' 'resolving package source'
 WHEEL_SOURCE=""
 SOURCE_PENDING=0
 RELEASE_TMP=""
 if [ -n "$WHEEL_FULL" ]; then
     WHEEL_SOURCE="$WHEEL_FULL"
     if [ -n "$TARGET_VERSION" ]; then
-        ok "来源：本地 wheel ${WHEEL_FULL}（版本 ${TARGET_VERSION}）"
+        ok "source: local wheel ${WHEEL_FULL} (version ${TARGET_VERSION})"
     else
-        ok "来源：本地 wheel ${WHEEL_FULL}（版本 未知）"
+        ok "source: local wheel ${WHEEL_FULL} (version unknown)"
     fi
 elif [ "$SOURCE" = "git" ]; then
     WHEEL_SOURCE="$GIT_SOURCE"
-    ok "来源：git 源码 ${GIT_SOURCE}"
+    ok "source: git ${GIT_SOURCE}"
 else
     if [ "$DRY_RUN" -eq 1 ]; then
-        log '==> 计划：从 GitHub Release 取 wheel（DryRun 未下载）' >&2
-        plan "1) gh release download --repo ${REPO_SLUG} --pattern \"${WHEEL_PATTERN}\" -D <临时目录>"
-        plan "   下载地址就是 Release 资产 URL：${RELEASE_DOWNLOAD_BASE}/<tag>/koven_agent-<版本>-py3-none-any.whl"
-        plan '   （私有仓库需要 GITHUB_TOKEN；有本机 gh 登录时走上面第 1 条）'
-        plan '2) GITHUB_TOKEN + GitHub API 选资产'
-        plan '3) 匿名 GitHub API（仓库公开后）'
+        log '==> plan: fetch release wheel from GitHub Releases (not downloaded in dry-run)' >&2
+        plan "1) gh release download --repo ${REPO_SLUG} --pattern \"${WHEEL_PATTERN}\" -D <temp-dir>"
+        plan "   asset URL: ${RELEASE_DOWNLOAD_BASE}/<tag>/koven_agent-<version>-py3-none-any.whl"
+        plan '2) GITHUB_TOKEN + GitHub API release asset lookup'
+        plan '3) unauthenticated GitHub API (public repository)'
         if [ "$SOURCE" = "auto" ]; then
-            plan "以上都拿不到 → 回退 git 源码：${GIT_SOURCE}"
+            plan "fallback -> git source: ${GIT_SOURCE}"
         else
-            plan '以上都拿不到 → 直接失败（--source release 不回退 git）'
+            plan 'if unavailable -> fail (--source release disables git fallback)'
         fi
         SOURCE_PENDING=1
     else
         RELEASE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/koven-install-wheel.XXXXXX")"
         trap 'rm -rf "${RELEASE_TMP:-}"' EXIT
-        log '==> 尝试从 GitHub Release 取 wheel' >&2
         WHEEL_SOURCE="$(download_release_wheel "$RELEASE_TMP" || true)"
         if [ -n "$WHEEL_SOURCE" ] && [ -f "$WHEEL_SOURCE" ]; then
             TARGET_VERSION="$(basename "$WHEEL_SOURCE" | sed -n 's/^koven_agent-\([0-9][^-]*\)-.*\.whl$/\1/p')"
             if [ -n "$TARGET_VERSION" ]; then
-                ok "来源：GitHub Release wheel ${WHEEL_SOURCE}（版本 ${TARGET_VERSION}）"
+                ok "source: GitHub Release wheel ${WHEEL_SOURCE} (version ${TARGET_VERSION})"
             else
-                ok "来源：GitHub Release wheel ${WHEEL_SOURCE}（版本 未知）"
+                ok "source: GitHub Release wheel ${WHEEL_SOURCE} (version unknown)"
             fi
         else
             WHEEL_SOURCE=""
             if [ "$SOURCE" = "release" ]; then
-                fail_step 'CLI 安装' '按 --source release 只允许 Release wheel，但没拿到' \
+                fail_step '[3/5] koven-agent' '--source release requires a GitHub Release wheel' \
                     "gh release download --repo ${REPO_SLUG} --pattern \"${WHEEL_PATTERN}\" -D ." \
-                    "uv tool install --python \"${PYTHON_EXE}\" --from ./koven_agent-<版本>-py3-none-any.whl ${DIST_NAME}" \
+                    "uv tool install --python \"${PYTHON_EXE}\" --from ./koven_agent-<version>-py3-none-any.whl ${DIST_NAME}" \
                     "uv tool install --python \"${PYTHON_EXE}\" --from \"${GIT_SOURCE}\" ${DIST_NAME}"
             fi
             WHEEL_SOURCE="$GIT_SOURCE"
-            ok "回退来源：git 源码 ${GIT_SOURCE}"
+            ok "fallback source: git ${GIT_SOURCE}"
         fi
     fi
 fi
@@ -495,9 +537,7 @@ if [ "$DRY_RUN" -eq 0 ] && [ "$UV_USABLE" -eq 1 ]; then
     INSTALLED_VERSION="$(installed_tool_version "$UV_EXE")"
 fi
 if [ -n "$INSTALLED_VERSION" ]; then
-    ok "已安装：${DIST_NAME} ${INSTALLED_VERSION}"
-else
-    log '已安装：无（首次安装）' >&2
+    ok "installed: ${DIST_NAME} ${INSTALLED_VERSION}"
 fi
 
 INSTALL_ACTION='install'
@@ -514,9 +554,9 @@ fi
 if [ "$SOURCE_PENDING" -eq 1 ]; then
     FORCE_ARG=""
     if [ "$INSTALL_ACTION" != "install" ]; then FORCE_ARG=" --force"; fi
-    plan "Release 可得时：${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from <下载到的 koven_agent-*.whl> ${DIST_NAME}"
+    plan "on release wheel: ${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from <downloaded koven_agent-*.whl> ${DIST_NAME}"
     if [ "$SOURCE" = "auto" ]; then
-        plan "回退 git 时：${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from ${GIT_SOURCE} ${DIST_NAME}"
+        plan "on git fallback:   ${UV_EXE} tool install --python \"${PYTHON_EXE}\"${FORCE_ARG} --from ${GIT_SOURCE} ${DIST_NAME}"
     fi
 elif [ -n "$WHEEL_SOURCE" ]; then
     INSTALL_ARGV=("$UV_EXE" tool install --python "$PYTHON_EXE")
@@ -524,27 +564,27 @@ elif [ -n "$WHEEL_SOURCE" ]; then
     INSTALL_ARGV+=(--from "$WHEEL_SOURCE" "$DIST_NAME")
 
     if [ "$INSTALL_ACTION" = "skip" ]; then
-        ok "已经是 ${INSTALLED_VERSION}，跳过安装（幂等；要强制重装加 --force）"
+        step_done '[3/5] koven-agent' "${INSTALLED_VERSION} already installed, skipped (--force to reinstall)" "$STEP_TS"
     elif [ "$DRY_RUN" -eq 1 ]; then
-        plan "将执行：$(printf '%q ' "${INSTALL_ARGV[@]}")"
+        plan "will run: $(printf '%q ' "${INSTALL_ARGV[@]}")"
     else
-        log "==> $(printf '%q ' "${INSTALL_ARGV[@]}")" >&2
-        if ! "${INSTALL_ARGV[@]}"; then
-            fail_step 'CLI 安装' 'uv tool install 非 0 退出' \
+        if ! run_step_cmd "${INSTALL_ARGV[@]}"; then
+            fail_step '[3/5] koven-agent' 'uv tool install returned non-zero exit' \
                 "$(printf '%q ' "${INSTALL_ARGV[@]}")" \
                 "uv python install --no-bin ${PYTHON_SPEC}" \
                 "uv tool install --python \"${PYTHON_EXE}\" --from \"${GIT_SOURCE}\" ${DIST_NAME}" \
                 'uv tool dir --bin' \
-                '# 仍失败时看 uv 输出的真实错误（网络 / PyPI / 仓库权限）'
+                '# Check uv output above (network / PyPI / repository access)'
         fi
-        ok 'CLI 安装完成'
+        step_done '[3/5] koven-agent' "installed ${TARGET_VERSION:-$DIST_NAME}" "$STEP_TS"
     fi
 else
-    plan '未选择来源：本次不执行（用 --wheel / --source 指定）'
+    plan 'no package source selected (pass --wheel or --source)'
 fi
 
 # === 4. koven setup ===
-step '4. 初始化（koven setup）'
+STEP_TS=$(date +%s)
+step '[4/5] setup' 'initializing home & runtimes'
 KOVEN_EXE=""
 if [ -x "$BIN_DIR/koven" ]; then
     KOVEN_EXE="$BIN_DIR/koven"
@@ -563,64 +603,70 @@ if [ -z "$KOVEN_EXE" ]; then
         KOVEN_EXE='koven'
     else
         UV_BIN_HINT="$("$UV_EXE" tool dir --bin 2>/dev/null || printf '%s' "$BIN_DIR")"
-        fail_step '查找 koven' "uv tool install 装完了但 ${BIN_DIR} 里没有 koven" \
+        fail_step '[4/5] setup' "uv tool install finished but koven binary was not found in ${BIN_DIR}" \
             'uv tool dir --bin' \
-            "uv tool install --python \"<uv 托管的 ${PYTHON_SPEC} 解释器>\" --from \"${GIT_SOURCE}\" ${DIST_NAME}" \
+            "uv tool install --python \"<uv-managed Python ${PYTHON_SPEC}>\" --from \"${GIT_SOURCE}\" ${DIST_NAME}" \
             'koven --version' \
-            "# 把 ${UV_BIN_HINT} 加进 PATH（如 ~/.bashrc / ~/.zshrc），重开终端再试"
+            "# Add ${UV_BIN_HINT} to PATH (~/.bashrc or ~/.zshrc) and open a new terminal"
     fi
 fi
 
 if [ "$SKIP_SETUP" -eq 1 ]; then
-    warn '已指定 --skip-setup：跳过 koven setup'
+    step_done '[4/5] setup' 'skipped (--skip-setup)' "$STEP_TS"
 else
     SETUP_ARGV=("$KOVEN_EXE" setup)
     if [ -n "$HOME_DIR" ]; then SETUP_ARGV+=(--home "$HOME_DIR"); fi
     if [ "$NO_DESKTOP" -eq 1 ]; then SETUP_ARGV+=(--no-desktop); fi
     if [ "$DRY_RUN" -eq 1 ]; then
-        plan "将执行：$(printf '%q ' "${SETUP_ARGV[@]}")"
+        plan "will run: $(printf '%q ' "${SETUP_ARGV[@]}")"
     else
-        log "==> $(printf '%q ' "${SETUP_ARGV[@]}")" >&2
-        if ! "${SETUP_ARGV[@]}"; then
-            fail_step 'koven setup' '退出码非 0（家目录 / 浏览器 / 桌面壳任一步失败）' \
+        if ! run_step_cmd "${SETUP_ARGV[@]}"; then
+            fail_step '[4/5] setup' 'koven setup exited non-zero' \
                 "$(printf '%q ' "${SETUP_ARGV[@]}")" \
                 "$(printf '%q ' "$KOVEN_EXE" setup-browser)" \
                 "$(printf '%q ' "$KOVEN_EXE" doctor)"
         fi
+        step_done '[4/5] setup' 'home / secrets / runtimes' "$STEP_TS"
     fi
 fi
 
-# === 5. 验收 ===
-step '5. 验收'
+# === 5. verify ===
+STEP_TS=$(date +%s)
+step '[5/5] verify' 'checking koven CLI'
 if [ "$DRY_RUN" -eq 1 ]; then
-    plan '将执行：koven --version'
+    plan 'will run: koven --version'
     log ''
-    log 'DryRun 完成：未安装、未改动任何文件。去掉 --dry-run 即按上面的计划执行。'
+    log 'Dry-run complete: no files were modified. Re-run without --dry-run to apply.'
     exit 0
 fi
 
 if ! VERSION_TEXT="$("$KOVEN_EXE" --version 2>&1)"; then
-    fail_step '验收' 'koven --version 非 0 退出' \
+    fail_step '[5/5] verify' 'koven --version returned non-zero exit' \
         "$(printf '%q ' "$KOVEN_EXE" --version)" \
-        '# 把 uv 的 bin 目录加进 PATH 后重开终端再试'
+        '# Add uv bin directory to PATH and open a new terminal'
 fi
-ok "koven --version：${VERSION_TEXT}"
+step_done '[5/5] verify' "koven --version: ${VERSION_TEXT}" "$STEP_TS"
 
 log ''
-log '安装完成。下一步：'
-log '  koven doctor'
-log '  koven serve'
+NEW_VERSION="${VERSION_TEXT#koven }"
+if [ -n "$INSTALLED_VERSION" ] && [ "$INSTALLED_VERSION" != "$NEW_VERSION" ]; then
+    log "✓ Koven ready (${INSTALLED_VERSION} -> ${NEW_VERSION})"
+else
+    log "✓ Koven ${NEW_VERSION} ready"
+fi
+log '  koven doctor   # diagnostics'
+log '  koven serve    # start server + Web UI'
 if [ "$VERBOSE" -eq 1 ]; then
     log ''
-    log "工具链（都在 $RUNTIME_ROOT 里）："
+    log "Toolchain (${RUNTIME_ROOT}):"
     log "  uv:         $UV_EXE_PATH"
     log "  Python:     $PYTHON_DIR"
     log "  tool venv:  $TOOL_DIR"
-    log "  koven 命令: $BIN_DIR"
+    log "  koven bin:  $BIN_DIR"
 fi
 log ''
-log '升级：koven update'
+log '  koven update   # upgrade CLI'
 if ! command -v koven >/dev/null 2>&1; then
-    log "提示：当前终端还没有 koven，重开终端或把 $BIN_DIR 加进 PATH 即可。"
+    log "Note: koven is not on PATH yet; open a new terminal or add ${BIN_DIR} to PATH."
 fi
 exit 0

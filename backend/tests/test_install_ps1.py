@@ -178,7 +178,7 @@ def test_dry_run_with_local_wheel_prints_uv_plan(
     )
 
     assert code == 0, output
-    assert "来源：本地 wheel" in output
+    assert "source: local wheel" in output
     assert "0.1.0" in output
     # uv 自带 Python：DryRun 必须把下载与安装命令都写出来。
     assert "python install --no-bin 3.12" in output
@@ -206,7 +206,7 @@ def test_dry_run_without_home_uv_plans_self_download(
     )
 
     assert code == 0, output
-    assert "uv 未安装" in output
+    assert "uv not installed" in output
     assert "uv-x86_64-pc-windows-msvc.zip" in output
     assert str(home / "runtime" / "uv") in output
     assert "winget install" not in output.lower()
@@ -218,7 +218,7 @@ def test_missing_wheel_path_exits_2(tmp_path: Path) -> None:
     code, output = _run(["-DryRun", "-WheelPath", str(tmp_path / "nope.whl")])
 
     assert code == 2, output
-    assert "-WheelPath 不存在" in output
+    assert "-WheelPath not found" in output
 
 
 def test_non_wheel_path_exits_2(tmp_path: Path) -> None:
@@ -228,14 +228,14 @@ def test_non_wheel_path_exits_2(tmp_path: Path) -> None:
     code, output = _run(["-DryRun", "-WheelPath", str(bad)])
 
     assert code == 2, output
-    assert "-WheelPath 不是 .whl" in output
+    assert "-WheelPath must be .whl" in output
 
 
 def test_bad_source_exits_2() -> None:
     code, output = _run(["-DryRun", "-Source", "pipx"])
 
     assert code == 2, output
-    assert "-Source 只接受" in output
+    assert "-Source must be" in output
 
 
 def test_python_314_is_rejected_exit_2() -> None:
@@ -298,7 +298,7 @@ def test_installed_same_version_skips_tool_install(
     )
 
     assert code == 0, output
-    assert "跳过安装" in output
+    assert "skipped" in output
 
     uv_calls = _read(Path(env["FAKE_UV_LOG"]))
     assert "tool install" not in uv_calls, f"不该再跑 uv tool install，实际调用：{uv_calls}"
@@ -322,12 +322,12 @@ def test_finish_output_keeps_only_status_and_next_steps(
     )
 
     assert code == 0, output
-    assert "已安装" in output
+    assert "ready" in output
     tail = output[output.index("✓ Koven") :]
     assert "  koven serve" in tail
-    assert "升级：koven update" in tail
-    # 默认输出不打印工具链清单（只在 -Verbose）。
-    assert "工具链（都在" not in tail, tail
+    assert "koven update" in tail
+    # Toolchain details appear only when -Verbose is set.
+    assert "Toolchain (" not in tail, tail
     assert "CLI 由自管 uv 托管" not in output
 
 
@@ -344,6 +344,6 @@ def test_verbose_finish_lists_toolchain_paths(
     )
 
     assert code == 0, output
-    assert "工具链（都在" in output
+    assert "Toolchain (" in output
     assert str(home / "runtime" / "python") in output
     assert str(home / "bin") in output

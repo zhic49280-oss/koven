@@ -33,6 +33,16 @@ export function checkUpdates(signal?: AbortSignal): Promise<UpdateCheckResult> {
   return getJson<UpdateCheckResult>('/updates/check', signal)
 }
 
+export function checkLatestUpdates(
+  refresh = false,
+  signal?: AbortSignal
+): Promise<UpdateCheckResult> {
+  return getJson<UpdateCheckResult>(
+    `/updates/latest${refresh ? '?refresh=true' : ''}`,
+    signal
+  )
+}
+
 export function downloadUpdate(
   expectedSha256?: string | null,
   signal?: AbortSignal

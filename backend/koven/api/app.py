@@ -63,6 +63,7 @@ from koven.api.system import router as system_router
 from koven.api.system_config import router as system_config_router
 from koven.api.team import router as team_router
 from koven.api.updates import router as updates_router
+from koven.api.web_ui import mount_web_ui
 from koven.api.ws import router as ws_router
 
 #: Sidecar 版本串：与 ``koven --version`` 同源（``koven.__version__``）。
@@ -192,6 +193,8 @@ def create_app() -> FastAPI:
     async def health() -> dict[str, object]:
         """存活探针：返回健康状态、真实进程 PID 与 Sidecar 版本。"""
         return {"status": "ok", "pid": os.getpid(), "version": APP_VERSION}
+
+    mount_web_ui(app)
 
     return app
 

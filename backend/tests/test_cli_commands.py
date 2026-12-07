@@ -472,7 +472,7 @@ def test_setup_browser_skips_install_when_playwright_already_present(
     assert code == 0
     assert [argv for argv in recorded if "pip" in argv] == []
     assert any("chromium" in argv for argv in recorded)
-    assert "跳过" in captured.out
+    assert "skipped" in captured.out
 
 
 # ---------------------------------------------------------------------------
@@ -578,9 +578,9 @@ def test_setup_installs_desktop_from_latest_release_by_default(
     assert _desktop_manifest(home)["version"] == "1.2.3"
     # 浏览器与桌面都落在同一个 --home 下，不写默认位置。
     assert (home / "runtime" / "browser.json").is_file()
-    assert "桌面壳：就绪" in out and "1.2.3" in out
-    assert f"路径 {app_dir}" in out
-    assert "初始化完成" in out
+    assert "desktop" in out and "1.2.3" in out
+    assert str(app_dir) in out
+    assert "Koven setup complete" in out
 
 
 def test_setup_no_desktop_skips_desktop_install(
@@ -600,10 +600,10 @@ def test_setup_no_desktop_skips_desktop_install(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "已跳过（--no-desktop）" in out
+    assert "skipped (--no-desktop)" in out
     assert not (home / "desktop").exists()
     assert (home / "runtime" / "browser.json").is_file()
-    assert "初始化完成" in out
+    assert "Koven setup complete" in out
 
 
 def test_setup_skips_when_same_desktop_version_already_installed(
@@ -624,7 +624,7 @@ def test_setup_skips_when_same_desktop_version_already_installed(
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "已安装同一版本 1.0.0" in out and "跳过" in out
+    assert "already at 1.0.0" in out and "skipped" in out
     assert (home / "desktop" / "app" / "Koven.exe").read_bytes() == (
         b"MZ fake electron main first"
     )
@@ -670,11 +670,11 @@ def test_setup_desktop_failure_warns_but_exits_zero(
 
     captured = capsys.readouterr()
     assert code == 0
-    assert "桌面壳安装失败" in captured.err
-    assert "不回滚" in captured.err
+    assert "desktop install failed" in captured.err
+    assert "no rollback" in captured.err
     assert "koven setup --home" in captured.err
     assert "koven desktop install" in captured.err
-    assert "初始化完成（部分）" in captured.out
+    assert "Koven setup complete (partial" in captured.out
     assert (home / "runtime" / "browser.json").is_file()
     assert (home / "config.yaml").is_file()
     assert not (home / "desktop" / "app").exists()

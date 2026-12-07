@@ -125,14 +125,33 @@ $script:BinDir = ''
 $script:UvCacheDir = ''
 
 
-function Write-Step([int]$Number, [string]$Text) {
-  Write-Host ("→ {0}" -f $Text) -ForegroundColor Cyan
+$script:StepTotal = 6
+
+function Format-Elapsed([System.Diagnostics.Stopwatch]$Sw) {
+  $sec = $Sw.Elapsed.TotalSeconds
+  if ($sec -lt 10) { return ("{0:0.0}s" -f $sec) }
+  return ("{0:0}s" -f [Math]::Round($sec))
+}
+
+function Write-Step([int]$Number, [string]$Scope, [string]$Detail = '') {
+  $label = ("[{0}/{1}] {2}" -f $Number, $script:StepTotal, $Scope).PadRight(22)
+  if ($Detail) {
+    Write-Host ("{0} {1}" -f $label, $Detail) -ForegroundColor Cyan
+  } else {
+    Write-Host $label -ForegroundColor Cyan
+  }
+}
+
+function Write-StepDone([int]$Number, [string]$Scope, [string]$Summary, [System.Diagnostics.Stopwatch]$Sw) {
+  $label = ("[{0}/{1}] {2}" -f $Number, $script:StepTotal, $Scope).PadRight(22)
+  $padSummary = $Summary.PadRight(36)
+  Write-Host ("{0} {1} done ({2})" -f $label, $padSummary, (Format-Elapsed $Sw)) -ForegroundColor Green
 }
 
 function Write-Ok([string]$Text) { Write-Host ("  ✓ {0}" -f $Text) -ForegroundColor Green }
 function Write-Warn([string]$Text) { Write-Host ("  ! {0}" -f $Text) -ForegroundColor Yellow }
 function Write-Err([string]$Text) { Write-Host ("  ✗ {0}" -f $Text) -ForegroundColor Red }
-function Write-Plan([string]$Text) { Write-Host ("  [DryRun] {0}" -f $Text) -ForegroundColor DarkCyan }
+function Write-Plan([string]$Text) { Write-Host ("  [dry-run] {0}" -f $Text) -ForegroundColor DarkCyan }
 function Write-Cmd([string]$Text) { Write-Host ("    $ " + $Text) -ForegroundColor Gray }
 
 #: 只返回退出码：成功时把子进程输出吞掉（uv 的 54 个包、pip 的构建日志没人看），
@@ -160,16 +179,16 @@ function Format-Command([string[]]$Argv) {
   return ($parts -join ' ')
 }
 
-#: 某一步失败：打印原因 + 可复制命令，统一 exit 1。
+#: Print actionable failure diagnostics and exit 1.
 function Fail-Step([string]$Step, [string]$Reason, [string[]]$ManualCommands) {
-  Write-Err ("{0}失败：{1}" -f $Step, $Reason)
+  Write-Err ("{0} failed: {1}" -f $Step, $Reason)
   if ($ManualCommands.Count -gt 0) {
-    Write-Host '  可以手动执行（复制即用）：' -ForegroundColor Yellow
+    Write-Host '  Run manually to retry:' -ForegroundColor Yellow
     foreach ($line in $ManualCommands) {
       Write-Host ('    ' + $line) -ForegroundColor Yellow
     }
   }
-  Write-Host '  修好后重跑同一条安装命令即可（已完成的步骤会跳过）。' -ForegroundColor Yellow
+  Write-Host '  Fix the error above and re-run the installer (completed steps will be skipped).' -ForegroundColor Yellow
   exit 1
 }
 
@@ -500,7 +519,7 @@ function Get-UvBinHint([string]$UvExe) {
 # ---------------------------------------------------------------------------
 # 参数校验放在最前面：参数错是 exit 2，不是「安装失败」。
 if (-not (@('auto', 'release', 'git') -contains $Source)) {
-  Write-Err ("-Source 只接受 auto / release / git，收到：{0}" -f $Source)
+  Write-Err ("-Source must be auto / release / git, got: {0}" -f $Source)
   exit 2
 }
 
@@ -510,17 +529,17 @@ if ($WheelPath) {
   $wheelFull = $WheelPath
   try { $wheelFull = [System.IO.Path]::GetFullPath($WheelPath) } catch { }
   if (-not (Test-Path -LiteralPath $wheelFull -PathType Leaf)) {
-    Write-Err ("-WheelPath 不存在：{0}" -f $wheelFull)
+    Write-Err ("-WheelPath not found: {0}" -f $wheelFull)
     exit 2
   }
   if ([System.IO.Path]::GetExtension($wheelFull) -ine '.whl') {
-    Write-Err ("-WheelPath 不是 .whl：{0}" -f $wheelFull)
+    Write-Err ("-WheelPath must be .whl: {0}" -f $wheelFull)
     exit 2
   }
   $targetVersion = Get-WheelVersion $wheelFull
 }
 
-#: -Python 有两种写法：版本号（交给 uv 下载）或解释器全路径（跳过下载）。
+#: -Python accepts either a version string (managed by uv) or a full interpreter path.
 $pythonSpec = ''
 $pythonExe = ''
 if ($Python) {
@@ -528,30 +547,30 @@ if ($Python) {
     $pythonExe = $Python
     try { $pythonExe = [System.IO.Path]::GetFullPath($Python) } catch { }
     if (-not (Test-Path -LiteralPath $pythonExe -PathType Leaf)) {
-      Write-Err ("-Python 路径不存在：{0}" -f $pythonExe)
+      Write-Err ("-Python path not found: {0}" -f $pythonExe)
       exit 2
     }
   } elseif ($Python -match '^\d+\.\d+(\.\d+)?$') {
     if (-not (Test-PythonSupported $Python)) {
-      Write-Err ("-Python {0} 不在 3.11–3.13 内（backend/pyproject.toml 的 requires-python = '>=3.11,<3.14'）" -f $Python)
+      Write-Err ("-Python {0} is outside 3.11–3.13 (backend/pyproject.toml requires-python = '>=3.11,<3.14')" -f $Python)
       exit 2
     }
     $pythonSpec = $Python
   } else {
-    Write-Err ("-Python 只接受版本号（如 3.12）或 python.exe 全路径，收到：{0}" -f $Python)
+    Write-Err ("-Python accepts a version (e.g. 3.12) or full python.exe path, got: {0}" -f $Python)
     exit 2
   }
 }
 
-Write-Host 'Koven 一键安装（自管 uv + Python 3.12 + uv tool install + koven setup）' -ForegroundColor White
-$modeText = '仅 CLI（要桌面端加 -Desktop）'
-if ($Desktop) { $modeText = 'CLI + 桌面端（本机托管 Node 构建）' }
-elseif ($Prebuilt) { $modeText = 'CLI + 桌面端（预构建 zip）' }
-Write-Host ("→ 模式：{0}" -f $modeText)
+Write-Host 'koven-agent installer (self-managed uv + Python 3.12 + koven setup)' -ForegroundColor White
+$modeText = 'CLI only (-Desktop to include desktop shell)'
+if ($Desktop) { $modeText = 'CLI + desktop shell (local build via managed Node)' }
+elseif ($Prebuilt) { $modeText = 'CLI + desktop shell (prebuilt zip)' }
+Write-Host ("  mode: {0}" -f $modeText) -ForegroundColor DarkGray
 $homeLabel = if ($HomeDir) { $HomeDir } elseif ($env:KOVEN_HOME) { $env:KOVEN_HOME } else { Join-Path $env:LOCALAPPDATA Koven }
-Write-Host ("→ 家目录：{0}" -f $homeLabel)
-if ($DryRun) { Write-Host '模式：DryRun（只探测与打印计划，不修改系统）' -ForegroundColor Yellow }
-if ($Version) { Write-Host ("目标版本：{0}" -f (Get-ReleaseTag $Version)) }
+Write-Host ("  home: {0}" -f $homeLabel) -ForegroundColor DarkGray
+if ($DryRun) { Write-Host '  dry-run: inspection & plan only (no files modified)' -ForegroundColor Yellow }
+if ($Version) { Write-Host ("  target:  {0}" -f (Get-ReleaseTag $Version)) -ForegroundColor DarkGray }
 
 #: 数据根：-Home 优先，其次 KOVEN_HOME，最后 %LOCALAPPDATA%\Koven。
 #: 工具链四个落点都从它派生（与 backend `storage.toolchain.managed_uv_paths` 一致）。
@@ -570,125 +589,118 @@ $env:UV_TOOL_BIN_DIR = $script:BinDir
 $env:UV_CACHE_DIR = $script:UvCacheDir
 
 if ($Verbose) {
-  Write-Host '工具链落点（全部在数据根内，不碰用户环境）：' -ForegroundColor Gray
-  Write-Host ("  uv:         {0}" -f $script:UvDir) -ForegroundColor Gray
-  Write-Host ("  Python:     {0}" -f $script:PythonDir) -ForegroundColor Gray
-  Write-Host ("  tool venv:  {0}" -f $script:ToolDir) -ForegroundColor Gray
-  Write-Host ("  koven 命令: {0}" -f $script:BinDir) -ForegroundColor Gray
+  Write-Host '  toolchain paths:' -ForegroundColor Gray
+  Write-Host ("    uv:         {0}" -f $script:UvDir) -ForegroundColor Gray
+  Write-Host ("    Python:     {0}" -f $script:PythonDir) -ForegroundColor Gray
+  Write-Host ("    tool venv:  {0}" -f $script:ToolDir) -ForegroundColor Gray
+  Write-Host ("    koven bin:  {0}" -f $script:BinDir) -ForegroundColor Gray
 }
 
 # === 1. uv ===
-Write-Step 1 '就绪 uv（下载到 <home>\runtime\uv；不调用 winget / 全局安装器）'
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Step 1 'runtime/uv' 'checking managed uv'
 $uvExe = Get-HomeUvExe
 $uvUsable = Test-UvUsable $uvExe
 if ($uvUsable) {
   $uvVersionProbe = Invoke-NativeCapture @($uvExe, '--version')
-  Write-Ok ("uv：{0}（{1}）" -f ([string]$uvVersionProbe.Output).Trim(), $uvExe)
+  Write-StepDone 1 'runtime/uv' ("{0} (cached)" -f ([string]$uvVersionProbe.Output).Trim()) $sw
 } else {
   if ($uvExe) {
-    Write-Warn ("{0} 跑不起来；按未安装处理，重新下载" -f $uvExe)
+    Write-Warn ("{0} failed to execute; reinstalling standalone uv" -f $uvExe)
   }
   $manualUv = @(
     ('Invoke-WebRequest -Uri "{0}" -OutFile uv.zip -UseBasicParsing' -f $UvStandaloneUrl),
     ('Expand-Archive uv.zip -DestinationPath "{0}" -Force' -f $script:UvDir),
-    ('# 上面两步把 uv.exe 放到 {0} 后重跑本脚本' -f $script:UvDir)
+    ('# Re-run this installer after placing uv.exe in {0}' -f $script:UvDir)
   )
   if ($DryRun) {
-    Write-Host '==> uv 未安装：实跑时下载官方独立版' -ForegroundColor Gray
-    Write-Plan ('下载 ' + $UvStandaloneUrl)
-    Write-Plan ('解压 uv.exe 到 ' + $script:UvDir)
+    Write-Host '==> uv not installed: would download standalone archive' -ForegroundColor Gray
+    Write-Plan ('download ' + $UvStandaloneUrl)
+    Write-Plan ('extract uv.exe -> ' + $script:UvDir)
     $uvExe = Join-Path $script:UvDir 'uv.exe'
   } else {
     $uvExe = Install-ManagedUv
     if (-not $uvExe -or -not (Test-UvUsable $uvExe)) {
-      Fail-Step 'uv 安装' ('下载 {0} 失败或 uv.exe 跑不起来' -f $UvStandaloneUrl) $manualUv
+      Fail-Step '[1/6] runtime/uv' ('failed to download or run {0}' -f $UvStandaloneUrl) $manualUv
     }
     $uvUsable = $true
-    Write-Ok ("uv 已就绪：{0}" -f $uvExe)
+    Write-StepDone 1 'runtime/uv' ("installed -> {0}" -f $uvExe) $sw
   }
 }
 
-# === 2. uv 托管的 Python ===
-Write-Step 2 '拿 uv 托管的 Python（不依赖系统 Python）'
-
-# 解释器已由上面的 UV_PYTHON_INSTALL_DIR 指向 <home>\runtime\python：uv 自己下载
-# CPython 并保管在数据根内，不碰系统 Python，也不写用户 .local。
-Write-Ok ("Python 安装目录：{0}（UV_PYTHON_INSTALL_DIR）" -f $script:PythonDir)
+# === 2. uv managed Python ===
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Step 2 'runtime/python' ("checking Python {0}" -f $(if ($pythonExe) { $pythonExe } else { $pythonSpec }))
 if ($pythonExe) {
   $probe = Get-PythonProbe $pythonExe
   if ($null -eq $probe) {
-    Fail-Step 'Python 检查' ("-Python 指定的解释器跑不起来：{0}" -f $pythonExe) @(
+    Fail-Step '[2/6] runtime/python' ("-Python executable failed to run: {0}" -f $pythonExe) @(
       (Format-Command @($pythonExe, '--version')),
       'uv python install 3.12'
     )
   }
   if (-not (Test-PythonSupported $probe.Version)) {
-    Fail-Step 'Python 检查' ("-Python 是 {0}，需要 3.11–3.13" -f $probe.Version) @(
+    Fail-Step '[2/6] runtime/python' ("-Python is {0}, requires 3.11–3.13" -f $probe.Version) @(
       'uv python install 3.12'
     )
   }
-  Write-Ok ("Python：{0}（{1}，显式指定）" -f $probe.Version, $pythonExe)
+  Write-StepDone 2 'runtime/python' ("Python {0} (explicit)" -f $probe.Version) $sw
 } else {
-  # 只认 <home>\runtime\python 里的解释器；找不到就现场下载（幂等）。
   $managed = Get-ManagedPythonExe
   if ($managed) {
-    Write-Ok ("Python：uv 托管 {0}（{1}）" -f $pythonSpec, $managed)
+    Write-StepDone 2 'runtime/python' ("Python {0} (cached)" -f $pythonSpec) $sw
   } else {
     if ($DryRun) {
-      Write-Host ("==> DryRun：未安装 Python {0}，实跑时由 uv 下载到 {1}" -f $pythonSpec, $script:PythonDir) -ForegroundColor Gray
+      Write-Host ("==> dry-run: Python {0} missing, would install into {1}" -f $pythonSpec, $script:PythonDir) -ForegroundColor Gray
       Write-Plan (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec))
       $managed = Join-Path $script:PythonDir ("cpython-{0}-windows-x86_64-none\python.exe" -f $pythonSpec)
     } else {
       $pyResult = Invoke-NativeQuiet @($uvExe, 'python', 'install', '--no-bin', $pythonSpec) -PassThruOnFailure
       $code = $pyResult.Code
       if ($code -ne 0) {
-        Fail-Step 'Python 安装' ("uv python install 退出码 {0}" -f $code) @(
+        Fail-Step '[2/6] runtime/python' ("uv python install exited {0}" -f $code) @(
           (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
-          ('# 装完确认目录：{0}' -f $script:PythonDir),
-          '# 网络受限时检查代理 / 镜像（UV_PYTHON_INSTALL_MIRROR）'
+          ('# check target dir: {0}' -f $script:PythonDir),
+          '# if behind a proxy/mirror, set UV_PYTHON_INSTALL_MIRROR'
         )
       }
       $managed = Get-ManagedPythonExe
       if (-not $managed) {
-        Fail-Step 'Python 安装' ("装完 {0} 里仍没有 python.exe" -f $script:PythonDir) @(
+        Fail-Step '[2/6] runtime/python' ("python.exe missing under {0} after install" -f $script:PythonDir) @(
           (Format-Command @($uvExe, 'python', 'install', '--no-bin', $pythonSpec)),
           ('Get-ChildItem -Recurse "{0}" -Filter python.exe' -f $script:PythonDir)
         )
       }
-      Write-Ok ("Python：uv 托管 {0}（{1}）" -f $pythonSpec, $managed)
+      Write-StepDone 2 'runtime/python' ("installed Python {0}" -f $pythonSpec) $sw
     }
   }
   $pythonExe = $managed
 }
 
-#: 后面拼计划/命令统一用 $uvExe / $pythonExe（DryRun 时 uv 可能就是字面量 'uv'）。
-
-# === 3. 安装 CLI ===
-Write-Step 3 '安装 CLI（uv tool install：koven-agent → koven）'
+# === 3. koven-agent CLI ===
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Step 3 'koven-agent' 'resolving package source'
 $wheelSource = ''
 $sourcePending = $false
-#: 从 Release 下载到临时目录的 wheel：装完就删，别在 %TEMP% 留副本。
 $releaseTempDir = ''
 if ($wheelFull) {
   $wheelSource = $wheelFull
-  Write-Ok ("来源：本地 wheel {0}（版本 {1}）" -f $wheelFull, $(if ($targetVersion) { $targetVersion } else { '未知' }))
+  Write-Ok ("source: local wheel {0} (version {1})" -f $wheelFull, $(if ($targetVersion) { $targetVersion } else { 'unknown' }))
 } elseif ($Source -eq 'git') {
   $wheelSource = $GitSource
-  Write-Ok ("来源：git 源码 {0}" -f $GitSource)
+  Write-Ok ("source: git {0}" -f $GitSource)
 } else {
   $releaseDir = Join-Path ([System.IO.Path]::GetTempPath()) ('koven-install-wheel-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
   if ($DryRun) {
-    # DryRun 不联网：只打印实跑时的尝试顺序，来源留到实跑再定。
-    Write-Host '==> 计划：从 GitHub Release 取 wheel（DryRun 未下载）' -ForegroundColor Gray
-    Write-Plan ('1) gh release download --repo {0} --pattern "{1}" -D <临时目录>' -f $RepoSlug, $WheelPattern)
-    Write-Plan ('   下载地址就是 Release 资产 URL：{0}/<tag>/koven_agent-<版本>-py3-none-any.whl' -f $ReleaseDownloadBase)
-    Write-Plan '   （私有仓库需要 GITHUB_TOKEN；有本机 gh 登录时走上面第 1 条）'
-    Write-Plan '2) GITHUB_TOKEN + GitHub API 选资产（tag / 文件名和版本不一致时用这条）'
-    Write-Plan '3) 匿名 GitHub API（仓库公开后）'
+    Write-Host '==> plan: fetch release wheel from GitHub Releases (not downloaded in dry-run)' -ForegroundColor Gray
+    Write-Plan ('1) gh release download --repo {0} --pattern "{1}" -D <temp-dir>' -f $RepoSlug, $WheelPattern)
+    Write-Plan ('   asset URL: {0}/<tag>/koven_agent-<version>-py3-none-any.whl' -f $ReleaseDownloadBase)
+    Write-Plan '2) GITHUB_TOKEN + GitHub API release asset lookup'
+    Write-Plan '3) unauthenticated GitHub API (public repository)'
     if ($Source -eq 'auto') {
-      Write-Plan ('以上都拿不到 → 回退 git 源码：' + $GitSource)
+      Write-Plan ('fallback -> git source: ' + $GitSource)
     } else {
-      Write-Plan '以上都拿不到 → 直接失败（-Source release 不回退 git）'
+      Write-Plan 'if unavailable -> fail (-Source release disables git fallback)'
     }
     $sourcePending = $true
   } else {
@@ -697,21 +709,21 @@ if ($wheelFull) {
     $wheelSource = Resolve-ReleaseWheel $releaseDir
     if ($wheelSource) {
       $targetVersion = Get-WheelVersion $wheelSource
-      Write-Ok ("来源：GitHub Release wheel {0}（版本 {1}）" -f $wheelSource, $(if ($targetVersion) { $targetVersion } else { '未知' }))
+      Write-Ok ("source: GitHub Release wheel {0} (version {1})" -f $wheelSource, $(if ($targetVersion) { $targetVersion } else { 'unknown' }))
     } else {
-      if ($script:ReleaseNote) { Write-Warn ("Release wheel 不可用：{0}" -f $script:ReleaseNote) }
+      if ($script:ReleaseNote) { Write-Warn ("release wheel unavailable: {0}" -f $script:ReleaseNote) }
       if ($Source -eq 'release') {
         $failTag = Get-ReleaseTag $Version
-        if (-not $failTag) { $failTag = '<tag>（如 v0.2.4）' }
-        Fail-Step 'CLI 安装' '按 -Source release 只允许 Release wheel，但没拿到' @(
+        if (-not $failTag) { $failTag = '<tag> (e.g. v0.2.4)' }
+        Fail-Step '[3/6] koven-agent' '-Source release requires a GitHub Release wheel' @(
           'gh release download --repo zhic49280-oss/koven --pattern "koven_agent-*.whl" -D .',
-          ('直接下载（私有仓库带 token）：Invoke-WebRequest -Uri "{0}/{1}/koven_agent-<版本>-py3-none-any.whl" -Headers @{{Authorization="Bearer $env:GITHUB_TOKEN"}} -OutFile .' -f $ReleaseDownloadBase, $failTag),
-          ('uv tool install --python "{0}" --from .\koven_agent-<版本>-py3-none-any.whl {1}' -f $pythonExe, $DistName),
+          ('Invoke-WebRequest -Uri "{0}/{1}/koven_agent-<version>-py3-none-any.whl" -Headers @{{Authorization="Bearer $env:GITHUB_TOKEN"}} -OutFile .' -f $ReleaseDownloadBase, $failTag),
+          ('uv tool install --python "{0}" --from .\koven_agent-<version>-py3-none-any.whl {1}' -f $pythonExe, $DistName),
           ('uv tool install --python "{0}" --from "{1}" {2}' -f $pythonExe, $GitSource, $DistName)
         )
       }
       $wheelSource = $GitSource
-      Write-Ok ("回退来源：git 源码 {0}" -f $GitSource)
+      Write-Ok ("fallback source: git {0}" -f $GitSource)
     }
   }
 }
@@ -721,8 +733,7 @@ if (-not $DryRun) {
   $installedVersion = Get-ToolVersion $uvExe
 }
 if ($installedVersion) {
-  Write-Ok ("已安装：{0} {1}" -f $DistName, $installedVersion)
-} else {
+  Write-Ok ("installed: {0} {1}" -f $DistName, $installedVersion)
 }
 
 $installAction = 'install'
@@ -737,22 +748,20 @@ if ($installedVersion) {
 }
 
 if ($sourcePending) {
-  # DryRun 且来源未定：把两条真实命令都写出来，用户知道会执行哪一个。
   $common = @($uvExe, 'tool', 'install', '--python', $pythonExe)
   if ($installAction -ne 'install') { $common += '--force' }
-  Write-Plan ('Release 可得时：' + (Format-Command (@($common) + @('--from', '<下载到的 koven_agent-*.whl>', $DistName))))
+  Write-Plan ('on release wheel: ' + (Format-Command (@($common) + @('--from', '<downloaded koven_agent-*.whl>', $DistName))))
   if ($Source -eq 'auto') {
-    Write-Plan ('回退 git 时：' + (Format-Command (@($common) + @('--from', $GitSource, $DistName))))
+    Write-Plan ('on git fallback:   ' + (Format-Command (@($common) + @('--from', $GitSource, $DistName))))
   }
 } elseif ($wheelSource) {
-  # 总是带 --force：旧发行名/旧版本可能留下 koven.exe shim，uv 默认拒绝覆盖。
   $installArgv = @($uvExe, 'tool', 'install', '--python', $pythonExe, '--force')
   $installArgv += @('--from', $wheelSource, $DistName)
 
   if ($installAction -eq 'skip') {
-    Write-Ok ("已经是 {0}，跳过安装（要重装加 -Force）" -f $installedVersion)
+    Write-StepDone 3 'koven-agent' ("{0} already installed, skipped (-Force to reinstall)" -f $installedVersion) $sw
   } elseif ($DryRun) {
-    Write-Plan ('将执行：' + (Format-Command $installArgv))
+    Write-Plan ('will run: ' + (Format-Command $installArgv))
   } else {
     $result = Invoke-NativeQuiet $installArgv -PassThruOnFailure
     $code = $result.Code
@@ -762,19 +771,17 @@ if ($sourcePending) {
         ('uv python install {0}' -f $pythonSpec),
         ('uv tool install --python "{0}" --from "{1}" {2}' -f $pythonExe, $GitSource, $DistName),
         'uv tool dir --bin',
-        '# 仍失败时看 uv 输出的真实错误（网络 / PyPI / 仓库权限）'
+        '# Inspect uv stderr above (network / PyPI / repo access)'
       )
-      Fail-Step 'CLI 安装' ("uv tool install 退出码 {0}" -f $code) $manual
+      Fail-Step '[3/6] koven-agent' ("uv tool install exited {0}" -f $code) $manual
     }
-    Write-Ok ("koven-agent {0}" -f $targetVersion)
-    # koven.exe 已落到 <home>\bin：把它写进 HKCU 用户 PATH（幂等，不写系统 PATH）。
+    Write-StepDone 3 'koven-agent' ("installed {0}" -f $(if ($targetVersion) { $targetVersion } else { $DistName })) $sw
     Ensure-UserPath $script:BinDir
   }
 } else {
-  Write-Plan '未选择来源：本次不执行（用 -WheelPath / -Source 指定）'
+  Write-Plan 'no package source selected (pass -WheelPath or -Source)'
 }
 
-# 临时 wheel 目录只服务于本次安装（uv 已把 wheel 内容复制进自己的工具环境），失败时保留便于排查。
 if ($releaseTempDir -and -not $DryRun) {
   if (Test-Path -LiteralPath $releaseTempDir) {
     Remove-Item -LiteralPath $releaseTempDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -782,7 +789,8 @@ if ($releaseTempDir -and -not $DryRun) {
 }
 
 # === 4. koven setup ===
-Write-Step 4 '初始化（koven setup）'
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Step 4 'setup' 'initializing home & runtimes'
 $kovenExe = ''
 if ($uvUsable -or (-not $DryRun)) {
   $kovenExe = Resolve-KovenExe $uvExe
@@ -793,19 +801,17 @@ if (-not $kovenExe) {
   } else {
     $manual = @(
       'uv tool dir --bin',
-      'uv tool install --python "<uv 托管的 3.12 解释器>" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" koven-agent',
+      'uv tool install --python "<uv-managed Python 3.12>" --from "git+ssh://git@github.com/zhic49280-oss/koven.git@main#subdirectory=backend" koven-agent',
       'koven --version',
-      ('# 把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH，重开终端再试')
+      ('# add ' + (Get-UvBinHint $uvExe) + ' to user PATH and open a new terminal')
     )
-    Fail-Step '查找 koven' 'uv tool install 装完了但找不到 koven.exe（bin 目录不在 PATH 上）' $manual
+    Fail-Step '[4/6] setup' 'uv tool install completed but koven.exe was not found' $manual
   }
 }
 
 if ($SkipSetup) {
-  Write-Warn '已指定 -SkipSetup：跳过 koven setup'
+  Write-StepDone 4 'setup' 'skipped (-SkipSetup)' $sw
 } else {
-  # 默认只装 CLI：setup 只负责家目录 / 运行时（uv、Python、Node、浏览器），
-  # 桌面壳是下一步的可选项，不让 setup 顺手装上。
   $setupArgv = @($kovenExe, 'setup', '--no-desktop')
   if ($HomeDir) { $setupArgv += @('--home', $HomeDir) }
   $manualSetup = @()
@@ -813,89 +819,91 @@ if ($SkipSetup) {
   $manualSetup += (Format-Command (@($kovenExe, 'setup-browser')))
   $manualSetup += (Format-Command (@($kovenExe, 'doctor')))
   if ($DryRun) {
-    Write-Plan ('将执行：' + (Format-Command $setupArgv))
+    Write-Plan ('will run: ' + (Format-Command $setupArgv))
   } else {
-    Write-Host '  → 家目录 / 配置 / 密钥迁移 / 浏览器运行时' -ForegroundColor DarkGray
+    if ($Verbose) { Write-Cmd (Format-Command $setupArgv) }
     $setupResult = Invoke-NativeQuiet $setupArgv -PassThruOnFailure
     $code = $setupResult.Code
     if ($code -ne 0) {
-      Fail-Step 'koven setup' ("exit {0}" -f $code) $manualSetup
+      Fail-Step '[4/6] setup' ("exit {0}" -f $code) $manualSetup
     }
-    Write-Ok '家目录 / 密钥 / 浏览器运行时就绪'
+    Write-StepDone 4 'setup' 'home / secrets / runtimes' $sw
   }
 }
 
-# === 5. 桌面壳（可选）===
-# 默认不装。`-Desktop` = 本机构建后安装（下载源码包 + 用托管 Node 构建，不走预构建 zip）；
-# `-Prebuilt` = 改用 Release 的预构建 zip（快，但要求有人发过包）。
-# 两条路都不要求用户预先装 Python / Node / npm。
-Write-Step 5 '桌面壳'
+# === 5. desktop shell (optional) ===
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Step 5 'desktop' 'checking desktop option'
 if (-not $Desktop -and -not $Prebuilt) {
-  Write-Ok '跳过（要装桌面加 -Desktop）'
+  Write-StepDone 5 'desktop' 'skipped (-Desktop to install)' $sw
 } elseif ($DryRun) {
   if ($Prebuilt) {
-    Write-Plan '将下载 koven-desktop-*-win-x64-unpacked.zip，再 koven desktop install --from <zip>'
+    Write-Plan 'download koven-desktop-*-win-x64-unpacked.zip, then run koven desktop install --from <zip>'
   } else {
-    Write-Plan '将下载源码包，用托管 Node 构建，再 koven desktop install --build'
+    Write-Plan 'download source tarball, build with managed Node, then run koven desktop install --build'
   }
 } else {
-  # 安装器语义 = 把这一版装上：机器上已有别的版本时 `desktop install` 会拒绝覆盖，
-  # 必须显式 --force（否则一键安装停在最后一步：已装 0.2.21，拒绝覆盖为 0.2.22）。
   $desktopArgv = @($kovenExe, 'desktop', 'install', '--force')
   if ($HomeDir) { $desktopArgv += @('--home', $HomeDir) }
   $desktopArgv += '--no-shortcut'
   if (-not $Prebuilt) { $desktopArgv += '--build' }
-  Write-Host ('==> ' + (Format-Command $desktopArgv)) -ForegroundColor Gray
-  $code = Invoke-NativeStream $desktopArgv
+  if ($Verbose) {
+    Write-Cmd (Format-Command $desktopArgv)
+    $code = Invoke-NativeStream $desktopArgv
+  } else {
+    $desktopResult = Invoke-NativeQuiet $desktopArgv -PassThruOnFailure
+    $code = $desktopResult.Code
+  }
   if ($code -ne 0) {
-    Fail-Step '桌面壳' ("退出码 {0}" -f $code) @(
+    Fail-Step '[5/6] desktop' ("exit {0}" -f $code) @(
       (Format-Command $desktopArgv),
       (Format-Command @($kovenExe, 'desktop', 'install', '--from', '<zip>', '--no-shortcut'))
     )
   }
-  Write-Ok '桌面壳已安装'
+  Write-StepDone 5 'desktop' 'installed' $sw
 }
 
-# === 6. 验收 ===
-Write-Step 6 '验收'
+# === 6. verify ===
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Step 6 'verify' 'checking koven CLI'
 if ($DryRun) {
-  Write-Plan '将执行：koven --version'
+  Write-Plan 'will run: koven --version'
   Write-Host ''
-  Write-Host 'DryRun 完成：未安装、未改动任何文件。去掉 -DryRun 即按上面的计划执行。' -ForegroundColor Yellow
+  Write-Host 'Dry-run complete: no files were modified. Re-run without -DryRun to apply.' -ForegroundColor Yellow
   exit 0
 }
 
 $versionCheck = Invoke-NativeCapture @($kovenExe, '--version')
 if ($versionCheck.Code -ne 0) {
-  Fail-Step '验收' ("koven --version 退出码 {0}" -f $versionCheck.Code) @(
+  Fail-Step '[6/6] verify' ("koven --version exited {0}" -f $versionCheck.Code) @(
     (Format-Command @($kovenExe, '--version')),
-    ('# 把 ' + (Get-UvBinHint $uvExe) + ' 加进用户 PATH 后重开终端再试')
+    ('# add ' + (Get-UvBinHint $uvExe) + ' to user PATH and open a new terminal')
   )
 }
 $versionText = ([string]$versionCheck.Output).Trim()
-Write-Ok ("koven --version：{0}" -f $versionText)
+Write-StepDone 6 'verify' ("koven --version: {0}" -f $versionText) $sw
 
 Write-Host ''
 $newVersion = ($versionText -replace '^koven\s+', '')
 if ($installedVersion -and ($installedVersion -ne $newVersion)) {
-  Write-Host ("✓ Koven 已安装（{0} → {1}）" -f $installedVersion, $newVersion) -ForegroundColor Green
+  Write-Host ("✓ Koven ready ({0} -> {1})" -f $installedVersion, $newVersion) -ForegroundColor Green
 } else {
-  Write-Host ("✓ Koven {0} 已安装" -f $newVersion) -ForegroundColor Green
+  Write-Host ("✓ Koven {0} ready" -f $newVersion) -ForegroundColor Green
 }
-Write-Host '  koven doctor   # 自检' -ForegroundColor Gray
-Write-Host '  koven serve    # 启动引擎' -ForegroundColor Gray
+Write-Host '  koven doctor   # diagnostics' -ForegroundColor Gray
+Write-Host '  koven serve    # start server + Web UI' -ForegroundColor Gray
 if ($Verbose) {
   Write-Host ''
-  Write-Host ('工具链（都在 {0} 里）：' -f $script:RuntimeRoot) -ForegroundColor Gray
-  Write-Host ('  uv:         {0}' -f (Join-Path $script:UvDir 'uv.exe')) -ForegroundColor Gray
-  Write-Host ('  Python:     {0}' -f $script:PythonDir) -ForegroundColor Gray
-  Write-Host ('  tool venv:  {0}' -f $script:ToolDir) -ForegroundColor Gray
-  Write-Host ('  koven 命令: {0}' -f $script:BinDir) -ForegroundColor Gray
+  Write-Host ("Toolchain ({0}):" -f $script:RuntimeRoot) -ForegroundColor Gray
+  Write-Host ("  uv:         {0}" -f (Join-Path $script:UvDir 'uv.exe')) -ForegroundColor Gray
+  Write-Host ("  Python:     {0}" -f $script:PythonDir) -ForegroundColor Gray
+  Write-Host ("  tool venv:  {0}" -f $script:ToolDir) -ForegroundColor Gray
+  Write-Host ("  koven bin:  {0}" -f $script:BinDir) -ForegroundColor Gray
 }
 Write-Host ''
-Write-Host '  升级：koven update' -ForegroundColor Gray
+Write-Host '  koven update   # upgrade CLI' -ForegroundColor Gray
 if (-not (Get-Command 'koven' -ErrorAction SilentlyContinue)) {
-  Write-Host ('提示：当前终端还没有 koven，重开终端即可（{0} 已写进用户 PATH）。' -f $script:BinDir) -ForegroundColor Yellow
+  Write-Host ("Note: koven is not yet on current shell PATH; open a new terminal ({0} added to user PATH)." -f $script:BinDir) -ForegroundColor Yellow
 }
 exit 0
 

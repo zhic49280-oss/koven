@@ -21,6 +21,10 @@ SCRIPT_PATH = REPO_ROOT / "scripts" / "install.sh"
 
 def _bash() -> str:
     found = shutil.which("bash")
+    if os.name == "nt" and found and Path(found).parent.name.lower() == "system32":
+        git_bash = Path("C:/Program Files/Git/bin/bash.exe")
+        if git_bash.is_file():
+            return str(git_bash)
     if not found:
         pytest.skip("没有 bash：install.sh 只能在 POSIX shell 里验收")
     assert found is not None  # pytest.skip 已保证；给类型检查器看
@@ -56,7 +60,7 @@ def test_install_sh_dry_run_plans_uv_download_into_home(tmp_path: Path) -> None:
     output = completed.stdout + completed.stderr
 
     assert completed.returncode == 0, output
-    assert "uv 未安装" in output
+    assert "uv not installed" in output
     assert "github.com/astral-sh/uv/releases/latest/download/uv-" in output
     assert "tar.gz" in output
     assert (home / "runtime" / "uv").as_posix() in output.replace("\\", "/")
